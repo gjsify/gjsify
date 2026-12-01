@@ -17,7 +17,7 @@ import { BackendError } from '../errors.js';
 import { _, fmt } from '../i18n.js';
 import type { CalendarInfo, ItemKind, RawItem } from '../types.js';
 
-import { goaAccountId } from './goa.js';
+import { goaAccountId, isOnThisComputer } from './goa.js';
 import { edsError, isBackendFailure, unwrapList, unwrapResult } from './errors.js';
 import { cal, eds } from './libs.gjs.js';
 
@@ -129,6 +129,7 @@ export function createEdsBackend(): CalendarBackend {
                             backend: 'eds',
                             account: parent?.get_display_name() ?? null,
                             ...(accountId ? { accountId } : {}),
+                            ...(isOnThisComputer(s) ? { local: true } : {}),
                         });
                     }
                 }

@@ -30,3 +30,14 @@ export function goaAccountId(
     }
     return null;
 }
+
+/**
+ * EDS parents every list it keeps itself ("On This Computer") to this built-in source; a list of an
+ * online account hangs below that account's collection instead.
+ */
+export const EDS_LOCAL_PARENT = 'local-stub';
+
+/** The source lives in EDS's own store on this computer, not on a server. */
+export function isOnThisComputer(source: Pick<GoaSourceLike, 'get_parent'>): boolean {
+    return source.get_parent() === EDS_LOCAL_PARENT;
+}

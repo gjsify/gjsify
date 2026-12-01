@@ -20,6 +20,8 @@ export interface CalendarInfo {
      * scope to one account. Absent when the backend has no such link.
      */
     accountId?: string;
+    /** Kept by the system on this computer, no server behind it (EDS's "On This Computer"). Absent: not local, or unknown. */
+    local?: boolean;
     /** The collection refuses writes (a subscribed or shared-read-only list). Absent: unknown, assume writable. */
     readOnly?: boolean;
 }
