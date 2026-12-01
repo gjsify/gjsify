@@ -1,0 +1,80 @@
+using Gtk 4.0;
+
+// The card's fixed frame. Labels and avatars are data and are filled by `board-card.ts`;
+// translatable text is set there too, because the library's gettext domain is not the app's.
+template $GjsifyAdwBoardCard: Gtk.Button {
+  focus-on-click: true;
+
+  styles [
+    "card",
+    "gjsify-board-card",
+  ]
+
+  child: Gtk.Box {
+    orientation: horizontal;
+
+    Gtk.Box bar {
+      styles [
+        "gjsify-board-bar",
+      ]
+    }
+
+    Gtk.Box {
+      orientation: vertical;
+      spacing: 6;
+      hexpand: true;
+      margin-start: 10;
+      margin-end: 10;
+      margin-top: 8;
+      margin-bottom: 8;
+
+      Gtk.Label title {
+        xalign: 0;
+        wrap: true;
+        lines: 3;
+        ellipsize: end;
+
+        styles [
+          "body",
+        ]
+      }
+
+      Gtk.Box {
+        orientation: horizontal;
+        spacing: 8;
+
+        $GjsifyAdwSourceBadge badge {}
+
+        Gtk.Box labels {
+          orientation: horizontal;
+          spacing: 4;
+        }
+      }
+
+      Gtk.Box {
+        orientation: horizontal;
+        spacing: 8;
+        valign: center;
+
+        $GjsifyAdwDueChip chip {}
+
+        Gtk.Image lock {
+          icon-name: "changes-prevent-symbolic";
+          pixel-size: 12;
+          visible: false;
+
+          styles [
+            "dim-label",
+          ]
+        }
+
+        Gtk.Box avatars {
+          orientation: horizontal;
+          spacing: 0;
+          halign: end;
+          hexpand: true;
+        }
+      }
+    }
+  };
+}
