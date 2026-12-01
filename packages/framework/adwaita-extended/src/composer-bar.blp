@@ -1,0 +1,47 @@
+using Gtk 4.0;
+
+// The bar only arranges: the host fills the two slot boxes and the status line from
+// `composer-bar.ts`. Slots and the button sit on the bottom line so they stay put while the
+// entry grows upwards.
+template $GjsifyAdwComposerBar: Gtk.Box {
+  orientation: vertical;
+  spacing: 2;
+
+  styles [
+    "gjsify-composer-bar",
+  ]
+
+  Gtk.Box {
+    orientation: horizontal;
+    spacing: 4;
+
+    Gtk.Box start {
+      orientation: horizontal;
+      spacing: 2;
+      valign: end;
+    }
+
+    $GjsifyAdwChatEntry entry {}
+
+    Gtk.Box end {
+      orientation: horizontal;
+      spacing: 2;
+      valign: end;
+    }
+
+    $GjsifyAdwChatActionButton action_button {}
+  }
+
+  Gtk.Label status_label {
+    xalign: 0;
+    wrap: true;
+    visible: false;
+    margin-start: 6;
+    margin-end: 6;
+
+    styles [
+      "gjsify-composer-status",
+      "caption",
+    ]
+  }
+}
