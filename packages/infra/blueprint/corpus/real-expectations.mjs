@@ -875,7 +875,7 @@ export const REAL_EXPECTATIONS = [
             ],
         },
         lost: [],
-        note: 'The three `templates/*/src/main-window.blp` differ in one string, so this tree is also the next two with the title changed. Three entries, one shape: a parser that passes here passes all three, and the fifty-two probes are fewer than thirty-four distinct probes.',
+        note: 'The three `templates/*/src/main-window.blp` differ in one string, so this tree is also the next two with the title changed. Three entries, one shape: a parser that passes here passes all three, and the fifty-three probes are fewer than thirty-four distinct probes.',
     },
     {
         file: 'templates/adw-game/src/main-window.blp',
@@ -2516,5 +2516,91 @@ export const REAL_EXPECTATIONS = [
             },
         ],
         note: 'The view-switcher shell of `@gjsify/adwaita-app`: a template whose ONLY child is a final layout container, because libadwaita lets no class subclass `Adw.ToolbarView`. Both switchers name the stack that follows them, forward, as in the view-stack-pages probe. The stack itself is empty in the source; its pages are data-driven and added in TypeScript, so this is the first real file whose content slot holds a node with no props and no children.',
+    },
+    {
+        file: 'packages/framework/adwaita-extended/src/board-card.blp',
+        node: {
+            tag: 'GtkButton',
+            template: 'GjsifyAdwBoardCard',
+            props: { 'focus-on-click': true },
+            styleClasses: ['card', 'gjsify-board-card'],
+            children: [
+                {
+                    tag: 'GtkBox',
+                    slot: 'child',
+                    props: { orientation: 'horizontal' },
+                    children: [
+                        { tag: 'GtkBox', id: 'bar', styleClasses: ['gjsify-board-bar'] },
+                        {
+                            tag: 'GtkBox',
+                            props: {
+                                orientation: 'vertical',
+                                spacing: 6,
+                                hexpand: true,
+                                'margin-start': 10,
+                                'margin-end': 10,
+                                'margin-top': 8,
+                                'margin-bottom': 8,
+                            },
+                            children: [
+                                {
+                                    tag: 'GtkLabel',
+                                    id: 'title',
+                                    props: { xalign: 0, wrap: true, lines: 3, ellipsize: 'end' },
+                                    styleClasses: ['body'],
+                                },
+                                {
+                                    tag: 'GtkBox',
+                                    props: { orientation: 'horizontal', spacing: 8 },
+                                    children: [
+                                        { tag: 'GjsifyAdwSourceBadge', extern: true, id: 'badge' },
+                                        {
+                                            tag: 'GtkBox',
+                                            id: 'labels',
+                                            props: { orientation: 'horizontal', spacing: 4 },
+                                        },
+                                    ],
+                                },
+                                {
+                                    tag: 'GtkBox',
+                                    props: { orientation: 'horizontal', spacing: 8, valign: 'center' },
+                                    children: [
+                                        { tag: 'GjsifyAdwDueChip', extern: true, id: 'chip' },
+                                        {
+                                            tag: 'GtkImage',
+                                            id: 'lock',
+                                            props: {
+                                                'icon-name': 'changes-prevent-symbolic',
+                                                'pixel-size': 12,
+                                                visible: false,
+                                            },
+                                            styleClasses: ['dim-label'],
+                                        },
+                                        {
+                                            tag: 'GtkBox',
+                                            id: 'avatars',
+                                            props: {
+                                                orientation: 'horizontal',
+                                                spacing: 0,
+                                                halign: 'end',
+                                                hexpand: true,
+                                            },
+                                        },
+                                    ],
+                                },
+                            ],
+                        },
+                    ],
+                },
+            ],
+        },
+        lost: [
+            {
+                kind: 'comment',
+                line: 3,
+                detail: 'two comment lines saying which parts are data filled in TypeScript and why the translatable tooltip is set there; neither exit carries them',
+            },
+        ],
+        note: "The kanban card of `@gjsify/adwaita-extended`, the first template there: a `Gtk.Button` whose child is the card's fixed frame. Two of its nodes are this package's own classes (`$GjsifyAdwSourceBadge`, `$GjsifyAdwDueChip`), so `extern` children sit inside a template next to plain Gtk ones. Labels and avatars are empty boxes here; their contents are data and are added in TypeScript, as are the only caption (the lock's tooltip), because the library's gettext domain is not the app's.",
     },
 ];
