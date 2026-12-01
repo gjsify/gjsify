@@ -171,7 +171,7 @@ export class KanbanBoard extends Gtk.Box {
         this.columns = data.map((column) => {
             const widget = new BoardColumn();
             widget.setColumn(column, now);
-            onSignal(widget, 'card-activated', (id: string) => emitSignal(this, 'card-activated', id));
+            onSignal(widget, 'card-activated', (_self, id: string) => emitSignal(this, 'card-activated', id));
             this.acceptDrops(widget);
             for (const card of widget.cards) this.decorateCard(card, widget);
             return widget;

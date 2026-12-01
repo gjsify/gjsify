@@ -8,9 +8,18 @@ export function emitSignal(object: GObject.Object, name: string, ...args: unknow
     (object as unknown as { emit(name: string, ...args: unknown[]): void }).emit(name, ...args);
 }
 
-export function onSignal(object: GObject.Object, name: string, callback: (...args: never[]) => void): number {
+/**
+ * GObject hands the emitter in first, so the callback's first parameter is typed as that: a handler
+ * written `(id: string)` where it gets `(self, id)` does not compile. Two did, and forwarded the
+ * emitting widget where a card id belonged.
+ */
+export function onSignal<A extends unknown[]>(
+    object: GObject.Object,
+    name: string,
+    callback: (self: GObject.Object, ...args: A) => void,
+): number {
     return (object as unknown as { connect(name: string, cb: (...args: never[]) => void): number }).connect(
         name,
-        callback,
+        callback as unknown as (...args: never[]) => void,
     );
 }

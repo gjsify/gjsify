@@ -159,7 +159,7 @@ export class BoardColumn extends Gtk.Box {
         this.cardWidgets = column.cards.map((data) => {
             const card = new BoardCard();
             card.setCard(data, now);
-            onSignal(card, 'card-activated', (id: string) => emitSignal(this, 'card-activated', id));
+            onSignal(card, 'card-activated', (_self, id: string) => emitSignal(this, 'card-activated', id));
             this.list.append(card);
             return card;
         });
