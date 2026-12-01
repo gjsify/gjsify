@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@gjsify/unit';
-import { goaAccountId, type GoaSourceLike } from './eds/goa.js';
+import { goaAccountId, isOnThisComputer, type GoaSourceLike } from './eds/goa.js';
 
 const GOA = 'GNOME Online Accounts';
 
@@ -26,6 +26,14 @@ export default async () => {
         await it('stops on a parent cycle', async () => {
             const reg: Record<string, GoaSourceLike> = { a: source('b'), b: source('a') };
             expect(goaAccountId(source('a'), (uid) => reg[uid] ?? null, GOA)).toBeNull();
+        });
+    });
+
+    await describe('isOnThisComputer', async () => {
+        await it('is true below the local stub and false below an account', async () => {
+            expect(isOnThisComputer(source('local-stub'))).toBe(true);
+            expect(isOnThisComputer(source('collection', 'account_1'))).toBe(false);
+            expect(isOnThisComputer(source(null))).toBe(false);
         });
     });
 };
