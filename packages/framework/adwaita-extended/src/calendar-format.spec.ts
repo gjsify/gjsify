@@ -47,10 +47,12 @@ export default async () => {
             expect(parseIsoDate('2024-01-32')).toBe(null);
         });
 
-        await it('accepts an impossible day for the month', async () => {
-            const date = parseIsoDate('2024-02-31')!;
-            expect(date.month).toBe(2);
-            expect(date.day).toBe(31);
+        await it('refuses a day the month does not have, and knows leap years', async () => {
+            expect(parseIsoDate('2024-02-31')).toBe(null);
+            expect(parseIsoDate('2023-02-29')).toBe(null);
+            expect(parseIsoDate('2024-04-31')).toBe(null);
+            expect(parseIsoDate('2024-02-29')!.day).toBe(29);
+            expect(parseIsoDate('2024-12-31')!.day).toBe(31);
         });
     });
 

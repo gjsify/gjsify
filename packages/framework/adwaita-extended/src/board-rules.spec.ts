@@ -82,6 +82,7 @@ export default async () => {
             expect(clampColumn(0, 0)).toBe(-1);
             expect(clampColumn(1, -1)).toBe(-1);
             expect(clampColumn(Number.NaN, 3)).toBe(-1);
+            expect(clampColumn(1, Number.NaN)).toBe(-1);
         });
     });
 

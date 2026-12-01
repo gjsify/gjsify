@@ -61,7 +61,7 @@ export function columnWidth(sizeClass: SizeClass, available: number, count: numb
 
 /** Pure: keeps a column index inside `0 … count-1`; `-1` when there is no column. */
 export function clampColumn(index: number, count: number): number {
-    if (!Number.isFinite(index) || count <= 0) return -1;
+    if (!Number.isFinite(index) || !(count > 0)) return -1;
     return Math.min(Math.max(Math.round(index), 0), count - 1);
 }
 

@@ -64,6 +64,13 @@ export default async () => {
             expect(narrow.endHour).toBe(11);
             expect(visibleRange(-4, 4).startHour).toBe(0);
         });
+
+        await it('treats a non-finite hour like an absent one', async () => {
+            const range = visibleRange(Number.NaN, Number.POSITIVE_INFINITY);
+            expect(range.startHour).toBe(0);
+            expect(range.endHour).toBe(24);
+            expect(visibleRange(8, Number.NaN).endHour).toBe(24);
+        });
     });
 
     await describe('gridHeight', async () => {

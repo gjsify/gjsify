@@ -50,7 +50,9 @@ export function parseIsoDate(value: string): LocalDate | null {
     const match = ISO.exec(value.trim());
     if (!match) return null;
     const date = { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) };
-    if (date.month < 1 || date.month > 12 || date.day < 1 || date.day > 31) return null;
+    if (date.month < 1 || date.month > 12 || date.day < 1) return null;
+    // Day 0 of the next month is the last day of this one, so February 31 is refused.
+    if (date.day > new Date(date.year, date.month, 0).getDate()) return null;
     return date;
 }
 

@@ -32,8 +32,10 @@ export function clampDays(days: number): number {
 
 /** A visible range that `layoutTimeGrid` accepts: whole hours, start before end, inside the day. */
 export function visibleRange(startHour?: number, endHour?: number): { startHour: number; endHour: number } {
-    const start = Math.max(0, Math.min(23, Math.floor(startHour ?? 0)));
-    const end = Math.max(start + 1, Math.min(24, Math.ceil(endHour ?? 24)));
+    const from = startHour !== undefined && Number.isFinite(startHour) ? startHour : 0;
+    const to = endHour !== undefined && Number.isFinite(endHour) ? endHour : 24;
+    const start = Math.max(0, Math.min(23, Math.floor(from)));
+    const end = Math.max(start + 1, Math.min(24, Math.ceil(to)));
     return { startHour: start, endHour: end };
 }
 
