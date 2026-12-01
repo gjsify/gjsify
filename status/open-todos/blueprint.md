@@ -579,3 +579,22 @@ NativeScript) exist for few widgets, so a `signal` or `bind` on any other widget
 NativeScript has no accessibility-reference door for a relation such as `labelled-by`; and `menu`
 is a loss too and needs its own ADR for the item shape (a menu is a tree, the carried fields are
 flat) before either port can declare it.
+
+### A JS template widget cannot be subclassed in JS — `SwipeRow` stays code-built
+
+`@gjsify/adwaita-extended`'s `TaskRow extends SwipeRow` blocked moving `SwipeRow` to a template.
+Three GJS facts (1.86 sources), each tried in turn:
+
+- `Template` and `InternalChildren` live on static fields, so the subclass inherits them and
+  `registerClass` sets the parent's XML on the subclass type, which GtkBuilder refuses
+  ("Parsed template definition for type 'GjsifyAdwSwipeRow', expected type 'GjsifyAdwTaskRow'").
+- Clearing them (`Template: undefined`) avoids that, but the JS `_instance_init` that calls
+  `init_template` runs only at the MOST-DERIVED stage (`gi/gobject.cpp`, `gjs_object_custom_init`:
+  "This is not the most derived instance_init function … return"). GTK reads the template from the
+  class of the running stage, so the parent's template is never built.
+- `_child` fields are assigned only for `this.constructor` (`modules/core/overrides/Gtk.js`,
+  `Gtk.Widget.prototype._init`), so even a built parent tree would leave the subclass without them.
+
+So a template class may be subclassed in JS only if the subclass carries the full template itself.
+Until GJS runs the JS init per stage, a widget with JS subclasses stays code-built; `SwipeRow` is
+the one in this tree.
