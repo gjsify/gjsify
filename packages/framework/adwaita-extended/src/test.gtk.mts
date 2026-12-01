@@ -2,6 +2,7 @@
 
 import { run } from '@gjsify/unit';
 
+import boardCardSuite from './board-card.spec.js';
 import boardSignalsSuite from './board-signals.spec.js';
 
-run({ boardSignalsSuite });
+run({ boardCardSuite, boardSignalsSuite });

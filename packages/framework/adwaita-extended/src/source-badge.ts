@@ -3,6 +3,7 @@ import Gtk from 'gi://Gtk?version=4.0';
 
 import { ELLIPSIZE_END, ensureStyles } from './styles.js';
 import { Tint } from './tint.js';
+import { flagArg, optionalTextArg, textArg } from './construct-args.js';
 
 /** A filled dot in a source colour; also the leading mark of a read-only task row. */
 export class SourceDot extends Gtk.Box {
@@ -12,11 +13,11 @@ export class SourceDot extends Gtk.Box {
 
     private readonly tint: Tint;
 
-    constructor(large = false) {
+    constructor(large?: boolean) {
         super({ valign: Gtk.Align.CENTER, halign: Gtk.Align.CENTER });
         ensureStyles();
         this.add_css_class('gjsify-source-dot');
-        if (large) this.add_css_class('large');
+        if (flagArg(large)) this.add_css_class('large');
         this.tint = new Tint(this, 'dot', (cls, c) => `.${cls} { background-color: ${c}; }`);
     }
 
@@ -34,13 +35,13 @@ export class SourceBadge extends Gtk.Box {
     private readonly dot = new SourceDot();
     private readonly label = new Gtk.Label({ xalign: 0, ellipsize: ELLIPSIZE_END, singleLineMode: true });
 
-    constructor(name = '', colour: string | null = null) {
+    constructor(name?: string, colour?: string | null) {
         super({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 4, valign: Gtk.Align.CENTER });
         this.label.add_css_class('caption');
         this.label.add_css_class('dim-label');
         this.append(this.dot);
         this.append(this.label);
-        this.setSource(name, colour);
+        this.setSource(textArg(name), optionalTextArg(colour));
     }
 
     setSource(name: string, colour: string | null): void {
