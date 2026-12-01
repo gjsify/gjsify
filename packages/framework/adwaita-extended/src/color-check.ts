@@ -3,6 +3,7 @@ import Gtk from 'gi://Gtk?version=4.0';
 
 import { ensureStyles } from './styles.js';
 import { Tint } from './tint.js';
+import { optionalTextArg, textArg } from './construct-args.js';
 
 /**
  * A round check button in an arbitrary source colour. It is a plain `Gtk.CheckButton`, so
@@ -15,11 +16,11 @@ export class ColorCheck extends Gtk.CheckButton {
 
     private readonly tint: Tint;
 
-    constructor(label: string, colour: string | null = null) {
-        super({ valign: Gtk.Align.CENTER, tooltipText: label });
+    constructor(label?: string, colour?: string | null) {
+        super({ valign: Gtk.Align.CENTER, tooltipText: textArg(label) });
         ensureStyles();
         this.add_css_class('selection-mode');
-        this.setAccessibleLabel(label);
+        this.setAccessibleLabel(textArg(label));
         this.tint = new Tint(
             this,
             'check',
@@ -29,7 +30,7 @@ export class ColorCheck extends Gtk.CheckButton {
                 `checkbutton.${cls} check { box-shadow: inset 0 0 0 2px ${c}; }` +
                 `checkbutton.${cls} check:checked { background-color: ${c}; box-shadow: none; color: white; }`,
         );
-        this.tint.set(colour);
+        this.tint.set(optionalTextArg(colour));
     }
 
     setColour(colour: string | null): void {

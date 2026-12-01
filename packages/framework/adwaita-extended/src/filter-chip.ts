@@ -4,6 +4,7 @@ import Gtk from 'gi://Gtk?version=4.0';
 import { _ } from './i18n.js';
 import { emitSignal } from './signals.js';
 import { ELLIPSIZE_END, ensureStyles } from './styles.js';
+import { textArg } from './construct-args.js';
 
 /**
  * One narrowing that is in force, as a pill with its own `⊗`:
@@ -28,7 +29,7 @@ export class FilterChip extends Gtk.Box {
         cssClasses: ['flat', 'circular'],
     });
 
-    constructor(text = '') {
+    constructor(text?: string) {
         super({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 4, valign: Gtk.Align.CENTER });
         ensureStyles();
         this.add_css_class('gjsify-filter-chip');
@@ -36,7 +37,7 @@ export class FilterChip extends Gtk.Box {
         this.append(this.caption);
         this.append(this.cross);
         this.cross.connect('clicked', () => emitSignal(this, 'removed'));
-        this.setLabel(text);
+        this.setLabel(textArg(text));
     }
 
     get text(): string {

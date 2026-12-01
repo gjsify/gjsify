@@ -12,6 +12,7 @@ import {
 import { _ } from './i18n.js';
 import { emitSignal } from './signals.js';
 import { ensureStyles } from './styles.js';
+import { textArg } from './construct-args.js';
 
 const ENTER_KEYS: ReadonlySet<number> = new Set([Gdk.KEY_Return, Gdk.KEY_KP_Enter, Gdk.KEY_ISO_Enter]);
 
@@ -88,7 +89,7 @@ export class ChatEntry extends Gtk.Box {
             emitSignal(this, 'changed');
         });
 
-        this.setPlaceholder(placeholder ?? _('Write a message'));
+        this.setPlaceholder(textArg(placeholder, _('Write a message')));
     }
 
     getText(): string {

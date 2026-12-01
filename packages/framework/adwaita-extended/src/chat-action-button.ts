@@ -29,7 +29,8 @@ export class ChatActionButton extends Gtk.Button {
         ensureStyles();
         this.add_css_class('circular');
         this.add_css_class('gjsify-chat-action');
-        if (action) this.setAction(action);
+        // A properties object from GtkBuilder is no action: it has no icon name.
+        if (typeof action?.iconName === 'string') this.setAction(action);
     }
 
     setAction(action: ChatAction): void {
