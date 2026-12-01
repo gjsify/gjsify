@@ -1,0 +1,116 @@
+using Gtk 4.0;
+
+// Four rows that share one left edge: day headers, the all-day strip, the scrolling grid and the
+// sideways scrollbar. `time-grid.ts` owns what is computed: the gutter width (`GUTTER_WIDTH`, which
+// the layout rules measure from), the size group that keeps the gutter aligned, the one horizontal
+// adjustment the three day rows share, the "All day" caption and the day contents.
+//
+// The three day rows (`header_days`, `strip_days`, `columns`) are homogeneous: a header, an
+// all-day bar and the column under it must share one edge, and a plain box sizes each child by
+// its own content, so a long title in the strip would push Monday's bar into Tuesday. Each ends
+// with a gap so the last day's items do not run into the window edge.
+template $GjsifyAdwTimeGrid: Gtk.Box {
+  orientation: vertical;
+  spacing: 0;
+  hexpand: true;
+  vexpand: true;
+
+  Gtk.Box {
+    orientation: horizontal;
+    spacing: 0;
+
+    Gtk.Box header_spacer {}
+
+    Gtk.ScrolledWindow header_scroller {
+      hscrollbar-policy: external;
+      vscrollbar-policy: never;
+      propagate-natural-height: true;
+      hexpand: true;
+
+      child: Gtk.Box header_days {
+        orientation: horizontal;
+        spacing: 0;
+        homogeneous: true;
+        hexpand: true;
+        margin-end: 6;
+      };
+    }
+  }
+
+  Gtk.Box {
+    orientation: horizontal;
+    spacing: 0;
+
+    styles [
+      "gjsify-time-strip",
+    ]
+
+    Gtk.Label strip_label {
+      xalign: 1;
+      valign: start;
+      margin-end: 6;
+      margin-top: 4;
+
+      styles [
+        "caption",
+        "dim-label",
+      ]
+    }
+
+    Gtk.ScrolledWindow strip_scroller {
+      hscrollbar-policy: external;
+      vscrollbar-policy: never;
+      propagate-natural-height: true;
+      hexpand: true;
+
+      child: Gtk.Box strip_days {
+        orientation: horizontal;
+        spacing: 0;
+        homogeneous: true;
+        hexpand: true;
+        margin-end: 6;
+      };
+    }
+  }
+
+  Gtk.ScrolledWindow scroller {
+    hscrollbar-policy: never;
+    vexpand: true;
+
+    child: Gtk.Box {
+      orientation: horizontal;
+      spacing: 0;
+
+      Gtk.Fixed gutter {}
+
+      Gtk.ScrolledWindow days_scroller {
+        hscrollbar-policy: external;
+        vscrollbar-policy: never;
+        propagate-natural-height: true;
+        hexpand: true;
+
+        child: Gtk.Box columns {
+          orientation: horizontal;
+          spacing: 0;
+          homogeneous: true;
+          hexpand: true;
+          margin-end: 6;
+        };
+      }
+    };
+  }
+
+  // The sideways scrollbar sits below the grid, not inside the scroller: inside, it would be under
+  // thirteen hours of grid and only appear once you had scrolled past them.
+  Gtk.Box {
+    orientation: horizontal;
+    spacing: 0;
+
+    Gtk.Box scroll_spacer {}
+
+    Gtk.Scrollbar hscrollbar {
+      orientation: horizontal;
+      hexpand: true;
+    }
+  }
+}

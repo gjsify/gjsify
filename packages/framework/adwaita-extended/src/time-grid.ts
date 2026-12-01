@@ -34,6 +34,8 @@ import {
     visibleRange,
 } from './time-grid-rules.js';
 
+import Template, { type Children, GTypeName, InternalChildren } from './time-grid.blp';
+
 /**
  * One to seven day columns over an hour gutter: the day, the week, or anything between.
  *
@@ -51,11 +53,18 @@ import {
  * from a click on free space, with a `YYYY-MM-DD` date and the minute of the day, snapped down to
  * a quarter of an hour.
  */
+// `extends Children` on a merged interface, never fields: GJS installs the internal children in
+// `registerClass`, and a field would shadow them with `undefined`.
+// oxlint-disable-next-line no-unsafe-declaration-merging -- intentional: GJS installs the internal children
+export interface TimeGrid extends Children {}
+
 export class TimeGrid extends Gtk.Box {
     static {
         GObject.registerClass(
             {
-                GTypeName: 'GjsifyAdwTimeGrid',
+                GTypeName,
+                Template,
+                InternalChildren,
                 Signals: {
                     'item-activated': { param_types: [GObject.TYPE_STRING] },
                     'slot-activated': { param_types: [GObject.TYPE_STRING, GObject.TYPE_INT] },
@@ -74,85 +83,40 @@ export class TimeGrid extends Gtk.Box {
     private todayKey: number | null = null;
     private nowMinute: number | null = null;
 
-    // The three day rows are homogeneous: a header, an all-day bar and the column under it must
-    // share one edge, and a plain box sizes each child by its own content instead — a long title in
-    // the strip would push Monday's bar into Tuesday.
-    private readonly headerDays = dayRow();
-    private readonly stripDays = dayRow();
-    private readonly columns = dayRow();
-
-    private readonly headerRow = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 0 });
-    private readonly stripRow = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 0 });
-    private readonly stripLabel = new Gtk.Label({
-        label: _('All day'),
-        widthRequest: GUTTER_WIDTH,
-        xalign: 1,
-        valign: Gtk.Align.START,
-    });
-    private readonly gutter = new Gtk.Fixed({ widthRequest: GUTTER_WIDTH });
-    private readonly body = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 0 });
-
-    // One scroller per axis, and the three horizontal ones share an adjustment: below
-    // {@link MIN_DAY_WIDTH} per day the columns scroll sideways, and the header and the strip have
-    // to travel with them or they would label the wrong days.
-    private readonly headerScroller = sideways();
-    private readonly stripScroller = sideways();
-    private readonly daysScroller = sideways();
-    private readonly scroller = new Gtk.ScrolledWindow({ hscrollbarPolicy: Gtk.PolicyType.NEVER, vexpand: true });
-    // The sideways scrollbar lives at the bottom of the widget, not inside the scroller: inside, it
-    // would sit under thirteen hours of grid and only appear once you had scrolled past them.
-    private readonly hscrollbar = new Gtk.Scrollbar({ orientation: Gtk.Orientation.HORIZONTAL, hexpand: true });
-    private readonly hscrollRow = new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 0 });
     /** An hour asked for before the scroller had a height; applied as soon as it has one. */
     private pendingHour: number | null = null;
 
     constructor() {
-        super({ orientation: Gtk.Orientation.VERTICAL, spacing: 0, hexpand: true, vexpand: true });
+        super();
         ensureStyles();
-        this.stripLabel.add_css_class('caption');
-        this.stripLabel.add_css_class('dim-label');
-        this.stripLabel.set_margin_end(6);
-        this.stripLabel.set_margin_top(4);
-        this.stripRow.add_css_class('gjsify-time-strip');
+        this._strip_label.set_label(_('All day'));
+        for (const spacer of [this._header_spacer, this._strip_label, this._scroll_spacer, this._gutter]) {
+            spacer.set_size_request(GUTTER_WIDTH, -1);
+        }
 
-        this.headerScroller.set_child(this.headerDays);
-        this.stripScroller.set_child(this.stripDays);
-        this.daysScroller.set_child(this.columns);
-        const sync = this.daysScroller.get_hadjustment();
-        this.headerScroller.set_hadjustment(sync);
-        this.stripScroller.set_hadjustment(sync);
-        this.hscrollbar.set_adjustment(sync);
-        const follow = (): void => this.hscrollbar.set_visible(sync.get_upper() > sync.get_page_size() + 1);
+        // One scroller per axis, and the three horizontal ones share an adjustment: below
+        // {@link MIN_DAY_WIDTH} per day the columns scroll sideways, and the header and the strip
+        // have to travel with them or they would label the wrong days.
+        const sync = this._days_scroller.get_hadjustment();
+        this._header_scroller.set_hadjustment(sync);
+        this._strip_scroller.set_hadjustment(sync);
+        this._hscrollbar.set_adjustment(sync);
+        const follow = (): void => this._hscrollbar.set_visible(sync.get_upper() > sync.get_page_size() + 1);
         sync.connect('changed', follow);
         follow();
 
-        const headerSpacer = new Gtk.Box({ widthRequest: GUTTER_WIDTH });
-        const scrollSpacer = new Gtk.Box({ widthRequest: GUTTER_WIDTH });
-        this.headerRow.append(headerSpacer);
-        this.headerRow.append(this.headerScroller);
-        this.stripRow.append(this.stripLabel);
-        this.stripRow.append(this.stripScroller);
-        this.hscrollRow.append(scrollSpacer);
-        this.hscrollRow.append(this.hscrollbar);
         // The strip label is the widest thing in the gutter in some languages ("Ganztägig"); the size
         // group lets the gutter grow to it everywhere at once, so the four rows stay aligned.
         const gutterWidth = new Gtk.SizeGroup({ mode: Gtk.SizeGroupMode.HORIZONTAL });
-        for (const widget of [headerSpacer, this.stripLabel, scrollSpacer, this.gutter]) gutterWidth.add_widget(widget);
-        // A gap after the last day, so its items do not run into the edge of the window.
-        for (const row of [this.headerDays, this.stripDays, this.columns]) row.set_margin_end(6);
-        this.body.append(this.gutter);
-        this.body.append(this.daysScroller);
-        this.scroller.set_child(this.body);
-        this.scroller.get_vadjustment().connect('notify::page-size', () => {
+        for (const widget of [this._header_spacer, this._strip_label, this._scroll_spacer, this._gutter]) {
+            gutterWidth.add_widget(widget);
+        }
+        this._scroller.get_vadjustment().connect('notify::page-size', () => {
             if (this.pendingHour === null) return;
             const hour = this.pendingHour;
             this.pendingHour = null;
             this.scrollToHour(hour);
         });
-        this.append(this.headerRow);
-        this.append(this.stripRow);
-        this.append(this.scroller);
-        this.append(this.hscrollRow);
         this.refresh();
     }
 
@@ -217,7 +181,7 @@ export class TimeGrid extends Gtk.Box {
      * the top — so an hour asked for that early is kept and applied once the scroller is measured.
      */
     scrollToHour(hour: number): void {
-        const adjustment = this.scroller.get_vadjustment();
+        const adjustment = this._scroller.get_vadjustment();
         const viewport = adjustment.get_page_size();
         if (viewport <= 0) {
             this.pendingHour = hour;
@@ -236,10 +200,10 @@ export class TimeGrid extends Gtk.Box {
         });
         const height = gridHeight(this.startHour, this.endHour);
 
-        clear(this.headerDays);
-        clear(this.stripDays);
-        clear(this.columns);
-        clearFixed(this.gutter);
+        clear(this._header_days);
+        clear(this._strip_days);
+        clear(this._columns);
+        clearFixed(this._gutter);
 
         for (let hour = this.startHour; hour < this.endHour; hour++) {
             const label = new Gtk.Label({
@@ -250,15 +214,15 @@ export class TimeGrid extends Gtk.Box {
             label.add_css_class('caption');
             label.add_css_class('dim-label');
             label.add_css_class('numeric');
-            this.gutter.put(label, 0, offsetForMinute(hour * 60, this.startHour) - 1);
+            this._gutter.put(label, 0, offsetForMinute(hour * 60, this.startHour) - 1);
         }
-        this.gutter.set_size_request(GUTTER_WIDTH, height);
+        this._gutter.set_size_request(GUTTER_WIDTH, height);
 
         for (let index = 0; index < this.dayCount; index++) {
             const date = dateFromDayNumber(start + index);
-            this.headerDays.append(this.buildHeader(date));
-            this.stripDays.append(this.buildStrip(date));
-            this.columns.append(this.buildColumn(date, days[index], height, index > 0));
+            this._header_days.append(this.buildHeader(date));
+            this._strip_days.append(this.buildStrip(date));
+            this._columns.append(this.buildColumn(date, days[index], height, index > 0));
         }
     }
 
@@ -398,25 +362,6 @@ export class TimeGrid extends Gtk.Box {
 function today(): LocalDate {
     const now = new Date();
     return { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() };
-}
-
-/** One cell per day, every cell the same width — the row header, strip and columns all use it. */
-function dayRow(): Gtk.Box {
-    return new Gtk.Box({ orientation: Gtk.Orientation.HORIZONTAL, spacing: 0, homogeneous: true, hexpand: true });
-}
-
-/**
- * A scroller that only ever moves sideways. It reports its child's natural height so the header
- * and the strip keep the height of what is in them, and it shows no scrollbar of its own — the
- * three share one, below the grid.
- */
-function sideways(): Gtk.ScrolledWindow {
-    return new Gtk.ScrolledWindow({
-        hscrollbarPolicy: Gtk.PolicyType.EXTERNAL,
-        vscrollbarPolicy: Gtk.PolicyType.NEVER,
-        propagateNaturalHeight: true,
-        hexpand: true,
-    });
 }
 
 /** A full-width line at `top` px, out of the way of the pointer so it never eats a slot click. */
