@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.64.61](https://github.com/gjsify/gjsify/compare/v0.64.60...v0.64.61) (2026-12-02)
+
+### Features
+
+* **pim:** mark EDS lists kept on this computer ([#2767](https://github.com/gjsify/gjsify/issues/2767)) ([a456c96](https://github.com/gjsify/gjsify/commit/a456c965d067ca7239345fb9b5e76b8e75ecf595))
+* **ship:** emit and extract the AI disclosure ([#2760](https://github.com/gjsify/gjsify/issues/2760)) ([8d5f83c](https://github.com/gjsify/gjsify/commit/8d5f83c60a8c3d2c03428cdbce40c90ab8a06997)), closes [#2759](https://github.com/gjsify/gjsify/issues/2759)
+* **site:** show how much AI built the app ([#2759](https://github.com/gjsify/gjsify/issues/2759)) ([569dfe3](https://github.com/gjsify/gjsify/commit/569dfe38b1f9eac4488d6a12ba77bdd3589d2b16))
+
+### Bug Fixes
+
+* **adwaita-extended:** forward card ids, not emitters ([#2766](https://github.com/gjsify/gjsify/issues/2766)) ([97dddf1](https://github.com/gjsify/gjsify/commit/97dddf1286d3bc4d1af0e582edeb1de6c0401454))
+* **cli:** unlink removes dangling links ([#2758](https://github.com/gjsify/gjsify/issues/2758)) ([af3973b](https://github.com/gjsify/gjsify/commit/af3973b73fac2e24bfb01406fe7f02b63d009163))
+
+### Documentation
+
+* **blueprint:** record what stays code-built ([#2776](https://github.com/gjsify/gjsify/issues/2776)) ([0f5550f](https://github.com/gjsify/gjsify/commit/0f5550f882f9549f2e5153537ea0aee03fd538db)), closes [#2769](https://github.com/gjsify/gjsify/issues/2769) [#2771](https://github.com/gjsify/gjsify/issues/2771) [#2773](https://github.com/gjsify/gjsify/issues/2773) [#2774](https://github.com/gjsify/gjsify/issues/2774) [#2772](https://github.com/gjsify/gjsify/issues/2772)
+
+### Code Refactoring
+
+* **adwaita-extended:** board card as Blueprint ([#2769](https://github.com/gjsify/gjsify/issues/2769)) ([88f01ed](https://github.com/gjsify/gjsify/commit/88f01ede6836c56500db49391273d1cacdc93799)), closes [#2768](https://github.com/gjsify/gjsify/issues/2768)
+* **adwaita-extended:** board column as Blueprint ([#2771](https://github.com/gjsify/gjsify/issues/2771)) ([84c5b75](https://github.com/gjsify/gjsify/commit/84c5b75e574c9e44a757191cc757a6e8e6b3db96)), closes [#2769](https://github.com/gjsify/gjsify/issues/2769) [#2768](https://github.com/gjsify/gjsify/issues/2768)
+* **adwaita-extended:** composer bar as Blueprint ([#2773](https://github.com/gjsify/gjsify/issues/2773)) ([55b715c](https://github.com/gjsify/gjsify/commit/55b715cfcbba2bad0239a40ca39df046831c3569)), closes [#2771](https://github.com/gjsify/gjsify/issues/2771) [#2772](https://github.com/gjsify/gjsify/issues/2772) [#2771](https://github.com/gjsify/gjsify/issues/2771)
+* **adwaita-extended:** time grid as Blueprint ([#2774](https://github.com/gjsify/gjsify/issues/2774)) ([4e82d7c](https://github.com/gjsify/gjsify/commit/4e82d7cf0ac134ddb1bf046f8efce6f44d117d71)), closes [#2773](https://github.com/gjsify/gjsify/issues/2773)
+
+### Maintenance
+
+* update native prebuilds [skip ci] ([98cca5e](https://github.com/gjsify/gjsify/commit/98cca5ed2b8c4f416035a82b1c806d934d6055e8))
+
+### Tests
+
+* **adwaita-extended:** cover the rule modules ([#2768](https://github.com/gjsify/gjsify/issues/2768)) ([f3eb3f1](https://github.com/gjsify/gjsify/commit/f3eb3f15e5f9449eed047cbeef35ebba9b68375b))
+
 ## [0.64.60](https://github.com/gjsify/gjsify/compare/v0.64.59...v0.64.60) (2026-11-24)
 
 ### Bug Fixes
