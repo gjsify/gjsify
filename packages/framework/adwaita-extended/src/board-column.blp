@@ -1,0 +1,69 @@
+using Gtk 4.0;
+
+// The column's frame. The cards are data and are added by `board-column.ts`, and so are the
+// "No cards" caption (the library's gettext domain is not the app's) and the card spacing,
+// which `board-rules.ts` owns because drop positions are computed from it.
+template $GjsifyAdwBoardColumn: Gtk.Box {
+  orientation: vertical;
+  spacing: 0;
+  vexpand: true;
+  hexpand: true;
+
+  styles [
+    "gjsify-board-column",
+  ]
+
+  Gtk.Box {
+    orientation: horizontal;
+    spacing: 8;
+    margin-start: 12;
+    margin-end: 12;
+    margin-top: 10;
+    margin-bottom: 6;
+
+    Gtk.Label title_label {
+      xalign: 0;
+      hexpand: true;
+      ellipsize: end;
+      single-line-mode: true;
+
+      styles [
+        "heading",
+      ]
+    }
+
+    Gtk.Label count {
+      valign: center;
+
+      styles [
+        "caption-heading",
+        "numeric",
+        "dim-label",
+      ]
+    }
+  }
+
+  Gtk.ScrolledWindow {
+    hscrollbar-policy: never;
+    vexpand: true;
+    propagate-natural-height: false;
+
+    child: Gtk.Box list {
+      orientation: vertical;
+      valign: start;
+      margin-start: 8;
+      margin-end: 8;
+      margin-bottom: 8;
+
+      Gtk.Label empty {
+        vexpand: false;
+        margin-top: 24;
+        margin-bottom: 24;
+
+        styles [
+          "dim-label",
+        ]
+      }
+    };
+  }
+}

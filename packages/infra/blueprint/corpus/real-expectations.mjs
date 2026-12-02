@@ -875,7 +875,7 @@ export const REAL_EXPECTATIONS = [
             ],
         },
         lost: [],
-        note: 'The three `templates/*/src/main-window.blp` differ in one string, so this tree is also the next two with the title changed. Three entries, one shape: a parser that passes here passes all three, and the fifty-three probes are fewer than thirty-four distinct probes.',
+        note: 'The three `templates/*/src/main-window.blp` differ in one string, so this tree is also the next two with the title changed. Three entries, one shape: a parser that passes here passes all three, and the fifty-four probes are fewer than thirty-four distinct probes.',
     },
     {
         file: 'templates/adw-game/src/main-window.blp',
@@ -2602,5 +2602,75 @@ export const REAL_EXPECTATIONS = [
             },
         ],
         note: "The kanban card of `@gjsify/adwaita-extended`, the first template there: a `Gtk.Button` whose child is the card's fixed frame. Two of its nodes are this package's own classes (`$GjsifyAdwSourceBadge`, `$GjsifyAdwDueChip`), so `extern` children sit inside a template next to plain Gtk ones. Labels and avatars are empty boxes here; their contents are data and are added in TypeScript, as are the only caption (the lock's tooltip), because the library's gettext domain is not the app's.",
+    },
+    {
+        file: 'packages/framework/adwaita-extended/src/board-column.blp',
+        node: {
+            tag: 'GtkBox',
+            template: 'GjsifyAdwBoardColumn',
+            props: { orientation: 'vertical', spacing: 0, vexpand: true, hexpand: true },
+            styleClasses: ['gjsify-board-column'],
+            children: [
+                {
+                    tag: 'GtkBox',
+                    props: {
+                        orientation: 'horizontal',
+                        spacing: 8,
+                        'margin-start': 12,
+                        'margin-end': 12,
+                        'margin-top': 10,
+                        'margin-bottom': 6,
+                    },
+                    children: [
+                        {
+                            tag: 'GtkLabel',
+                            id: 'title_label',
+                            props: { xalign: 0, hexpand: true, ellipsize: 'end', 'single-line-mode': true },
+                            styleClasses: ['heading'],
+                        },
+                        {
+                            tag: 'GtkLabel',
+                            id: 'count',
+                            props: { valign: 'center' },
+                            styleClasses: ['caption-heading', 'numeric', 'dim-label'],
+                        },
+                    ],
+                },
+                {
+                    tag: 'GtkScrolledWindow',
+                    props: { 'hscrollbar-policy': 'never', vexpand: true, 'propagate-natural-height': false },
+                    children: [
+                        {
+                            tag: 'GtkBox',
+                            id: 'list',
+                            slot: 'child',
+                            props: {
+                                orientation: 'vertical',
+                                valign: 'start',
+                                'margin-start': 8,
+                                'margin-end': 8,
+                                'margin-bottom': 8,
+                            },
+                            children: [
+                                {
+                                    tag: 'GtkLabel',
+                                    id: 'empty',
+                                    props: { vexpand: false, 'margin-top': 24, 'margin-bottom': 24 },
+                                    styleClasses: ['dim-label'],
+                                },
+                            ],
+                        },
+                    ],
+                },
+            ],
+        },
+        lost: [
+            {
+                kind: 'comment',
+                line: 3,
+                detail: 'three comment lines saying which parts are data or captions set in TypeScript, and why the card spacing is owned by `board-rules.ts`; neither exit carries them',
+            },
+        ],
+        note: "The kanban column of `@gjsify/adwaita-extended`, the second template there. The card list sits in a `child:` property of a `Gtk.ScrolledWindow` and still carries an id, so the template reaches an internal child through an object-valued property. The list's `spacing` is deliberately absent: `board-rules.ts` computes drop positions from it, so TypeScript sets it from that one constant rather than the template restating the number.",
     },
 ];
