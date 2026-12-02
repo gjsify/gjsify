@@ -27,6 +27,9 @@ package's entire job.
 sherpa-onnx's own Apache-2.0, several forbid redistribution, and the smallest useful one
 is larger than this library. Every class takes its files from the caller.
 
+A fourth engine, the **keyword spotter**, and the Silero detector's end-of-turn default
+(700 ms) serve hands-free turns: see [Wake word and hands-free turns](#wake-word-and-hands-free-turns).
+
 Recognizers are **transducer-only** (encoder + decoder + joiner + tokens). Whisper is a
 different model layout with a different config struct and belongs in a separate
 `@gjsify/whisper-native`, not in a `model_type` switch here.
@@ -116,6 +119,48 @@ Loading is `loadOptionalNativeModule` from `@gjsify/utils/core`: absent is an an
 the cause in `getLoadError()`. It resolves through `imports.gi.*` rather than a static
 `gi://` import on purpose — a static specifier is resolved during ESM linking, before
 `GI_TYPELIB_PATH` is set, so the prebuild would be invisible to it.
+
+## Wake word and hands-free turns
+
+Step 1 of [Lotsman ADR 0012](https://github.com/JumpLink/lotsman/blob/main/docs/adr/0012-wake-word-and-hands-free-turns.md).
+A typed streaming layer sits over the native `KeywordSpotter` and `Vad`:
+
+```ts
+import { createKeywordSpotter, createSpeechSegmenter, kwsModelFromDir } from '@gjsify/sherpa-native';
+
+const wake = createKeywordSpotter({
+    ...kwsModelFromDir('/path/to/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01'),
+    keywords: ['hey computer', { phrase: 'light up', boost: 1.5, threshold: 0.2, name: 'light_up' }],
+});
+wake.on('keyword', ({ keyword, time }) => { /* ... */ });
+wake.accept(samples);                 // Float32Array, mono, 16 kHz, any length
+wake.setKeywords(['hello world']);    // at runtime; re-opens the small model
+wake.reset(); wake.close();
+
+const turns = createSpeechSegmenter({ model: '/path/to/silero_vad_v5.onnx' });
+turns.on('speech-start', ({ time }) => { /* ... */ });
+turns.on('speech-end', ({ start, end, samples }) => { /* ... */ });
+turns.accept(samples); turns.flush();
+```
+
+- Keyword text is split into the model's sentencepiece pieces in TypeScript
+  (`src/ts/keywords.ts`: Viterbi over the scores in `bpe.model`, restricted to `tokens.txt`).
+  The native class itself takes the already-tokenised sherpa-onnx keyword format
+  (`▁HE LL O ▁WORLD :boost #threshold @name`); a `@name` cannot contain spaces.
+- The spotter resets its stream after each hit, so the same word can fire again.
+  `time` is the stream position in seconds when the hit was decided (the live edge).
+- VAD defaults: 512-sample windows, 700 ms of quiet ends a segment, speech under 250 ms is
+  not a segment, and sherpa-onnx starts each segment ~314 ms before confirmation (preroll).
+  `@gjsify/vad` passes its own 300 ms and is unaffected.
+- Hotwords for Parakeet: `OnlineRecognizer.open` / `OfflineRecognizer.open` take a
+  `bpe_vocab` property (the model's `bpe.vocab`); when set, `modeling_unit` is `bpe`.
+
+Models (never bundled; download yourself):
+
+| model | files | licence |
+|---|---|---|
+| [`sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01`](https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2) (17 MB, English) | `encoder/decoder/joiner-*.onnx`, `tokens.txt`, `bpe.model` | Apache-2.0 |
+| [`silero_vad.onnx` v5](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx) | one file | MIT |
 
 ## Building
 
@@ -285,6 +330,12 @@ gjsify workspace @gjsify/sherpa-native run test:meson
   `~/.cache/gjsify/speech-models/silero_vad_v5.onnx` or named by
   `GJSIFY_SHERPA_VAD_MODEL`, so it is a regression guard where a model exists and silent
   where one does not.
+
+- `kws-model-gjs` — keyword spotter and VAD segments on the KWS model's own `test_wavs`
+  (file-only): fires on `0.wav` ("light up"), not on `1.wav` for that keyword, reports
+  "lovely child" and "forever" from `1.wav`, swaps keywords at runtime, and splits two
+  utterances around pauses into two segments while a 120 ms blip yields none. Exits **77**
+  without `GJSIFY_SHERPA_KWS_MODEL` (the unpacked model directory) or the Silero model.
 
 **Nothing in the suite downloads a model.** What that costs in coverage, stated plainly:
 the detector is exercised against real weights wherever a model is cached, and has been

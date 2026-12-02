@@ -415,6 +415,7 @@ shim = static_library('gjsify-sherpa-shim', 'src/c/gjsify-sherpa-shim.c',
 sources = files(
     'src/vala/sherpa.vala',
     'src/vala/vad.vala',
+    'src/vala/keyword-spotter.vala',
     'src/vala/online-recognizer.vala',
     'src/vala/offline-recognizer.vala',
 )
@@ -567,5 +568,12 @@ if gjs.found()
          args: ['-m', files('test/vad-model.gjs.js')],
          depends: gjs_depends,
          timeout: 180,
+         env: gjs_env)
+
+    # Wake word + VAD segments on test WAVs; SKIPs (77) without the models.
+    test('kws-model-gjs', gjs,
+         args: ['-m', files('test/kws-model.gjs.js')],
+         depends: gjs_depends,
+         timeout: 300,
          env: gjs_env)
 endif
