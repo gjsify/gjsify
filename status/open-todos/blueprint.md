@@ -42,8 +42,8 @@ the `@girs` 5.3.0 bump, and again on each of the
 eleven constructs that closed the subset, and once more against the PUBLISHED `@girs` 5.4.0
 rather than a local build — **95 of 95** in `tests/samples` and **272 of 273** wild, 0 silently
 wrong, the one remainder being a deliberately invalid fixture the oracle refuses too:
-58 rule files and 54
-reality probes, all 112 goldens byte-equal, `SHADOW_DIVERGENCES` empty, and 21 refused `.blp` each
+58 rule files and 55
+reality probes, all 113 goldens byte-equal, `SHADOW_DIVERGENCES` empty, and 21 refused `.blp` each
 naming their construct, their file and their line. The refusal count went DOWN by four and that
 is the shape of this change: a fixture pinning a construct the parser now reads is a fixture
 that has to be retired, and the corpus check is what says so. Those four are held to the tree by
@@ -199,7 +199,7 @@ the same shape and clause 7 already calls it a scoping decision rather than a de
 deletion list is a completion test: these two are the unchecked boxes.
 
 One thing the corpus settled that the ADR's mapping table did not have: more construct classes
-fall outside `SharedNode` than the census of the fifty-four real files found, and the translatable
+fall outside `SharedNode` than the census of the fifty-five real files found, and the translatable
 marker is the one that costs — a caption parsed into a plain string loses exactly the attribute
 ADR 0033 prefers a template for. The per-kind count is below, under "Inverting the Blueprint
 projection needs the GIR", and is not repeated here.
@@ -579,3 +579,22 @@ NativeScript) exist for few widgets, so a `signal` or `bind` on any other widget
 NativeScript has no accessibility-reference door for a relation such as `labelled-by`; and `menu`
 is a loss too and needs its own ADR for the item shape (a menu is a tree, the carried fields are
 flat) before either port can declare it.
+
+### A JS template widget cannot be subclassed in JS — `SwipeRow` stays code-built
+
+`@gjsify/adwaita-extended`'s `TaskRow extends SwipeRow` blocked moving `SwipeRow` to a template.
+Three GJS facts (1.86 sources), each tried in turn:
+
+- `Template` and `InternalChildren` live on static fields, so the subclass inherits them and
+  `registerClass` sets the parent's XML on the subclass type, which GtkBuilder refuses
+  ("Parsed template definition for type 'GjsifyAdwSwipeRow', expected type 'GjsifyAdwTaskRow'").
+- Clearing them (`Template: undefined`) avoids that, but the JS `_instance_init` that calls
+  `init_template` runs only at the MOST-DERIVED stage (`gi/gobject.cpp`, `gjs_object_custom_init`:
+  "This is not the most derived instance_init function … return"). GTK reads the template from the
+  class of the running stage, so the parent's template is never built.
+- `_child` fields are assigned only for `this.constructor` (`modules/core/overrides/Gtk.js`,
+  `Gtk.Widget.prototype._init`), so even a built parent tree would leave the subclass without them.
+
+So a template class may be subclassed in JS only if the subclass carries the full template itself.
+Until GJS runs the JS init per stage, a widget with JS subclasses stays code-built; `SwipeRow` is
+the one in this tree.

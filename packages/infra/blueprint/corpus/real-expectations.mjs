@@ -875,7 +875,7 @@ export const REAL_EXPECTATIONS = [
             ],
         },
         lost: [],
-        note: 'The three `templates/*/src/main-window.blp` differ in one string, so this tree is also the next two with the title changed. Three entries, one shape: a parser that passes here passes all three, and the fifty-four probes are fewer than thirty-four distinct probes.',
+        note: 'The three `templates/*/src/main-window.blp` differ in one string, so this tree is also the next two with the title changed. Three entries, one shape: a parser that passes here passes all three, and the fifty-five probes are fewer than thirty-four distinct probes.',
     },
     {
         file: 'templates/adw-game/src/main-window.blp',
@@ -2672,5 +2672,48 @@ export const REAL_EXPECTATIONS = [
             },
         ],
         note: "The kanban column of `@gjsify/adwaita-extended`, the second template there. The card list sits in a `child:` property of a `Gtk.ScrolledWindow` and still carries an id, so the template reaches an internal child through an object-valued property. The list's `spacing` is deliberately absent: `board-rules.ts` computes drop positions from it, so TypeScript sets it from that one constant rather than the template restating the number.",
+    },
+    {
+        file: 'packages/framework/adwaita-extended/src/composer-bar.blp',
+        node: {
+            tag: 'GtkBox',
+            template: 'GjsifyAdwComposerBar',
+            props: { orientation: 'vertical', spacing: 2 },
+            styleClasses: ['gjsify-composer-bar'],
+            children: [
+                {
+                    tag: 'GtkBox',
+                    props: { orientation: 'horizontal', spacing: 4 },
+                    children: [
+                        {
+                            tag: 'GtkBox',
+                            id: 'start',
+                            props: { orientation: 'horizontal', spacing: 2, valign: 'end' },
+                        },
+                        { tag: 'GjsifyAdwChatEntry', extern: true, id: 'entry' },
+                        {
+                            tag: 'GtkBox',
+                            id: 'end',
+                            props: { orientation: 'horizontal', spacing: 2, valign: 'end' },
+                        },
+                        { tag: 'GjsifyAdwChatActionButton', extern: true, id: 'action_button' },
+                    ],
+                },
+                {
+                    tag: 'GtkLabel',
+                    id: 'status_label',
+                    props: { xalign: 0, wrap: true, visible: false, 'margin-start': 6, 'margin-end': 6 },
+                    styleClasses: ['gjsify-composer-status', 'caption'],
+                },
+            ],
+        },
+        lost: [
+            {
+                kind: 'comment',
+                line: 3,
+                detail: 'three comment lines saying the bar only arranges and why slots and button sit on the bottom line; neither exit carries them',
+            },
+        ],
+        note: "The chat composer of `@gjsify/adwaita-extended`. Two of the four row children are the package's own classes with empty bodies (`$GjsifyAdwChatEntry entry {}`), so an `extern` node can be a bare leaf with an id and nothing else, and the widget exposes them through typed getters because the sidecar can only name them `GObject.Object`.",
     },
 ];

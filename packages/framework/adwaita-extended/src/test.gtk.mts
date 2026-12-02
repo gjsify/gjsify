@@ -5,5 +5,6 @@ import { run } from '@gjsify/unit';
 import boardCardSuite from './board-card.spec.js';
 import boardColumnSuite from './board-column.spec.js';
 import boardSignalsSuite from './board-signals.spec.js';
+import composerBarSuite from './composer-bar.spec.js';
 
-run({ boardCardSuite, boardColumnSuite, boardSignalsSuite });
+run({ boardCardSuite, boardColumnSuite, boardSignalsSuite, composerBarSuite });
