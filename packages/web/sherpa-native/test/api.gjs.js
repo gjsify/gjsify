@@ -61,8 +61,8 @@ check('Vad construct properties', () => {
     const vad = new GjsifySherpa.Vad({ model: '/nonexistent/silero_vad.onnx' });
     assert(vad.model === '/nonexistent/silero_vad.onnx', `model was ${vad.model}`);
     assert(
-        Math.abs(vad.min_silence_duration - 0.3) < 1e-6,
-        `min-silence-duration defaulted to ${vad.min_silence_duration}, not 0.3`,
+        Math.abs(vad.min_silence_duration - 0.7) < 1e-6,
+        `min-silence-duration defaulted to ${vad.min_silence_duration}, not 0.7`,
     );
     assert(vad.sample_rate === 16000, `sample-rate defaulted to ${vad.sample_rate}`);
     assert(vad.is_open === false, 'a fresh Vad reported itself open');

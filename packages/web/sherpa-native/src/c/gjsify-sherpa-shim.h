@@ -158,6 +158,7 @@ GjsifySherpaShimOnline *gjsify_sherpa_shim_online_open (const char *encoder,
                                                         const char *joiner,
                                                         const char *tokens,
                                                         const char *model_type,
+                                                        const char *bpe_vocab,
                                                         const char *provider,
                                                         int32_t num_threads,
                                                         const char *decoding_method,
@@ -220,6 +221,7 @@ GjsifySherpaShimOffline *gjsify_sherpa_shim_offline_open (const char *encoder,
                                                           const char *joiner,
                                                           const char *tokens,
                                                           const char *model_type,
+                                                          const char *bpe_vocab,
                                                           const char *provider,
                                                           int32_t num_threads,
                                                           const char *decoding_method,
@@ -251,6 +253,58 @@ char *gjsify_sherpa_shim_offline_stream_text (GjsifySherpaShimOfflineStream *str
 
 /** The full result as JSON. Caller frees. */
 char *gjsify_sherpa_shim_offline_stream_json (GjsifySherpaShimOfflineStream *stream);
+
+/* ------------------------------------------------------------------------- */
+/* Keyword spotter                                                           */
+/* ------------------------------------------------------------------------- */
+
+typedef struct _GjsifySherpaShimKws GjsifySherpaShimKws;
+
+/**
+ * Open a streaming keyword spotter (a small online transducer).
+ *
+ * @keywords is the keyword set in sherpa-onnx's file format, ALREADY encoded
+ * into the model's tokens, one keyword per line:
+ * `▁HE LL O ▁WORLD :1.5 #0.35 @HELLO WORLD` (`:` boost, `#` threshold, `@`
+ * the name reported on a hit). It must be non-empty. @provider may be NULL.
+ */
+GjsifySherpaShimKws *gjsify_sherpa_shim_kws_open (const char *encoder,
+                                                  const char *decoder,
+                                                  const char *joiner,
+                                                  const char *tokens,
+                                                  const char *keywords,
+                                                  const char *provider,
+                                                  float keywords_score,
+                                                  float keywords_threshold,
+                                                  int32_t max_active_paths,
+                                                  int32_t num_trailing_blanks,
+                                                  int32_t num_threads,
+                                                  int32_t sample_rate,
+                                                  int32_t feature_dim,
+                                                  int32_t debug);
+
+void gjsify_sherpa_shim_kws_close (GjsifySherpaShimKws *kws);
+
+/**
+ * Feed @n mono float samples in [-1, 1] at the open sample rate.
+ *
+ * Decodes everything that became ready and QUEUES each detection; the stream
+ * is reset after a hit, as sherpa-onnx's own example does, so the same word
+ * can fire again.
+ */
+void gjsify_sherpa_shim_kws_accept (GjsifySherpaShimKws *kws,
+                                    const float *samples,
+                                    int32_t n);
+
+/** Drop the decoder state and every queued detection. */
+void gjsify_sherpa_shim_kws_reset (GjsifySherpaShimKws *kws);
+
+/**
+ * Pop the oldest queued detection. Returns the keyword's name (caller frees)
+ * and sets @time_seconds to the stream position, in seconds of audio fed, at
+ * which it was decided. NULL when none is queued.
+ */
+char *gjsify_sherpa_shim_kws_next (GjsifySherpaShimKws *kws, double *time_seconds);
 
 #ifdef __cplusplus
 }
