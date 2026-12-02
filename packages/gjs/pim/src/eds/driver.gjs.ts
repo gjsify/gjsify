@@ -17,6 +17,7 @@ import { BackendError } from '../errors.js';
 import { _, fmt } from '../i18n.js';
 import type { CalendarInfo, ItemKind, RawItem } from '../types.js';
 
+import { createClientCache } from './client-cache.js';
 import { goaAccountId, isOnThisComputer } from './goa.js';
 import { edsError, isBackendFailure, unwrapList, unwrapResult } from './errors.js';
 import { cal, eds } from './libs.gjs.js';
@@ -40,7 +41,9 @@ async function boundary<T>(label: string, fn: () => Promise<T>): Promise<T> {
 
 export function createEdsBackend(): CalendarBackend {
     let registry: EDataServer.SourceRegistry | null = null;
-    const clients = new Map<string, Promise<ECal.Client>>();
+    const clients = createClientCache<ECal.Client>((client, onDead) => {
+        client.connect('backend-died', onDead);
+    });
 
     async function getRegistry(): Promise<EDataServer.SourceRegistry> {
         if (!registry) {
@@ -75,10 +78,8 @@ export function createEdsBackend(): CalendarBackend {
     }
 
     function connect(src: EDataServer.Source, kind: ItemKind): Promise<ECal.Client> {
-        const key = `${kind}:${src.get_uid()}`;
-        let pending = clients.get(key);
-        if (!pending) {
-            pending = cal.get().then(
+        return clients.get(`${kind}:${src.get_uid()}`, () =>
+            cal.get().then(
                 ({ ECal: lib }) =>
                     new Promise<ECal.Client>((resolve, reject) => {
                         const type = kind === 'event' ? lib.ClientSourceType.EVENTS : lib.ClientSourceType.TASKS;
@@ -92,12 +93,8 @@ export function createEdsBackend(): CalendarBackend {
                             }
                         });
                     }),
-            );
-            // A failed connect must not be cached: EDS may come up a moment later.
-            pending.catch(() => clients.delete(key));
-            clients.set(key, pending);
-        }
-        return pending;
+            ),
+        );
     }
 
     async function query(client: ECal.Client, sexp: string): Promise<string[]> {
