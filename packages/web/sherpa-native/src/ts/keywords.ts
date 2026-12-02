@@ -110,7 +110,7 @@ export function createKeywordEncoder(scores: Map<string, number>, pieces: Set<st
 
     const encodeWord = (word: string): string[] => {
         const chars = [...MARK + word];
-        const best: Array<{ score: number; pieces: string[] } | null> = new Array(chars.length + 1).fill(null);
+        const best: Array<{ score: number; pieces: string[] } | null> = Array.from({ length: chars.length + 1 }, () => null);
         best[0] = { score: 0, pieces: [] };
         for (let from = 0; from < chars.length; from++) {
             const head = best[from];

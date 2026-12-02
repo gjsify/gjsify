@@ -35,7 +35,7 @@ class Emitter<Events extends Record<string, unknown>> {
     }
 
     protected emit<K extends keyof Events>(type: K, event: Events[K]): void {
-        for (const handler of [...(this.handlers[type] ?? [])]) handler(event);
+        for (const handler of (this.handlers[type] ?? []).slice()) handler(event);
     }
 }
 
