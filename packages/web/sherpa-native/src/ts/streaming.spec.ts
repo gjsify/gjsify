@@ -18,15 +18,26 @@ class FakeKeywordSpotter {
         this.keywords = props.keywords as string;
         FakeKeywordSpotter.last = this;
     }
-    open() { this.calls.push('open'); }
-    accept(_s: Float32Array) { this.calls.push('accept'); }
+    open() {
+        this.calls.push('open');
+    }
+    accept(_s: Float32Array) {
+        this.calls.push('accept');
+    }
     next_detection(): [boolean, string, number] {
         const hit = this.queue.shift();
         return hit ? [true, hit[0], hit[1]] : [false, '', 0];
     }
-    replace_keywords(k: string) { this.keywords = k; this.calls.push('replace'); }
-    reset() { this.calls.push('reset'); }
-    close() { this.calls.push('close'); }
+    replace_keywords(k: string) {
+        this.keywords = k;
+        this.calls.push('replace');
+    }
+    reset() {
+        this.calls.push('reset');
+    }
+    close() {
+        this.calls.push('close');
+    }
 }
 
 class FakeVad {
@@ -39,16 +50,28 @@ class FakeVad {
         this.props = props;
         FakeVad.last = this;
     }
-    open() { this.calls.push('open'); }
-    accept(_s: Float32Array) { this.calls.push('accept'); }
-    flush() { this.calls.push('flush'); }
-    is_speech() { return this.speech; }
+    open() {
+        this.calls.push('open');
+    }
+    accept(_s: Float32Array) {
+        this.calls.push('accept');
+    }
+    flush() {
+        this.calls.push('flush');
+    }
+    is_speech() {
+        return this.speech;
+    }
     next_segment(): [boolean, Float32Array, number] {
         const s = this.segments.shift();
         return s ? [true, s[0], s[1]] : [false, new Float32Array(0), 0];
     }
-    reset() { this.calls.push('reset'); }
-    close() { this.calls.push('close'); }
+    reset() {
+        this.calls.push('reset');
+    }
+    close() {
+        this.calls.push('close');
+    }
 }
 
 const json = (v: unknown) => JSON.stringify(v);
@@ -81,7 +104,12 @@ export default async () => {
             k.on('keyword', (e) => seen.push([e.keyword, e.time]));
             FakeKeywordSpotter.last.queue.push(['HI', 1.5], ['HI', 4]);
             k.accept(new Float32Array(1600));
-            expect(json(seen)).toBe(json([['HI', 1.5], ['HI', 4]]));
+            expect(json(seen)).toBe(
+                json([
+                    ['HI', 1.5],
+                    ['HI', 4],
+                ]),
+            );
             k.accept(new Float32Array(1600));
             expect(seen.length).toBe(2);
         });
@@ -126,7 +154,10 @@ export default async () => {
             const events: string[] = [];
             let end: { start: number; end: number; samples: Float32Array } | null = null;
             v.on('speech-start', (e) => events.push(`start@${e.time}`));
-            v.on('speech-end', (e) => { events.push('end'); end = e; });
+            v.on('speech-end', (e) => {
+                events.push('end');
+                end = e;
+            });
 
             FakeVad.last.speech = true;
             v.accept(new Float32Array(16000));

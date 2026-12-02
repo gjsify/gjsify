@@ -29,8 +29,11 @@ const part = (n) => GLib.build_filenamev([kwsDir, `${n}-${suffix}`]);
 const tokens = GLib.build_filenamev([kwsDir, 'tokens.txt']);
 const wavPath = (n) => GLib.build_filenamev([kwsDir, 'test_wavs', `${n}.wav`]);
 
-if (!GjsifySherpa.file_exists(part('encoder')) || !GjsifySherpa.file_exists(wavPath(0)) ||
-    !GjsifySherpa.file_exists(vadModel)) {
+if (
+    !GjsifySherpa.file_exists(part('encoder')) ||
+    !GjsifySherpa.file_exists(wavPath(0)) ||
+    !GjsifySherpa.file_exists(vadModel)
+) {
     console.log(`KWS model dir ${kwsDir} or Silero model ${vadModel} missing`);
     console.log('set GJSIFY_SHERPA_KWS_MODEL / GJSIFY_SHERPA_VAD_MODEL (see README)');
     System.exit(77);
@@ -66,7 +69,11 @@ const KEYWORDS = '▁ L IGHT ▁UP\n▁LOVE LY ▁CHI L D\n▁FOR E VER';
 
 function spotter(keywords) {
     const k = new GjsifySherpa.KeywordSpotter({
-        encoder: part('encoder'), decoder: part('decoder'), joiner: part('joiner'), tokens, keywords,
+        encoder: part('encoder'),
+        decoder: part('decoder'),
+        joiner: part('joiner'),
+        tokens,
+        keywords,
     });
     k.open();
     return k;

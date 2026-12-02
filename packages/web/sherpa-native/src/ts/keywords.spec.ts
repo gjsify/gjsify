@@ -43,7 +43,12 @@ const PIECES: Array<[string, number, number]> = [
     ['\u2581', -9, 1],
 ];
 
-const TOKENS = ['<unk> 0', ...PIECES.slice(1).filter(([p]) => p !== 'ORLD').map(([p], i) => `${p} ${i + 1}`)].join('\n');
+const TOKENS = [
+    '<unk> 0',
+    ...PIECES.slice(1)
+        .filter(([p]) => p !== 'ORLD')
+        .map(([p], i) => `${p} ${i + 1}`),
+].join('\n');
 
 function encoder() {
     return createKeywordEncoder(parseSentencePieceScores(modelProto(PIECES)), parseTokenPieces(TOKENS));
@@ -88,10 +93,7 @@ export default async () => {
             expect(() => encoder().encode('   ')).toThrow();
         });
         await it('formats a keyword list in sherpa-onnx file format', async () => {
-            const text = encoder().format([
-                'hello',
-                { phrase: 'up', boost: 1.5, threshold: 0.2, name: 'light up' },
-            ]);
+            const text = encoder().format(['hello', { phrase: 'up', boost: 1.5, threshold: 0.2, name: 'light up' }]);
             expect(text).toBe('\u2581HE LL O\n\u2581UP :1.5 #0.2 @light_up');
         });
     });
