@@ -223,8 +223,9 @@ Five other things in `meson.build` are worth knowing:
   dedupes them, `DeviceDiscovery::GetPciBusId` then builds an old-layout `_Scanner` through
   a new-layout constructor, and the first `Vad.open()` dies in `free(): invalid pointer`.
   The fix is a `patch_directory` overlay on the wrap
-  ([`subprojects/packagefiles/sherpa-onnx-shared-onnxruntime/`](subprojects/packagefiles/sherpa-onnx-shared-onnxruntime/cmake/onnxruntime-linux-x86_64-static.cmake))
-  that swaps upstream's static x86_64 fetch file for upstream's own shared one, so
+  ([`subprojects/packagefiles/sherpa-onnx-shared-onnxruntime/`](subprojects/packagefiles/sherpa-onnx-shared-onnxruntime/cmake/))
+  that swaps upstream's static fetch file for upstream's own shared one, once for x86_64 and
+  once for aarch64, so
   `libonnxruntime.so` travels in the prebuild and is found through RUNPATH `$ORIGIN`. The
   overlay is **per architecture**: `meson.build` maps arch → overlay file and `error()`s on
   a linux arch it has no entry for, rather than falling back to the static file that
@@ -264,16 +265,17 @@ by relinking the same objects both ways: 5,113,824 bytes with `--strip-debug`,
 symbol table and that nothing reads. `.dynsym` is untouched, so the ELF read-back still
 measures the exports.
 
-### The linux-x64 prebuild is built and committed by CI
+### The linux prebuilds are built and committed by CI
 
-`prebuilds.yml` builds it on its own `sherpa-native-prebuild` job — a separate job only
+`prebuilds.yml` builds them on its own `sherpa-native-prebuild` job — a separate job only
 because this bridge needs `cmake` and `libstdc++-static` on top of the toolchain the other
-Vala legs install — and `commit-prebuilds` downloads the artifact into
-`@gjsify/sherpa-native-linux-x64/prebuilds/linux-x64/` and pushes it to `main` as
+Vala legs install — with one row per target: linux-x64 on `ubuntu-latest`, linux-arm64
+natively on `ubuntu-24.04-arm`. `commit-prebuilds` downloads each artifact into
+`@gjsify/sherpa-native-linux-<arch>/prebuilds/linux-<arch>/` and pushes it to `main` as
 `chore: update native prebuilds [skip ci]`. That is the one route every native prebuild in
 this repository takes; nothing is ever committed by hand.
 
-The staged directory is **24.2 MiB**: 4.1 MiB of bridge, 20.0 MiB of engine, plus the GIR
+The staged linux-x64 directory is **24.2 MiB**: 4.1 MiB of bridge, 20.0 MiB of engine, plus the GIR
 and typelib. Big, against the 12.8 MB of `rolldown-native-linux-x64` — the largest the
 repository committed before this one — and a sherpa-onnx bump re-commits all of it. Both
 `.so` files are stripped to get there: the bridge by `-Wl,--strip-all` at link time, and
@@ -353,9 +355,9 @@ model job of ADR 0127 exists.
 commit `af2d8d81dbfa61c4cea4c568da78f3982edca005`. A shallow clone can fetch a tag; move
 off `depth = 1` if the pin ever has to become a non-tip commit.
 
-To update: change the `revision`, **re-check the overlay against the new upstream
-`cmake/onnxruntime-linux-x86_64-shared.cmake`** (its header file says what to diff and
-why), `rm -rf subprojects/sherpa-onnx` so meson re-applies the patch to a fresh checkout —
+To update: change the `revision`, **re-check both overlays against the new upstream
+`cmake/onnxruntime-linux-x86_64.cmake` and `cmake/onnxruntime-linux-aarch64.cmake`**
+(each overlay's header says what to diff and why), `rm -rf subprojects/sherpa-onnx` so meson re-applies the patch to a fresh checkout —
 it only patches a checkout it created itself — then rebuild, run the tests, and re-measure
 the numbers in this file: exported symbols, DT_NEEDED, the engine's floor and the stripped
 file sizes. Only GLib/GObject, `libonnxruntime.so`, libm/libmvec and libc may appear, and
@@ -372,7 +374,8 @@ compiler error, instead of silently mis-reading memory through a hand-written VA
 
 This package is MIT.
 
-The **prebuilt libraries** in `@gjsify/sherpa-native-linux-x64` are `MIT AND Apache-2.0`:
+The **prebuilt libraries** in `@gjsify/sherpa-native-linux-x64` and
+`@gjsify/sherpa-native-linux-arm64` are `MIT AND Apache-2.0`:
 `libgjsifysherpa.so` has sherpa-onnx (© the k2-fsa authors, Apache-2.0) linked in
 statically, and `libonnxruntime.so` beside it is a verbatim copy of Microsoft's
 onnxruntime (MIT) as redistributed by the

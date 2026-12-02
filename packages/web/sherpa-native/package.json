@@ -21,7 +21,8 @@
     ],
     "gjsify": {
         "platforms": [
-            "linux-x64"
+            "linux-x64",
+            "linux-arm64"
         ],
         "runtimes": {
             "gjs": "polyfill",
@@ -94,6 +95,7 @@
     },
     "homepage": "https://github.com/gjsify/gjsify/tree/main/packages/web/sherpa-native#readme",
     "optionalDependencies": {
+        "@gjsify/sherpa-native-linux-arm64": "workspace:*",
         "@gjsify/sherpa-native-linux-x64": "workspace:*"
     }
 }

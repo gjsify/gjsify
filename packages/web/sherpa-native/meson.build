@@ -76,7 +76,10 @@ endif
 # fallback to upstream's static file — that fallback IS the broken arrangement,
 # and finding out by way of a corrupted heap is what this check exists to prevent.
 # ----------------------------------------------------------------------------
-onnxruntime_overlays = {'x86_64': 'onnxruntime-linux-x86_64-static.cmake'}
+onnxruntime_overlays = {
+    'x86_64': 'onnxruntime-linux-x86_64-static.cmake',
+    'aarch64': 'onnxruntime-linux-aarch64-static.cmake',
+}
 
 if is_linux and not onnxruntime_overlays.has_key(host_machine.cpu_family())
     error(
@@ -525,6 +528,11 @@ if is_linux and python3.found()
     test('elf-deps', python3,
          args: elf_deps_args,
          depends: [libGjsifySherpa, onnxruntime_staged])
+
+    # The readelf parse on recorded lines from both arches, so an x64-only run
+    # still holds the aarch64 column shift (`[VARIANT_PCS]`) fixed.
+    test('elf-deps-parse', python3,
+         args: [files('test/check-elf-deps.py'), '--self-test'])
 endif
 
 # The same engines through the typelib under gjs — i.e. the GIR this package's
