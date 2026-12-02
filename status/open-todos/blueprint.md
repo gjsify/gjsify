@@ -596,5 +596,10 @@ Three GJS facts (1.86 sources), each tried in turn:
   `Gtk.Widget.prototype._init`), so even a built parent tree would leave the subclass without them.
 
 So a template class may be subclassed in JS only if the subclass carries the full template itself.
-Until GJS runs the JS init per stage, a widget with JS subclasses stays code-built; `SwipeRow` is
-the one in this tree.
+Until GJS runs the JS init per stage, a widget with JS subclasses stays code-built. In this tree
+that is `SwipeRow` (`TaskRow`) and `KanbanBoard` (the screenshot fixture in `dev/board-shot.ts`).
+Upstream report drafted in #2772.
+
+The rest of `@gjsify/adwaita-extended` stays code-built because a template would hold almost
+nothing: `SourceList`, `MonthGrid` and `AgendaList` build their rows from data, and
+`AdaptivePane` moves one shell between an inspector, a dialog and a bottom sheet at run time.
