@@ -1,4 +1,3 @@
-// oxlint-disable typescript/no-explicit-any -- generated ts-for-gir .d.ts (see file header). Constructor/_init rest-args and GObject signal-handler (...args: any[]) => any patterns come from the ts-for-gir template; fixes belong upstream in https://github.com/gjsify/ts-for-gir, not in this generated file
 /**
  * Type Definitions for Gjs (https://gjs.guide/)
  *
@@ -286,6 +285,284 @@ declare module 'gi://GjsifySherpa?version=1.0' {
             get_is_open(): boolean;
         }
 
+        namespace KeywordSpotter {
+            // Signal signatures
+            interface SignalSignatures extends GObject.Object.SignalSignatures {
+                'notify::encoder': (pspec: GObject.ParamSpec) => void;
+                'notify::decoder': (pspec: GObject.ParamSpec) => void;
+                'notify::joiner': (pspec: GObject.ParamSpec) => void;
+                'notify::tokens': (pspec: GObject.ParamSpec) => void;
+                'notify::keywords': (pspec: GObject.ParamSpec) => void;
+                'notify::keywords-score': (pspec: GObject.ParamSpec) => void;
+                'notify::keywords-threshold': (pspec: GObject.ParamSpec) => void;
+                'notify::max-active-paths': (pspec: GObject.ParamSpec) => void;
+                'notify::num-trailing-blanks': (pspec: GObject.ParamSpec) => void;
+                'notify::provider': (pspec: GObject.ParamSpec) => void;
+                'notify::num-threads': (pspec: GObject.ParamSpec) => void;
+                'notify::sample-rate': (pspec: GObject.ParamSpec) => void;
+                'notify::feature-dim': (pspec: GObject.ParamSpec) => void;
+                'notify::enable-debug': (pspec: GObject.ParamSpec) => void;
+                'notify::is-open': (pspec: GObject.ParamSpec) => void;
+            }
+
+            // Constructor properties interface
+            interface ConstructorProps extends GObject.Object.ConstructorProps {
+                encoder: string;
+                decoder: string;
+                joiner: string;
+                tokens: string;
+                keywords: string;
+                keywords_score: number;
+                keywordsScore: number;
+                keywords_threshold: number;
+                keywordsThreshold: number;
+                max_active_paths: number;
+                maxActivePaths: number;
+                num_trailing_blanks: number;
+                numTrailingBlanks: number;
+                provider: string | null;
+                num_threads: number;
+                numThreads: number;
+                sample_rate: number;
+                sampleRate: number;
+                feature_dim: number;
+                featureDim: number;
+                enable_debug: boolean;
+                enableDebug: boolean;
+                is_open: boolean;
+                isOpen: boolean;
+            }
+        }
+
+        /**
+         * @gir-type Class
+         */
+        class KeywordSpotter extends GObject.Object {
+            static $gtype: GObject.GType<KeywordSpotter>;
+
+            // Properties
+            /**
+             * @construct-only
+             */
+            get encoder(): string;
+
+            /**
+             * @construct-only
+             */
+            get decoder(): string;
+
+            /**
+             * @construct-only
+             */
+            get joiner(): string;
+
+            /**
+             * @construct-only
+             */
+            get tokens(): string;
+
+            get keywords(): string;
+            set keywords(val: string);
+
+            get keywords_score(): number;
+            set keywords_score(val: number);
+
+            get keywordsScore(): number;
+            set keywordsScore(val: number);
+
+            get keywords_threshold(): number;
+            set keywords_threshold(val: number);
+
+            get keywordsThreshold(): number;
+            set keywordsThreshold(val: number);
+
+            get max_active_paths(): number;
+            set max_active_paths(val: number);
+
+            get maxActivePaths(): number;
+            set maxActivePaths(val: number);
+
+            get num_trailing_blanks(): number;
+            set num_trailing_blanks(val: number);
+
+            get numTrailingBlanks(): number;
+            set numTrailingBlanks(val: number);
+
+            get provider(): string | null;
+            set provider(val: string | null);
+
+            get num_threads(): number;
+            set num_threads(val: number);
+
+            get numThreads(): number;
+            set numThreads(val: number);
+
+            get sample_rate(): number;
+            set sample_rate(val: number);
+
+            get sampleRate(): number;
+            set sampleRate(val: number);
+
+            get feature_dim(): number;
+            set feature_dim(val: number);
+
+            get featureDim(): number;
+            set featureDim(val: number);
+
+            get enable_debug(): boolean;
+            set enable_debug(val: boolean);
+
+            get enableDebug(): boolean;
+            set enableDebug(val: boolean);
+
+            /**
+             * @read-only
+             */
+            get is_open(): boolean;
+
+            /**
+             * @read-only
+             */
+            get isOpen(): boolean;
+
+            /**
+             * Compile-time signal type information.
+             *
+             * This instance property is generated only for TypeScript type checking.
+             * It is not defined at runtime and should not be accessed in JS code.
+             * @internal
+             */
+            $signals: KeywordSpotter.SignalSignatures;
+
+            // Constructors
+            constructor(properties?: Partial<KeywordSpotter.ConstructorProps>, ...args: any[]);
+
+            _init(...args: any[]): void;
+
+            static ['new'](encoder: string, decoder: string, joiner: string, tokens: string): KeywordSpotter;
+
+            // Signals
+            /** @signal */
+            connect<K extends keyof KeywordSpotter.SignalSignatures>(
+                signal: K,
+                callback: GObject.SignalCallback<this, KeywordSpotter.SignalSignatures[K]>,
+            ): number;
+            connect(signal: string, callback: (...args: any[]) => any): number;
+
+            /** @signal */
+            connect_after<K extends keyof KeywordSpotter.SignalSignatures>(
+                signal: K,
+                callback: GObject.SignalCallback<this, KeywordSpotter.SignalSignatures[K]>,
+            ): number;
+            connect_after(signal: string, callback: (...args: any[]) => any): number;
+
+            /** @signal */
+            emit<K extends keyof KeywordSpotter.SignalSignatures>(
+                signal: K,
+                ...args: GObject.GjsParameters<KeywordSpotter.SignalSignatures[K]> extends [any, ...infer Q] ? Q : never
+            ): void;
+            emit(signal: string, ...args: any[]): void;
+
+            // Methods
+            open(): void;
+
+            close(): void;
+
+            /**
+             * @param keywords
+             */
+            replace_keywords(keywords: string): void;
+
+            /**
+             * @param samples
+             */
+            accept(samples: number[]): void;
+
+            next_detection(): [boolean, string, number];
+
+            reset(): void;
+
+            get_encoder(): string;
+
+            get_decoder(): string;
+
+            get_joiner(): string;
+
+            get_tokens(): string;
+
+            get_keywords(): string;
+
+            /**
+             * @param value
+             */
+            set_keywords(value: string): void;
+
+            get_keywords_score(): number;
+
+            /**
+             * @param value
+             */
+            set_keywords_score(value: number): void;
+
+            get_keywords_threshold(): number;
+
+            /**
+             * @param value
+             */
+            set_keywords_threshold(value: number): void;
+
+            get_max_active_paths(): number;
+
+            /**
+             * @param value
+             */
+            set_max_active_paths(value: number): void;
+
+            get_num_trailing_blanks(): number;
+
+            /**
+             * @param value
+             */
+            set_num_trailing_blanks(value: number): void;
+
+            get_provider(): string | null;
+
+            /**
+             * @param value
+             */
+            set_provider(value: string | null): void;
+
+            get_num_threads(): number;
+
+            /**
+             * @param value
+             */
+            set_num_threads(value: number): void;
+
+            get_sample_rate(): number;
+
+            /**
+             * @param value
+             */
+            set_sample_rate(value: number): void;
+
+            get_feature_dim(): number;
+
+            /**
+             * @param value
+             */
+            set_feature_dim(value: number): void;
+
+            get_enable_debug(): boolean;
+
+            /**
+             * @param value
+             */
+            set_enable_debug(value: boolean): void;
+
+            get_is_open(): boolean;
+        }
+
         namespace OnlineRecognizer {
             // Signal signatures
             interface SignalSignatures extends GObject.Object.SignalSignatures {
@@ -294,6 +571,7 @@ declare module 'gi://GjsifySherpa?version=1.0' {
                 'notify::joiner': (pspec: GObject.ParamSpec) => void;
                 'notify::tokens': (pspec: GObject.ParamSpec) => void;
                 'notify::model-type': (pspec: GObject.ParamSpec) => void;
+                'notify::bpe-vocab': (pspec: GObject.ParamSpec) => void;
                 'notify::provider': (pspec: GObject.ParamSpec) => void;
                 'notify::num-threads': (pspec: GObject.ParamSpec) => void;
                 'notify::decoding-method': (pspec: GObject.ParamSpec) => void;
@@ -318,6 +596,8 @@ declare module 'gi://GjsifySherpa?version=1.0' {
                 tokens: string;
                 model_type: string | null;
                 modelType: string;
+                bpe_vocab: string | null;
+                bpeVocab: string;
                 provider: string;
                 num_threads: number;
                 numThreads: number;
@@ -380,6 +660,12 @@ declare module 'gi://GjsifySherpa?version=1.0' {
 
             get modelType(): string;
             set modelType(val: string);
+
+            get bpe_vocab(): string | null;
+            set bpe_vocab(val: string | null);
+
+            get bpeVocab(): string;
+            set bpeVocab(val: string);
 
             get provider(): string;
             set provider(val: string);
@@ -530,6 +816,13 @@ declare module 'gi://GjsifySherpa?version=1.0' {
              * @param value
              */
             set_model_type(value: string | null): void;
+
+            get_bpe_vocab(): string | null;
+
+            /**
+             * @param value
+             */
+            set_bpe_vocab(value: string | null): void;
 
             get_provider(): string;
 
@@ -725,6 +1018,7 @@ declare module 'gi://GjsifySherpa?version=1.0' {
                 'notify::joiner': (pspec: GObject.ParamSpec) => void;
                 'notify::tokens': (pspec: GObject.ParamSpec) => void;
                 'notify::model-type': (pspec: GObject.ParamSpec) => void;
+                'notify::bpe-vocab': (pspec: GObject.ParamSpec) => void;
                 'notify::provider': (pspec: GObject.ParamSpec) => void;
                 'notify::num-threads': (pspec: GObject.ParamSpec) => void;
                 'notify::decoding-method': (pspec: GObject.ParamSpec) => void;
@@ -745,6 +1039,8 @@ declare module 'gi://GjsifySherpa?version=1.0' {
                 tokens: string;
                 model_type: string | null;
                 modelType: string;
+                bpe_vocab: string | null;
+                bpeVocab: string;
                 provider: string;
                 num_threads: number;
                 numThreads: number;
@@ -799,6 +1095,12 @@ declare module 'gi://GjsifySherpa?version=1.0' {
 
             get modelType(): string;
             set modelType(val: string);
+
+            get bpe_vocab(): string | null;
+            set bpe_vocab(val: string | null);
+
+            get bpeVocab(): string;
+            set bpeVocab(val: string);
 
             get provider(): string;
             set provider(val: string);
@@ -925,6 +1227,13 @@ declare module 'gi://GjsifySherpa?version=1.0' {
              * @param value
              */
             set_model_type(value: string | null): void;
+
+            get_bpe_vocab(): string | null;
+
+            /**
+             * @param value
+             */
+            set_bpe_vocab(value: string | null): void;
 
             get_provider(): string;
 
@@ -1086,6 +1395,18 @@ declare module 'gi://GjsifySherpa?version=1.0' {
          */
         abstract class VadPrivate {
             static $gtype: GObject.GType<VadPrivate>;
+        }
+
+        /**
+         * @gir-type Alias
+         */
+        type KeywordSpotterClass = typeof KeywordSpotter;
+
+        /**
+         * @gir-type Struct
+         */
+        abstract class KeywordSpotterPrivate {
+            static $gtype: GObject.GType<KeywordSpotterPrivate>;
         }
 
         /**
