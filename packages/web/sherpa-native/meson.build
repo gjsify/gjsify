@@ -76,7 +76,10 @@ endif
 # fallback to upstream's static file — that fallback IS the broken arrangement,
 # and finding out by way of a corrupted heap is what this check exists to prevent.
 # ----------------------------------------------------------------------------
-onnxruntime_overlays = {'x86_64': 'onnxruntime-linux-x86_64-static.cmake'}
+onnxruntime_overlays = {
+    'x86_64': 'onnxruntime-linux-x86_64-static.cmake',
+    'aarch64': 'onnxruntime-linux-aarch64-static.cmake',
+}
 
 if is_linux and not onnxruntime_overlays.has_key(host_machine.cpu_family())
     error(

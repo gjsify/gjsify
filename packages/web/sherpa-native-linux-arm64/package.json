@@ -1,0 +1,40 @@
+{
+    "name": "@gjsify/sherpa-native-linux-arm64",
+    "version": "0.64.61",
+    "description": "linux-arm64 prebuilt native library + GObject-Introspection typelib for @gjsify/sherpa-native. Installed automatically on linux/arm64 as an optionalDependency of that package (ADR 0017) and skipped everywhere else. Contains no JavaScript.",
+    "license": "MIT AND Apache-2.0",
+    "os": [
+        "linux"
+    ],
+    "cpu": [
+        "arm64"
+    ],
+    "files": [
+        "prebuilds"
+    ],
+    "gjsify": {
+        "platformsUncommitted": {
+            "linux-arm64": "prebuilds.yml's `sherpa-native-prebuild` job builds it on `ubuntu-24.04-arm` and `commit-prebuilds` downloads the artifact into this package's `prebuilds/linux-arm64/` and pushes it to main, the route the linux-x64 artifact took in #2509. No run has taken that route for arm64 yet, so the directory does not exist in git. Not a deferral to remove by hand: `commit-prebuilds` runs `scripts/clear-committed-platform-exemptions.mjs` before staging, so the run whose download satisfies this entry deletes it in the same commit as the bytes"
+        },
+        "platforms": [
+            "linux-arm64"
+        ],
+        "prebuilds": "prebuilds",
+        "tier": 3
+    },
+    "scripts": {
+        "clear": "echo 'nothing to do'",
+        "check": "echo 'nothing to do'",
+        "build": "echo 'nothing to do'",
+        "test": "echo 'nothing to do'"
+    },
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/gjsify/gjsify.git",
+        "directory": "packages/web/sherpa-native-linux-arm64"
+    },
+    "bugs": {
+        "url": "https://github.com/gjsify/gjsify/issues"
+    },
+    "homepage": "https://github.com/gjsify/gjsify/tree/main/packages/web/sherpa-native-linux-arm64#readme"
+}

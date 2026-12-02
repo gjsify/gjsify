@@ -3967,37 +3967,27 @@ jobs:
   # is the platform audit, not taste. `parseCiPlatforms()` credits a package with
   # EVERY target of the job it is built in — it reads step text and the job's
   # matrix, and cannot see a per-step `if: matrix.arch == 'x64'`. This bridge
-  # declares `linux-x64` alone (one target, one verified build; arm64 needs its
-  # own measurement, and an unverified leg inside the shared matrix would take
-  # every other package's arm64 artifact down with it when it failed). Put in
-  # that matrix it would be credited with `linux-arm64` too, and
-  # `auditPlatforms` compares declared-vs-built in BOTH directions, so the
-  # declaration would read as "CI builds a target the package does not promise"
-  # — green only by also declaring a platform nothing had built.
+  # gained each target only with a build of its own behind it, and an
+  # unverified sherpa leg inside the shared matrix would take every other
+  # package's artifact for that target down with it when it failed. Here a red
+  # arm64 row reddens sherpa-native alone.
   #
-  # The one-entry `include:` is therefore load-bearing in the same way
-  # `build-prebuilds-musl`'s `libc:` key is: it is what tells that parser which
-  # target this leg produces. Adding `arch: arm64` here is how this bridge gains
-  # arm64 — together with the entry in `gjsify.platforms` and the generated
-  # per-target package, in the same change.
+  # The `include:` rows are therefore load-bearing in the same way
+  # `build-prebuilds-musl`'s `libc:` key is: they are what tell that parser
+  # which targets this leg produces, and they move together with
+  # `gjsify.platforms` and the generated per-target packages.
   #
-  # The artifact is NOT committed (`gjsify.platformsUncommitted` on
-  # `@gjsify/sherpa-native-linux-x64`), so `commit-prebuilds` does not gate on
-  # this job and nothing published today comes off this leg. That is also what
-  # makes the `fedora:43` literal below safe to carry a second time: the number
-  # is a glibc-floor PROMISE where `build-prebuilds` states it, and here it is
-  # only the image this evidence was produced on. When the artifact starts
-  # shipping, it moves into that matrix — with arm64 measured — and this job
-  # goes away rather than inheriting the promise.
+  # linux-arm64 builds NATIVELY on `ubuntu-24.04-arm`: the shared aarch64
+  # onnxruntime is upstream's own release archive, wired in by the same overlay
+  # as x86_64 (`onnxruntime-linux-aarch64-static.cmake`), and cross-compiling
+  # sherpa-onnx's CMake graph is a second toolchain nobody has measured.
   #
-  # This leg is x64-only, so `check-ci-image-packages.mjs` does NOT excuse the
-  # bare image the way it excuses `build-prebuilds` (arm64, no such image): it
-  # holds this job to `ghcr.io/gjsify/ci-fedora` and the exemption is spelled
-  # out in that script's `BARE_IMAGE_LEDGER`, with the retirement condition.
-  # The short version: the baked image gained `cmake` and `libstdc++-static` in
-  # this same change, but a pull request cannot PUSH the image, so switching
-  # here before the tag is republished would configure against a cmake-less
-  # container.
+  # Both rows run on a bare `fedora:43`. `build-ci-image.yml` publishes the
+  # baked image for linux/amd64 only, so the arm64 row has no image to move to,
+  # and `check-ci-image-packages.mjs` derives that excuse from the runner label.
+  # The number is also this artifact's glibc-floor evidence:
+  # `@gjsify/sherpa-native-linux-<arch>` publishes what these images produce as
+  # `gjsify.glibcRequires`, measured by the gate step at the end of the job.
   # ----------------------------------------------------------------
   sherpa-native-prebuild:
     name: Build prebuilds (linux-${{ matrix.arch }}) [sherpa-native]
@@ -4015,6 +4005,8 @@ jobs:
         include:
           - arch: x64
             runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
 
     steps:
       # gcc-c++ and libstdc++-static are what this bridge adds to the toolchain
@@ -4631,7 +4623,7 @@ jobs:
           name: spiel-native-prebuilds-linux-arm64
           path: packages/web/spiel-native-linux-arm64/prebuilds/linux-arm64/
 
-      # -------- @gjsify/sherpa-native (linux-x64 only; built by its own leg) --------
+      # -------- @gjsify/sherpa-native (linux only; built by its own leg) --------
       # The artifact is two files and ~25 MB, almost all of it the onnxruntime
       # engine that `libgjsifysherpa.so` records by SONAME and resolves through
       # RUNPATH `$ORIGIN`. Committing BOTH is what makes the pair loadable;
@@ -4639,15 +4631,22 @@ jobs:
       # directory before uploading it. Precedent for the size:
       # `@gjsify/rolldown-native-linux-x64` commits a 12 MB `.so`.
       #
-      # linux-arm64 has no row because nothing builds it yet — `gjsify.platforms`
-      # declares `linux-x64` alone, and `platforms-ci` fails on a declared target
-      # with no job as loudly as on a job with no declaration.
+      # linux-arm64 comes off the same leg's `ubuntu-24.04-arm` row; the shared
+      # aarch64 engine is the upstream onnxruntime 1.28.2 release, pinned by sha256
+      # in the wrap overlay exactly as the x86_64 one is.
       - name: Download sherpa-native x64 prebuilds
         if: ${{ !contains(needs.changes.outputs.skip, '"sherpa-native"') }}
         uses: actions/download-artifact@v8
         with:
           name: sherpa-native-prebuilds-linux-x64
           path: packages/web/sherpa-native-linux-x64/prebuilds/linux-x64/
+
+      - name: Download sherpa-native arm64 prebuilds
+        if: ${{ !contains(needs.changes.outputs.skip, '"sherpa-native"') }}
+        uses: actions/download-artifact@v8
+        with:
+          name: sherpa-native-prebuilds-linux-arm64
+          path: packages/web/sherpa-native-linux-arm64/prebuilds/linux-arm64/
 
       - name: Download webrtc-native x64 prebuilds
         if: ${{ !contains(needs.changes.outputs.skip, '"webrtc-native"') }}
