@@ -12,7 +12,7 @@ export interface SourceItem {
     /** Source colour as `#rgb` / `#rrggbb`. */
     colour: string;
     visible: boolean;
-    /** Shown dimmed after the name, on rows whose name another row shares. */
+    /** Shown as the subtitle, on rows whose name another row shares. */
     account?: string;
 }
 
@@ -93,11 +93,11 @@ export class SourceList extends Gtk.Box {
 
         const row = new Adw.ActionRow({ title: source.name, activatable: true, useMarkup: false });
         row.add_prefix(check);
+        // The account goes under the name, not beside it: a suffix label keeps its natural width,
+        // so a long address squeezed the name in a narrow sidebar to one character per line.
         if (suffix && source.account) {
-            const account = new Gtk.Label({ label: source.account, valign: Gtk.Align.CENTER });
-            account.add_css_class('dim-label');
-            account.add_css_class('caption');
-            row.add_suffix(account);
+            row.set_subtitle(source.account);
+            row.set_subtitle_lines(1);
         }
         row.connect('activated', () => check.set_active(!check.active));
         check.connect('toggled', () => {
