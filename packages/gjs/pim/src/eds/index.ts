@@ -6,5 +6,7 @@
  */
 
 export { createEdsBackend } from './driver.gjs.js';
+export { createClientCache, type ClientCache } from './client-cache.js';
+export { readSources, type SourceReadResult } from './read-sources.js';
 export { edsError, unwrapList, unwrapResult } from './errors.js';
 export { goaAccountId, type GoaSourceLike } from './goa.js';

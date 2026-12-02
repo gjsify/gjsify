@@ -19,6 +19,7 @@ import type { CalendarInfo, ItemKind, RawItem } from '../types.js';
 
 import { createClientCache } from './client-cache.js';
 import { goaAccountId, isOnThisComputer } from './goa.js';
+import { readSources } from './read-sources.js';
 import { edsError, isBackendFailure, unwrapList, unwrapResult } from './errors.js';
 import { cal, eds } from './libs.gjs.js';
 
@@ -145,25 +146,18 @@ export function createEdsBackend(): CalendarBackend {
                 let list = await sources(q.kind);
                 if (q.calendarUid) list = list.filter((s) => s.get_uid() === q.calendarUid);
 
-                const items: RawItem[] = [];
-                let opened = 0;
-                let lastError: unknown = null;
-                for (const src of list) {
-                    let client: ECal.Client;
-                    try {
-                        client = await connect(src, q.kind);
-                        opened++;
-                    } catch (err) {
-                        // One unreachable account must not hide every other calendar.
-                        lastError = err;
-                        continue;
-                    }
-                    try {
-                        for (const ical of await query(client, sexp)) items.push({ calendarUid: src.get_uid(), ical });
-                    } catch (err) {
-                        throw edsError(`get_object_list_as_comps(${src.get_display_name()})`, err);
-                    }
-                }
+                // One unreachable account must not hide every other calendar, nor make them wait.
+                const { items, opened, lastError } = await readSources(
+                    list,
+                    (src) => connect(src, q.kind),
+                    async (client, src): Promise<RawItem[]> => {
+                        try {
+                            return (await query(client, sexp)).map((ical) => ({ calendarUid: src.get_uid(), ical }));
+                        } catch (err) {
+                            throw edsError(`get_object_list_as_comps(${src.get_display_name()})`, err);
+                        }
+                    },
+                );
                 if (opened === 0 && list.length > 0 && lastError) throw edsError('connect calendar', lastError);
                 return items;
             }),
