@@ -91,6 +91,7 @@ namespace Shim {
                                     string joiner,
                                     string tokens,
                                     string? model_type,
+                                    string? bpe_vocab,
                                     string? provider,
                                     int32 num_threads,
                                     string? decoding_method,
@@ -145,6 +146,7 @@ namespace Shim {
                                      string joiner,
                                      string tokens,
                                      string? model_type,
+                                     string? bpe_vocab,
                                      string? provider,
                                      int32 num_threads,
                                      string? decoding_method,
@@ -174,5 +176,32 @@ namespace Shim {
 
         /** The full result as JSON. Owned. */
         public string json ();
+    }
+
+    [Compact]
+    [CCode (cname = "GjsifySherpaShimKws", has_type_id = false,
+            free_function = "gjsify_sherpa_shim_kws_close",
+            lower_case_cprefix = "gjsify_sherpa_shim_kws_")]
+    public class Kws {
+        public static Kws? open (string encoder,
+                                 string decoder,
+                                 string joiner,
+                                 string tokens,
+                                 string keywords,
+                                 string? provider,
+                                 float keywords_score,
+                                 float keywords_threshold,
+                                 int32 max_active_paths,
+                                 int32 num_trailing_blanks,
+                                 int32 num_threads,
+                                 int32 sample_rate,
+                                 int32 feature_dim,
+                                 int32 debug);
+
+        public void accept ([CCode (array_length_type = "int32_t")] float[] samples);
+        public void reset ();
+
+        /** The oldest queued detection's name, or %null; time in seconds. */
+        public string? next (out double time_seconds);
     }
 }

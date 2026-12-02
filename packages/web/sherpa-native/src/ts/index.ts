@@ -27,6 +27,8 @@ type OnlineStreamInstance = GjsifySherpaNS.OnlineStream;
 type OfflineRecognizerInstance = GjsifySherpaNS.OfflineRecognizer;
 type OfflineRecognizerStatic = typeof GjsifySherpaNS.OfflineRecognizer;
 type OfflineStreamInstance = GjsifySherpaNS.OfflineStream;
+type KeywordSpotterInstance = GjsifySherpaNS.KeywordSpotter;
+type KeywordSpotterStatic = typeof GjsifySherpaNS.KeywordSpotter;
 
 /**
  * The module as `imports.gi.GjsifySherpa` actually presents it.
@@ -40,6 +42,7 @@ export interface NativeSherpaModule {
     Vad: VadStatic;
     OnlineRecognizer: OnlineRecognizerStatic;
     OfflineRecognizer: OfflineRecognizerStatic;
+    KeywordSpotter: KeywordSpotterStatic;
     /** The statically linked sherpa-onnx version, e.g. `2.0.1`. */
     version(): string;
     /** The onnxruntime version sherpa-onnx was built against, e.g. `1.28.2`. */
@@ -53,6 +56,7 @@ export type { OnlineRecognizerInstance as OnlineRecognizer };
 export type { OnlineStreamInstance as OnlineStream };
 export type { OfflineRecognizerInstance as OfflineRecognizer };
 export type { OfflineStreamInstance as OfflineStream };
+export type { KeywordSpotterInstance as NativeKeywordSpotter };
 
 let _native: NativeSherpaModule | null = null;
 let _loaded = false;
@@ -73,6 +77,7 @@ export function loadNativeSherpa(): NativeSherpaModule | null {
         'Vad',
         'OnlineRecognizer',
         'OfflineRecognizer',
+        'KeywordSpotter',
     ]);
     _native = module;
     _loadError = error;
@@ -93,3 +98,7 @@ export function hasNativeSherpa(): boolean {
 export function getLoadError(): Error | null {
     return _loadError;
 }
+
+// Typed streaming layer: wake word + speech segments (Lotsman ADR 0012).
+export * from './streaming.js';
+export * from './keywords.js';

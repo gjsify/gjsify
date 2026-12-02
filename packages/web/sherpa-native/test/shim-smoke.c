@@ -73,15 +73,21 @@ test_recognizer_missing_model (void)
     GjsifySherpaShimOnline *online = gjsify_sherpa_shim_online_open (
         "/nonexistent/encoder.onnx", "/nonexistent/decoder.onnx",
         "/nonexistent/joiner.onnx", "/nonexistent/tokens.txt",
-        NULL, "cpu", 1, "greedy_search", 4, 1.5f, 0.0f,
+        NULL, NULL, "cpu", 1, "greedy_search", 4, 1.5f, 0.0f,
         1, 2.4f, 1.2f, 20.0f, 16000, 80, 0);
     g_assert_null (online);
 
     GjsifySherpaShimOffline *offline = gjsify_sherpa_shim_offline_open (
         "/nonexistent/encoder.onnx", "/nonexistent/decoder.onnx",
         "/nonexistent/joiner.onnx", "/nonexistent/tokens.txt",
-        NULL, "cpu", 1, "greedy_search", 4, 1.5f, 0.0f, 16000, 80, 0);
+        NULL, NULL, "cpu", 1, "greedy_search", 4, 1.5f, 0.0f, 16000, 80, 0);
     g_assert_null (offline);
+
+    GjsifySherpaShimKws *kws = gjsify_sherpa_shim_kws_open (
+        "/nonexistent/encoder.onnx", "/nonexistent/decoder.onnx",
+        "/nonexistent/joiner.onnx", "/nonexistent/tokens.txt",
+        "\xe2\x96\x81HE LL O", "cpu", 1.0f, 0.25f, 4, 1, 1, 16000, 80, 0);
+    g_assert_null (kws);
 }
 
 /*

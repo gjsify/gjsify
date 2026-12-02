@@ -239,6 +239,7 @@ gjsify_sherpa_shim_online_open (const char *encoder,
                                 const char *joiner,
                                 const char *tokens,
                                 const char *model_type,
+                                const char *bpe_vocab,
                                 const char *provider,
                                 int32_t num_threads,
                                 const char *decoding_method,
@@ -272,6 +273,12 @@ gjsify_sherpa_shim_online_open (const char *encoder,
   config.model_config.num_threads = num_threads;
   config.model_config.provider = provider;
   config.model_config.model_type = model_type;
+  /* Hotwords on a BPE model need the vocab; without it they are ignored. */
+  if (bpe_vocab != NULL)
+    {
+      config.model_config.modeling_unit = "bpe";
+      config.model_config.bpe_vocab = bpe_vocab;
+    }
   config.model_config.debug = debug;
   config.decoding_method = decoding_method;
   config.max_active_paths = max_active_paths;
@@ -436,6 +443,7 @@ gjsify_sherpa_shim_offline_open (const char *encoder,
                                  const char *joiner,
                                  const char *tokens,
                                  const char *model_type,
+                                 const char *bpe_vocab,
                                  const char *provider,
                                  int32_t num_threads,
                                  const char *decoding_method,
@@ -465,6 +473,12 @@ gjsify_sherpa_shim_offline_open (const char *encoder,
   config.model_config.num_threads = num_threads;
   config.model_config.provider = provider;
   config.model_config.model_type = model_type;
+  /* Hotwords on a BPE model need the vocab; without it they are ignored. */
+  if (bpe_vocab != NULL)
+    {
+      config.model_config.modeling_unit = "bpe";
+      config.model_config.bpe_vocab = bpe_vocab;
+    }
   config.model_config.debug = debug;
   config.decoding_method = decoding_method;
   config.max_active_paths = max_active_paths;
@@ -572,4 +586,165 @@ gjsify_sherpa_shim_offline_stream_json (GjsifySherpaShimOfflineStream *stream)
   copy = g_strdup (json);
   SherpaOnnxDestroyOfflineStreamResultJson (json);
   return copy;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Keyword spotter                                                           */
+/* ------------------------------------------------------------------------- */
+
+typedef struct
+{
+  char *keyword;
+  double time_seconds;
+} KwsHit;
+
+struct _GjsifySherpaShimKws
+{
+  const SherpaOnnxKeywordSpotter *spotter;
+  const SherpaOnnxOnlineStream *stream;
+  int32_t sample_rate;
+  /* Samples fed since open or reset: the clock a detection is stamped with. */
+  gint64 fed;
+  GQueue *hits;
+};
+
+static void
+kws_hit_free (KwsHit *hit)
+{
+  g_free (hit->keyword);
+  g_free (hit);
+}
+
+GjsifySherpaShimKws *
+gjsify_sherpa_shim_kws_open (const char *encoder,
+                             const char *decoder,
+                             const char *joiner,
+                             const char *tokens,
+                             const char *keywords,
+                             const char *provider,
+                             float keywords_score,
+                             float keywords_threshold,
+                             int32_t max_active_paths,
+                             int32_t num_trailing_blanks,
+                             int32_t num_threads,
+                             int32_t sample_rate,
+                             int32_t feature_dim,
+                             int32_t debug)
+{
+  SherpaOnnxKeywordSpotterConfig config;
+  const SherpaOnnxKeywordSpotter *spotter;
+  const SherpaOnnxOnlineStream *stream;
+  GjsifySherpaShimKws *self;
+
+  if (encoder == NULL || decoder == NULL || joiner == NULL || tokens == NULL ||
+      keywords == NULL || keywords[0] == '\0')
+    return NULL;
+  if (!transducer_files_present (encoder, decoder, joiner, tokens))
+    return NULL;
+
+  memset (&config, 0, sizeof (config));
+  config.feat_config.sample_rate = sample_rate;
+  config.feat_config.feature_dim = feature_dim;
+  config.model_config.transducer.encoder = encoder;
+  config.model_config.transducer.decoder = decoder;
+  config.model_config.transducer.joiner = joiner;
+  config.model_config.tokens = tokens;
+  config.model_config.num_threads = num_threads;
+  config.model_config.provider = provider;
+  config.model_config.debug = debug;
+  config.max_active_paths = max_active_paths;
+  config.num_trailing_blanks = num_trailing_blanks;
+  config.keywords_score = keywords_score;
+  config.keywords_threshold = keywords_threshold;
+  config.keywords_buf = keywords;
+  config.keywords_buf_size = (int32_t) strlen (keywords);
+
+  spotter = SherpaOnnxCreateKeywordSpotter (&config);
+  if (spotter == NULL)
+    return NULL;
+
+  stream = SherpaOnnxCreateKeywordStream (spotter);
+  if (stream == NULL)
+    {
+      SherpaOnnxDestroyKeywordSpotter (spotter);
+      return NULL;
+    }
+
+  self = g_new0 (GjsifySherpaShimKws, 1);
+  self->spotter = spotter;
+  self->stream = stream;
+  self->sample_rate = sample_rate;
+  self->hits = g_queue_new ();
+  return self;
+}
+
+void
+gjsify_sherpa_shim_kws_close (GjsifySherpaShimKws *kws)
+{
+  if (kws == NULL)
+    return;
+  g_queue_free_full (kws->hits, (GDestroyNotify) kws_hit_free);
+  SherpaOnnxDestroyOnlineStream (kws->stream);
+  SherpaOnnxDestroyKeywordSpotter (kws->spotter);
+  g_free (kws);
+}
+
+void
+gjsify_sherpa_shim_kws_accept (GjsifySherpaShimKws *kws,
+                               const float *samples,
+                               int32_t n)
+{
+  if (kws == NULL || samples == NULL || n <= 0)
+    return;
+
+  SherpaOnnxOnlineStreamAcceptWaveform (kws->stream, kws->sample_rate, samples, n);
+  kws->fed += n;
+
+  while (SherpaOnnxIsKeywordStreamReady (kws->spotter, kws->stream))
+    {
+      const SherpaOnnxKeywordResult *result;
+
+      SherpaOnnxDecodeKeywordStream (kws->spotter, kws->stream);
+      result = SherpaOnnxGetKeywordResult (kws->spotter, kws->stream);
+      if (result == NULL)
+        continue;
+
+      if (result->keyword != NULL && result->keyword[0] != '\0')
+        {
+          KwsHit *hit = g_new0 (KwsHit, 1);
+
+          hit->keyword = g_strdup (result->keyword);
+          hit->time_seconds = (double) kws->fed / kws->sample_rate;
+          g_queue_push_tail (kws->hits, hit);
+          SherpaOnnxResetKeywordStream (kws->spotter, kws->stream);
+        }
+      SherpaOnnxDestroyKeywordResult (result);
+    }
+}
+
+void
+gjsify_sherpa_shim_kws_reset (GjsifySherpaShimKws *kws)
+{
+  if (kws == NULL)
+    return;
+  g_queue_clear_full (kws->hits, (GDestroyNotify) kws_hit_free);
+  SherpaOnnxResetKeywordStream (kws->spotter, kws->stream);
+  kws->fed = 0;
+}
+
+char *
+gjsify_sherpa_shim_kws_next (GjsifySherpaShimKws *kws, double *time_seconds)
+{
+  KwsHit *hit;
+  char *keyword;
+
+  if (kws == NULL || (hit = g_queue_pop_head (kws->hits)) == NULL)
+    return NULL;
+
+  if (time_seconds != NULL)
+    *time_seconds = hit->time_seconds;
+  keyword = hit->keyword;
+  hit->keyword = NULL;
+  kws_hit_free (hit);
+  return keyword;
 }
