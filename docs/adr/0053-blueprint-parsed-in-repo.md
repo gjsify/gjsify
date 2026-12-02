@@ -22,9 +22,9 @@ NOTATIONS over that vocabulary. `adw-*` elements and GtkBuilder XML are the runt
 underneath them. Blueprint is not a runtime format: it compiles TO GtkBuilder XML, which
 puts it on `SharedNode`'s level rather than one below it.
 
-### What the 55 `.blp` files actually use
+### What the 56 `.blp` files actually use
 
-Measured over the 55 real `.blp` in this tree by
+Measured over the 56 real `.blp` in this tree by
 `node scripts/report-blueprint-census.mjs`, which derives its file list from `git ls-tree` at
 the revision it is given. This whole section is EMITTED by that script — heading, table and
 the two paragraphs below it — and `scripts/check-blueprint-census.mjs` fails when the ADR and
@@ -32,14 +32,14 @@ the tree disagree, so a thirteenth `.blp` cannot leave any of it quietly wrong.
 
 | Blueprint | count | `SharedNode` | GIR-derived? |
 |---|---|---|---|
-| `using Gtk 4.0;` and `using Adw 1;` — EVERY import line | 105 | carried by the class name | yes — namespace and version |
-| `Adw.HeaderBar { }` — an object as its own statement | 256 | `tag: 'AdwHeaderBar'` | yes — the GIR type |
-| `title: "…"` — every property whose value is not an anonymous object | 638 | `props: { title: '…' }` | yes — a ParamSpec |
+| `using Gtk 4.0;` and `using Adw 1;` — EVERY import line | 106 | carried by the class name | yes — namespace and version |
+| `Adw.HeaderBar { }` — an object as its own statement | 268 | `tag: 'AdwHeaderBar'` | yes — the GIR type |
+| `title: "…"` — every property whose value is not an anonymous object | 688 | `props: { title: '…' }` | yes — a ParamSpec |
 | `[start]`, `[end]`, `[top]`, `[bottom]`, `[center]`, `[breakpoint]` | 54 | `slot: 'start'` | yes — ADR 0029 § 4 derives slot candidates from GIR |
-| `content: Adw.ToolbarView { }` — an ANONYMOUS object as a property value | 51 | a child carrying `slot: 'content'` | yes — a ParamSpec, read as a slot |
-| `styles ["flat"]` | 53 | `cssClasses: ['flat']` | yes — ADR 0049 decided style classes are a list |
-| `template $Foo: Adw.Bin` | 20 | — | **no** — a GtkBuilder composite-template declaration |
-| `Gtk.Box canvasContainer { }` | 117 of those 256 | — | **no** — a GtkBuilder object id |
+| `content: Adw.ToolbarView { }` — an ANONYMOUS object as a property value | 52 | a child carrying `slot: 'content'` | yes — a ParamSpec, read as a slot |
+| `styles ["flat"]` | 55 | `cssClasses: ['flat']` | yes — ADR 0049 decided style classes are a list |
+| `template $Foo: Adw.Bin` | 21 | — | **no** — a GtkBuilder composite-template declaration |
+| `Gtk.Box canvasContainer { }` | 126 of those 268 | — | **no** — a GtkBuilder object id |
 | `_("Back")` | 151 | — | **no** — a `translatable` attribute on the emitted XML |
 | `bind …` | 13 | — | **no** — a GObject property binding, addressed by id |
 | `condition (…)` + `setters { }` | 9 + 9 | — | **no** — `Adw.Breakpoint`'s own grammar |
@@ -47,19 +47,19 @@ the tree disagree, so a thirteenth `.blp` cannot leave any of it quietly wrong.
 **8** signal handlers (`=>`), zero `menu` blocks and **1** inline `Gtk.Adjustment` objects.
 
 Three labels say what they count, because the old ones undersold it. The `using` row counts
-EVERY import line — 49 `using Adw 1;` and 56 `using Gtk 4.0;`, since not every file
+EVERY import line — 49 `using Adw 1;` and 57 `using Gtk 4.0;`, since not every file
 imports both — where reading it as the Adw one alone gives 49. The object row is anchored at
 the start of a line and so excludes an object in property-value position, which the row below
 it counts instead. The object-id row is the subset of that object row which names its object,
 which is what its "of those" means and what `bind` resolves against.
 
 The two property rows are a PARTITION, and that is the one thing to carry away from this
-table: 638 + 51 = 689, every property assignment in the tree. The 51 are the ones whose
-value is an ANONYMOUS object. The other 638 are not one thing: 613 have no object value at
-all, and 25 have an object value that carries a GtkBuilder id — `content: Gtk.Box
+table: 688 + 52 = 740, every property assignment in the tree. The 52 are the ones whose
+value is an ANONYMOUS object. The other 688 are not one thing: 660 have no object value at
+all, and 28 have an object value that carries a GtkBuilder id — `content: Gtk.Box
 canvasContainer { }`, which the anonymous row's `{` excludes. That split was nearly declared
 unreproducible during a recount, because both halves were measured against a guess instead of
-against their own total: 638 + 51 was sitting beside the 689 that was already known. Two orphan
+against their own total: 688 + 52 was sitting beside the 740 that was already known. Two orphan
 numbers that sum to a number you already have are a partition, not noise.
 
 ### What the external compiler costs

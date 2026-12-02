@@ -875,7 +875,7 @@ export const REAL_EXPECTATIONS = [
             ],
         },
         lost: [],
-        note: 'The three `templates/*/src/main-window.blp` differ in one string, so this tree is also the next two with the title changed. Three entries, one shape: a parser that passes here passes all three, and the fifty-five probes are fewer than thirty-four distinct probes.',
+        note: 'The three `templates/*/src/main-window.blp` differ in one string, so this tree is also the next two with the title changed. Three entries, one shape: a parser that passes here passes all three, and the fifty-six probes are fewer than thirty-four distinct probes.',
     },
     {
         file: 'templates/adw-game/src/main-window.blp',
@@ -2715,5 +2715,138 @@ export const REAL_EXPECTATIONS = [
             },
         ],
         note: "The chat composer of `@gjsify/adwaita-extended`. Two of the four row children are the package's own classes with empty bodies (`$GjsifyAdwChatEntry entry {}`), so an `extern` node can be a bare leaf with an id and nothing else, and the widget exposes them through typed getters because the sidecar can only name them `GObject.Object`.",
+    },
+    {
+        file: 'packages/framework/adwaita-extended/src/time-grid.blp',
+        node: {
+            tag: 'GtkBox',
+            template: 'GjsifyAdwTimeGrid',
+            props: { orientation: 'vertical', spacing: 0, hexpand: true, vexpand: true },
+            children: [
+                {
+                    tag: 'GtkBox',
+                    props: { orientation: 'horizontal', spacing: 0 },
+                    children: [
+                        { tag: 'GtkBox', id: 'header_spacer' },
+                        {
+                            tag: 'GtkScrolledWindow',
+                            id: 'header_scroller',
+                            props: {
+                                'hscrollbar-policy': 'external',
+                                'vscrollbar-policy': 'never',
+                                'propagate-natural-height': true,
+                                hexpand: true,
+                            },
+                            children: [
+                                {
+                                    tag: 'GtkBox',
+                                    id: 'header_days',
+                                    slot: 'child',
+                                    props: {
+                                        orientation: 'horizontal',
+                                        spacing: 0,
+                                        homogeneous: true,
+                                        hexpand: true,
+                                        'margin-end': 6,
+                                    },
+                                },
+                            ],
+                        },
+                    ],
+                },
+                {
+                    tag: 'GtkBox',
+                    props: { orientation: 'horizontal', spacing: 0 },
+                    styleClasses: ['gjsify-time-strip'],
+                    children: [
+                        {
+                            tag: 'GtkLabel',
+                            id: 'strip_label',
+                            props: { xalign: 1, valign: 'start', 'margin-end': 6, 'margin-top': 4 },
+                            styleClasses: ['caption', 'dim-label'],
+                        },
+                        {
+                            tag: 'GtkScrolledWindow',
+                            id: 'strip_scroller',
+                            props: {
+                                'hscrollbar-policy': 'external',
+                                'vscrollbar-policy': 'never',
+                                'propagate-natural-height': true,
+                                hexpand: true,
+                            },
+                            children: [
+                                {
+                                    tag: 'GtkBox',
+                                    id: 'strip_days',
+                                    slot: 'child',
+                                    props: {
+                                        orientation: 'horizontal',
+                                        spacing: 0,
+                                        homogeneous: true,
+                                        hexpand: true,
+                                        'margin-end': 6,
+                                    },
+                                },
+                            ],
+                        },
+                    ],
+                },
+                {
+                    tag: 'GtkScrolledWindow',
+                    id: 'scroller',
+                    props: { 'hscrollbar-policy': 'never', vexpand: true },
+                    children: [
+                        {
+                            tag: 'GtkBox',
+                            slot: 'child',
+                            props: { orientation: 'horizontal', spacing: 0 },
+                            children: [
+                                { tag: 'GtkFixed', id: 'gutter' },
+                                {
+                                    tag: 'GtkScrolledWindow',
+                                    id: 'days_scroller',
+                                    props: {
+                                        'hscrollbar-policy': 'external',
+                                        'vscrollbar-policy': 'never',
+                                        'propagate-natural-height': true,
+                                        hexpand: true,
+                                    },
+                                    children: [
+                                        {
+                                            tag: 'GtkBox',
+                                            id: 'columns',
+                                            slot: 'child',
+                                            props: {
+                                                orientation: 'horizontal',
+                                                spacing: 0,
+                                                homogeneous: true,
+                                                hexpand: true,
+                                                'margin-end': 6,
+                                            },
+                                        },
+                                    ],
+                                },
+                            ],
+                        },
+                    ],
+                },
+                {
+                    tag: 'GtkBox',
+                    props: { orientation: 'horizontal', spacing: 0 },
+                    children: [
+                        { tag: 'GtkBox', id: 'scroll_spacer' },
+                        { tag: 'GtkScrollbar', id: 'hscrollbar', props: { orientation: 'horizontal', hexpand: true } },
+                    ],
+                },
+            ],
+        },
+        lost: [
+            {
+                kind: 'comment',
+                line: 3,
+                detail: 'comment lines in three blocks, saying what TypeScript owns (the gutter width, the size group, the shared adjustment, the caption), why the three day rows are homogeneous, and why the sideways scrollbar sits below the grid rather than inside it; neither exit carries them',
+            },
+        ],
+        note: 'The week grid of `@gjsify/adwaita-extended`, the largest template there: four rows that share a left edge, three of them holding a sideways `Gtk.ScrolledWindow` whose `child:` is an id-carrying day row, one of those nested a level deeper inside the vertical scroller. What the template cannot say is computed in TypeScript and named in the comments: the gutter width every spacer gets from `GUTTER_WIDTH`, the `Gtk.SizeGroup` over four widgets in different rows, and the one horizontal adjustment the three day rows and the bottom scrollbar share.',
     },
 ];
