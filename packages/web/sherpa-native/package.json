@@ -48,12 +48,14 @@
         "init:meson": "meson setup build .",
         "init:meson:wipe": "gjsify run init:meson --wipe",
         "build": "gjsify run build:gjsify && gjsify run build:types",
-        "build:gjsify": "gjsify build --library 'src/ts/**/*.{ts,js}'",
+        "build:gjsify": "gjsify build --library 'src/ts/**/*.{ts,js}' --exclude 'src/ts/**/*.spec.ts' 'src/ts/test*.mts'",
         "build:types": "gjsify tsc -b --force",
         "build:meson": "gjsify run init:meson && meson compile -C build",
         "build:prebuilds": "gjsify run build:meson && node ../../../scripts/stage-prebuild.mjs .",
         "build:gir-types": "ts-for-gir generate --externalDeps --allowMissingDeps --girDirectories=build --girDirectories=/usr/share/gir-1.0 --modules=GjsifySherpa-1.0 --outdir=src/ts --npmScope=@girs --package=false --ignoreVersionConflicts=true",
-        "test": "echo 'native only — see test:meson (runs on every prebuild leg)'",
+        "build:test": "gjsify build src/ts/test.mts --app gjs --outfile test.gjs.mjs",
+        "test": "gjsify run build:test && gjsify run test:gjs",
+        "test:gjs": "gjsify run test.gjs.mjs",
         "test:meson": "meson test -C build --print-errorlogs"
     },
     "keywords": [
@@ -76,6 +78,7 @@
     },
     "devDependencies": {
         "@gjsify/cli": "workspace:^",
+        "@gjsify/unit": "workspace:^",
         "@ts-for-gir/cli": "^4.1.0",
         "@types/node": "^25.9.2",
         "typescript": "^6.0.3"

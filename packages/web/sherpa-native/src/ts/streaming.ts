@@ -14,8 +14,8 @@ import GLib from 'gi://GLib?version=2.0';
 import { loadNativeSherpa, type NativeSherpaModule } from './index.js';
 import { loadKeywordEncoder, type Keyword, type KeywordEncoder } from './keywords.js';
 
-function native(): NativeSherpaModule {
-    const module = loadNativeSherpa();
+function native(injected?: NativeSherpaModule): NativeSherpaModule {
+    const module = injected ?? loadNativeSherpa();
     if (!module) throw new Error('@gjsify/sherpa-native: the GjsifySherpa prebuild is not available');
     return module;
 }
@@ -73,6 +73,10 @@ export interface KeywordSpotterConfig extends KeywordModelFiles {
     provider?: string;
     /** Print sherpa-onnx's own configuration and decisions to stderr. */
     debug?: boolean;
+    /** Test seam: a stand-in for the GjsifySherpa module. Not needed in normal use. */
+    native?: NativeSherpaModule;
+    /** Test seam: skips reading `bpeModel` / `tokens` to build the keyword encoder. */
+    keywordEncoder?: KeywordEncoder;
 }
 
 /**
@@ -112,8 +116,8 @@ export class KeywordSpotter extends Emitter<{ keyword: KeywordDetection }> {
 
     constructor(config: KeywordSpotterConfig) {
         super();
-        const sherpa = native();
-        this.encoder = loadKeywordEncoder(config.bpeModel, config.tokens);
+        const sherpa = native(config.native);
+        this.encoder = config.keywordEncoder ?? loadKeywordEncoder(config.bpeModel, config.tokens);
         this.spotter = new sherpa.KeywordSpotter({
             encoder: config.encoder,
             decoder: config.decoder,
@@ -195,6 +199,8 @@ export interface SpeechSegmenterConfig {
     /** Samples per inference window. Default 512 (Silero at 16 kHz). */
     windowSize?: number;
     debug?: boolean;
+    /** Test seam: a stand-in for the GjsifySherpa module. Not needed in normal use. */
+    native?: NativeSherpaModule;
 }
 
 const SAMPLE_RATE = 16000;
@@ -217,7 +223,7 @@ export class SpeechSegmenter extends Emitter<{ 'speech-start': SpeechStart; 'spe
 
     constructor(config: SpeechSegmenterConfig) {
         super();
-        const sherpa = native();
+        const sherpa = native(config.native);
         this.vad = new sherpa.Vad({
             model: config.model,
             threshold: config.threshold ?? 0.5,
