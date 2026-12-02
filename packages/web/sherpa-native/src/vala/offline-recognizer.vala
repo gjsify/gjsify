@@ -67,6 +67,14 @@ namespace GjsifySherpa {
          */
         public string? model_type { get; construct set; default = null; }
 
+        /**
+         * Path to the BPE vocabulary (`bpe.vocab`), or %null.
+         *
+         * Contextual-biasing hotwords are BPE-encoded, so a BPE model (parakeet,
+         * zipformer-en) ignores them without this.
+         */
+        public string? bpe_vocab { get; construct set; default = null; }
+
         /** onnxruntime execution provider: `cpu`, `cuda`, `coreml`, … */
         public string provider { get; construct set; }
 
@@ -116,6 +124,7 @@ namespace GjsifySherpa {
                                              this.joiner,
                                              this.tokens,
                                              this.model_type,
+                                             this.bpe_vocab,
                                              this.provider,
                                              this.num_threads,
                                              this.decoding_method,

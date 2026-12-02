@@ -37,12 +37,14 @@ namespace GjsifySherpa {
         /**
          * Silence that closes a segment, in seconds.
          *
-         * 0.3 is this library's default because it is ADR 0127 decision 8's:
-         * 300 ms is short enough that a reply does not feel late and long
-         * enough to sit out the pause inside a sentence. sherpa-onnx's own
+         * 0.7 s is the default here because this binding serves hands-free
+         * turns (Lotsman ADR 0012): a person pauses mid-sentence for half a
+         * second without being done, and cutting in there is worse than a
+         * reply that starts 400 ms later. `@gjsify/vad` passes its own value
+         * (300 ms, ADR 0127 decision 8) and is unaffected. sherpa-onnx's own
          * default is 0.5.
          */
-        public float min_silence_duration { get; construct set; default = 0.3f; }
+        public float min_silence_duration { get; construct set; default = 0.7f; }
 
         /** Speech shorter than this is discarded as a click or a cough. */
         public float min_speech_duration { get; construct set; default = 0.25f; }
