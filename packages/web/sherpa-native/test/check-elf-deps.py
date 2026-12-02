@@ -107,14 +107,50 @@ def needed_of(path):
     return re.findall(r"\(NEEDED\)\s+Shared library: \[([^\]]+)\]", readelf("-d", path))
 
 
-def exports_of(path):
+# readelf prints the st_other bits that are not visibility in brackets between
+# Vis and Ndx, so the columns shift. On aarch64 that is every libmvec import:
+# `FUNC GLOBAL DEFAULT [VARIANT_PCS] UND _ZGVnN2v_sin@GLIBC_2.38`. Without
+# dropping the bracket, `UND` lands in the Name column and an undefined import
+# reads as an export named "UND" (measured on the first linux-arm64 build).
+# Unknown bits print as `[<other>: 88]`, with a space, hence a regex rather
+# than a token filter.
+OTHER_BITS = re.compile(r"\[[^\]]*\]")
+
+
+def parse_exports(dyn_syms):
     out = []
-    for line in readelf("--dyn-syms", path).splitlines():
-        cols = line.split()
+    for line in dyn_syms.splitlines():
+        cols = OTHER_BITS.sub(" ", line).split()
         # Num: Value Size Type Bind Vis Ndx Name — defined (Ndx != UND), GLOBAL/WEAK.
         if len(cols) >= 8 and cols[4] in ("GLOBAL", "WEAK") and cols[6] != "UND":
             out.append(cols[7].split("@")[0])
     return out
+
+
+def exports_of(path):
+    return parse_exports(readelf("--dyn-syms", path))
+
+
+# Lines as readelf printed them for the linux-arm64 and linux-x64 builds.
+SELF_TEST_DYN_SYMS = """
+   102: 0000000000000000     0 FUNC    GLOBAL DEFAULT [VARIANT_PCS]   UND _ZGVnN2v_sin@GLIBC_2.38 (8)
+   184: 0000000000000000     0 FUNC    GLOBAL DEFAULT [VARIANT_PCS]   UND _ZGVnN2v_cos@GLIBC_2.38 (8)
+   190: 0000000000000000     0 FUNC    GLOBAL DEFAULT [<other>: 88]   UND made_up_import
+    12: 0000000000000000     0 FUNC    GLOBAL DEFAULT  UND free@GLIBC_2.17 (2)
+   201: 00000000000a1b20    84 FUNC    GLOBAL DEFAULT   12 gjsify_sherpa_vad_new@@GJSIFY_SHERPA_1.0
+   202: 00000000000a1c00    12 FUNC    WEAK   DEFAULT   12 gjsify_sherpa_vad_free
+   203: 00000000000a1d00    12 FUNC    LOCAL  DEFAULT   12 hidden_helper
+"""
+
+
+def self_test():
+    got = parse_exports(SELF_TEST_DYN_SYMS)
+    want = ["gjsify_sherpa_vad_new", "gjsify_sherpa_vad_free"]
+    print(f"parse_exports: {got}")
+    if got != want:
+        print(f"  FAIL: want {want}")
+        return 1
+    return 0
 
 
 def glibcxx_versions(path):
@@ -205,6 +241,8 @@ def main(path, require_static_libstdcxx=False, require_stripped_engine=False):
 
 
 if __name__ == "__main__":
+    if "--self-test" in sys.argv[1:]:
+        sys.exit(self_test())
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     sys.exit(main(
         args[0],

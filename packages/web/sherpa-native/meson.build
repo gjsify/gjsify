@@ -527,6 +527,11 @@ if is_linux and python3.found()
     test('elf-deps', python3,
          args: elf_deps_args,
          depends: [libGjsifySherpa, onnxruntime_staged])
+
+    # The readelf parse on recorded lines from both arches, so an x64-only run
+    # still holds the aarch64 column shift (`[VARIANT_PCS]`) fixed.
+    test('elf-deps-parse', python3,
+         args: [files('test/check-elf-deps.py'), '--self-test'])
 endif
 
 # The same engines through the typelib under gjs — i.e. the GIR this package's

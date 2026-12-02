@@ -81,7 +81,9 @@ def main(path):
     needed = re.findall(r"\(NEEDED\)\s+Shared library: \[([^\]]+)\]", readelf("-d", path))
     exported = []
     for line in readelf("--dyn-syms", path).splitlines():
-        cols = line.split()
+        # Bracketed st_other bits (`[VARIANT_PCS]` on aarch64 libmvec imports)
+        # sit between Vis and Ndx and shift the columns; see sherpa-native's copy.
+        cols = re.sub(r"\[[^\]]*\]", " ", line).split()
         # Num: Value Size Type Bind Vis Ndx Name — defined (Ndx != UND), GLOBAL/WEAK.
         if len(cols) >= 8 and cols[4] in ("GLOBAL", "WEAK") and cols[6] != "UND":
             exported.append(cols[7].split("@")[0])

@@ -4052,12 +4052,13 @@ jobs:
           meson setup build . -Drequire_static_libstdcxx=true
           meson compile -C build
 
-      # The four legs: `shim-smoke` exercises the C shim's lifecycle directly,
+      # The five legs: `shim-smoke` exercises the C shim's lifecycle directly,
       # `api-gjs` the same surface through the typelib under gjs, and `elf-deps`
       # reads DT_NEEDED and the dynamic symbol table back off BOTH built files —
       # GLib/libc and the sibling `libonnxruntime.so` only, only
       # `gjsify_sherpa_*` exported from the bridge, and only the two Ort entry
-      # points from the engine. On this leg `elf-deps` additionally gets
+      # points from the engine; `elf-deps-parse` runs that read-back's parser on
+      # recorded readelf lines from both arches. On this leg `elf-deps` additionally gets
       # `--require-static-libstdcxx`, so a libstdc++.so.6 that slipped past the
       # configure gate still fails here. `vad-model-gjs` is the only leg that
       # opens an inference session, and it exits 77 (SKIP) here, because no
