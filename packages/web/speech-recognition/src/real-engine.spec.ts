@@ -54,6 +54,19 @@ function readWavPcm16(path: string): Int16Array {
     return data;
 }
 
+function fixture(name: string): string {
+    return GLib.filename_from_uri(new URL(`./src/fixtures/${name}`, import.meta.url).href)[0];
+}
+
+/** `samples` up to 20 ms after the last one above 5 % of the peak: speech that stops at once. */
+function withoutTrailingQuiet(samples: Int16Array): Int16Array {
+    let peak = 0;
+    for (const s of samples) peak = Math.max(peak, Math.abs(s));
+    let last = samples.length - 1;
+    while (last > 0 && Math.abs(samples[last]) < peak * 0.05) last--;
+    return samples.subarray(0, Math.min(samples.length, last + 320));
+}
+
 function readerOf(samples: Int16Array): PcmReader {
     let at = 0;
     return {
@@ -104,6 +117,15 @@ export default async () => {
             const { finals, errors } = await recognize(new Int16Array(16000 * 2));
             expect(finals.length).toBe(0);
             expect(errors).toStrictEqual(['no-speech']);
+        });
+
+        // The zipformer decodes 1.28 s chunks and needs 1.41 s of audio per step, so the words of
+        // the last chunk only come out once enough padding follows them (fixture: synthetic voice).
+        await it('keeps the last words of a recording that stops right after them', async () => {
+            const { finals } = await recognize(withoutTrailingQuiet(readWavPcm16(fixture('speech-de.wav'))));
+            const text = finals.join(' ').toLowerCase();
+            expect(text.includes('spracherkennung')).toBe(true);
+            expect(text.includes('rechner')).toBe(true);
         });
 
         const wav = GLib.getenv('GJSIFY_SPEECHREC_TEST_WAV');

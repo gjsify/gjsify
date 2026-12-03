@@ -69,8 +69,12 @@ export interface SherpaEngineConfig {
     numThreads?: number;
 }
 
-/** Trailing silence fed before reading a final hypothesis; sherpa-onnx's own examples pad 0.3 s. */
-const TAIL_SECONDS = 0.5;
+/**
+ * Trailing silence fed before reading a final hypothesis. It must cover one whole decode step, or
+ * the words of the last chunk never come out: the kroko zipformer decodes 128-frame chunks and
+ * reads 141 frames (1.41 s) per step. sherpa-onnx's 0.3 s fits its small-chunk example models.
+ */
+const TAIL_SECONDS = 1.5;
 
 /** A {@link RecognizerEngine} over `GjsifySherpa.OnlineRecognizer`. */
 export function createSherpaEngine(config: SherpaEngineConfig): RecognizerEngine {
