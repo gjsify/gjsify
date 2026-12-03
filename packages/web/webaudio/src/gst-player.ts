@@ -33,6 +33,7 @@ export class GstPlayer {
     private _volumeElement: Gst1.Element | null = null;
     private _busWatchId: number | null = null;
     private _ended = false;
+    private _volume = 1;
     private _loop: boolean;
     private _onEnded: () => void;
     private _audioBuffer: AudioBuffer;
@@ -44,6 +45,7 @@ export class GstPlayer {
         this._audioBuffer = options.audioBuffer;
 
         const { audioBuffer, volume, offset, duration, playbackRate } = options;
+        this._volume = volume;
         const sr = audioBuffer.sampleRate;
         const ch = audioBuffer.numberOfChannels;
 
@@ -120,8 +122,14 @@ export class GstPlayer {
         this._pipeline.set_state(Gst.State.PLAYING);
     }
 
+    /** Last volume applied to the pipeline */
+    get volume(): number {
+        return this._volume;
+    }
+
     /** Update volume on a running pipeline */
     setVolume(value: number): void {
+        this._volume = Math.max(0, Math.min(value, 10));
         if (this._volumeElement && !this._ended) {
             this._volumeElement.set_property('volume', Math.max(0, Math.min(value, 10)));
         }

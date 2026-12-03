@@ -64,11 +64,16 @@ export class AudioContext {
     }
 
     createGain(): GainNode {
-        return new GainNode();
+        const gain = new GainNode();
+        gain.gain._clock = () => this.currentTime;
+        return gain;
     }
 
     createBufferSource(): AudioBufferSourceNode {
-        return new AudioBufferSourceNode();
+        const source = new AudioBufferSourceNode();
+        source.playbackRate._clock = () => this.currentTime;
+        source.detune._clock = () => this.currentTime;
+        return source;
     }
 
     createBuffer(numberOfChannels: number, length: number, sampleRate: number): AudioBuffer {
