@@ -20,6 +20,7 @@ export class AudioNode {
     connect(destination: AudioNode): AudioNode {
         this._outputs.add(destination);
         destination._inputs.add(this);
+        this._graphChanged();
         return destination;
     }
 
@@ -33,5 +34,13 @@ export class AudioNode {
             }
             this._outputs.clear();
         }
+        this._graphChanged();
+    }
+
+    /** @internal tells every upstream source that the path through this node changed */
+    _graphChanged(seen: Set<AudioNode> = new Set()): void {
+        if (seen.has(this)) return;
+        seen.add(this);
+        for (const node of this._inputs) node._graphChanged(seen);
     }
 }

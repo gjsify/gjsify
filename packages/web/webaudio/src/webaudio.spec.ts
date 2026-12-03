@@ -660,6 +660,111 @@ export default async () => {
         });
     });
 
+    await describe('gain composition', async () => {
+        const silentBuffer = () => new AudioBuffer({ numberOfChannels: 1, length: 4410, sampleRate: 44100 });
+        const chain = (levels: number[]) => {
+            const source = new AudioBufferSourceNode();
+            source.buffer = silentBuffer();
+            const gains = levels.map((level) => {
+                const g = new GainNode();
+                g.gain.value = level;
+                return g;
+            });
+            let tail: AudioNode = source;
+            for (const g of gains) tail = tail.connect(g);
+            tail.connect(new AudioDestinationNode());
+            return { source, gains };
+        };
+
+        await it('multiplies three chained gains (0.5 x 3 = 0.125)', async () => {
+            const { source } = chain([0.5, 0.5, 0.5]);
+            source.start();
+            expect(source._player!.volume).toBe(0.125);
+            source.stop();
+        });
+
+        await it('updates a live player when the middle gain changes', async () => {
+            const { source, gains } = chain([0.5, 0.5, 0.5]);
+            source.start();
+            gains[1].gain.value = 0;
+            expect(source._player!.volume).toBe(0);
+            gains[1].gain.value = 1;
+            expect(source._player!.volume).toBe(0.25);
+            source.stop();
+        });
+
+        await it('drops the player when the chain is disconnected', async () => {
+            const { source, gains } = chain([0.5, 0.5]);
+            source.start();
+            const player = source._player!;
+            gains[0].disconnect();
+            gains[1].gain.value = 0.1;
+            expect(player.volume).toBe(0.5);
+            source.stop();
+        });
+    });
+
+    await describe('AudioParam ramps', async () => {
+        const sample = async (param: AudioParam, ms: number, every = 20) => {
+            const values: number[] = [];
+            for (let t = 0; t < ms; t += every) {
+                await new Promise<void>((resolve) => setTimeout(resolve, every));
+                values.push(param.value);
+            }
+            return values;
+        };
+
+        await it('linearRampToValueAtTime rises monotonically and ends exactly on target', async () => {
+            const param = new AudioParam(0, 0, 1);
+            param.linearRampToValueAtTime(1, param._clock() + 0.2);
+            expect(param.value).toBe(0);
+            const values = await sample(param, 500);
+            for (let i = 1; i < values.length; i++) expect(values[i] >= values[i - 1]).toBe(true);
+            expect(values.some((v) => v > 0 && v < 1)).toBe(true);
+            expect(param.value).toBe(1);
+        });
+
+        await it('exponentialRampToValueAtTime falls monotonically and ends exactly on target', async () => {
+            const param = new AudioParam(1, 0, 1);
+            param.exponentialRampToValueAtTime(0.01, param._clock() + 0.2);
+            const values = await sample(param, 500);
+            for (let i = 1; i < values.length; i++) expect(values[i] <= values[i - 1]).toBe(true);
+            expect(values.some((v) => v < 1 && v > 0.01)).toBe(true);
+            expect(param.value).toBe(0.01);
+        });
+
+        await it('cancelScheduledValues stops a running ramp', async () => {
+            const param = new AudioParam(0, 0, 1);
+            param.linearRampToValueAtTime(1, param._clock() + 0.3);
+            await sample(param, 100);
+            param.cancelScheduledValues(0);
+            const held = param.value;
+            await sample(param, 400);
+            expect(param.value).toBe(held);
+            expect(held < 1).toBe(true);
+        });
+    });
+
+    await describe('AudioBufferSourceNode.detune', async () => {
+        await it('is an AudioParam with the W3C range', async () => {
+            const node = new AudioBufferSourceNode();
+            expect(node.detune instanceof AudioParam).toBe(true);
+            expect(node.detune.value).toBe(0);
+            expect(node.detune.minValue).toBe(-153600);
+            expect(node.detune.maxValue).toBe(153600);
+        });
+
+        await it('folds into the effective rate as rate * 2^(detune/1200)', async () => {
+            const node = new AudioBufferSourceNode();
+            node.detune.value = 1200;
+            expect(node._effectiveRate).toBe(2);
+            node.playbackRate.value = 0.5;
+            expect(node._effectiveRate).toBe(1);
+            node.detune.value = -1200;
+            expect(node._effectiveRate).toBe(0.25);
+        });
+    });
+
     await describe('HTMLAudioElement', async () => {
         await it('should return maybe for supported types', async () => {
             const audio = new HTMLAudioElement();

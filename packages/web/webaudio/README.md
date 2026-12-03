@@ -36,6 +36,19 @@ gain.connect(ctx.destination);
 source.start();
 ```
 
+## Behaviour
+
+- **Gain composes.** Every `GainNode` on the path from a source to the destination multiplies into the playback volume; a change to any of them (or a `connect`/`disconnect`) updates a playing source.
+- **Ramps are timed.** `linearRampToValueAtTime` and `exponentialRampToValueAtTime` run on a GLib timeout from the current value and end exactly on the target; `cancelScheduledValues` stops them.
+- **`detune`** on `AudioBufferSourceNode` (cents); the effective rate is `playbackRate · 2^(detune/1200)`, read when `start()` is called.
+
+## Limitations
+
+- `start(when)` ignores `when`; the source starts immediately.
+- `loopStart` / `loopEnd` are not honoured; a loop covers the whole buffer.
+- `createStereoPanner()`, `createBiquadFilter()` and `createDynamicsCompressor()` return inert nodes (they do not process audio).
+- `decodeAudioData` decodes synchronously on the calling thread. Chunked/async decoding is tracked in [#2784](https://github.com/gjsify/gjsify/issues/2784).
+
 ## Audio output selection
 
 On `ensureGstInit()` (the first `AudioContext`, `decodeAudioData`, or any

@@ -3,21 +3,18 @@
 
 import { AudioNode } from './audio-node.js';
 import { AudioParam } from './audio-param.js';
-import type { GstPlayer } from './gst-player.js';
 
 export class GainNode extends AudioNode {
     readonly gain: AudioParam;
 
-    /** @internal active players that need volume updates */
-    _activePlayers: Set<GstPlayer> = new Set();
+    /** @internal callbacks of the playing sources whose path runs through this gain */
+    _listeners: Set<() => void> = new Set();
 
     constructor() {
         super(1, 1);
         this.gain = new AudioParam(1, 0, 10);
-        this.gain._onChange = (value) => {
-            for (const player of this._activePlayers) {
-                player.setVolume(value);
-            }
+        this.gain._onChange = () => {
+            for (const listener of this._listeners) listener();
         };
     }
 }
