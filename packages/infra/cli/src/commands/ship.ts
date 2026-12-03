@@ -474,6 +474,7 @@ async function assemble(args: ShipOptions): Promise<void> {
         flatpakIcon: flatpak.icon,
         declaredBundle: resolvedBundle.declared,
         layoutOs: layout.os,
+        layoutArch: args.arch ?? process.arch,
         foreignBundles: resolvedBundle.foreign,
     });
     const { settings, metadata, warnings } = resolveShipSettings({

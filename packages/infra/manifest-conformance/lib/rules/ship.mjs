@@ -129,6 +129,7 @@ const SIGN_OSES = new Set(['darwin', 'win32']);
  * and an APK/IPA pipeline that is not this one.
  */
 const APP_OSES = new Set(['linux', 'darwin', 'win32']);
+const TYPELIB_ARCHES = new Set(['x64', 'arm64', 'ia32', 'arm', 'riscv64', 'ppc64', 's390x']);
 const APP_RUNTIMES = new Set(['gjs', 'node']);
 
 /**
@@ -289,15 +290,23 @@ export function auditShip(ctx) {
                         `object keyed by OS.`,
                 );
             } else {
-                for (const [os, dirs] of Object.entries(typelibs)) {
+                for (const [key, dirs] of Object.entries(typelibs)) {
+                    // `<os>` or `<os>-<arch>` (`linux-arm64`): the arch key adds to its OS key.
+                    const [os, arch, ...rest] = key.split('-');
                     if (!APP_OSES.has(os)) {
                         failures.push(
-                            `${pkg.rel}/package.json: \`gjsify.ship.bundledTypelibs.${os}\` is not an OS \`gjsify ship\` ` +
+                            `${pkg.rel}/package.json: \`gjsify.ship.bundledTypelibs.${key}\` is not an OS \`gjsify ship\` ` +
                                 `assembles for. Known: ${[...APP_OSES].join(', ')} — the \`process.platform\` spelling.`,
+                        );
+                    } else if (arch !== undefined && (rest.length > 0 || !TYPELIB_ARCHES.has(arch))) {
+                        failures.push(
+                            `${pkg.rel}/package.json: \`gjsify.ship.bundledTypelibs.${key}\` names no architecture ` +
+                                `\`gjsify ship\` knows. Write \`${os}\` or \`${os}-<arch>\`, <arch> one of ` +
+                                `${[...TYPELIB_ARCHES].join(', ')} — the \`process.arch\` spelling.`,
                         );
                     } else if (!Array.isArray(dirs) || dirs.some((dir) => typeof dir !== 'string')) {
                         failures.push(
-                            `${pkg.rel}/package.json: \`gjsify.ship.bundledTypelibs.${os}\` must be a list of directories.`,
+                            `${pkg.rel}/package.json: \`gjsify.ship.bundledTypelibs.${key}\` must be a list of directories.`,
                         );
                     }
                 }

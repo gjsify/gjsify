@@ -75,6 +75,8 @@ export interface DiscoverInput {
      * list is the same for every target.
      */
     layoutOs?: HostOs;
+    /** The `process.arch` spelling of the architecture assembled for; selects `<os>-<arch>` table keys. */
+    layoutArch?: string;
     /**
      * The entries other targets declare, which this one must not carry.
      *
@@ -113,7 +115,10 @@ export function discoverPayload(input: DiscoverInput): DiscoveredPayload {
         ),
         iconFiles: discoverIcons(projectDir, ship.icon ?? input.flatpakIcon),
         schemaFiles: discoverSchemas(projectDir, ship.schemas),
-        typelibFiles: discoverTypelibs(projectDir, resolveBundledTypelibs(ship.bundledTypelibs, input.layoutOs)),
+        typelibFiles: discoverTypelibs(
+            projectDir,
+            resolveBundledTypelibs(ship.bundledTypelibs, input.layoutOs, input.layoutArch),
+        ),
         formatFiles: discoverFormatFiles(projectDir, ship, input.layoutOs),
         localeFiles,
         fontFiles: discoverFonts(projectDir, ship.fonts),
@@ -153,31 +158,53 @@ function discoverFormatFiles(
     return out;
 }
 
+/** `process.arch` spellings a `bundledTypelibs` key may name after the OS (`linux-arm64`). */
+const TYPELIB_ARCHES = ['x64', 'arm64', 'ia32', 'arm', 'riscv64', 'ppc64', 's390x'];
+
 /**
  * The directories `gjsify.ship.bundledTypelibs` names for ONE layout.
  *
  * Resolved by the layout, never by the host assembling it — the same rule `resolveShipBundle`
  * follows. A table key nothing reads is refused rather than ignored: a prebuild declared under
  * `windows` would otherwise leave that target without its typelib and print nothing.
+ *
+ * A key is `<os>` (every architecture of that OS) or `<os>-<arch>` (one). An architecture key ADDS
+ * to its OS key, in that order, because a native prebuild is per-architecture: the `.so` of a
+ * linux-x64 bridge in a package labelled arm64 is an ELF the target cannot load, and one list for
+ * both would have to name a directory that exists on only one of them.
  */
 export function resolveBundledTypelibs(
     declared: string[] | ShipBundledTypelibsOptions | undefined,
     layoutOs: HostOs | undefined,
+    layoutArch?: string,
 ): string[] {
     if (declared === undefined || Array.isArray(declared)) return declared ?? [];
     const known = ['linux', 'darwin', 'win32'];
-    for (const os of Object.keys(declared)) {
-        if (known.includes(os)) continue;
-        throw new Error(
-            `gjsify ship: \`gjsify.ship.bundledTypelibs.${os}\` is not an OS this command assembles for. ` +
-                `Known: ${known.join(', ')} — the \`process.platform\` spelling, not the ` +
-                "`gjsify ship <os>` positional's.",
-        );
+    for (const key of Object.keys(declared)) {
+        const [os, arch, ...rest] = key.split('-');
+        if (!known.includes(os)) {
+            throw new Error(
+                `gjsify ship: \`gjsify.ship.bundledTypelibs.${key}\` is not an OS this command assembles for. ` +
+                    `Known: ${known.join(', ')} — the \`process.platform\` spelling, not the ` +
+                    "`gjsify ship <os>` positional's.",
+            );
+        }
+        if (arch !== undefined && (rest.length > 0 || !TYPELIB_ARCHES.includes(arch))) {
+            throw new Error(
+                `gjsify ship: \`gjsify.ship.bundledTypelibs.${key}\` names no architecture this command knows. ` +
+                    `Write \`${os}\` or \`${os}-<arch>\` with <arch> one of ${TYPELIB_ARCHES.join(', ')} — ` +
+                    'the `process.arch` spelling.',
+            );
+        }
     }
     if (layoutOs === undefined) {
         throw new Error('gjsify ship: `gjsify.ship.bundledTypelibs` is a per-OS table but no layout OS was given.');
     }
-    return declared[layoutOs] ?? [];
+    const table = declared as Record<string, string[] | undefined>;
+    return [
+        ...(table[layoutOs] ?? []),
+        ...(layoutArch === undefined ? [] : (table[`${layoutOs}-${layoutArch}`] ?? [])),
+    ];
 }
 
 /**
