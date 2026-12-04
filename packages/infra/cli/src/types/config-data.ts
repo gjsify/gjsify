@@ -954,6 +954,12 @@ export interface ShipBundledTypelibsOptions {
     darwin?: string[];
     /** Directories staged into the Windows program directory. */
     win32?: string[];
+    /**
+     * `<os>-<arch>` keys (`linux-x64`, `linux-arm64`, `darwin-arm64`, …, `process.arch` spelling)
+     * add directories for ONE architecture on top of the OS key — a native prebuild is
+     * per-architecture, so each leg names the package directory it can actually load.
+     */
+    [osArch: `${'linux' | 'darwin' | 'win32'}-${string}`]: string[] | undefined;
 }
 
 /**

@@ -51,12 +51,18 @@ function staged(files: readonly string[]): string[] {
 }
 
 /** Two directories, `gi-linux/` and `gi-darwin/`, each holding the one file that OS would carry. */
-function stagedForLayout(bundledTypelibs: ConfigDataShip['bundledTypelibs'], layoutOs: HostOs | undefined): string[] {
+function stagedForLayout(
+    bundledTypelibs: ConfigDataShip['bundledTypelibs'],
+    layoutOs: HostOs | undefined,
+    layoutArch?: string,
+): string[] {
     const root = project([]);
     try {
         for (const [dir, file] of [
             ['gi-linux', 'libbridge.so'],
             ['gi-darwin', 'libbridge.dylib'],
+            ['gi-linux-x64', 'libnative-x64.so'],
+            ['gi-linux-arm64', 'libnative-arm64.so'],
         ]) {
             mkdirSync(join(root, dir), { recursive: true });
             writeFileSync(join(root, dir, file), 'x');
@@ -67,6 +73,7 @@ function stagedForLayout(bundledTypelibs: ConfigDataShip['bundledTypelibs'], lay
             ship: { bundledTypelibs } as ConfigDataShip,
             declaredBundle: 'dist/app.gjs.mjs',
             layoutOs,
+            layoutArch,
         })
             .typelibFiles.map((path) => basename(path))
             .sort();
@@ -165,6 +172,29 @@ export default async () => {
 
         await it('refuses a table without a layout OS', () => {
             expect(() => stagedForLayout(table, undefined)).toThrow('per-OS table');
+        });
+    });
+
+    await describe('bundled typelibs keyed per OS and architecture', async () => {
+        const table = {
+            linux: ['gi-linux'],
+            'linux-x64': ['gi-linux-x64'],
+            'linux-arm64': ['gi-linux-arm64'],
+        };
+
+        await it('adds only the directory of the architecture assembled for', () => {
+            expect(stagedForLayout(table, 'linux', 'arm64')).toStrictEqual(['libbridge.so', 'libnative-arm64.so']);
+            expect(stagedForLayout(table, 'linux', 'x64')).toStrictEqual(['libbridge.so', 'libnative-x64.so']);
+        });
+
+        await it('stages the OS key alone for an architecture with no key', () => {
+            expect(stagedForLayout(table, 'linux', 'riscv64')).toStrictEqual(['libbridge.so']);
+        });
+
+        await it('refuses an architecture nothing knows', () => {
+            expect(() => stagedForLayout({ 'linux-amd64': ['gi-linux'] } as never, 'linux', 'x64')).toThrow(
+                'names no architecture',
+            );
         });
     });
 
