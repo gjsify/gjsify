@@ -14,6 +14,22 @@ description: >
 runs:
   using: composite
   steps:
+    # THE WORKSPACE DRIVE IS PART OF THE KEY. actions/cache stores a path outside
+    # GITHUB_WORKSPACE relative to it and extracts with `tar -C <workspace>`, so a prefix
+    # saved while the workspace sat on C: lands under D:\gtk-build when the same image later
+    # hands out a D: workspace. The restore is then a "hit", nothing rebuilds, and the next
+    # step finds no glib-2.0-0.dll. That is how @gjsify/node-gi and
+    # @gjsify/gtk-runtime-win32-arm64 stayed off npm at 0.64.61: the windows-11-arm runner
+    # moved C: -> D: between 2026-11-30 and 2026-12-01, runner image unchanged (releases
+    # 46860791527; node-gi.yml scheduled runs 46429526437 green on C:, 46743598150 red on D:).
+    # A drive change is now a cache miss, so it costs one cold build instead of a dead release.
+    - name: Name the workspace drive
+      id: drive
+      shell: pwsh
+      run: |
+        $letter = $env:GITHUB_WORKSPACE.Substring(0, 1).ToLowerInvariant()
+        "letter=$letter" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
     # The project list is the one the fork's own `Build GTK4 Binaries (ARM64)` job
     # proves green; it is in the cache key because changing it changes the prefix.
     - name: Restore the arm64 GTK4 prefix
@@ -21,7 +37,7 @@ runs:
       uses: actions/cache/restore@v4
       with:
         path: C:\gtk-build\gtk\ARM64\release
-        key: gvsbuild-fork-b63cf45a87601a4c613d05a522dac0d167409aed-arm64-gtk4-libadwaita-gtksourceview5-gi-gstreamer-soup-vorbis-mf-icons-v4
+        key: gvsbuild-fork-b63cf45a87601a4c613d05a522dac0d167409aed-arm64-gtk4-libadwaita-gtksourceview5-gi-gstreamer-soup-vorbis-mf-icons-v4-ws${{ steps.drive.outputs.letter }}
 
     - name: Set up Python
       if: steps.cache-gtk.outputs.cache-hit != 'true'
@@ -101,4 +117,4 @@ runs:
       uses: actions/cache/save@v4
       with:
         path: C:\gtk-build\gtk\ARM64\release
-        key: gvsbuild-fork-b63cf45a87601a4c613d05a522dac0d167409aed-arm64-gtk4-libadwaita-gtksourceview5-gi-gstreamer-soup-vorbis-mf-icons-v4
+        key: gvsbuild-fork-b63cf45a87601a4c613d05a522dac0d167409aed-arm64-gtk4-libadwaita-gtksourceview5-gi-gstreamer-soup-vorbis-mf-icons-v4-ws${{ steps.drive.outputs.letter }}
