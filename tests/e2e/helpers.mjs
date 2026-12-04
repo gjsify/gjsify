@@ -315,10 +315,16 @@ async function registryVersionState(registry, name, version, signal) {
  * count as "not published YET".
  *
  * THE UNIT IS A CALENDAR DAY, because the only clock available here (below) reads
- * in days — so a grace of 1 means the window closes at the cut date + 2 days,
- * 00:00 UTC, i.e. somewhere between 24 and 48 hours after the cut depending on the
- * hour it landed. Not "one full day": that phrasing was here first and it is not
- * what the arithmetic does.
+ * in days — so a grace of 3 means the window closes at the cut date + 4 days,
+ * 00:00 UTC, i.e. somewhere between 3 and 4 days after the cut depending on the
+ * hour it landed.
+ *
+ * WHY 3 AND NOT 1 (v0.64.61, 2026-12-02). A healthy release needs under four hours,
+ * but a FAILED one needs a human to dispatch a re-publish, and the first grace (24-48 h)
+ * expired while `@gjsify/node-gi` waited for exactly that — taking the merge queue's
+ * E2E jobs red for every unrelated PR. Three days covers a failure that lands on a
+ * Friday and is fixed on Monday morning; the reds still arrive, the message below now
+ * says what to run.
  *
  * WHY IT IS A DAY AND NOT AN HOUR, measured from the release runs' own start times
  * against `npm view @gjsify/node-gi time` — the last package the release publishes:
@@ -339,7 +345,7 @@ async function registryVersionState(registry, name, version, signal) {
  * case, 2 reds the expiry itself. A grace nobody can widen unnoticed is the point
  * — this number is what decides whether a failed publish stays invisible.
  */
-const RELEASE_WINDOW_GRACE_DAYS = 1;
+const RELEASE_WINDOW_GRACE_DAYS = 3;
 
 /**
  * The day the release train cut `version`, as the repository's own CHANGELOG.md
@@ -408,13 +414,16 @@ export function expiredReleaseWindow(missing, oracle = {}) {
     const days = Math.floor((now.getTime() - cut.getTime()) / 86_400_000);
     if (days <= RELEASE_WINDOW_GRACE_DAYS) return false;
 
+    const names = [...new Set(missing.map((m) => m.slice(0, m.lastIndexOf('@'))))];
     return (
         `${missing.length} package(s) are still missing from npm (${missing.slice(0, 3).join(', ')}` +
         `${missing.length > 3 ? `, +${missing.length - 3} more` : ''}) ` +
         `${days} day(s) after CHANGELOG.md dates ${version} at ${cut.toISOString().slice(0, 10)}. ` +
         'The slowest release measured over v0.44.0-v0.47.0 took under four hours, so this is a publish ' +
         'that FAILED rather than one still running: the suite runs instead of skipping, and stays red ' +
-        'until the missing packages are published or the workspace version moves on.'
+        'until the missing packages are published or the workspace version moves on. ' +
+        `To publish them: gh workflow run release.yml -f release_tag=v${version} -f skip_publish=false ` +
+        `-f only="${names.join(' ')}" (open the release run for v${version} first: its failed job names the cause).`
     );
 }
 
