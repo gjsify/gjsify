@@ -382,7 +382,8 @@ function assertTypeDeclarationsShipped(wsDir: string, pkg: Record<string, unknow
  */
 export function emptyPrebuildFinding(pkg: Record<string, unknown>, packed: readonly string[]): string | null {
     const gjsify = pkg.gjsify as { prebuilds?: unknown } | undefined;
-    const dir = typeof gjsify?.prebuilds === 'string' ? gjsify.prebuilds.replace(/^\.\//, '').replace(/\/+$/, '') : null;
+    const dir =
+        typeof gjsify?.prebuilds === 'string' ? gjsify.prebuilds.replace(/^\.\//, '').replace(/\/+$/, '') : null;
     if (!dir || !Array.isArray(pkg.os) || !Array.isArray(pkg.cpu)) return null;
     if (packed.some((rel) => rel.startsWith(`${dir}/`))) return null;
     const name = typeof pkg.name === 'string' ? pkg.name : '(unnamed)';
