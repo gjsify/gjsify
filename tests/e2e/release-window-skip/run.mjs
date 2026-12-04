@@ -52,7 +52,7 @@ const PREVIOUS = '0.0.1';
  * mechanism, it is testing what day it is: `createAppRegistryGapSkipReason` with no
  * `window` answered a skip on 2026-09-04 and `false` from 2026-09-05T00:00Z onward,
  * with no code change, and this suite is in `test:e2e`. Measured against this
- * checkout: cut 2026-09-03, so `days` goes 1 → 2 at that midnight and the grace
+ * checkout: cut 2026-09-03, so `days` goes 3 → 4 at that midnight and the grace
  * stops covering it.
  */
 const CHANGELOG = readFileSync(join(MONOREPO_ROOT, 'CHANGELOG.md'), 'utf8');
@@ -281,19 +281,29 @@ describe('a release window that has stopped being one', () => {
         assert.equal(expiredReleaseWindow(MISSING, atHour(1, '00:49:56')), false);
     });
 
-    it('stops being a window two days after the cut, and not later', () => {
+    it('is still a window on the last day of the grace', () => {
+        assert.equal(expiredReleaseWindow(MISSING, atHour(3, '23:59:59')), false);
+    });
+
+    it('stops being a window four days after the cut, and not later', () => {
         // THE GRACE IS PINNED FROM ABOVE, not only from below. `RELEASE_WINDOW_GRACE_DAYS`
         // decides how long a FAILED publish stays invisible, and every other case here
         // is satisfied by a wider one — so widening it silently was the one change to
         // this constant that nothing objected to.
-        assert.equal(typeof expiredReleaseWindow(MISSING, atHour(2, '00:00:00')), 'string');
+        assert.equal(typeof expiredReleaseWindow(MISSING, atHour(4, '00:00:00')), 'string');
     });
 
     it('names the failed publish once the window has outlasted a release', () => {
-        const verdict = expiredReleaseWindow(MISSING, atHour(3, '09:00:00'));
+        const verdict = expiredReleaseWindow(MISSING, atHour(5, '09:00:00'));
         assert.equal(typeof verdict, 'string');
         assert.match(verdict, new RegExp(`${NAME}@${TRAIN.replace(/\./g, '\\.')}`));
-        assert.match(verdict, /3 day\(s\) after CHANGELOG\.md dates/);
+        assert.match(verdict, /5 day\(s\) after CHANGELOG\.md dates/);
+        assert.ok(
+            verdict.includes(
+                `gh workflow run release.yml -f release_tag=v${TRAIN} -f skip_publish=false -f only="${NAME}"`,
+            ),
+            'the verdict has to carry the command that republishes what is missing',
+        );
     });
 
     it('expires nothing it cannot date', () => {
