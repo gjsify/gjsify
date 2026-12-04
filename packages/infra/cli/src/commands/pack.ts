@@ -371,6 +371,29 @@ function assertTypeDeclarationsShipped(wsDir: string, pkg: Record<string, unknow
     );
 }
 
+/**
+ * Name the per-target native package whose tarball would carry no prebuild.
+ *
+ * A per-target package (`os` + `cpu` + `gjsify.prebuilds`) exists only to deliver
+ * the files under that directory. `@gjsify/sherpa-native-linux-arm64@0.64.62` went
+ * to npm as 3 files and 4 KB because nothing demanded the bytes: its
+ * `platformsUncommitted` exemption kept every repo-side gate quiet and the
+ * publish sweep packed whatever was on disk. Returns the finding text, or null.
+ */
+export function emptyPrebuildFinding(pkg: Record<string, unknown>, packed: readonly string[]): string | null {
+    const gjsify = pkg.gjsify as { prebuilds?: unknown } | undefined;
+    const dir =
+        typeof gjsify?.prebuilds === 'string' ? gjsify.prebuilds.replace(/^\.\//, '').replace(/\/+$/, '') : null;
+    if (!dir || !Array.isArray(pkg.os) || !Array.isArray(pkg.cpu)) return null;
+    if (packed.some((rel) => rel.startsWith(`${dir}/`))) return null;
+    const name = typeof pkg.name === 'string' ? pkg.name : '(unnamed)';
+    return (
+        `${name} is a per-platform native package but its tarball holds nothing under "${dir}/" ` +
+        `(${packed.length} file(s) packed). Publishing it would give ${Array.isArray(pkg.cpu) ? pkg.cpu.join('/') : 'that'} ` +
+        `consumers a package that installs cleanly and has no binary. Download the prebuild artifact into "${dir}/" first.`
+    );
+}
+
 const NEVER_INCLUDED_BASENAMES = new Set([
     '.git',
     '.svn',

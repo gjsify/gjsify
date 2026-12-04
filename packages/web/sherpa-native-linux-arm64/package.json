@@ -13,6 +13,9 @@
         "prebuilds"
     ],
     "gjsify": {
+        "glibcRequires": {
+            "linux-arm64": "2.38"
+        },
         "platformsUncommitted": {
             "linux-arm64": "prebuilds.yml's `sherpa-native-prebuild` job builds it on `ubuntu-24.04-arm` and `commit-prebuilds` downloads the artifact into this package's `prebuilds/linux-arm64/` and pushes it to main, the route the linux-x64 artifact took in #2509. No run has taken that route for arm64 yet, so the directory does not exist in git. Not a deferral to remove by hand: `commit-prebuilds` runs `scripts/clear-committed-platform-exemptions.mjs` before staging, so the run whose download satisfies this entry deletes it in the same commit as the bytes"
         },

@@ -47,7 +47,7 @@ import { join, resolve } from 'node:path';
 import { base64Encode } from '../utils/base64.js';
 import { DEFAULT_REGISTRY, registryFor } from '@gjsify/npm-registry';
 import { buildPublishHeaders, escapePackageName } from '../utils/publish-headers.js';
-import { packWorkspace, type PackWorkspaceOptions } from './pack.js';
+import { emptyPrebuildFinding, packWorkspace, type PackWorkspaceOptions } from './pack.js';
 import { getNpmTrustedToken, hasGithubOidcEnv, OidcExchangeError, OidcUnavailableError } from '../utils/npm-oidc.js';
 import { diagnose404, is404DiagnosticCandidate, type Diagnose404Result } from '../utils/publish-diagnose.js';
 import {
@@ -640,6 +640,11 @@ export async function publishWorkspace(input: PublishWorkspaceInput): Promise<Pu
         lifecycleStdio: json ? 'inherit-stderr' : 'inherit',
     };
     const packed = await packWorkspace(wsDir, packOpts);
+    const empty = emptyPrebuildFinding(
+        JSON.parse(readFileSync(join(wsDir, 'package.json'), 'utf-8')) as Record<string, unknown>,
+        packed.files.map((f) => f.path),
+    );
+    if (empty) throw new Error(`gjsify publish: ${empty}`);
     const tarBytes = await packWorkspaceToBytes(wsDir);
 
     // 2. Read the workspace's (rewritten) package.json for the payload.
