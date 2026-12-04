@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.64.62](https://github.com/gjsify/gjsify/compare/v0.64.61...v0.64.62) (2026-12-04)
+
+### Features
+
+* **sherpa-native:** add the linux-arm64 prebuild ([#2778](https://github.com/gjsify/gjsify/issues/2778)) ([edc6d2f](https://github.com/gjsify/gjsify/commit/edc6d2f0a4999181fee26f7ab9a4e0736b12d2a0)), closes [#2509](https://github.com/gjsify/gjsify/issues/2509)
+* **sherpa-native:** wake word and VAD events ([#2780](https://github.com/gjsify/gjsify/issues/2780)) ([d6c3475](https://github.com/gjsify/gjsify/commit/d6c34756c1429d20e48508d469f66a847dec0a9b))
+* **ship:** key bundledTypelibs by os and arch ([#2786](https://github.com/gjsify/gjsify/issues/2786)) ([2cd7d04](https://github.com/gjsify/gjsify/commit/2cd7d04afc27867acadd1b4f7fb70d97f7a0fce5))
+
+### Bug Fixes
+
+* **adwaita-extended:** source account as subtitle ([#2777](https://github.com/gjsify/gjsify/issues/2777)) ([5e98254](https://github.com/gjsify/gjsify/commit/5e98254f99e753d9d35cc34625139d4fda087908))
+* **ci:** publish node-gi again (arm64 cache drive) ([#2788](https://github.com/gjsify/gjsify/issues/2788)) ([685c4ae](https://github.com/gjsify/gjsify/commit/685c4ae5f24fe26efaeea30ae254b7b4ce8e82f8))
+* **pim:** reconnect EDS clients after backend death ([#2779](https://github.com/gjsify/gjsify/issues/2779)) ([1c6a3b9](https://github.com/gjsify/gjsify/commit/1c6a3b90eb59bb77135c304820bac4247d46cee0))
+* **speech-recognition:** pad one whole decode step ([#2783](https://github.com/gjsify/gjsify/issues/2783)) ([f341d54](https://github.com/gjsify/gjsify/commit/f341d5432b4f47d74edd1c6285b560bbaa5e3437)), closes [#2778](https://github.com/gjsify/gjsify/issues/2778)
+* **webaudio:** compose gains, time ramps, add detune ([#2785](https://github.com/gjsify/gjsify/issues/2785)) ([b50cccf](https://github.com/gjsify/gjsify/commit/b50cccff2bff3c9423cc495e137c26f9ea478735))
+
+### Performance Improvements
+
+* **pim:** connect EDS calendars side by side ([#2781](https://github.com/gjsify/gjsify/issues/2781)) ([c272d48](https://github.com/gjsify/gjsify/commit/c272d48beed3adecf77071e42bd235dda37f1827)), closes [#2779](https://github.com/gjsify/gjsify/issues/2779) [#2779](https://github.com/gjsify/gjsify/issues/2779)
+
+### Maintenance
+
+* **status:** empty npm bootstrap ledger ([#2787](https://github.com/gjsify/gjsify/issues/2787)) ([3442ea3](https://github.com/gjsify/gjsify/commit/3442ea325a6ec308926316a262ab4d15a17cf1b9)), closes [#2778](https://github.com/gjsify/gjsify/issues/2778)
+* update native prebuilds [skip ci] ([7506346](https://github.com/gjsify/gjsify/commit/750634641aaa9438498985416a69254265e447ad))
+* update native prebuilds [skip ci] ([5e81f16](https://github.com/gjsify/gjsify/commit/5e81f16db8c62c00f72ba1c1e0189efb7fc39668))
+
 ## [0.64.61](https://github.com/gjsify/gjsify/compare/v0.64.60...v0.64.61) (2026-12-02)
 
 ### Features
