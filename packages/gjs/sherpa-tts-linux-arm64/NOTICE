@@ -1,0 +1,21 @@
+@gjsify/sherpa-tts — NOTICE
+
+The helper `gjsify-sherpa-tts` (src/helper.c) is licensed GPL-3.0-or-later (LICENSE),
+because it statically links espeak-ng. It is a SEPARATE EXECUTABLE: no other gjsify package
+links it. `@gjsify/speech-synthesis` (MIT) starts it as a child process and exchanges JSON
+lines over stdin/stdout, and nothing else.
+
+What the binaries in `@gjsify/sherpa-tts-linux-<arch>` contain, and under which licence:
+
+  gjsify-sherpa-tts          GPL-3.0-or-later  (this package; corresponding source: src/helper.c,
+                             build.sh, and the espeak-ng commit pinned in build.sh)
+  espeak-ng (static, inside  GPL-3.0-or-later; its bundled ucd-tools are BSD-2-Clause-style,
+   the helper)               see COPYING.espeak-ng-ucd
+  espeak-ng-data/            GPL-3.0-or-later (German slice of espeak-ng's data)
+  libsherpa-onnx-c-api.so    Apache-2.0, k2-fsa/sherpa-onnx v2.0.1 release, unmodified
+  libonnxruntime.so          MIT, Microsoft onnxruntime as shipped in that release, unmodified
+
+The voice model (vits-piper-de_DE-thorsten-medium, CC0) is not part of any package. It is
+downloaded on first use and verified by sha256.
+
+Phonemisation follows piper-phonemize (MIT, rhasspy/piper-phonemize).
