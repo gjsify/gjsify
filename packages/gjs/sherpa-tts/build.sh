@@ -61,7 +61,7 @@ tar xjf sherpa.tar.bz2 -C sherpa
 tar xzf espeak.tar.gz -C espeak-src --strip-components=1
 
 cmake -S espeak-src -B espeak-build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
-  -DENABLE_TESTS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_INSTALL_PREFIX="$WORK/espeak-inst" >/dev/null
+  -DENABLE_TESTS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_EXE_LINKER_FLAGS=-lstdc++ -DCMAKE_INSTALL_PREFIX="$WORK/espeak-inst" >/dev/null
 cmake --build espeak-build -j"$(nproc)" >/dev/null
 cmake --install espeak-build >/dev/null
 
@@ -73,7 +73,7 @@ gcc -O2 -Wall -Wextra -Werror \
   -I"$WORK/sherpa-inc" -I"$WORK/espeak-inst/include" \
   "$HERE/src/helper.c" -o "$OUT/gjsify-sherpa-tts" \
   "$ESPEAK_LIB" espeak-build/src/speechPlayer/libspeechPlayer.a espeak-build/src/ucd-tools/libucd.a \
-  -L"$LIBDIR" -lsherpa-onnx-c-api -lonnxruntime -lm -lpthread -Wl,-rpath,'$ORIGIN'
+  -L"$LIBDIR" -lsherpa-onnx-c-api -lonnxruntime -lstdc++ -lm -lpthread -Wl,-rpath,'$ORIGIN'
 cp "$LIBDIR/libsherpa-onnx-c-api.so" "$LIBDIR/libonnxruntime.so" "$OUT/"
 strip --strip-unneeded "$OUT/gjsify-sherpa-tts"
 
