@@ -22,7 +22,7 @@ import {
 } from './events.js';
 import { SPIEL_ERROR, type SpielSpeaker, type SpielUtterance } from './spiel-types.js';
 import type { SpeechSynthesisUtterance } from './utterance.js';
-import { createVoice, spielVoiceOf, type SpeechSynthesisVoice } from './voice.js';
+import { createSherpaVoice, createVoice, spielVoiceOf, type SpeechSynthesisVoice } from './voice.js';
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
@@ -43,6 +43,7 @@ export class SpeechSynthesis extends EventTarget {
     #loading: Promise<SpeechBackend> | null = null;
     #speakerIds: number[] = [];
     #startedAt = 0;
+    #cancelSherpa: (() => void) | null = null;
 
     constructor(options: SpeechSynthesisOptions = {}) {
         super();
@@ -84,6 +85,8 @@ export class SpeechSynthesis extends EventTarget {
         this.#queue.length = 0;
         const current = this.#current;
         if (current === null) return;
+        this.#cancelSherpa?.();
+        this.#cancelSherpa = null;
         // Detach first: Spiel answers cancel() with utterance-canceled, which must not
         // advance the queue a second time.
         this.#current = null;
@@ -94,6 +97,8 @@ export class SpeechSynthesis extends EventTarget {
 
     pause(): void {
         if (this.#paused || this.#current === null) return;
+        // The sherpa route plays one WAV per sentence through an external player: no pause.
+        if (this.#backend?.status === 'sherpa') return;
         this.#paused = true;
         this.#backend?.speaker?.pause();
         this.#fire(this.#current, 'pause');
@@ -114,6 +119,7 @@ export class SpeechSynthesis extends EventTarget {
         this.#loading ??= loadSpeechSynthesisBackend(this.#options).then((backend) => {
             this.#backend = backend;
             if (backend.status === 'spiel' && backend.speaker) this.#attach(backend.speaker);
+            else if (backend.status === 'sherpa' && backend.sherpa?.model) this.#attachSherpa(backend);
             return backend;
         });
         return this.#loading;
@@ -135,6 +141,31 @@ export class SpeechSynthesis extends EventTarget {
         );
     }
 
+    #attachSherpa(backend: SpeechBackend): void {
+        const { entry } = backend.sherpa!.model!;
+        this.#voices = [createSherpaVoice(entry.id, entry.voiceName, entry.lang)];
+        this.dispatchEvent(new Event('voiceschanged'));
+    }
+
+    #speakSherpa(next: SpeechSynthesisUtterance): void {
+        const engine = this.#backend!.sherpa!;
+        this.#current = next;
+        this.#paused = false;
+        const live = () => this.#current === next;
+        this.#cancelSherpa = engine.speak(next.text, clamp(Number(next.rate) || 1, 0.1, 10), {
+            onStart: () => live() && this.#onStarted(),
+            onEnd: () => {
+                if (live()) this.#onFinished();
+            },
+            onError: () => {
+                if (!live()) return;
+                this.#current = null;
+                this.#fireError(next, 'synthesis-failed');
+                this.#pump();
+            },
+        });
+    }
+
     #refreshVoices(speaker: SpielSpeaker): void {
         const list: SpeechSynthesisVoice[] = [];
         const model = speaker.voices;
@@ -150,6 +181,10 @@ export class SpeechSynthesis extends EventTarget {
 
     #pump(): void {
         if (this.#current !== null || this.#queue.length === 0) return;
+        if (this.#backend?.status === 'sherpa') {
+            this.#speakSherpa(this.#queue.shift()!);
+            return;
+        }
         const speaker = this.#backend?.speaker;
         if (!speaker) return;
         const next = this.#queue.shift()!;

@@ -36,6 +36,21 @@ if (!hasSpeechSynthesisBackend()) console.log(describeSpeechSynthesisBackend());
 
 Install voices with the Spiel Installer flatpak `org.project_spiel.SpielInstaller`.
 
+## Local German voice (`sherpa` route)
+
+Without libspiel or a speech provider, a Linux host (x64 or arm64) can still speak German: `@gjsify/sherpa-tts-linux-<arch>` is an optional dependency that ships a helper process (sherpa-onnx + espeak-ng, Piper voice `thorsten-medium`, CC0). Install the 63 MB voice once, then `speak()` works:
+
+```typescript
+import { installSynthesisModel, speechSynthesis } from '@gjsify/speech-synthesis';
+
+await installSynthesisModel(); // sha256-verified download through @gjsify/model-store
+speechSynthesis.speak(new SpeechSynthesisUtterance('Guten Morgen.'));
+```
+
+The default order is Spiel first, `sherpa` as the fallback; `new SpeechSynthesis({ prefer: 'sherpa' })` flips it and `sherpa: false` switches it off. Text is synthesised per sentence into WAV files and played with `pw-play`, `paplay` or `aplay` (inject your own `player` through `sherpa`). `cancel()` stops the helper; `pause()` has no effect on this route. Real-time factor about 0.05 on an x86-64 desktop.
+
+**Licence boundary.** The helper links espeak-ng and is GPL-3.0-or-later (`@gjsify/sherpa-tts`). This package is MIT and only starts it as a child process (JSON lines on stdin/stdout); no code crosses that line. Not installing the optional dependency leaves everything here GPL-free.
+
 ## Notes
 
 - `voiceURI` is `<provider>#<voice>`; the first voice is `default`.
@@ -46,4 +61,4 @@ Install voices with the Spiel Installer flatpak `org.project_spiel.SpielInstalle
 
 ## License
 
-MIT
+MIT. The optional `@gjsify/sherpa-tts-linux-*` helper packages are GPL-3.0-or-later (see above).

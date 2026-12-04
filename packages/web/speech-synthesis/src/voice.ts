@@ -27,6 +27,11 @@ export class SpeechSynthesisVoice {
     }
 }
 
+/** The one voice of the sherpa route; `voiceURI` carries the model id. */
+export function createSherpaVoice(id: string, name: string, lang: string): SpeechSynthesisVoice {
+    return new SpeechSynthesisVoice({ voiceURI: `gjsify.sherpa#${id}`, name, lang, localService: true, default: true });
+}
+
 /** voiceURI = provider identifier + voice identifier, so two providers can offer the same voice. */
 export function voiceUriOf(voice: SpielVoice): string {
     return `${voice.provider.identifier}#${voice.identifier}`;
