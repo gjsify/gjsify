@@ -30,7 +30,7 @@ WORK="$(cd "$WORK" && pwd)"
 SHERPA_TAG=v2.0.1
 SHERPA_RAW="https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/${SHERPA_TAG}"
 SHERPA_REL="https://github.com/k2-fsa/sherpa-onnx/releases/download/${SHERPA_TAG}"
-HEADER_SHA=5698f38ba09ad2bdf085c56a6cbbd7741acf15e25f4ce5c7097b9702cadf437
+HEADER_SHA=5698f38ba09ad2bdf085c56a6cbbd7741acf15e25f4ce5c7097b9702cadf437f
 ESPEAK_COMMIT=ee9fa7cc4704d683020526f47a9655f14c8d5f4c
 ESPEAK_SHA=b51ff07f2f41bfd25617bbb7c205578d6e28731ef6b7a0bd462edc0d2ddec3dc
 
