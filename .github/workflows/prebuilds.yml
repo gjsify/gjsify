@@ -135,6 +135,8 @@ on:
       - 'packages/web/sherpa-native/test/**'
       - 'packages/web/sherpa-native/subprojects/sherpa-onnx.wrap'
       - 'packages/web/sherpa-native/meson.build'
+      - 'packages/gjs/sherpa-tts/src/**'
+      - 'packages/gjs/sherpa-tts/build.sh'
       - 'packages/infra/lightningcss-native/src/**'
       - 'packages/infra/lightningcss-native/meson.build'
       - 'packages/infra/oxfmt-native/src/**'
@@ -261,6 +263,8 @@ on:
       - 'packages/web/sherpa-native/test/**'
       - 'packages/web/sherpa-native/subprojects/sherpa-onnx.wrap'
       - 'packages/web/sherpa-native/meson.build'
+      - 'packages/gjs/sherpa-tts/src/**'
+      - 'packages/gjs/sherpa-tts/build.sh'
       - 'packages/infra/lightningcss-native/src/**'
       - 'packages/infra/lightningcss-native/meson.build'
       - 'packages/infra/oxfmt-native/src/**'
@@ -4147,6 +4151,82 @@ jobs:
           export PREBUILD_REPORT
           node scripts/check-staged-prebuild-libc.mjs
 
+  # ----------------------------------------------------------------
+  # @gjsify/sherpa-tts — the GPL-3.0-or-later speech-synthesis helper PROCESS
+  #
+  # Not a GI bridge and not built with meson: `build.sh` compiles one C file
+  # against upstream's unmodified sherpa-onnx v2.0.1 shared libraries and a static
+  # espeak-ng, every input pinned by sha256. The artifact (executable, two shared
+  # libraries, the German espeak data, licences) goes to
+  # `@gjsify/sherpa-tts-linux-<arch>/prebuilds/linux-<arch>/`, where `commit-prebuilds`
+  # commits it like every other prebuild. The package declares no
+  # `gjsify.prebuilds`: that field means "a GI typelib lives here", and nothing
+  # here is loaded into a process — `@gjsify/speech-synthesis` spawns the executable.
+  #
+  # Its own job for the same reason `sherpa-native-prebuild` is: the `include:` rows
+  # are what `parseCiPlatforms()` credits the package's `gjsify.platforms` with.
+  # `fedora:43` on both rows, as there: the glibc floor of the bytes is the image's.
+  # ----------------------------------------------------------------
+  sherpa-tts-prebuild:
+    name: Build prebuilds (linux-${{ matrix.arch }}) [sherpa-tts]
+    needs: [changes]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    container:
+      image: fedora:43
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+
+    steps:
+      - name: Install the toolchain
+        run: >
+          dnf install -y --setopt=install_weak_deps=False --disablerepo=fedora-cisco-openh264
+          git tar bzip2 xz findutils curl gcc gcc-c++ make cmake binutils python3
+
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Build the helper and stage its runtime set
+        run: packages/gjs/sherpa-tts/build.sh ${{ matrix.arch }} "$RUNNER_TEMP/sherpa-tts-out" "$RUNNER_TEMP/sherpa-tts-work"
+
+      # Real synthesis needs the 63 MB voice, which this workflow does not download
+      # (ADR 0127 decision 14). What can be asserted without it: the executable
+      # starts, resolves every shared library through RUNPATH `$ORIGIN`, and
+      # refuses a missing model with an error line instead of crashing.
+      - name: Smoke-test the staged set
+        run: |
+          out="$RUNNER_TEMP/sherpa-tts-out"
+          ldd "$out/gjsify-sherpa-tts" | tee /dev/stderr | { ! grep -q "not found"; }
+          if "$out/gjsify-sherpa-tts" --model /nonexistent --tokens /nonexistent --espeak-data "$out/espeak-ng-data" </dev/null; then
+            echo "::error::the helper started without a model"; exit 1
+          fi
+          test -s "$out/espeak-ng-data/de_dict"
+
+      - name: Report the glibc floor of the staged set
+        run: |
+          out="$RUNNER_TEMP/sherpa-tts-out"
+          for f in "$out"/gjsify-sherpa-tts "$out"/*.so; do
+            floor="$(objdump -T "$f" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)"
+            echo "$(basename "$f"): ${floor:-none}"
+          done
+
+      # `if-no-files-found: error`: `commit-prebuilds` downloads this into the
+      # per-arch package, so an empty upload would be a commit of nothing.
+      - name: Upload @gjsify/sherpa-tts prebuilds artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: sherpa-tts-prebuilds-linux-${{ matrix.arch }}
+          path: ${{ runner.temp }}/sherpa-tts-out/
+          if-no-files-found: error
+          retention-days: 30
+
   build-prebuilds-musl:
     name: Build prebuilds (linux-${{ matrix.arch }}-musl) [Alpine/musl]
     needs: [changes]
@@ -4479,7 +4559,7 @@ jobs:
     # and leaving it out of this list would mean a leg that builds a prebuild
     # every run and hands it to nobody. It satisfies the corollary above: every
     # step of it is gated individually, so it never skips as a whole job.
-    needs: [changes, build-prebuilds, build-prebuilds-qemu, build-prebuilds-macos, build-prebuilds-musl, build-prebuilds-win32, build-prebuilds-win32-webview2, build-prebuilds-win32-gamepad, sherpa-native-prebuild]
+    needs: [changes, build-prebuilds, build-prebuilds-qemu, build-prebuilds-macos, build-prebuilds-musl, build-prebuilds-win32, build-prebuilds-win32-webview2, build-prebuilds-win32-gamepad, sherpa-native-prebuild, sherpa-tts-prebuild]
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     permissions:
@@ -4648,6 +4728,18 @@ jobs:
         with:
           name: sherpa-native-prebuilds-linux-arm64
           path: packages/web/sherpa-native-linux-arm64/prebuilds/linux-arm64/
+
+      - name: Download sherpa-tts x64 prebuilds
+        uses: actions/download-artifact@v8
+        with:
+          name: sherpa-tts-prebuilds-linux-x64
+          path: packages/gjs/sherpa-tts-linux-x64/prebuilds/linux-x64/
+
+      - name: Download sherpa-tts arm64 prebuilds
+        uses: actions/download-artifact@v8
+        with:
+          name: sherpa-tts-prebuilds-linux-arm64
+          path: packages/gjs/sherpa-tts-linux-arm64/prebuilds/linux-arm64/
 
       - name: Download webrtc-native x64 prebuilds
         if: ${{ !contains(needs.changes.outputs.skip, '"webrtc-native"') }}
@@ -5578,6 +5670,7 @@ jobs:
       - gamepad-native-gir-linux
       - build-prebuilds-win32-gamepad
       - sherpa-native-prebuild
+      - sherpa-tts-prebuild
       - build-prebuilds-musl
       - check-committed-musl
       - commit-prebuilds
