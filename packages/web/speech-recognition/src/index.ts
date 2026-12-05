@@ -1,8 +1,9 @@
 export { SpeechRecognition } from './recognition.js';
 export type { PcmReader, SpeechRecognitionInit } from './recognition.js';
 
-export { SpeechRecognitionErrorEvent, SpeechRecognitionEvent } from './events.js';
+export { SpeechRecognitionEndpointEvent, SpeechRecognitionErrorEvent, SpeechRecognitionEvent } from './events.js';
 export type {
+    SpeechRecognitionEndpointSource,
     SpeechRecognitionErrorCode,
     SpeechRecognitionErrorEventInit,
     SpeechRecognitionEventInit,
@@ -26,7 +27,16 @@ export { DEFAULT_RECOGNITION_MODEL, findRecognitionModel, modelFor, RECOGNITION_
 export type { RecognitionModelEntry, RecognitionQuality } from './model-manifest.js';
 
 export { createSherpaEngine, describeRecognitionBackend, hasRecognitionBackend } from './backend.js';
-export type { RecognizerDetail, RecognizerEngine, RecognizerFrame, SherpaEngineConfig } from './backend.js';
+export type {
+    EndpointRules,
+    RecognizerDetail,
+    RecognizerEngine,
+    RecognizerFrame,
+    SherpaEngineConfig,
+} from './backend.js';
+
+export { createStreamingPipeline, openStreamingPipeline } from './pipeline.js';
+export type { EndpointSource, PipelineFrame, StreamingPipeline, StreamingPipelineOptions } from './pipeline.js';
 
 export { createFakeRecognizerEngine } from './fake-engine.js';
 export type { FakeEngineStep, FakeRecognizerEngine } from './fake-engine.js';

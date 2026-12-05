@@ -23,9 +23,11 @@ import {
     type VoiceActivityDetector,
 } from '@gjsify/vad';
 
-import { createSherpaEngine, hasRecognitionBackend, type RecognizerEngine } from './backend.js';
+import { createSherpaEngine, hasRecognitionBackend, type EndpointRules, type RecognizerEngine } from './backend.js';
 import {
     defineEventHandler,
+    SpeechRecognitionEndpointEvent,
+    type SpeechRecognitionEndpointSource,
     SpeechRecognitionErrorEvent,
     SpeechRecognitionEvent,
     type SpeechRecognitionErrorCode,
@@ -40,6 +42,7 @@ import {
     type SpeechRecognitionInstallOptions,
     type SpeechRecognitionOptions,
 } from './models.js';
+import { createStreamingPipeline } from './pipeline.js';
 import {
     namedError,
     SpeechRecognitionAlternative,
@@ -65,12 +68,19 @@ export interface SpeechRecognitionInit {
     vad?: () => VoiceActivityDetector | null;
     /** The audio. Default: the default microphone at 16 kHz mono through `@gjsify/media-capture`. */
     source?: () => PcmReader;
+    /**
+     * When an utterance ends. `minSilenceMs` is how long the default detector waits (default 300);
+     * `rules` are the model's own trailing-silence rules, the fallback for a host without a VAD
+     * model. Both apply to the DEFAULT engine and detector only.
+     */
+    endpoint?: { minSilenceMs?: number; rules?: EndpointRules };
 }
 
 const EVENTS = [
     'audiostart',
     'soundstart',
     'speechstart',
+    'endpoint',
     'speechend',
     'soundend',
     'audioend',
@@ -228,6 +238,7 @@ export class SpeechRecognition extends EventTarget {
                 joiner: files[model.joiner],
                 tokens: files[model.tokens],
                 sampleRate: model.sampleRate,
+                ...(this.#init.endpoint?.rules !== undefined ? { endpointRules: this.#init.endpoint.rules } : {}),
             });
         }
         try {
@@ -293,7 +304,7 @@ export class SpeechRecognition extends EventTarget {
                 return vad;
             }
             if (vadAvailable() !== 'available') return null;
-            const vad = createVad({ minSilenceMs: 300 });
+            const vad = createVad({ minSilenceMs: this.#init.endpoint?.minSilenceMs ?? 300 });
             vad.open();
             return vad;
         } catch {
@@ -327,10 +338,11 @@ export class SpeechRecognition extends EventTarget {
             this.#emit('speechstart');
         };
 
-        const finalize = (flushed: boolean, endpointText: string) => {
-            const text = (flushed ? engine.flushTail().text : endpointText).trim();
-            const detail = engine.detail();
-            engine.reset();
+        const finalize = (finalText: string, source?: SpeechRecognitionEndpointSource) => {
+            const text = finalText.trim();
+            const detail = pipeline.detail();
+            pipeline.reset();
+            if (source !== undefined) this.dispatchEvent(new SpeechRecognitionEndpointEvent('endpoint', { source }));
             const startedHere = inSound;
             if (inSound) {
                 inSound = false;
@@ -362,8 +374,7 @@ export class SpeechRecognition extends EventTarget {
             if (!opts.continuous) done = true;
         };
 
-        const sawSpeechEnd = (events: { type: string }[]) => events.some((e) => e.type === 'speech-end');
-        const sawSpeechStart = (events: { type: string }[]) => events.some((e) => e.type === 'speech-start');
+        const pipeline = createStreamingPipeline({ engine, vad });
 
         while (!done) {
             const chunk = await source.read();
@@ -374,10 +385,9 @@ export class SpeechRecognition extends EventTarget {
             }
             const samples = toFloatSamples(chunk, source.format ?? 'S16LE');
             position += samples.length;
-            const vadEvents = vad ? vad.accept(samples) : [];
-            const frame = engine.accept(samples);
+            const frame = pipeline.accept(samples);
 
-            if (sawSpeechStart(vadEvents) || frame.text !== '') beginSound();
+            if (frame.speechStart || frame.text !== '') beginSound();
             if (frame.text !== '' && frame.text !== lastInterim && opts.interim && !frame.endpoint) {
                 lastInterim = frame.text;
                 const interim = new SpeechRecognitionResult({
@@ -390,16 +400,14 @@ export class SpeechRecognition extends EventTarget {
                     new SpeechRecognitionEvent('result', { resultIndex: finals.length, results: list(interim) }),
                 );
             }
-            if (sawSpeechEnd(vadEvents)) finalize(true, frame.text);
-            else if (frame.endpoint) finalize(false, frame.text);
+            if (frame.endpoint) finalize(frame.text, frame.endpointSource);
         }
 
         if (!this.#aborted) {
             // Capture ended (stop(), or a file ran out): whatever is pending is still an utterance.
             if (!done && audioStarted) {
-                if (vad) vad.flush();
-                const pending = engine.flushTail().text.trim();
-                if (inSound || pending !== '') finalize(false, pending);
+                const pending = pipeline.finish().text.trim();
+                if (inSound || pending !== '') finalize(pending);
             }
             if (finals.length === 0) {
                 this.dispatchEvent(new SpeechRecognitionErrorEvent('error', { error: 'no-speech', message: '' }));
@@ -416,6 +424,7 @@ export interface SpeechRecognition {
     onaudiostart: Handler;
     onsoundstart: Handler;
     onspeechstart: Handler;
+    onendpoint: Handler;
     onspeechend: Handler;
     onsoundend: Handler;
     onaudioend: Handler;

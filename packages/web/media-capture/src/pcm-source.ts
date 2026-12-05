@@ -43,8 +43,27 @@ export interface PcmSource extends AsyncIterable<Uint8Array> {
     start(): void;
     /** The next chunk of interleaved little-endian samples, or `null` at end of stream. Rejects on a pipeline error. */
     read(): Promise<Uint8Array | null>;
+    /**
+     * The next chunk as mono float samples in [-1, 1], whatever {@link format} is, or `null` at end
+     * of stream. What a recognizer or a VAD takes, without the byte juggling (an `F32LE` chunk is
+     * not guaranteed to be 4-byte aligned, so a bare `Float32Array` view can throw).
+     */
+    readSamples(): Promise<Float32Array | null>;
     /** Stop and release the pipeline. Idempotent; a pending `read()` resolves `null`. */
     stop(): void;
+}
+
+/** Little-endian `bytes` as float samples; a trailing partial sample is dropped. */
+export function bytesToFloat32(bytes: Uint8Array, format: PcmFormat): Float32Array {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    if (format === 'F32LE') {
+        const out = new Float32Array(bytes.byteLength >> 2);
+        for (let i = 0; i < out.length; i++) out[i] = view.getFloat32(i * 4, true);
+        return out;
+    }
+    const out = new Float32Array(bytes.byteLength >> 1);
+    for (let i = 0; i < out.length; i++) out[i] = view.getInt16(i * 2, true) / 32768;
+    return out;
 }
 
 const DEFAULT_SAMPLE_RATE = 16000;
@@ -198,6 +217,11 @@ export function openPcmSource(options: PcmSourceOptions = {}): PcmSource {
                 await sleep(pollMs);
             }
             return null;
+        },
+
+        async readSamples() {
+            const chunk = await pcm.read();
+            return chunk === null ? null : bytesToFloat32(chunk, format);
         },
 
         stop() {

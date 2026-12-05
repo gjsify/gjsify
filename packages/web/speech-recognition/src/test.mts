@@ -2,6 +2,7 @@ import { run } from '@gjsify/unit';
 
 import testSuiteResults from './results.spec.js';
 import testSuiteRecognition from './recognition.spec.js';
+import testSuiteEndpoint from './endpoint.spec.js';
 import testSuiteModels from './models.spec.js';
 import testSuiteGstSource from './gst-source.spec.js';
 import testSuiteTranscribe from './transcribe.spec.js';
@@ -13,6 +14,7 @@ import testSuiteRealTranscribe from './real-transcribe.spec.js';
 run({
     testSuiteResults,
     testSuiteRecognition,
+    testSuiteEndpoint,
     testSuiteModels,
     testSuiteGstSource,
     testSuiteTranscribe,

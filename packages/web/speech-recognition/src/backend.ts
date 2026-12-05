@@ -63,6 +63,20 @@ export interface RecognizerEngine {
     close(): void;
 }
 
+/**
+ * The model's own endpoint rules, in seconds of audio; unset keeps sherpa-onnx's default. The
+ * model reads one decode step (about 1.4 s) ahead, so an endpoint arrives that long after the
+ * rule's silence has passed: for a turn end at a chosen silence use `createStreamingPipeline`.
+ */
+export interface EndpointRules {
+    /** Trailing silence that ends an utterance even before any word was decoded. Default 2.4. */
+    rule1MinTrailingSilence?: number;
+    /** Trailing silence that ends an utterance after at least one word. Default 1.2. */
+    rule2MinTrailingSilence?: number;
+    /** Utterance length that is cut regardless of silence. Default 20. */
+    rule3MinUtteranceLength?: number;
+}
+
 export interface SherpaEngineConfig {
     encoder: string;
     decoder: string;
@@ -70,6 +84,24 @@ export interface SherpaEngineConfig {
     tokens: string;
     sampleRate: number;
     numThreads?: number;
+    endpointRules?: EndpointRules;
+}
+
+/** The `OnlineRecognizer` construct properties for `rules`; throws on a rule that is not a positive number. */
+export function ruleProperties(rules: EndpointRules = {}): Record<string, number> {
+    const properties: Record<string, number> = {};
+    for (const [key, property] of [
+        ['rule1MinTrailingSilence', 'rule1_min_trailing_silence'],
+        ['rule2MinTrailingSilence', 'rule2_min_trailing_silence'],
+        ['rule3MinUtteranceLength', 'rule3_min_utterance_length'],
+    ] as const) {
+        const value = rules[key];
+        if (value === undefined) continue;
+        if (!(value > 0))
+            throw new RangeError(`EndpointRules.${key} must be a positive number of seconds, got ${value}`);
+        properties[property] = value;
+    }
+    return properties;
 }
 
 /**
@@ -92,6 +124,7 @@ export function createSherpaEngine(config: SherpaEngineConfig): RecognizerEngine
         sample_rate: config.sampleRate,
         num_threads: config.numThreads ?? 1,
         enable_endpoint: true,
+        ...ruleProperties(config.endpointRules),
     });
     let stream: ReturnType<typeof recognizer.create_stream> | null = null;
 

@@ -6,7 +6,7 @@ import GLib from 'gi://GLib?version=2.0';
 import { describe, it, expect } from '@gjsify/unit';
 
 import { Gst, ensureGstInit } from './gst-init.js';
-import { openPcmSource } from './pcm-source.js';
+import { bytesToFloat32, openPcmSource } from './pcm-source.js';
 
 /**
  * One second of 44.1 kHz stereo sine as ten 100 ms buffers. audiotestsrc itself
@@ -203,6 +203,35 @@ export default async () => {
             pcm.stop();
             pcm.stop();
             expect(await pcm.read()).toBe(null);
+        });
+
+        await it('reads Float32Array chunks in either format', async () => {
+            ensureGstInit();
+            for (const format of ['S16LE', 'F32LE'] as const) {
+                const pcm = openPcmSource({ source: tone(), format, sampleRate: 8000 });
+                let total = 0;
+                let peak = 0;
+                for (let chunk = await pcm.readSamples(); chunk !== null; chunk = await pcm.readSamples()) {
+                    expect(chunk instanceof Float32Array).toBe(true);
+                    total += chunk.length;
+                    for (const v of chunk) peak = Math.max(peak, Math.abs(v));
+                }
+                pcm.stop();
+                // One second at 8 kHz; the resampler may hold back a few frames at EOS.
+                expect(total > 7800 && total <= 8050).toBe(true);
+                expect(peak > 0.4 && peak < 0.6).toBe(true);
+            }
+        });
+
+        await it('converts unaligned bytes and drops a partial sample', async () => {
+            const f32 = new Uint8Array(1 + 8 + 3);
+            new DataView(f32.buffer).setFloat32(1, 0.5, true);
+            new DataView(f32.buffer).setFloat32(5, -0.25, true);
+            expect([...bytesToFloat32(f32.subarray(1, 12), 'F32LE')]).toStrictEqual([0.5, -0.25]);
+            const s16 = new Uint8Array(5);
+            new DataView(s16.buffer).setInt16(0, -32768, true);
+            new DataView(s16.buffer).setInt16(2, 16384, true);
+            expect([...bytesToFloat32(s16, 'S16LE')]).toStrictEqual([-1, 0.5]);
         });
 
         await it('rejects an invalid sample rate and format', async () => {
