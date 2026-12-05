@@ -35,8 +35,8 @@ export function profileAppId(id: string, forProfile: Profile = profile): string 
  */
 export function appDirName(id: string): string {
     const parts = id.split('.').filter((part) => part !== '');
-    const devel = parts.at(-1) === 'Devel' && parts.length > 1;
-    const base = (devel ? parts.at(-2) : parts.at(-1)) ?? id;
+    const devel = parts[parts.length - 1] === 'Devel' && parts.length > 1;
+    const base = (devel ? parts[parts.length - 2] : parts[parts.length - 1]) ?? id;
     return `${base.toLowerCase()}${devel ? '-devel' : ''}`;
 }
 

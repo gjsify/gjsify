@@ -1,13 +1,17 @@
 import { describe, expect, it } from '@gjsify/unit';
 import { appDirName, appDirs, isDevelopment, markDevelopmentWindows, profile, profileAppId } from './profile.js';
 
+interface FakeWindow {
+    add_css_class(name: string): void;
+}
+
 function fakeApp() {
     const classes: string[] = [];
-    const window = { add_css_class: (name: string) => classes.push(name) };
-    let added: ((app: unknown, window: typeof window) => void) | undefined;
+    const window: FakeWindow = { add_css_class: (name: string) => void classes.push(name) };
+    let added: ((app: unknown, window: FakeWindow) => void) | undefined;
     const app = {
         get_windows: () => [window],
-        connect: (_signal: 'window-added', handler: (app: unknown, window: typeof window) => void) => {
+        connect: (_signal: 'window-added', handler: (app: unknown, window: FakeWindow) => void) => {
             added = handler;
             return 1;
         },
