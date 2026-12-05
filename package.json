@@ -1,6 +1,6 @@
 {
     "name": "gjsify",
-    "version": "0.64.62",
+    "version": "0.64.63",
     "description": "The full JavaScript ecosystem, native on GNOME",
     "type": "module",
     "private": true,
