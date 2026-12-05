@@ -9,5 +9,5 @@ export {
     buildVideoCaps,
 } from './capture-source.js';
 export type { Capture, CaptureKind, CaptureConstraints } from './capture-source.js';
-export { openPcmSource } from './pcm-source.js';
+export { bytesToFloat32, openPcmSource } from './pcm-source.js';
 export type { PcmFormat, PcmSource, PcmSourceOptions } from './pcm-source.js';

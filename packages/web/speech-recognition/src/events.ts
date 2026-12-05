@@ -29,6 +29,27 @@ export class SpeechRecognitionEvent extends Event {
     }
 }
 
+/** Who decided the utterance ended: the voice activity detector, or the model's own trailing-silence rule. */
+export type SpeechRecognitionEndpointSource = 'vad' | 'model';
+
+/**
+ * `endpoint` (not in the Web Speech draft): the recognizer decided the utterance ended. It is
+ * dispatched just before `speechend` and the final `result`, once per utterance, so an app can
+ * act on the decision (end a turn) without waiting for the whole session to finish.
+ */
+export class SpeechRecognitionEndpointEvent extends Event {
+    readonly source: SpeechRecognitionEndpointSource;
+
+    constructor(type: string, init: { source: SpeechRecognitionEndpointSource }) {
+        super(type);
+        this.source = init.source;
+    }
+
+    get [Symbol.toStringTag]() {
+        return 'SpeechRecognitionEndpointEvent';
+    }
+}
+
 /** https://webaudio.github.io/web-speech-api/#enumdef-speechrecognitionerrorcode */
 export type SpeechRecognitionErrorCode =
     | 'no-speech'
