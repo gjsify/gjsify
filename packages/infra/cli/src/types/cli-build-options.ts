@@ -39,6 +39,8 @@ export interface CliBuildOptions {
     dialect?: string;
     /** Distribution channel (ADR 0113), becomes the `__GJSIFY_CHANNEL__` define. */
     channel?: string;
+    /** Build profile: `default` or `development`, becomes the `__GJSIFY_PROFILE__` define and derives the `.Devel` identity. */
+    profile?: string;
     /** Pricing tier (ADR 0139), becomes the `__GJSIFY_PRICING__` define. Default `free`. */
     pricing?: string;
     /**
