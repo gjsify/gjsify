@@ -35,7 +35,7 @@ export type {
     SherpaEngineConfig,
 } from './backend.js';
 
-export { createStreamingPipeline, openStreamingPipeline } from './pipeline.js';
+export { createStreamingPipeline, installStreamingPipeline, openStreamingPipeline } from './pipeline.js';
 export type { EndpointSource, PipelineFrame, StreamingPipeline, StreamingPipelineOptions } from './pipeline.js';
 
 export { createFakeRecognizerEngine } from './fake-engine.js';

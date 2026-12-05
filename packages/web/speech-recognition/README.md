@@ -77,7 +77,7 @@ The VAD (300 ms of silence) is the primary finalizer, so a final result lands ro
 
 `endpoint` (not in the Web Speech draft) fires once per utterance, just before `speechend` and the final `result`, with `event.source` = `'vad'` or `'model'`. `new SpeechRecognition({ endpoint: { minSilenceMs, rules } })` sets how long the default detector waits and the model's own trailing-silence rules (`EndpointRules`, seconds). The model reads one decode step (about 1.4 s) ahead, so its endpoint arrives that long after the rule's silence: measured 2.9-3.2 s on a phone with the defaults. For a turn that ends at a chosen silence, use the detector.
 
-An app that owns its audio loop uses `openStreamingPipeline({ lang, endOfTurnMs })` (or `createStreamingPipeline({ engine, vad })`): `accept(Float32Array)` answers `{ text, endpoint, endpointSource, speechStart }`, a detector endpoint carries the FINAL text (the pipeline pads one decode step itself, so the caller feeds no silence), and `finish()` does the same at the end of audio. `@gjsify/media-capture`'s `PcmSource.readSamples()` yields the `Float32Array` chunks it takes.
+An app that owns its audio loop uses `openStreamingPipeline({ lang, endOfTurnMs })` (or `createStreamingPipeline({ engine, vad })`; `installStreamingPipeline()` fetches the model and the VAD model): `accept(Float32Array)` answers `{ text, endpoint, endpointSource, speechStart }`, a detector endpoint carries the FINAL text (the pipeline pads one decode step itself, so the caller feeds no silence), and `finish()` does the same at the end of audio. `@gjsify/media-capture`'s `PcmSource.readSamples()` yields the `Float32Array` chunks it takes.
 
 ## Latency budget and engine candidates
 

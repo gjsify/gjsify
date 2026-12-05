@@ -7,7 +7,7 @@
 // (the caller never feeds silence itself, gjsify#2783), and keeps the model's endpoint as the
 // fallback for a host without a VAD model.
 
-import { available as vadAvailable, createVad, type VoiceActivityDetector } from '@gjsify/vad';
+import { available as vadAvailable, createVad, install as installVad, type VoiceActivityDetector } from '@gjsify/vad';
 
 import {
     createSherpaEngine,
@@ -17,7 +17,12 @@ import {
     type RecognizerEngine,
 } from './backend.js';
 import { modelFor, type RecognitionQuality } from './model-manifest.js';
-import { isModelCached, resolveRecognitionModel } from './models.js';
+import {
+    install as installRecognizer,
+    isModelCached,
+    resolveRecognitionModel,
+    type SpeechRecognitionInstallOptions,
+} from './models.js';
 
 /** Who decided the utterance ended. */
 export type EndpointSource = 'vad' | 'model';
@@ -139,4 +144,23 @@ export async function openStreamingPipeline(options: StreamingPipelineOptions): 
         vad.open();
     }
     return createStreamingPipeline({ engine, vad });
+}
+
+/**
+ * Fetch what {@link openStreamingPipeline} uses: the streaming model, then the Silero VAD model.
+ * `true` once the recognizer is cached. A failed VAD download is not an error: the pipeline then
+ * ends turns on the model's own rules, which are later.
+ */
+export async function installStreamingPipeline(
+    options: Omit<SpeechRecognitionInstallOptions, 'kind'>,
+): Promise<boolean> {
+    if (!(await installRecognizer({ ...options, kind: 'streaming' }))) return false;
+    if (vadAvailable() !== 'available') {
+        try {
+            await installVad(undefined, { signal: options.signal });
+        } catch {
+            // The documented fallback above; the caller learns of it from the slower endpoint.
+        }
+    }
+    return true;
 }
