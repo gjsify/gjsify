@@ -10,8 +10,8 @@
 import { AudioNode } from './audio-node.js';
 import { AudioParam } from './audio-param.js';
 import { GstPlayer } from './gst-player.js';
-import { GainNode } from './gain-node.js';
-import { AudioDestinationNode } from './audio-destination-node.js';
+import type { GainNode } from './gain-node.js';
+import { pathGains } from './audio-path.js';
 import type { AudioBuffer } from './audio-buffer.js';
 
 export class AudioBufferSourceNode extends AudioNode {
@@ -98,40 +98,8 @@ export class AudioBufferSourceNode extends AudioNode {
         }
     }
 
-    /** Gains on the path to the destination (first path found; else the first-output chain). */
-    private _pathGains(): GainNode[] {
-        const visit = (node: AudioNode, seen: Set<AudioNode>): AudioNode[] | null => {
-            if (node instanceof AudioDestinationNode) return [];
-            if (seen.has(node)) return null;
-            seen.add(node);
-            for (const next of node._outputs) {
-                const rest = visit(next, seen);
-                if (rest) return [node, ...rest];
-            }
-            return null;
-        };
-        const seen = new Set<AudioNode>([this]);
-        let path: AudioNode[] | null = null;
-        for (const next of this._outputs) {
-            const rest = visit(next, seen);
-            if (rest) {
-                path = rest;
-                break;
-            }
-        }
-        if (!path) {
-            path = [];
-            let node: AudioNode | undefined = this._outputs.values().next().value;
-            while (node && !path.includes(node)) {
-                path.push(node);
-                node = node._outputs.values().next().value;
-            }
-        }
-        return path.filter((n): n is GainNode => n instanceof GainNode);
-    }
-
     private _pathVolume(): number {
-        return this._pathGains().reduce((v, g) => v * g.gain.value, 1);
+        return pathGains(this).gains.reduce((v, g) => v * g.gain.value, 1);
     }
 
     private _updateVolume = (): void => {
@@ -145,7 +113,7 @@ export class AudioBufferSourceNode extends AudioNode {
 
     private _registerGains(): void {
         this._unregisterGains();
-        this._gains = this._pathGains();
+        this._gains = pathGains(this).gains;
         for (const g of this._gains) g._listeners.add(this._updateVolume);
         this._updateVolume();
     }

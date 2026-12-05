@@ -9,6 +9,7 @@ export { AudioBuffer } from './audio-buffer.js';
 export { AudioNode } from './audio-node.js';
 export { AudioDestinationNode } from './audio-destination-node.js';
 export { AudioBufferSourceNode } from './audio-buffer-source-node.js';
+export { MediaElementAudioSourceNode } from './media-element-audio-source-node.js';
 export { GainNode } from './gain-node.js';
 export { AudioParam } from './audio-param.js';
 export { HTMLAudioElement } from './html-audio-element.js';

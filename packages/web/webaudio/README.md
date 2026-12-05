@@ -1,6 +1,6 @@
 # @gjsify/webaudio
 
-Web Audio API implementation for GJS backed by GStreamer 1.0. Provides `AudioContext` (with `decodeAudioData` via GStreamer's `decodebin`), `AudioBufferSourceNode`, `GainNode`, `AudioParam`, `AudioBuffer`, and `HTMLAudioElement`. Phase 1 implementation.
+Web Audio API implementation for GJS backed by GStreamer 1.0. Provides `AudioContext` (with `decodeAudioData` via GStreamer's `decodebin`), `AudioBufferSourceNode`, `MediaElementAudioSourceNode`, `GainNode`, `AudioParam`, `AudioBuffer`, and `HTMLAudioElement`. Phase 1 implementation.
 
 Part of the [gjsify](https://github.com/gjsify/gjsify) project — Node.js and Web APIs for GJS (GNOME JavaScript).
 
@@ -42,8 +42,14 @@ source.start();
 - **Ramps are timed.** `linearRampToValueAtTime` and `exponentialRampToValueAtTime` run on a GLib timeout from the current value and end exactly on the target; `cancelScheduledValues` stops them.
 - **`detune`** on `AudioBufferSourceNode` (cents); the effective rate is `playbackRate · 2^(detune/1200)`, read when `start()` is called.
 
+- **Streaming music via `createMediaElementSource(audio)`.** The node's player is the element's own `playbin` (no appsink/appsrc copy, so streaming stays streaming). Its pipeline volume is `element.volume · every GainNode on the path to the destination`, recomputed live on gain changes, ramps, `connect` and `disconnect`; `muted` forces 0. A node with no path to the destination is silent. One source node per element.
+- **`HTMLAudioElement` is a real `EventTarget`.** `volume`/`muted` apply live; `loadedmetadata`, `durationchange`, `loadeddata`, `canplay`, `canplaythrough`, `play`, `playing`, `pause`, `ended`, `seeking`/`seeked`, `volumechange`, `error` fire from the pipeline bus; `timeupdate` fires every 250 ms only while playing. `duration`, `currentTime`, `readyState`, `ended` are live.
+- **`loop` is gap-free.** A SEGMENT seek makes the sinks post `SEGMENT_DONE` on the bus; it is answered with a non-flushing seek to 0. `about-to-finish` was not used because playbin emits it on a streaming thread, where a JS handler is unsafe.
+- **`AudioContext.close()`** stops and releases every element pipeline connected through `createMediaElementSource`.
+
 ## Limitations
 
+- `readyState` jumps from 0 to 4 once the pipeline prerolls (no 1–3 steps); element `playbackRate`, `preload`, `crossOrigin` and TimeRanges (`buffered`, `seekable`) are not implemented.
 - `start(when)` ignores `when`; the source starts immediately.
 - `loopStart` / `loopEnd` are not honoured; a loop covers the whole buffer.
 - `createStereoPanner()`, `createBiquadFilter()` and `createDynamicsCompressor()` return inert nodes (they do not process audio).
