@@ -22,6 +22,7 @@ import { addAppIconDir } from './app-icon.js';
 import { installDockReopen } from './dock-reopen.js';
 import { launchArgv } from './launch-argv.js';
 import { type BundledIconThemeOptions, installBundledIconTheme } from './icon-theme.js';
+import { markDevelopmentWindows, profileAppId } from './profile.js';
 import type { AboutInfo } from './types.js';
 
 /** Options for {@link AdwaitaApp} / {@link runAdwaitaApp}. */
@@ -103,11 +104,13 @@ export class AdwaitaApp extends Adw.Application {
     }
 
     constructor(options: AdwaitaAppOptions) {
+        // Under the development profile the app is its own `<id>.Devel`, so it runs beside the installed one.
+        const applicationId = profileAppId(options.applicationId);
         super({
-            application_id: options.applicationId,
+            application_id: applicationId,
             flags: options.flags ?? Gio.ApplicationFlags.DEFAULT_FLAGS,
         });
-        this._options = options;
+        this._options = { ...options, applicationId };
         this._initActions();
         this.connect('startup', () => this._onStartup());
         this.connect('activate', () => this._onActivate());
@@ -135,6 +138,7 @@ export class AdwaitaApp extends Adw.Application {
         this._installAppIcon();
         if (this._options.css) this._loadCss(this._options.css);
         this._installDevtools();
+        markDevelopmentWindows(this);
         installDockReopen();
         this._options.onStartup?.(this);
     }

@@ -24,6 +24,7 @@ gjsify trust [pkg] | gjsify onboard [--packages <glob>]  # Trusted-Publisher / p
 gjsify upgrade [--latest|--minor|--patch|--align|--check] [--exact] [-p glob]   # workspace deps; --check gates, --align repairs, --exact pins
 gjsify ship [linux|darwin|windows] [--target <fmt..>] [--stage]   # phase 1: assemble ONE staged payload for that OS's LAYOUT (ADR 0024)
 gjsify ship --from-stage <dir> [--expect-target <os>-<arch>]   # phase 2: pack a stage, no project needed
+gjsify build|ship --profile development   # the `<id>.Devel` build (GNOME's Meson -Dprofile=development): id + ' (Dev)' name + git-describe version + striped icon + Devel desktop/metainfo/schemas; defines __GJSIFY_PROFILE__/__GJSIFY_APP_ID__/__GJSIFY_APP_NAME__/__GJSIFY_APP_VERSION__; env GJSIFY_PROFILE (utils/profile.ts, utils/ship/develop.ts, utils/ship/devel-icon.ts); runtime half: @gjsify/adwaita-app profile.ts
 gjsify flatpark [project] --out <dir>   # FlatPark package from a ship stage (ADR 0143)
 gjsify install [--immutable|--refresh-lockfile|--focus <ws…>] | gjsify dlx <pkg> | gjsify showcase <name> | gjsify storybook | gjsify debug
 gjsify link <checkout> [--packages <glob>] | gjsify unlink   # develop a consumer against a LOCAL gjsify checkout (ADR 0065)

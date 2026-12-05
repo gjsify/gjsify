@@ -26,6 +26,7 @@ import { classifyBinary } from './payload.js';
 import { DEFAULT_GJS_FLOOR, DEFAULT_NODE_FLOOR } from './depends.js';
 import { resolveShipFlatpakSettings } from './flatpak-config.js';
 import { assertRelease, normaliseVersion } from './version.js';
+import { deriveIdentity, type Profile } from '../profile.js';
 import type { HostOs, ShipExecutable, ShipHelperExecutable, ShipNestedBundle, ShipSettings } from './types.js';
 
 /** The subset of `package.json` the resolver reads. */
@@ -89,6 +90,10 @@ export interface SettingsInput {
      * to carry in silence, since every generator downstream reads `settings.app`.
      */
     app: 'gjs' | 'node';
+    /** Build profile (`--profile`); `development` derives the `.Devel` identity. Default `default`. */
+    profile?: Profile;
+    /** `git describe` output, the development version's source. */
+    describe?: string;
 }
 
 /** The runtime one ship target runs, and which key decided it. */
@@ -257,8 +262,8 @@ export function resolveShipSettings(input: SettingsInput): ResolvedSettings {
     }
 
     const binaryName = ship.binaryName ?? deriveBinaryName(pkg.name);
-    const appId = ship.appId ?? flatpak.appId ?? reverseDnsOrThrow(pkg.name, binaryName);
-    const name = metadata.name ?? titleCase(binaryName);
+    const baseAppId = ship.appId ?? flatpak.appId ?? reverseDnsOrThrow(pkg.name, binaryName);
+    const baseName = metadata.name ?? titleCase(binaryName);
     // Through the shared resolver, so the PRE-BUILD gate and this function cannot
     // answer "is this a GUI application" differently — see {@link resolveShipKind}.
     const kind = resolveShipKind(ship, flatpak);
@@ -271,7 +276,16 @@ export function resolveShipSettings(input: SettingsInput): ResolvedSettings {
     if (!rawVersion) {
         throw new Error('gjsify ship: no version — set `version` in package.json or `gjsify.ship.version`.');
     }
-    const normalised = normaliseVersion(rawVersion);
+    // The development profile is a second app: `<id>.Devel`, `<name> (Dev)`, git describe in the
+    // version. Derived HERE so every renderer and packer below reads one identity.
+    const profile = input.profile ?? 'default';
+    const {
+        appId,
+        name,
+        version: identityVersion,
+    } = deriveIdentity({ appId: baseAppId, name: baseName, version: rawVersion }, profile, input.describe);
+    if (profile === 'development') metadata.name = name;
+    const normalised = normaliseVersion(identityVersion);
     warnings.push(...normalised.warnings);
 
     const license = metadata.license?.project ?? pkg.license;

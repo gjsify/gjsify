@@ -14,6 +14,7 @@ import launchArgvSuite from './launch-argv.spec.js';
 import localeDirSuite from './locale-dir.spec.js';
 import localeEnvSuite from './locale-env.spec.js';
 import navModelSuite from './nav-model.spec.js';
+import profileSuite from './profile.spec.js';
 import viewLoaderSuite from './view-loader.spec.js';
 import windowCommonSuite from './window-common.spec.js';
 
@@ -28,6 +29,7 @@ run({
     localeDirSuite,
     localeEnvSuite,
     navModelSuite,
+    profileSuite,
     viewLoaderSuite,
     windowCommonSuite,
 });
