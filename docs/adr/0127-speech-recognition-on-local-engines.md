@@ -173,3 +173,13 @@ every single reply, and a separate turn detector deciding whether a pause actual
    are the ones as of 2026-10-30.
 3. Record the engine candidate table and the 500 ms budget in `@gjsify/speech-recognition`'s own
    docs, not here — this ADR owns the shape, the package owns the numbers it probes with.
+
+## Amendment: loading a model never blocks the main loop
+
+Opening `zipformer-de` took 6.1–6.4 s on an arm64 phone, all of it on the GJS main thread, so a
+GTK app froze when a session started. `GjsifySherpa.OnlineRecognizer` and `OfflineRecognizer` now
+have no synchronous `open()`: `open_async()` / `open_finish()` load the weights on a worker thread
+and finish on the caller's main context. `close()` during a load makes it fail with `NOT_OPEN`.
+`RecognizerEngine.open()` and `OfflineEngine.open()` return a `Promise<void>`; `SpeechRecognition`
+awaits it before `start`, and a `stop()`/`abort()` that lands during the load ends the session
+without opening the microphone. `Vad` and `KeywordSpotter` load in milliseconds and keep `open()`.

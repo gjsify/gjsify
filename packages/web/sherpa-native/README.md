@@ -77,7 +77,7 @@ into one value `=== null` cannot tell apart.
 const rec = new GjsifySherpa.OnlineRecognizer({
     encoder: enc, decoder: dec, joiner: join, tokens: tok,
 });
-rec.open();
+await openAsync(rec); // from the TS wrapper; under raw GI: rec.open_async(cb) + rec.open_finish(res)
 const stream = rec.create_stream(null); // GJS needs the nullable hotwords argument passed
 stream.accept(16000, samples);
 while (stream.is_ready()) stream.decode();
@@ -85,6 +85,12 @@ const text = stream.get_text();        // also get_json() for timestamps + per-t
 if (stream.is_endpoint()) stream.reset();
 stream.close();
 ```
+
+The two recognizers have **no synchronous `open()`**: loading a transducer takes seconds
+(6 s for `zipformer-de` on an arm64 phone) and a blocking call froze the GTK main loop.
+`open_async()` checks the files, loads the weights on a worker thread and finishes on the
+caller's main context; a `close()` meanwhile makes it fail with `NOT_OPEN`. `Vad` and
+`KeywordSpotter` load in milliseconds and keep `open()`.
 
 `OfflineRecognizer` is the same shape for a whole utterance: `accept()`, `decode()`,
 `get_text()`, with no `is_ready`/`is_endpoint`/`reset`.
@@ -152,7 +158,7 @@ turns.accept(samples); turns.flush();
 - VAD defaults: 512-sample windows, 700 ms of quiet ends a segment, speech under 250 ms is
   not a segment, and sherpa-onnx starts each segment ~314 ms before confirmation (preroll).
   `@gjsify/vad` passes its own 300 ms and is unaffected.
-- Hotwords for Parakeet: `OnlineRecognizer.open` / `OfflineRecognizer.open` take a
+- Hotwords for Parakeet: `OnlineRecognizer.open_async` / `OfflineRecognizer.open_async` take a
   `bpe_vocab` property (the model's `bpe.vocab`); when set, `modeling_unit` is `bpe`.
 
 Models (never bundled; download yourself):

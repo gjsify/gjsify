@@ -5,7 +5,7 @@
 // this side of the seam, so a second backend (whisper.cpp, a future `@gjsify/whisper-native`)
 // is one more factory returning an `OfflineEngine`, not a fork of `transcribe()`.
 
-import { loadNativeSherpa } from '@gjsify/sherpa-native';
+import { loadNativeSherpa, openAsync } from '@gjsify/sherpa-native';
 
 import { describeRecognitionBackend } from './backend.js';
 
@@ -26,8 +26,8 @@ export interface OfflineEngine {
     readonly name: string;
     /** Whether {@link OfflineDecodeOptions.hotwords} changes the result. */
     readonly hotwords: boolean;
-    /** Load the model. Throws when it cannot be opened. */
-    open(): void;
+    /** Load the model off the main thread; the main loop keeps running. Rejects when it cannot be opened. */
+    open(): Promise<void>;
     /** Decode a whole recording: mono Float32 at 16 kHz. */
     transcribe(samples: Float32Array, options?: OfflineDecodeOptions): OfflineResult;
     /** Release the model. Idempotent. */
@@ -67,7 +67,7 @@ export function createSherpaOfflineEngine(config: SherpaOfflineEngineConfig): Of
         // hotword for a NeMo transducer needs. Until it does, phrases cannot be applied honestly.
         hotwords: false,
         open() {
-            recognizer.open();
+            return openAsync(recognizer);
         },
         transcribe(samples) {
             // An offline stream decodes once: one stream per recording.

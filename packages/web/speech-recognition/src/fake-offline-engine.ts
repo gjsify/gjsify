@@ -40,7 +40,7 @@ export function createFakeOfflineEngine(options: { hotwords?: boolean; name?: st
         get closed() {
             return state.closed;
         },
-        open() {
+        async open() {
             state.opened = true;
         },
         transcribe(samples, decodeOptions) {

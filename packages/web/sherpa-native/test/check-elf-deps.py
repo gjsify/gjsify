@@ -3,7 +3,7 @@
 rather than from meson.build.
 
   1. DT_NEEDED names only libc, libm, libdl, libpthread, libstdc++, the dynamic
-     loader, GLib/GObject — and `libonnxruntime.so`, which is REQUIRED to be
+     loader, GLib/GObject/GIO — and `libonnxruntime.so`, which is REQUIRED to be
      there and REQUIRED to exist beside the library. sherpa-onnx is linked
      statically but onnxruntime cannot be (meson.build § onnxruntime: the
      prebuilt static archive collides with a current GCC's own vague-linkage
@@ -53,7 +53,7 @@ import sys
 ALLOWED_NEEDED = re.compile(
     r"^(libc\.so\.6|libm\.so\.6|libmvec\.so\.1|libdl\.so\.2|libpthread\.so\.0"
     r"|ld-linux[-\w.]*\.so\.\d+"
-    r"|libstdc\+\+\.so\.6|libgcc_s\.so\.1|libglib-2\.0\.so\.0|libgobject-2\.0\.so\.0"
+    r"|libstdc\+\+\.so\.6|libgcc_s\.so\.1|libglib-2\.0\.so\.0|libgobject-2\.0\.so\.0|libgio-2\.0\.so\.0"
     r"|libonnxruntime\.so)$"
 )
 

@@ -44,6 +44,12 @@ namespace GjsifySherpa {
 
         private Shim.Offline? handle = null;
 
+        /** An {@link open_async} is in flight. */
+        private bool opening = false;
+
+        /** Bumped by {@link close}, so an in-flight open can tell it was cancelled. */
+        private uint generation = 0;
+
         /** See {@link OnlineRecognizer.live} — the reference direction is the same. */
         private GLib.List<unowned OfflineStream> live = new GLib.List<unowned OfflineStream> ();
 
@@ -108,10 +114,18 @@ namespace GjsifySherpa {
             Object (encoder: encoder, decoder: decoder, joiner: joiner, tokens: tokens);
         }
 
-        /** Load the weights. parakeet-tdt-0.6b int8 is ~650 MB on disk. */
-        public void open () throws SherpaError {
+        /**
+         * Load the weights off the calling thread; resolves on the caller's main
+         * loop. parakeet-tdt-0.6b int8 is ~650 MB on disk, and a synchronous load
+         * of it froze the GTK main loop — see {@link OnlineRecognizer.open_async},
+         * whose cancel-on-close arrangement this repeats.
+         */
+        public async void open_async () throws SherpaError {
             if (this.handle != null) {
                 return;
+            }
+            if (this.opening) {
+                throw new SherpaError.OPEN_FAILED ("the offline recognizer is already opening");
             }
 
             require_file ("encoder", this.encoder);
@@ -119,26 +133,52 @@ namespace GjsifySherpa {
             require_file ("joiner", this.joiner);
             require_file ("tokens", this.tokens);
 
-            this.handle = Shim.Offline.open (this.encoder,
-                                             this.decoder,
-                                             this.joiner,
-                                             this.tokens,
-                                             this.model_type,
-                                             this.bpe_vocab,
-                                             this.provider,
-                                             this.num_threads,
-                                             this.decoding_method,
-                                             this.max_active_paths,
-                                             this.hotwords_score,
-                                             this.blank_penalty,
-                                             this.sample_rate,
-                                             this.feature_dim,
-                                             this.enable_debug ? 1 : 0);
+            this.opening = true;
+            uint started = this.generation;
 
-            if (this.handle == null) {
+            string encoder = this.encoder;
+            string decoder = this.decoder;
+            string joiner = this.joiner;
+            string tokens = this.tokens;
+            string? model_type = this.model_type;
+            string? bpe_vocab = this.bpe_vocab;
+            string provider = this.provider;
+            int num_threads = this.num_threads;
+            string decoding_method = this.decoding_method;
+            int max_active_paths = this.max_active_paths;
+            float hotwords_score = this.hotwords_score;
+            float blank_penalty = this.blank_penalty;
+            int sample_rate = this.sample_rate;
+            int feature_dim = this.feature_dim;
+            int enable_debug = this.enable_debug ? 1 : 0;
+
+            Shim.Offline? opened = null;
+            GLib.MainContext context = GLib.MainContext.ref_thread_default ();
+            SourceFunc resume = open_async.callback;
+
+            var worker = new GLib.Thread<bool> ("gjsify-sherpa-open", () => {
+                opened = Shim.Offline.open (encoder, decoder, joiner, tokens,
+                                            model_type, bpe_vocab, provider,
+                                            num_threads, decoding_method,
+                                            max_active_paths, hotwords_score, blank_penalty,
+                                            sample_rate, feature_dim, enable_debug);
+                var source = new GLib.IdleSource ();
+                source.set_callback ((owned) resume);
+                source.attach (context);
+                return true;
+            });
+            yield;
+            worker.join ();
+
+            this.opening = false;
+            if (started != this.generation) {
+                throw new SherpaError.NOT_OPEN ("the offline recognizer was closed while it was opening");
+            }
+            if (opened == null) {
                 throw new SherpaError.OPEN_FAILED (
                     "sherpa-onnx refused the offline recognizer configuration (reason on stderr)");
             }
+            this.handle = (owned) opened;
         }
 
         /** Release the weights, closing every live stream first. */
@@ -150,6 +190,7 @@ namespace GjsifySherpa {
                 stream.close ();
             }
 
+            this.generation++;
             this.handle = null;
         }
 

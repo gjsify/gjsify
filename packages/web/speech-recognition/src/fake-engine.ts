@@ -21,6 +21,10 @@ export interface FakeRecognizerEngine extends RecognizerEngine {
     /** What `flushTail()` answers (default: the last text). */
     setTailText(text: string): void;
     setDetail(detail: Partial<RecognizerDetail>): void;
+    /** Make `open()` resolve only after this many milliseconds, as a real model load does. */
+    setOpenDelay(ms: number): void;
+    /** Make `open()` reject with this error. */
+    failOpen(error: Error): void;
     readonly samplesAccepted: number;
     readonly resets: number;
     readonly tailFlushes: number;
@@ -34,7 +38,15 @@ export function createFakeRecognizerEngine(): FakeRecognizerEngine {
     let last: FakeEngineStep = { text: '' };
     let tail: string | null = null;
     let detail: RecognizerDetail = { tokens: [], timestamps: [], logProbs: [] };
-    const state = { samples: 0, resets: 0, tails: 0, opened: false, closed: false };
+    const state = {
+        samples: 0,
+        resets: 0,
+        tails: 0,
+        opened: false,
+        closed: false,
+        openDelayMs: 0,
+        openError: null as Error | null,
+    };
 
     const frame = (step: FakeEngineStep): RecognizerFrame => ({ text: step.text, endpoint: step.endpoint ?? false });
 
@@ -64,8 +76,16 @@ export function createFakeRecognizerEngine(): FakeRecognizerEngine {
         get closed() {
             return state.closed;
         },
-        open() {
+        async open() {
+            if (state.openDelayMs > 0) await new Promise<void>((resolve) => setTimeout(resolve, state.openDelayMs));
+            if (state.openError !== null) throw state.openError;
             state.opened = true;
+        },
+        setOpenDelay(ms) {
+            state.openDelayMs = ms;
+        },
+        failOpen(error) {
+            state.openError = error;
         },
         accept(samples) {
             state.samples += samples.length;
