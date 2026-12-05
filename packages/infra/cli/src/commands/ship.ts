@@ -25,6 +25,9 @@
 
 import { CHANNELS, CHANNEL_ENV, parseDeclaredChannel } from '../utils/channel.js';
 import { PRICINGS, PRICING_ENV, parseDeclaredPricing } from '../utils/pricing.js';
+import { PROFILES, PROFILE_ENV, baseIdOf, developMetainfo, parseProfile } from '../utils/profile.js';
+import { gitDescribe } from '../utils/git-describe.js';
+import { applyDevelopmentProfile } from '../utils/ship/develop.js';
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, posix, relative, resolve } from 'node:path';
 import type { Argv } from 'yargs';
@@ -167,6 +170,7 @@ interface ShipOptions {
     'skip-build': boolean;
     channel?: string;
     pricing?: string;
+    profile?: string;
     arch?: string;
     sign?: string;
     notarize?: string;
@@ -242,6 +246,13 @@ export const shipCommand: Command<unknown, ShipOptions> = {
                 description:
                     "Pricing tier (ADR 0139): 'free' or 'paid'. Overrides gjsify.ship.pricing; passed to the project " +
                     "build. Default 'free'.",
+            })
+            .option('profile', {
+                type: 'string',
+                choices: [...PROFILES],
+                description:
+                    "Build profile: 'development' ships the app as `<id>.Devel` (name + ' (Dev)', git describe in the " +
+                    "version, striped icon, Devel schemas and desktop/metainfo files); passed to the project build. Default 'default'.",
             })
             .option('skip-build', {
                 type: 'boolean',
@@ -454,7 +465,8 @@ async function assemble(args: ShipOptions): Promise<void> {
         parseDeclaredPricing(args.pricing, '--pricing') ??
         parseDeclaredPricing(ship.pricing, 'gjsify.ship.pricing') ??
         'free';
-    if (!args['skip-build']) await runProjectBuild(projectDir, channel, pricing);
+    const profile = parseProfile(args.profile, '--profile') ?? 'default';
+    if (!args['skip-build']) await runProjectBuild(projectDir, channel, pricing, profile);
 
     // THE OTHER HALF of the resolution above, and they are one decision: the
     // runtime a target execs and the entry it hands that runtime (#1545). Two
@@ -489,7 +501,10 @@ async function assemble(args: ShipOptions): Promise<void> {
         // reads `settings.app`, so this is the one hand-off that decides whether
         // those generators speak about this target or about the project.
         app: interpreter,
+        profile,
+        describe: profile === 'development' ? gitDescribe(projectDir) : undefined,
     });
+    if (profile === 'development') warnings.push(...applyDevelopmentProfile(settings));
     for (const warning of warnings) console.warn(`${LOG} ${warning}`);
     // BEFORE anything is staged, and NOT under `assertCanPack` (which `--stage`
     // deliberately skips): a stage whose launcher execs an interpreter the target
@@ -532,6 +547,9 @@ async function assemble(args: ShipOptions): Promise<void> {
         configReleases: ship.releases,
         projectDir,
     });
+    if (hand !== undefined && profile === 'development') {
+        hand.xml = developMetainfo(hand.xml, baseIdOf(settings.appId), settings.appId);
+    }
     if (hand !== undefined) {
         for (const warning of checkHandMetainfo(hand, {
             appId: settings.appId,
@@ -1965,6 +1983,7 @@ async function runProjectBuild(
     projectDir: string,
     channel: string | undefined,
     pricing: string | undefined,
+    profile: string,
 ): Promise<void> {
     const pkg = readPackageJson(join(projectDir, 'package.json')) as { scripts?: Record<string, string> } | null;
     if (typeof pkg?.scripts?.build !== 'string') {
@@ -1975,8 +1994,9 @@ async function runProjectBuild(
     }
     console.log(`${LOG} running the project's build script`);
     const env: NodeJS.ProcessEnv | undefined =
-        pricing === undefined && channel === undefined ? undefined : { ...process.env };
+        pricing === undefined && channel === undefined && profile === 'default' ? undefined : { ...process.env };
     if (env !== undefined) {
+        env[PROFILE_ENV] = profile;
         if (channel !== undefined) env[CHANNEL_ENV] = channel;
         if (pricing !== undefined) env[PRICING_ENV] = pricing;
     }

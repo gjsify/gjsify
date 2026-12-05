@@ -20,6 +20,19 @@ export {
 } from './icon-theme.js';
 export type { BundledIconPreference, BundledIconThemeOptions } from './icon-theme.js';
 
+// The build profile (`gjsify build --profile development`): `<id>.Devel`, its own XDG directory
+// names, the `devel` class on every toplevel. `AdwaitaApp` applies the id and the class itself.
+export {
+    appDirName,
+    appDirs,
+    appVersion,
+    isDevelopment,
+    markDevelopmentWindows,
+    profile,
+    profileAppId,
+} from './profile.js';
+export type { Profile, WindowHost, XdgRoots } from './profile.js';
+
 export { createNavShell } from './nav-shell.js';
 export type { NavShell, NavShellHeaderFunc, NavShellOptions } from './nav-shell.js';
 

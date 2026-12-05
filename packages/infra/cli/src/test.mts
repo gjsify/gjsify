@@ -13,6 +13,9 @@ import cliFailSuite from './cli-fail.spec.js';
 import onboardSuite from './commands/onboard.spec.js';
 import channelSuite from './utils/channel.spec.js';
 import pricingSuite from './utils/pricing.spec.js';
+import profileSuite from './utils/profile.spec.js';
+import develIconSuite from './utils/ship/devel-icon.spec.js';
+import developSuite from './utils/ship/develop.spec.js';
 import cliExitSuite from './utils/cli-exit.spec.js';
 import shipPlanSuite from './utils/ship/plan.spec.js';
 import shipChangelogSuite from './utils/ship/changelog.spec.js';
@@ -326,6 +329,9 @@ run(
         onboardSuite,
         channelSuite,
         pricingSuite,
+        profileSuite,
+        develIconSuite,
+        developSuite,
         cliExitSuite,
         shipPlanSuite,
         shipChangelogSuite,

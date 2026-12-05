@@ -22,7 +22,7 @@ gjsify credits [--check|--stdout]         # contributors from git log (+ .mailma
 gjsify android-icons [--resources <dir>] [--icon <svg>] [--background <#rrggbb>] [--check]   # NativeScript App_Resources icon + splash from the ONE hicolor icon; --check stamps the INPUTS, not PNG bytes
 gjsify trust [pkg] | gjsify onboard [--packages <glob>]  # Trusted-Publisher / publish+trust sweep, ANY monorepo
 gjsify upgrade [--latest|--minor|--patch|--align|--check] [--exact] [-p glob]   # workspace deps; --check gates, --align repairs, --exact pins
-gjsify ship [linux|darwin|windows] [--target <fmt..>] [--stage]   # phase 1: assemble ONE staged payload for that OS's LAYOUT (ADR 0024)
+gjsify ship [linux|darwin|windows] [--target <fmt..>] [--stage] [--profile <p>]   # phase 1: assemble ONE staged payload for that OS's LAYOUT (ADR 0024)
 gjsify ship --from-stage <dir> [--expect-target <os>-<arch>]   # phase 2: pack a stage, no project needed
 gjsify flatpark [project] --out <dir>   # FlatPark package from a ship stage (ADR 0143)
 gjsify install [--immutable|--refresh-lockfile|--focus <ws…>] | gjsify dlx <pkg> | gjsify showcase <name> | gjsify storybook | gjsify debug

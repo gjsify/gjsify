@@ -332,6 +332,18 @@ the `@gjsify/adwaita-app/system-accent` subpath there.
   `listener` with the new accent when it changes; re-reads every 5 s by default
   (there is no change signal GI can reach). Hold and call the returned unsubscribe.
 
+### Development profile
+
+`gjsify build --profile development` (and `gjsify ship --profile development`) builds the app as
+`<id>.Devel`, like GNOME's Meson `-Dprofile=development`: name gets ` (Dev)`, the version carries
+`git describe`, the icon gets a black-and-yellow construction stripe, and desktop file, metainfo and
+GSettings schemas move to the Devel id. The app keeps only its normal id and icon.
+
+`AdwaitaApp` applies the Devel id and adds the `devel` CSS class to every toplevel by itself. Helpers
+for the rest: `profile` / `isDevelopment`, `appVersion`, `profileAppId(id)`,
+`appDirName(id)` (`eu.x.App.Devel` → `app-devel`) and `appDirs(id, { config, data, cache })` so a dev
+build never touches the real data.
+
 ### Dev hooks
 
 - `readAppDevHooks({ prefix, env? }): { view?, file?, debug }` — the

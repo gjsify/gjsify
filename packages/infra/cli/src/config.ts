@@ -1,6 +1,8 @@
 import { APP_NAME } from './constants.js';
 import { CHANNEL_ENV, parseDeclaredChannel } from './utils/channel.js';
 import { PRICING_ENV, parseDeclaredPricing } from './utils/pricing.js';
+import { PROFILE_ENV, deriveIdentity, parseProfile } from './utils/profile.js';
+import { gitDescribe } from './utils/git-describe.js';
 import { cosmiconfig, type Loader, type Options as LoadOptions } from 'cosmiconfig';
 import { basename, dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -442,6 +444,29 @@ export class Config {
         );
         if (defineMap.__GJSIFY_PRICING__ === undefined) {
             defineMap.__GJSIFY_PRICING__ = JSON.stringify(pricing ?? 'free');
+        }
+        // flag > env (set by `gjsify ship` for the project's own build) > 'default'. Exposes the
+        // profile and the identity it derives to the bundled code (`@gjsify/adwaita-app`'s profile helper).
+        const profile =
+            parseProfile(
+                cliArgs.profile ?? process.env[PROFILE_ENV],
+                cliArgs.profile !== undefined ? '--profile' : PROFILE_ENV,
+            ) ?? 'default';
+        defineMap.__GJSIFY_PROFILE__ ??= JSON.stringify(profile);
+        const baseAppId = configData.ship?.appId ?? configData.flatpak?.appId;
+        if (baseAppId !== undefined) {
+            const identity = deriveIdentity(
+                {
+                    appId: baseAppId,
+                    name: configData.ship?.name ?? configData.flatpak?.name ?? pkg.name ?? baseAppId,
+                    version: pkg.version ?? '0.0.0',
+                },
+                profile,
+                profile === 'development' ? gitDescribe(dirname(configFilePath)) : undefined,
+            );
+            defineMap.__GJSIFY_APP_ID__ ??= JSON.stringify(identity.appId);
+            defineMap.__GJSIFY_APP_NAME__ ??= JSON.stringify(identity.name);
+            defineMap.__GJSIFY_APP_VERSION__ ??= JSON.stringify(identity.version);
         }
         const aliasMap = parseKvPairs(cliArgs.alias ?? [], 'alias');
         if (Object.keys(aliasMap).length) {

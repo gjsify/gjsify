@@ -128,6 +128,12 @@ export const buildCommand: Command<unknown, CliBuildOptions> = {
                 type: 'string',
                 choices: ['free', 'paid'],
             })
+            .option('profile', {
+                description:
+                    "Build profile: 'development' builds the app as `<id>.Devel` (name + ' (Dev)', git describe in the version) so it runs beside the installed one, like Meson's -Dprofile=development. Sets __GJSIFY_PROFILE__, __GJSIFY_APP_ID__, __GJSIFY_APP_NAME__ and __GJSIFY_APP_VERSION__. Default 'default'.",
+                type: 'string',
+                choices: ['default', 'development'],
+            })
             .option('dialect', {
                 description:
                     "The dialect the SOURCE is written in. 'react-native' aliases 'react-native' onto '@gjsify/react-native' and fails the build on an import whose ADR 0032 support-table status is not supported/partial. GJS and Node app builds. This is NOT gjsify.runtimes['react-native'], which declares the runtime a package RUNS on — the two answer opposite questions.",

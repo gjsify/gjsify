@@ -1213,3 +1213,13 @@ record. `gjsify flatpark [project] --out <dir>` turns the stage plus that record
 desktop, metainfo, icon, `flatpark.yml`). Flags: `--stage`, `--release-dir`, `--repo`, `--tag-prefix`
 (default `v`). It writes files only, output is byte-identical across runs, and `url`/`sha256`/`size`
 come from the record, never from the network. See [ADR 0143](adr/0143-gjsify-flatpark-writes-a-flatpark-package.md).
+
+## Development profile
+
+`gjsify build|ship --profile development` (env `GJSIFY_PROFILE`, set by `ship` for the project's own
+build) builds the app as a second app, like GNOME's Meson `-Dprofile=development`:
+
+- id `<id>.Devel`, name `<name> (Dev)`, version from `git describe` (`0.7.0-3-gabc1234`; `~` form in `.deb`/`.rpm`). Derived once in `resolveShipSettings`, so desktop file, metainfo, icon and schema file names follow (`utils/profile.ts`).
+- icon: black-and-yellow diagonal stripe over the lower part, composed as SVG and clipped to the icon area; symbolic icons stay untouched, non-SVG icons warn (`utils/ship/devel-icon.ts`, `utils/ship/develop.ts`).
+- GSettings schemas and a hand-written metainfo move to the Devel id (`id`, `path`, `<id>`, `<launchable>`, the component `<name>`; the developer name stays).
+- defines `__GJSIFY_PROFILE__`, `__GJSIFY_APP_ID__`, `__GJSIFY_APP_NAME__`, `__GJSIFY_APP_VERSION__`; runtime half in `@gjsify/adwaita-app` (`profile.ts`).
