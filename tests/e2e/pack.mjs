@@ -13,7 +13,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { resolveGjsifySpawn } from '../../scripts/resolve-gjsify.mjs';
-import { MONOREPO_ROOT, packableWorkspaces } from './workspaces.mjs';
+import { MONOREPO_ROOT, needsIgnoreScriptsToPack, packableWorkspaces } from './workspaces.mjs';
 
 const [tarballsDir] = process.argv.slice(2);
 if (!tarballsDir) {
@@ -42,7 +42,13 @@ for (const w of selected) {
     // a bare name, so this was `spawnSync gjsify ENOENT` — in the ONE helper
     // that `createTestEnvironment` / `packWorkspaces` funnel through. 34 e2e
     // suites died here, before reaching their first assertion.
-    const spec = resolveGjsifySpawn(MONOREPO_ROOT, ['pack', '--pack-destination', resolve(tarballsDir), '--json']);
+    const spec = resolveGjsifySpawn(MONOREPO_ROOT, [
+        'pack',
+        '--pack-destination',
+        resolve(tarballsDir),
+        '--json',
+        ...(needsIgnoreScriptsToPack(w) ? ['--ignore-scripts'] : []),
+    ]);
     if (!spec) {
         console.error('pack.mjs: no gjsify CLI found (node_modules/.bin, PATH, or the committed bundle).');
         process.exit(1);

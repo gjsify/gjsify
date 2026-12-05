@@ -1024,7 +1024,7 @@ jobs:
           PREBUILD_TARGET: linux-${{ matrix.arch }}
           PREBUILD_REPORT: ${{ needs.changes.outputs.report }}
         run: |
-          PREBUILD_REPORT=$(node -e 'const r = JSON.parse(process.env.PREBUILD_REPORT); process.stdout.write(JSON.stringify(r.map((e) => e.key === "sherpa-native" ? { ...e, build: false, why: "built in sherpa-native-prebuild" } : e)))')
+          PREBUILD_REPORT=$(node -e 'const r = JSON.parse(process.env.PREBUILD_REPORT); process.stdout.write(JSON.stringify(r.map((e) => e.key === "sherpa-native" || e.key === "sherpa-tts" ? { ...e, build: false, why: "built in " + e.key + "-prebuild" } : e)))')
           export PREBUILD_REPORT
           node scripts/check-staged-prebuild-libc.mjs
 
@@ -1326,7 +1326,7 @@ jobs:
           PREBUILD_TARGET: linux-${{ matrix.arch }}
           PREBUILD_REPORT: ${{ needs.changes.outputs.report }}
         run: |
-          PREBUILD_REPORT=$(node -e 'const r = JSON.parse(process.env.PREBUILD_REPORT); process.stdout.write(JSON.stringify(r.map((e) => e.key === "sherpa-native" ? { ...e, build: false, why: "built in sherpa-native-prebuild" } : e)))')
+          PREBUILD_REPORT=$(node -e 'const r = JSON.parse(process.env.PREBUILD_REPORT); process.stdout.write(JSON.stringify(r.map((e) => e.key === "sherpa-native" || e.key === "sherpa-tts" ? { ...e, build: false, why: "built in " + e.key + "-prebuild" } : e)))')
           export PREBUILD_REPORT
           node scripts/check-staged-prebuild-libc.mjs
 
@@ -4186,23 +4186,27 @@ jobs:
 
     steps:
       - name: Install the toolchain
+        if: ${{ !contains(needs.changes.outputs.skip, '"sherpa-tts"') }}
         run: >
           dnf install -y --setopt=install_weak_deps=False --disablerepo=fedora-cisco-openh264
           git tar bzip2 xz findutils curl gcc gcc-c++ make cmake binutils python3
 
       - name: Checkout repository
+        if: ${{ !contains(needs.changes.outputs.skip, '"sherpa-tts"') }}
         uses: actions/checkout@v6
 
       - name: Build the helper and stage its runtime set
-        run: packages/gjs/sherpa-tts/build.sh ${{ matrix.arch }} "$RUNNER_TEMP/sherpa-tts-out" "$RUNNER_TEMP/sherpa-tts-work"
+        if: ${{ !contains(needs.changes.outputs.skip, '"sherpa-tts"') }}
+        run: packages/gjs/sherpa-tts/build.sh ${{ matrix.arch }} "$GITHUB_WORKSPACE/packages/gjs/sherpa-tts/prebuilds/linux-${{ matrix.arch }}" "$RUNNER_TEMP/sherpa-tts-work"
 
       # Real synthesis needs the 63 MB voice, which this workflow does not download
       # (ADR 0127 decision 14). What can be asserted without it: the executable
       # starts, resolves every shared library through RUNPATH `$ORIGIN`, and
       # refuses a missing model with an error line instead of crashing.
       - name: Smoke-test the staged set
+        if: ${{ !contains(needs.changes.outputs.skip, '"sherpa-tts"') }}
         run: |
-          out="$RUNNER_TEMP/sherpa-tts-out"
+          out="$GITHUB_WORKSPACE/packages/gjs/sherpa-tts/prebuilds/linux-${{ matrix.arch }}"
           ldd "$out/gjsify-sherpa-tts" | tee /dev/stderr | { ! grep -q "not found"; }
           if "$out/gjsify-sherpa-tts" --model /nonexistent --tokens /nonexistent --espeak-data "$out/espeak-ng-data" </dev/null; then
             echo "::error::the helper started without a model"; exit 1
@@ -4210,8 +4214,9 @@ jobs:
           test -s "$out/espeak-ng-data/de_dict"
 
       - name: Report the glibc floor of the staged set
+        if: ${{ !contains(needs.changes.outputs.skip, '"sherpa-tts"') }}
         run: |
-          out="$RUNNER_TEMP/sherpa-tts-out"
+          out="$GITHUB_WORKSPACE/packages/gjs/sherpa-tts/prebuilds/linux-${{ matrix.arch }}"
           for f in "$out"/gjsify-sherpa-tts "$out"/*.so; do
             floor="$(objdump -T "$f" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)"
             echo "$(basename "$f"): ${floor:-none}"
@@ -4220,10 +4225,11 @@ jobs:
       # `if-no-files-found: error`: `commit-prebuilds` downloads this into the
       # per-arch package, so an empty upload would be a commit of nothing.
       - name: Upload @gjsify/sherpa-tts prebuilds artifact
+        if: ${{ !contains(needs.changes.outputs.skip, '"sherpa-tts"') }}
         uses: actions/upload-artifact@v7
         with:
           name: sherpa-tts-prebuilds-linux-${{ matrix.arch }}
-          path: ${{ runner.temp }}/sherpa-tts-out/
+          path: packages/gjs/sherpa-tts/prebuilds/linux-${{ matrix.arch }}/
           if-no-files-found: error
           retention-days: 30
 
@@ -4730,12 +4736,14 @@ jobs:
           path: packages/web/sherpa-native-linux-arm64/prebuilds/linux-arm64/
 
       - name: Download sherpa-tts x64 prebuilds
+        if: ${{ !contains(needs.changes.outputs.skip, '"sherpa-tts"') }}
         uses: actions/download-artifact@v8
         with:
           name: sherpa-tts-prebuilds-linux-x64
           path: packages/gjs/sherpa-tts-linux-x64/prebuilds/linux-x64/
 
       - name: Download sherpa-tts arm64 prebuilds
+        if: ${{ !contains(needs.changes.outputs.skip, '"sherpa-tts"') }}
         uses: actions/download-artifact@v8
         with:
           name: sherpa-tts-prebuilds-linux-arm64
