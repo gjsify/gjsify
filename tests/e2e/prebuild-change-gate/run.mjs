@@ -142,8 +142,8 @@ describe('prebuild change gate — package discovery', () => {
             const pkgDir = join(repoRoot, 'packages', hit.pillar, key);
             assert.ok(existsSync(join(pkgDir, 'package.json')), `${key}: no package.json at ${pkgDir}`);
             assert.ok(
-                existsSync(join(pkgDir, 'meson.build')),
-                `${key}: no meson.build — the table must hold bridges, whose sources a change can touch, never ` +
+                existsSync(join(pkgDir, 'meson.build')) || existsSync(join(pkgDir, 'build.sh')),
+                `${key}: no meson.build or build.sh — the table must hold bridges, whose sources a change can touch, never ` +
                     'the per-target packages their artifacts are published from',
             );
         }
