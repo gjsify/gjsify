@@ -10,9 +10,10 @@
 import { probeSpiel, SPIEL_NAMESPACE, type SpielProbe, type SpielSource } from '@gjsify/spiel-native';
 import { hostOs, type TargetOs } from '@gjsify/utils/core';
 
+import { SherpaEngine, type SherpaEngineOptions } from './sherpa-engine.js';
 import type { SpielNamespace, SpielSpeaker } from './spiel-types.js';
 
-export type SpeechBackendStatus = 'spiel' | 'absent' | 'failed';
+export type SpeechBackendStatus = 'spiel' | 'sherpa' | 'absent' | 'failed';
 
 export interface SpeechBackend {
     status: SpeechBackendStatus;
@@ -20,6 +21,8 @@ export interface SpeechBackend {
     source: SpielSource;
     speaker: SpielSpeaker | null;
     namespace: SpielNamespace | null;
+    /** The local sherpa-onnx route (`@gjsify/sherpa-tts` helper process); set when `status` is `sherpa`. */
+    sherpa: SherpaEngine | null;
     /** The original load error for `absent`/`failed`; `null` otherwise. */
     error: unknown;
     /** The one-time line the USE site prints; `null` = nothing to say. */
@@ -37,6 +40,13 @@ export interface LoadSpeechBackendOptions {
      * the real-Spiel test silent.
      */
     configureSpeaker?: (speaker: SpielSpeaker) => void;
+    /**
+     * Which route wins when both exist. Default `spiel`: libspiel with a provider is the host's
+     * own speech stack; the sherpa helper is the fallback. `sherpa` forces the local German voice.
+     */
+    prefer?: 'spiel' | 'sherpa';
+    /** Options for the sherpa route; `false` switches it off. Tests pass a fake helper and a recording player. */
+    sherpa?: SherpaEngineOptions | false;
 }
 
 const INSTALLER_HINT =
@@ -93,6 +103,28 @@ export function _diagnoseSpielLoadError(
 }
 
 async function probe(options: LoadSpeechBackendOptions): Promise<SpeechBackend> {
+    const sherpa = options.sherpa === false ? null : probeSherpa(options.sherpa ?? {});
+    if (sherpa !== null && options.prefer === 'sherpa') return sherpa;
+    const spiel = await probeSpiel_(options);
+    if (backendCanSpeak(spiel) || sherpa === null) return spiel;
+    return sherpa;
+}
+
+function probeSherpa(options: SherpaEngineOptions): SpeechBackend | null {
+    const engine = new SherpaEngine(options);
+    if (!engine.available) return null;
+    return {
+        status: 'sherpa',
+        source: 'absent',
+        speaker: null,
+        namespace: null,
+        sherpa: engine,
+        error: null,
+        diagnostic: null,
+    };
+}
+
+async function probeSpiel_(options: LoadSpeechBackendOptions): Promise<SpeechBackend> {
     const os = (options.hostOs ?? hostOs)();
     if (os === 'darwin' || os === 'win32') {
         return {
@@ -100,6 +132,7 @@ async function probe(options: LoadSpeechBackendOptions): Promise<SpeechBackend> 
             source: 'absent',
             speaker: null,
             namespace: null,
+            sherpa: null,
             error: null,
             diagnostic: UNSUPPORTED_OS_TEXT,
         };
@@ -108,7 +141,15 @@ async function probe(options: LoadSpeechBackendOptions): Promise<SpeechBackend> 
     const found = (options.probe ?? probeSpiel)();
     if (found.module === null) {
         const { status, diagnostic } = _diagnoseSpielLoadError(found.error, found.reason ?? 'not available');
-        return { status, source: 'absent', speaker: null, namespace: null, error: found.error, diagnostic };
+        return {
+            status,
+            source: 'absent',
+            speaker: null,
+            namespace: null,
+            sherpa: null,
+            error: found.error,
+            diagnostic,
+        };
     }
 
     let speaker: SpielSpeaker;
@@ -123,7 +164,7 @@ async function probe(options: LoadSpeechBackendOptions): Promise<SpeechBackend> 
         options.configureSpeaker?.(speaker);
     } catch (error) {
         const { status, diagnostic } = _diagnoseSpielLoadError(error);
-        return { status, source: found.source, speaker: null, namespace: null, error, diagnostic };
+        return { status, source: found.source, speaker: null, namespace: null, sherpa: null, error, diagnostic };
     }
     const noProvider = speaker.providers.get_n_items() === 0;
     return {
@@ -131,6 +172,7 @@ async function probe(options: LoadSpeechBackendOptions): Promise<SpeechBackend> 
         source: found.source,
         speaker,
         namespace: spiel,
+        sherpa: null,
         error: null,
         diagnostic: noProvider ? NO_PROVIDER_TEXT : null,
     };
@@ -142,7 +184,13 @@ async function probe(options: LoadSpeechBackendOptions): Promise<SpeechBackend> 
  */
 export function loadSpeechSynthesisBackend(options: LoadSpeechBackendOptions = {}): Promise<SpeechBackend> {
     if (cached !== null) {
-        if (options.probe || options.hostOs || options.configureSpeaker) {
+        if (
+            options.probe ||
+            options.hostOs ||
+            options.configureSpeaker ||
+            options.prefer ||
+            options.sherpa !== undefined
+        ) {
             throw new Error(
                 'loadSpeechSynthesisBackend(options) called after the probe already ran — the probe is cached per ' +
                     'process, so the override would be ignored. Call _resetSpeechBackendCache() first (tests only).',
@@ -164,6 +212,7 @@ export function reportSpeechBackendOnce(backend: SpeechBackend): void {
 
 /** Whether `backend` can speak right now: libspiel loaded and at least one provider is there. */
 export function backendCanSpeak(backend: SpeechBackend): boolean {
+    if (backend.status === 'sherpa') return backend.sherpa?.available === true;
     return backend.status === 'spiel' && (backend.speaker?.providers.get_n_items() ?? 0) > 0;
 }
 
@@ -182,6 +231,8 @@ export async function hasSpeechSynthesisBackend(): Promise<boolean> {
  */
 export async function describeSpeechSynthesisBackend(): Promise<string> {
     const backend = await loadSpeechSynthesisBackend();
+    if (backend.status === 'sherpa')
+        return `sherpa-onnx (local helper process, voice ${backend.sherpa!.model!.entry.voiceName})`;
     if (backend.status !== 'spiel') {
         return `none (${backend.status}): ${backend.diagnostic ?? 'not available on this target'}`;
     }

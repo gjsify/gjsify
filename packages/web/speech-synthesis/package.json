@@ -1,7 +1,7 @@
 {
     "name": "@gjsify/speech-synthesis",
     "version": "0.64.62",
-    "description": "Web Speech synthesis API (speechSynthesis, SpeechSynthesisUtterance) for GJS, backed by libspiel",
+    "description": "Web Speech synthesis API (speechSynthesis, SpeechSynthesisUtterance) for GJS, backed by libspiel, with a local German voice (sherpa-onnx) as fallback",
     "type": "module",
     "module": "lib/esm/index.js",
     "types": "lib/types/index.d.ts",
@@ -43,8 +43,14 @@
         "libspiel"
     ],
     "dependencies": {
+        "@gjsify/child_process": "workspace:^",
         "@gjsify/dom-events": "workspace:^",
+        "@gjsify/fs": "workspace:^",
+        "@gjsify/model-store": "workspace:^",
         "@gjsify/node-globals": "workspace:^",
+        "@gjsify/os": "workspace:^",
+        "@gjsify/path": "workspace:^",
+        "@gjsify/process": "workspace:^",
         "@gjsify/spiel-native": "workspace:^",
         "@gjsify/utils": "workspace:^"
     },
@@ -83,5 +89,9 @@
     "bugs": {
         "url": "https://github.com/gjsify/gjsify/issues"
     },
-    "homepage": "https://github.com/gjsify/gjsify/tree/main/packages/web/speech-synthesis#readme"
+    "homepage": "https://github.com/gjsify/gjsify/tree/main/packages/web/speech-synthesis#readme",
+    "optionalDependencies": {
+        "@gjsify/sherpa-tts-linux-arm64": "workspace:*",
+        "@gjsify/sherpa-tts-linux-x64": "workspace:*"
+    }
 }

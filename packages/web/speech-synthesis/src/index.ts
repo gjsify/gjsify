@@ -12,6 +12,20 @@ export type { SpeechSynthesisErrorCode, SpeechSynthesisEventInit, SpeechSynthesi
 export { describeSpeechSynthesisBackend, hasSpeechSynthesisBackend } from './backend.js';
 export type { SpeechBackendStatus } from './backend.js';
 
+// The local German voice behind the `sherpa` route: install it once, then `speak()` works without Spiel.
+export {
+    DEFAULT_SYNTHESIS_MODEL,
+    SYNTHESIS_MODELS,
+    installSynthesisModel,
+    locateSynthesisModel,
+    synthesisModelAvailability,
+    synthesisModelCacheDir,
+    uninstallSynthesisModel,
+} from './tts-models.js';
+export type { InstallSynthesisModelOptions, LocatedSynthesisModel, SynthesisModelEntry } from './tts-models.js';
+export { SherpaEngine, findSherpaHelper } from './sherpa-engine.js';
+export type { Player, SherpaEngineOptions } from './sherpa-engine.js';
+
 import { SpeechSynthesis } from './speech-synthesis.js';
 /** The shared instance, as `window.speechSynthesis`. */
 export const speechSynthesis = new SpeechSynthesis();
