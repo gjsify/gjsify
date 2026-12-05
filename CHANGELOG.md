@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.64.63](https://github.com/gjsify/gjsify/compare/v0.64.62...v0.64.63) (2026-12-05)
+
+### Features
+
+* **speech-synthesis:** local German TTS via sherpa-tts helper ([#2790](https://github.com/gjsify/gjsify/issues/2790)) ([35f979e](https://github.com/gjsify/gjsify/commit/35f979e92037d577d40c88c2ee829a0932edb378))
+
+### Bug Fixes
+
+* **prebuilds:** gate the sherpa-tts legs on its own key ([#2794](https://github.com/gjsify/gjsify/issues/2794)) ([218154e](https://github.com/gjsify/gjsify/commit/218154e8fb3420fec30e0f69e31fc3b0105be907))
+* **prebuilds:** skip glibc-only pkgs in musl check ([#2791](https://github.com/gjsify/gjsify/issues/2791)) ([31c74e8](https://github.com/gjsify/gjsify/commit/31c74e8ed1fba72abb57c0f17810bf5ae48317ad))
+* **prebuilds:** skip glibc-only pkgs in musl check ([#2792](https://github.com/gjsify/gjsify/issues/2792)) ([a06b2fd](https://github.com/gjsify/gjsify/commit/a06b2fd193875eba9834808910fb0a3e4343a0d7))
+* **sherpa-native:** drop hand-written arm64 libc ([#2793](https://github.com/gjsify/gjsify/issues/2793)) ([66c3c1a](https://github.com/gjsify/gjsify/commit/66c3c1ac6532853b9c27a1fef4cf4acf077e52ac))
+* **sherpa-native:** ship arm64, refuse empty prebuilds ([#2789](https://github.com/gjsify/gjsify/issues/2789)) ([2786693](https://github.com/gjsify/gjsify/commit/27866934ffde1f915efab733f8b31dc8321cb217)), closes [#2778](https://github.com/gjsify/gjsify/issues/2778)
+
+### Maintenance
+
+* update native prebuilds [skip ci] ([387a992](https://github.com/gjsify/gjsify/commit/387a992663e76579317ecadc7dc9ae7f0334511b))
+* update native prebuilds [skip ci] ([5a512ad](https://github.com/gjsify/gjsify/commit/5a512addd10804e147d4c4f7a29860be0c8c4687))
+
 ## [0.64.62](https://github.com/gjsify/gjsify/compare/v0.64.61...v0.64.62) (2026-12-04)
 
 ### Features
