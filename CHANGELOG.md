@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.64.64](https://github.com/gjsify/gjsify/compare/v0.64.63...v0.64.64) (2026-12-05)
+
+### Bug Fixes
+
+* **sherpa-tts:** prepack restores the helper's exec bit ([#2796](https://github.com/gjsify/gjsify/issues/2796)) ([4c64062](https://github.com/gjsify/gjsify/commit/4c640627532fb014e77c487a56db31c0507aa672))
+
+### Maintenance
+
+* update native prebuilds [skip ci] ([c959d47](https://github.com/gjsify/gjsify/commit/c959d4783d9e71c5b161f027a9d7b8034dae142e))
+
 ## [0.64.63](https://github.com/gjsify/gjsify/compare/v0.64.62...v0.64.63) (2026-12-05)
 
 ### Features

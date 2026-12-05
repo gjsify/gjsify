@@ -1,6 +1,6 @@
 {
     "name": "@gjsify/async_hooks",
-    "version": "0.64.63",
+    "version": "0.64.64",
     "description": "Node.js async_hooks module for Gjs",
     "type": "module",
     "module": "lib/esm/index.js",
