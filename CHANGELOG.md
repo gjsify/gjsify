@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.64.65](https://github.com/gjsify/gjsify/compare/v0.64.64...v0.64.65) (2026-12-05)
+
+### Features
+
+* **cli:** add --profile development builds ([#2795](https://github.com/gjsify/gjsify/issues/2795)) ([43648dc](https://github.com/gjsify/gjsify/commit/43648dc415b7f610338f4daa1d9647a88a7412c4))
+* **sherpa-native:** open recognizers off the main thread ([#2797](https://github.com/gjsify/gjsify/issues/2797)) ([247eb20](https://github.com/gjsify/gjsify/commit/247eb202f8a17f9da0a6121ca1c011cd4ca4b862))
+* **speech-recognition:** endpoint event and rules ([#2798](https://github.com/gjsify/gjsify/issues/2798)) ([48d49ba](https://github.com/gjsify/gjsify/commit/48d49ba8b109083b4434dfb48113df761dd93451)), closes [#2797](https://github.com/gjsify/gjsify/issues/2797) [#2783](https://github.com/gjsify/gjsify/issues/2783)
+
+### Maintenance
+
+* update native prebuilds [skip ci] ([b80a466](https://github.com/gjsify/gjsify/commit/b80a46630fcf32d6d7994b3a963ac9262b6d229c))
+* update native prebuilds [skip ci] ([6affe14](https://github.com/gjsify/gjsify/commit/6affe1485480acb81cd93669ba9602c59349cf64))
+
 ## [0.64.64](https://github.com/gjsify/gjsify/compare/v0.64.63...v0.64.64) (2026-12-05)
 
 ### Bug Fixes
