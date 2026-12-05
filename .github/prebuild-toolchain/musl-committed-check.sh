@@ -173,6 +173,15 @@ for so in packages/*/*/prebuilds/"${TARGET}"/*.so; do
     # other two verdicts go quiet and the loop reports success.
     badreloc=$(echo "$out" | grep -c 'unsupported relocation type' || true)
     accepted=$(musl_gap_reason "$pkg")
+    # A package that declares `libc: ["glibc"]` is REFUSED by npm on musl, so "installed
+    # on musl" is false for it and the symbol verdict below has no one to protect. It is
+    # the exit this script's own error text offers, and the only one for a prebuilt
+    # upstream binary (onnxruntime) that references glibc-private `__strftime_l`.
+    pkgjson="$(dirname "$so")/../../package.json"
+    glibc_only=""
+    if [ -f "$pkgjson" ] && grep -A3 '"libc"' "$pkgjson" | grep -q '"glibc"'; then
+        glibc_only=1
+    fi
     # ORDER IS LOAD-BEARING: a genuinely absent library makes the SYMBOL verdict
     # meaningless, because musl's loader then reports every symbol that library
     # would have provided as not-found too. Judging symbols first blamed musl for
@@ -186,6 +195,8 @@ for so in packages/*/*/prebuilds/"${TARGET}"/*.so; do
         echo "    quiet in exactly this state, which is why this one exists. Check TARGET"
         echo "    (${TARGET}) against the container's arch ($(uname -m))."
         rc=1
+    elif [ -n "$glibc_only" ] && [ -n "$syms" ] && [ -z "$libs" ]; then
+        echo "--- $pkg: glibc-only (libc: [\"glibc\"], npm refuses the install on musl) — unresolved on musl: $syms"
     elif [ -n "$libs" ]; then
         echo "--- $pkg: NOT VERIFIED here — absent system libs: $libs"
     elif [ -n "$syms" ] && [ -n "$accepted" ]; then
