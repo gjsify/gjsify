@@ -84,6 +84,20 @@ export function isForeignPlatformPackage(pkg) {
 }
 
 /**
+ * A per-target package whose `prepack` refuses to pack without its bytes, while the bytes
+ * are not in git yet (`commit-prebuilds` lands them on main). `pack.mjs` packs such a
+ * package with `--ignore-scripts`: the guard protects `gjsify publish`, not the throwaway
+ * e2e tarballs, and omitting the package would leave an unpublished registry dependency.
+ */
+export function needsIgnoreScriptsToPack({ location, pkg }) {
+    const target = pkg.gjsify?.platforms?.[0];
+    if (!target || !Array.isArray(pkg.os) || !Array.isArray(pkg.cpu)) return false;
+    if (typeof pkg.scripts?.prepack !== 'string' || !pkg.scripts.prepack.includes('refusing to pack')) return false;
+    const dir = join(MONOREPO_ROOT, location, 'prebuilds', target);
+    return !existsSync(dir) || readdirSync(dir).length === 0;
+}
+
+/**
  * The workspaces `pack.mjs` turns into tarballs. Templates are consumed via scaffolding
  * rather than installed as deps, so they go; examples stay, because @gjsify/cli depends on
  * the @gjsify/example-* showcases.
