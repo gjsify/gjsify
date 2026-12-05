@@ -107,6 +107,9 @@ musl_gap_reason() {
     lightningcss-native-linux-*)
         echo "gnu_get_libc_version is referenced by a crates.io dependency of the pinned refs/lightningcss build, not by our own source, so it cannot be removed the way sab-native's fcntl64/__cmsg_nxthdr were. Options are an upstream change or a musl-built sibling package; tracked in status/open-todos/README.md."
         ;;
+    sherpa-native-linux-arm64)
+        echo "libonnxruntime.so is an upstream prebuilt binary that references glibc-private __strftime_l, so we cannot stop referencing it. libc: [\"glibc\"] is not available either: the generator writes it only for a recorded glibc dynamic loader, which this arm64 onnxruntime does not have in DT_NEEDED, and clear-committed-platform-exemptions refuses a manifest that differs from the generator's. Closing it means a musl-built onnxruntime."
+        ;;
     gamepad-native-linux-*)
         echo "SDL3 is linked statically into the shim and compiled against glibc 2.38, whose C23 redirects (__isoc23_*), wcslcpy/wcslcat and fcntl64 musl does not provide, so one artifact cannot serve both libcs. On musl the SDL backend is unavailable, not broken: @gjsify/gamepad defaults to libmanette on Linux (SDL is opt-in via GJSIFY_GAMEPAD_BACKEND=sdl) and reports 'absent' when no shim loads. Closing it means building SDL3 against an older glibc or a musl-built sibling package; tracked in status/open-todos/prebuilds.md."
         ;;
