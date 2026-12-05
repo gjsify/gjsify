@@ -20,7 +20,7 @@
  * NO MODEL AND NO AUDIO DEVICE: everything here runs on a bare runner.
  */
 
-import GLib from 'gi://GLib';
+import GLib from 'gi://GLib?version=2.0';
 import GjsifySherpa from 'gi://GjsifySherpa?version=1.0';
 import System from 'system';
 
