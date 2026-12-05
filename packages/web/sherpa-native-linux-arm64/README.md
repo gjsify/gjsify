@@ -1,14 +1,5 @@
 # @gjsify/sherpa-native-linux-arm64
 
-> **No artifact in this tarball yet.** `linux-arm64` is declared by
-> `@gjsify/sherpa-native` and built by CI, but not committed to the repository:
-> prebuilds.yml's `sherpa-native-prebuild` job builds it on `ubuntu-24.04-arm` and `commit-prebuilds` downloads the artifact into this package's `prebuilds/linux-arm64/` and pushes it to main, the route the linux-x64 artifact took in #2509. No run has taken that route for arm64 yet, so the directory does not exist in git. Not a deferral to remove by hand: `commit-prebuilds` runs `scripts/clear-committed-platform-exemptions.mjs` before staging, so the run whose download satisfies this entry deletes it in the same commit as the bytes
->
-> The package exists so the artifact has somewhere to land — and so its npm name
-> is claimed before the release that first ships it. Until then installing it is
-> harmless and does nothing: `@gjsify/sherpa-native` finds no typelib and takes its
-> no-native path, exactly as if this package were absent.
-
 
 The **linux-arm64** native artifacts of [`@gjsify/sherpa-native`](https://www.npmjs.com/package/@gjsify/sherpa-native) — a shared
 library plus its GObject-Introspection typelib, and nothing else. There is no
