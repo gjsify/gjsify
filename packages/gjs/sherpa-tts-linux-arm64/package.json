@@ -28,7 +28,7 @@
         "check": "echo 'nothing to do'",
         "build": "echo 'nothing to do'",
         "test": "echo 'nothing to do'",
-        "prepack": "node -e \"try{require('fs').accessSync('prebuilds/linux-arm64/gjsify-sherpa-tts',1)}catch(e){console.error('refusing to pack @gjsify/sherpa-tts-linux-arm64 without its prebuild: download the sherpa-tts-prebuilds-linux-arm64 artifact into prebuilds/linux-arm64/');process.exit(1)}\""
+        "prepack": "node -e \"try{require('fs').chmodSync('prebuilds/linux-arm64/gjsify-sherpa-tts',0o755)}catch(e){console.error('refusing to pack @gjsify/sherpa-tts-linux-arm64 without its prebuild: download the sherpa-tts-prebuilds-linux-arm64 artifact into prebuilds/linux-arm64/');process.exit(1)}\""
     },
     "repository": {
         "type": "git",
