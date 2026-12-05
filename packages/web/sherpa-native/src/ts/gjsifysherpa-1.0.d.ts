@@ -9,6 +9,7 @@
 
 declare module 'gi://GjsifySherpa?version=1.0' {
     // Module dependencies
+    import type Gio from '@girs/gio-2.0';
     import type GObject from '@girs/gobject-2.0';
     import type GLib from '@girs/glib-2.0';
 
@@ -793,7 +794,22 @@ declare module 'gi://GjsifySherpa?version=1.0' {
             emit(signal: string, ...args: any[]): void;
 
             // Methods
-            open(): void;
+            open_async(): globalThis.Promise<void>;
+
+            /**
+             * @param _callback_
+             */
+            open_async(_callback_: Gio.AsyncReadyCallback<this> | null): void;
+
+            /**
+             * @param _callback_
+             */
+            open_async(_callback_?: Gio.AsyncReadyCallback<this> | null): globalThis.Promise<void> | void;
+
+            /**
+             * @param _res_
+             */
+            open_finish(_res_: Gio.AsyncResult): void;
 
             close(): void;
 
@@ -1204,7 +1220,22 @@ declare module 'gi://GjsifySherpa?version=1.0' {
             emit(signal: string, ...args: any[]): void;
 
             // Methods
-            open(): void;
+            open_async(): globalThis.Promise<void>;
+
+            /**
+             * @param _callback_
+             */
+            open_async(_callback_: Gio.AsyncReadyCallback<this> | null): void;
+
+            /**
+             * @param _callback_
+             */
+            open_async(_callback_?: Gio.AsyncReadyCallback<this> | null): globalThis.Promise<void> | void;
+
+            /**
+             * @param _res_
+             */
+            open_finish(_res_: Gio.AsyncResult): void;
 
             close(): void;
 

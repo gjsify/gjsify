@@ -133,7 +133,7 @@ export async function transcribe(source: TranscribeSource, options: TranscribeOp
             ? options.phrases.map((p) => p.phrase)
             : undefined;
 
-    engine.open();
+    await engine.open();
     try {
         const result = engine.transcribe(samples, { hotwords });
         return { text: result.text, language: result.language, engine: engine.name };

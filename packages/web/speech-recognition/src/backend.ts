@@ -7,7 +7,7 @@
 // this side of it — which is what lets the session's event order be tested
 // without a model, a prebuild or an inference run (`fake-engine.ts`).
 
-import { getLoadError, hasNativeSherpa, loadNativeSherpa } from '@gjsify/sherpa-native';
+import { getLoadError, hasNativeSherpa, loadNativeSherpa, openAsync } from '@gjsify/sherpa-native';
 import { hostOs } from '@gjsify/utils/core';
 
 /** Whether this host has a native recognizer. Quiet; a QUERY, not a guarantee — a model still has to be cached. */
@@ -46,8 +46,11 @@ export interface RecognizerDetail {
 
 /** The seam the session talks to. */
 export interface RecognizerEngine {
-    /** Load the model. Throws when it cannot be opened. */
-    open(): void;
+    /**
+     * Load the model off the main thread; the promise settles on the main loop, which keeps running
+     * meanwhile. Rejects when the model cannot be opened, or when {@link close} runs before it is done.
+     */
+    open(): Promise<void>;
     /** Feed mono float samples at the engine's rate and decode everything that became ready. */
     accept(samples: Float32Array): RecognizerFrame;
     /** Pad the tail with silence so the last tokens are emitted, and decode. */
@@ -101,8 +104,8 @@ export function createSherpaEngine(config: SherpaEngineConfig): RecognizerEngine
     };
 
     return {
-        open() {
-            recognizer.open();
+        async open() {
+            await openAsync(recognizer);
             // GJS does not apply Vala's `= null` default: the nullable argument must be passed.
             stream ??= recognizer.create_stream(null);
         },

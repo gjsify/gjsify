@@ -231,12 +231,22 @@ export class SpeechRecognition extends EventTarget {
             });
         }
         try {
-            engine.open();
+            // Seconds on a phone: the engine loads on a worker thread and the main loop (the app's UI) runs on.
+            await engine.open();
         } catch (error) {
+            engine.close();
             return this.#fail(
                 'service-not-allowed',
                 `The recognizer could not load: ${error instanceof Error ? error.message : error}`,
             );
+        }
+
+        // stop() or abort() during the load found no source to stop: do not open the microphone for them.
+        if (this.#stopRequested) {
+            engine.close();
+            this.#active = false;
+            this.#emit('end');
+            return;
         }
 
         const vad = this.#openVad();

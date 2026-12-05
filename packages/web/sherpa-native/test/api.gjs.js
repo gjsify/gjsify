@@ -20,10 +20,36 @@
  * NO MODEL AND NO AUDIO DEVICE: everything here runs on a bare runner.
  */
 
+import GLib from 'gi://GLib';
 import GjsifySherpa from 'gi://GjsifySherpa?version=1.0';
 import System from 'system';
 
 let failures = 0;
+
+// Runs an async-style open to completion on a private main loop. A hard
+// 10 s cap: a hung open must fail this test, not the CI job's timeout.
+const openAsync = (recognizer) => {
+    const loop = new GLib.MainLoop(null, false);
+    let thrown = null;
+    let done = false;
+    recognizer.open_async((_source, result) => {
+        try {
+            recognizer.open_finish(result);
+        } catch (error) {
+            thrown = error;
+        }
+        done = true;
+        loop.quit();
+    });
+    const guard = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 10, () => {
+        loop.quit();
+        return GLib.SOURCE_REMOVE;
+    });
+    loop.run();
+    GLib.source_remove(guard);
+    if (!done) throw new Error('open_async did not finish within 10 s');
+    if (thrown) throw thrown;
+};
 
 const check = (what, fn) => {
     try {
@@ -130,9 +156,11 @@ for (const [name, Klass] of [
             `decoding-method defaulted to ${recognizer.decoding_method}`,
         );
 
+        assert(typeof recognizer.open !== 'function', 'a synchronous open() is back');
+
         let thrown = null;
         try {
-            recognizer.open();
+            openAsync(recognizer);
         } catch (error) {
             thrown = error;
         }

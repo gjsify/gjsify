@@ -40,6 +40,12 @@ namespace GjsifySherpa {
 
         private Shim.Online? handle = null;
 
+        /** An {@link open_async} is in flight. */
+        private bool opening = false;
+
+        /** Bumped by {@link close}, so an in-flight open can tell it was cancelled. */
+        private uint generation = 0;
+
         /**
          * Streams created from this recognizer and not yet closed.
          *
@@ -139,10 +145,30 @@ namespace GjsifySherpa {
             Object (encoder: encoder, decoder: decoder, joiner: joiner, tokens: tokens);
         }
 
-        /** Load the weights. Loading a transducer takes seconds and ~500 MB. */
-        public void open () throws SherpaError {
+        /**
+         * Load the weights OFF the calling thread; resolves on the caller's main loop.
+         *
+         * Loading a transducer takes seconds and ~500 MB — 6 s measured for
+         * `zipformer-de` on an arm64 phone — and a synchronous `open()` held the
+         * GTK main loop for all of it, which is a frozen window. So there is no
+         * synchronous `open()`: the file checks run here (they are microseconds
+         * and the diagnosis a NULL from sherpa-onnx cannot give), then
+         * the shim open runs on a worker thread and the continuation
+         * is attached to the main context the caller was in.
+         *
+         * The properties are copied to locals first: a worker must not read GObject
+         * properties the main thread may still be setting.
+         *
+         * A {@link close} that lands while the thread is running bumps
+         * `generation`; the finished handle is then dropped instead of installed,
+         * so a recognizer closed mid-load never comes back to life.
+         */
+        public async void open_async () throws SherpaError {
             if (this.handle != null) {
                 return;
+            }
+            if (this.opening) {
+                throw new SherpaError.OPEN_FAILED ("the online recognizer is already opening");
             }
 
             require_file ("encoder", this.encoder);
@@ -150,30 +176,58 @@ namespace GjsifySherpa {
             require_file ("joiner", this.joiner);
             require_file ("tokens", this.tokens);
 
-            this.handle = Shim.Online.open (this.encoder,
-                                            this.decoder,
-                                            this.joiner,
-                                            this.tokens,
-                                            this.model_type,
-                                            this.bpe_vocab,
-                                            this.provider,
-                                            this.num_threads,
-                                            this.decoding_method,
-                                            this.max_active_paths,
-                                            this.hotwords_score,
-                                            this.blank_penalty,
-                                            this.enable_endpoint ? 1 : 0,
-                                            this.rule1_min_trailing_silence,
-                                            this.rule2_min_trailing_silence,
-                                            this.rule3_min_utterance_length,
-                                            this.sample_rate,
-                                            this.feature_dim,
-                                            this.enable_debug ? 1 : 0);
+            this.opening = true;
+            uint started = this.generation;
 
-            if (this.handle == null) {
+            string encoder = this.encoder;
+            string decoder = this.decoder;
+            string joiner = this.joiner;
+            string tokens = this.tokens;
+            string? model_type = this.model_type;
+            string? bpe_vocab = this.bpe_vocab;
+            string provider = this.provider;
+            int num_threads = this.num_threads;
+            string decoding_method = this.decoding_method;
+            int max_active_paths = this.max_active_paths;
+            float hotwords_score = this.hotwords_score;
+            float blank_penalty = this.blank_penalty;
+            int enable_endpoint = this.enable_endpoint ? 1 : 0;
+            float rule1 = this.rule1_min_trailing_silence;
+            float rule2 = this.rule2_min_trailing_silence;
+            float rule3 = this.rule3_min_utterance_length;
+            int sample_rate = this.sample_rate;
+            int feature_dim = this.feature_dim;
+            int enable_debug = this.enable_debug ? 1 : 0;
+
+            Shim.Online? opened = null;
+            GLib.MainContext context = GLib.MainContext.ref_thread_default ();
+            SourceFunc resume = open_async.callback;
+
+            var worker = new GLib.Thread<bool> ("gjsify-sherpa-open", () => {
+                opened = Shim.Online.open (encoder, decoder, joiner, tokens,
+                                           model_type, bpe_vocab, provider,
+                                           num_threads, decoding_method,
+                                           max_active_paths, hotwords_score, blank_penalty,
+                                           enable_endpoint, rule1, rule2, rule3,
+                                           sample_rate, feature_dim, enable_debug);
+                var source = new GLib.IdleSource ();
+                source.set_callback ((owned) resume);
+                source.attach (context);
+                return true;
+            });
+            yield;
+            worker.join ();
+
+            this.opening = false;
+            if (started != this.generation) {
+                // close() ran while the weights were loading; `opened` frees on scope exit.
+                throw new SherpaError.NOT_OPEN ("the online recognizer was closed while it was opening");
+            }
+            if (opened == null) {
                 throw new SherpaError.OPEN_FAILED (
                     "sherpa-onnx refused the online recognizer configuration (reason on stderr)");
             }
+            this.handle = (owned) opened;
         }
 
         /**
@@ -194,6 +248,7 @@ namespace GjsifySherpa {
                 stream.close ();
             }
 
+            this.generation++;
             this.handle = null;
         }
 

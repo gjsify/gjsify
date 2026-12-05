@@ -352,4 +352,61 @@ export default async () => {
             expect(ended).toBe(true);
         });
     });
+
+    await describe('SpeechRecognition model loading', async () => {
+        await it('keeps the event loop running while the model loads, then starts', async () => {
+            const engine = createFakeRecognizerEngine();
+            engine.setOpenDelay(300);
+            const { recognition, session } = make({ engine });
+            let ticks = 0;
+            const timer = setInterval(() => ticks++, 20);
+            let startedAtTick = -1;
+            recognition.addEventListener('start', () => {
+                startedAtTick = ticks;
+            });
+            recognition.start();
+            await session.ended;
+            clearInterval(timer);
+
+            // 300 ms of load at a 20 ms tick: a blocked loop would have seen ~0 ticks before `start`.
+            expect(startedAtTick > 5).toBe(true);
+            expect(session.types[0]).toBe('start');
+        });
+
+        await it('reports service-not-allowed and closes the engine when the load fails', async () => {
+            const engine = createFakeRecognizerEngine();
+            engine.failOpen(new Error('out of memory'));
+            const { recognition, session } = make({ engine });
+            recognition.start();
+            await session.ended;
+
+            expect(session.types).toStrictEqual(['error', 'end']);
+            expect(session.errors[0].error).toBe('service-not-allowed');
+            expect(session.errors[0].message.includes('out of memory')).toBe(true);
+            expect(engine.closed).toBe(true);
+        });
+
+        await it('ends without opening the microphone when stop() arrives during the load', async () => {
+            const engine = createFakeRecognizerEngine();
+            engine.setOpenDelay(100);
+            let sourceOpened = false;
+            const recognition = new SpeechRecognition({
+                engine: () => engine,
+                vad: () => null,
+                source: () => {
+                    sourceOpened = true;
+                    return fakeSource(10);
+                },
+            });
+            recognition.lang = 'de-DE';
+            const session = record(recognition);
+            recognition.start();
+            recognition.stop();
+            await session.ended;
+
+            expect(sourceOpened).toBe(false);
+            expect(session.types).toStrictEqual(['end']);
+            expect(engine.closed).toBe(true);
+        });
+    });
 };

@@ -99,6 +99,37 @@ export function getLoadError(): Error | null {
     return _loadError;
 }
 
+/** What {@link openAsync} needs: a Vala `async` method as GI presents it, a callback plus a `_finish`. */
+export interface AsyncOpenable {
+    open_async(callback: (source: unknown, result: unknown) => void): void;
+    open_finish(result: unknown): void;
+}
+
+/**
+ * Load a recognizer's weights on a worker thread, resolving on the main loop.
+ *
+ * `OnlineRecognizer` and `OfflineRecognizer` have no synchronous `open()`: a
+ * transducer takes seconds to load (6 s for `zipformer-de` on an arm64 phone)
+ * and a blocking call froze every GTK app that opened one. The main loop keeps
+ * running while this promise is pending; a `close()` meanwhile rejects it with
+ * `SherpaError.NOT_OPEN`.
+ *
+ * The callback form is used on purpose, not `Gio._promisify`: that patches a
+ * prototype process-wide, and this package must not change what other code sees.
+ */
+export function openAsync(target: AsyncOpenable): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+        target.open_async((_source, result) => {
+            try {
+                target.open_finish(result);
+                resolve();
+            } catch (error) {
+                reject(error);
+            }
+        });
+    });
+}
+
 // Typed streaming layer: wake word + speech segments (Lotsman ADR 0012).
 export * from './streaming.js';
 export * from './keywords.js';
