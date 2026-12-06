@@ -21,6 +21,7 @@ import {
     needsSelfShim,
     pathWithoutSelfShim,
     selfShimScanRoot,
+    shimInvokes,
 } from './gjsify-shim.js';
 
 export default async () => {
@@ -118,6 +119,31 @@ export default async () => {
                 selfShimScanRoot('/p/node_modules/.pnpm/@gjsify+cli@1/node_modules/@gjsify/cli/dist/cli.gjs.mjs'),
             ).toBe('/p');
         });
+    });
+
+    // An app started by the global `gjsify run` (0.64.61) handed its GJSIFY_SHIM_DIR to every
+    // descendant; a project's own CLI (0.64.65) reused it, so its scripts' nested `gjsify`
+    // ran the global one and failed `Unknown argument: profile`. Reuse is only for a shim of
+    // the RUNNING CLI.
+    await describe('shimInvokes', async () => {
+        const root = mkdtempSync(join(tmpdir(), 'gjsify-shim-invokes-'));
+        const own = '/p/node_modules/@gjsify/cli/dist/cli.gjs.mjs';
+        const foreign = '/home/u/.local/lib/node_modules/@gjsify/cli/lib/index.js';
+        const dir = materializeShimDir({ gjsify: `#!/bin/sh\nexec gjs -m '${own}' -- "$@"\n` }, root);
+
+        await it('accepts the shim of the CLI that is running', async () => {
+            expect(shimInvokes(dir, own)).toBe(true);
+        });
+
+        await it('rejects a shim inherited from a different CLI', async () => {
+            expect(shimInvokes(dir, foreign)).toBe(false);
+        });
+
+        await it('rejects a directory with no shim in it', async () => {
+            expect(shimInvokes(join(root, 'missing'), own)).toBe(false);
+        });
+
+        rmSync(root, { recursive: true, force: true });
     });
 
     await describe('pathWithoutSelfShim', async () => {
