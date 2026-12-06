@@ -1,6 +1,6 @@
 {
     "name": "@gjsify/domain",
-    "version": "0.64.65",
+    "version": "0.64.66",
     "description": "Node.js domain module for Gjs",
     "type": "module",
     "module": "lib/esm/index.js",

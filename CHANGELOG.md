@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.64.66](https://github.com/gjsify/gjsify/compare/v0.64.65...v0.64.66) (2026-12-06)
+
+### Features
+
+* **adwaita-app:** gi-free ./profile subpath ([#2800](https://github.com/gjsify/gjsify/issues/2800)) ([15765ef](https://github.com/gjsify/gjsify/commit/15765ef9439fc7cab0f522d00a36be83ef564e96))
+
+### Bug Fixes
+
+* **webaudio:** add createMediaElementSource and a real HTMLAudioElement ([#2799](https://github.com/gjsify/gjsify/issues/2799)) ([630588c](https://github.com/gjsify/gjsify/commit/630588cbd65be78525d0db9f9e9242375fb456e4))
+
+### Maintenance
+
+* update native prebuilds [skip ci] ([46538b7](https://github.com/gjsify/gjsify/commit/46538b7f195c9340fc0ba78e2f57786b08e8bba4))
+
 ## [0.64.65](https://github.com/gjsify/gjsify/compare/v0.64.64...v0.64.65) (2026-12-05)
 
 ### Features

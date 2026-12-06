@@ -1,6 +1,6 @@
 {
     "name": "@gjsify/node-globals",
-    "version": "0.64.65",
+    "version": "0.64.66",
     "description": "Node.js globals module for Gjs",
     "keywords": [
         "gjs",
