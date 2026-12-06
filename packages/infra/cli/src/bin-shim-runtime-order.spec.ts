@@ -79,5 +79,16 @@ export default async () => {
                 `exec gjs -m "${at(`dist/cli.gjs.mjs`)}"`,
             );
         });
+
+        // The in-tree CLI drops a leading `--`, so its workspace bin may stop gjs reading
+        // `--profile` & co. after the script; any other workspace bin keeps plain `"$@"`.
+        await it('ends gjs options for the CLI bin only', async () => {
+            const cli = buildBinShim('/ws', 'lib/index.js', 'dist/cli.gjs.mjs', [], 'linux', '/ws', true);
+            expect(cli).toContain(`exec gjs -m "${at(`dist/cli.gjs.mjs`)}" -- "$@"`);
+            expect(cli).toContain(`exec node "${at(`lib/index.js`)}" "$@"`);
+            expect(buildBinShim('/ws', undefined, 'dist/app.gjs.mjs', [], 'linux')).toContain(
+                `exec gjs -m "${at(`dist/app.gjs.mjs`)}" "$@"`,
+            );
+        });
     });
 };
