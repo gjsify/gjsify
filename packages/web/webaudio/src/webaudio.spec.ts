@@ -15,6 +15,7 @@ import { GainNode } from './gain-node.js';
 import { AudioBufferSourceNode } from './audio-buffer-source-node.js';
 import { AudioDestinationNode } from './audio-destination-node.js';
 import { HTMLAudioElement } from './html-audio-element.js';
+import { MediaElementAudioSourceNode } from './media-element-audio-source-node.js';
 import { livePipelineCount, stopAllPipelines } from './gst-teardown.js';
 import { Gst, excludeUnboundedAudioSinkCandidates, primeGstOutcomeForTests, tryEnsureGstInit } from './gst-init.js';
 
@@ -782,6 +783,181 @@ export default async () => {
         await it('should handle codecs parameter', async () => {
             const audio = new HTMLAudioElement();
             expect(audio.canPlayType('audio/ogg; codecs=vorbis')).toBe('maybe');
+        });
+    });
+
+    await describe('MediaElementAudioSourceNode', async () => {
+        const fixtures: string[] = [];
+        const wavFile = (durationSec: number): string => {
+            const path = GLib.build_filenamev([GLib.get_tmp_dir(), `gjsify-webaudio-${GLib.uuid_string_random()}.wav`]);
+            GLib.file_set_contents(path, new Uint8Array(createTestWav(durationSec)));
+            fixtures.push(path);
+            return Gio.File.new_for_path(path).get_uri();
+        };
+        const until = async (predicate: () => boolean, ms = 3000) => {
+            for (let t = 0; t < ms && !predicate(); t += 10) await new Promise<void>((r) => setTimeout(r, 10));
+            return predicate();
+        };
+        const events = (el: HTMLAudioElement, names: string[]) => {
+            const seen: string[] = [];
+            for (const n of names) el.addEventListener(n, () => seen.push(n));
+            return seen;
+        };
+        const closeAll = async (ctx: AudioContext) => {
+            await ctx.close();
+            for (const f of fixtures.splice(0)) GLib.unlink(f);
+        };
+
+        await it('createMediaElementSource returns a source node bound to the element', async () => {
+            const ctx = new AudioContext();
+            const el = new HTMLAudioElement();
+            const node = ctx.createMediaElementSource(el);
+            expect(node instanceof MediaElementAudioSourceNode).toBe(true);
+            expect(node.mediaElement).toBe(el);
+            expect(node.numberOfInputs).toBe(0);
+            expect(() => ctx.createMediaElementSource(el)).toThrow();
+            await closeAll(ctx);
+        });
+
+        await it('multiplies element.volume with two chained gains on the live pipeline', async () => {
+            const ctx = new AudioContext();
+            const el = new HTMLAudioElement();
+            el.src = wavFile(1);
+            el.volume = 0.8;
+            const a = ctx.createGain();
+            const b = ctx.createGain();
+            a.gain.value = 0.5;
+            b.gain.value = 0.5;
+            ctx.createMediaElementSource(el).connect(a).connect(b).connect(ctx.destination);
+            await el.play();
+            expect(Math.abs(el._pipelineVolume! - 0.2) < 1e-9).toBe(true);
+            b.gain.value = 1;
+            expect(Math.abs(el._pipelineVolume! - 0.4) < 1e-9).toBe(true);
+            await closeAll(ctx);
+        });
+
+        await it('is silent while nothing leads to the destination, audible once connected', async () => {
+            const ctx = new AudioContext();
+            const el = new HTMLAudioElement();
+            el.src = wavFile(1);
+            const g = ctx.createGain();
+            const node = ctx.createMediaElementSource(el);
+            node.connect(g);
+            await el.play();
+            expect(el._pipelineVolume).toBe(0);
+            g.connect(ctx.destination);
+            expect(el._pipelineVolume).toBe(1);
+            g.disconnect();
+            expect(el._pipelineVolume).toBe(0);
+            await closeAll(ctx);
+        });
+
+        await it('a linear ramp on a channel gain moves the live volume and ends exact', async () => {
+            const ctx = new AudioContext();
+            const el = new HTMLAudioElement();
+            el.src = wavFile(2);
+            const channel = ctx.createGain();
+            channel.gain.value = 0;
+            ctx.createMediaElementSource(el).connect(channel).connect(ctx.destination);
+            await el.play();
+            channel.gain.linearRampToValueAtTime(1, ctx.currentTime + 0.3);
+            const seen: number[] = [];
+            for (let i = 0; i < 20; i++) {
+                await new Promise<void>((r) => setTimeout(r, 25));
+                seen.push(el._pipelineVolume!);
+            }
+            expect(seen.some((v) => v > 0 && v < 1)).toBe(true);
+            for (let i = 1; i < seen.length; i++) expect(seen[i] >= seen[i - 1] - 1e-9).toBe(true);
+            expect(el._pipelineVolume).toBe(1);
+            await closeAll(ctx);
+        });
+
+        await it('the volume and muted setters update a playing element', async () => {
+            const ctx = new AudioContext();
+            const el = new HTMLAudioElement();
+            el.src = wavFile(1);
+            const g = ctx.createGain();
+            g.gain.value = 0.5;
+            ctx.createMediaElementSource(el).connect(g).connect(ctx.destination);
+            await el.play();
+            el.volume = 0.5;
+            expect(el._pipelineVolume).toBe(0.25);
+            el.muted = true;
+            expect(el._pipelineVolume).toBe(0);
+            el.muted = false;
+            expect(el._pipelineVolume).toBe(0.25);
+            await closeAll(ctx);
+        });
+
+        await it('a plain element (no graph) applies volume live too', async () => {
+            const el = new HTMLAudioElement(wavFile(1));
+            el.volume = 0.3;
+            await el.play();
+            el.volume = 0.6;
+            expect(Math.abs(el._pipelineVolume! - 0.6) < 1e-9).toBe(true);
+            el._release();
+        });
+
+        await it('loadedmetadata sets duration and readyState', async () => {
+            const el = new HTMLAudioElement();
+            const seen = events(el, ['loadedmetadata', 'canplay', 'canplaythrough']);
+            expect(Number.isNaN(el.duration)).toBe(true);
+            el.src = wavFile(0.5);
+            expect(await until(() => seen.includes('loadedmetadata'))).toBe(true);
+            expect(Math.abs(el.duration - 0.5) < 0.05).toBe(true);
+            expect(el.readyState).toBe(4);
+            expect(seen.includes('canplay')).toBe(true);
+            expect(seen.includes('canplaythrough')).toBe(true);
+            el._release();
+        });
+
+        await it('fires ended (and stops timeupdate) when not looping', async () => {
+            const el = new HTMLAudioElement(wavFile(0.2));
+            const seen = events(el, ['play', 'ended', 'pause']);
+            await el.play();
+            expect(await until(() => el.ended)).toBe(true);
+            expect(seen.includes('ended')).toBe(true);
+            expect(el.paused).toBe(true);
+            const ticks = events(el, ['timeupdate']);
+            await new Promise<void>((r) => setTimeout(r, 400));
+            expect(ticks.length).toBe(0);
+            el._release();
+        });
+
+        await it('timeupdate fires while playing and currentTime advances', async () => {
+            const el = new HTMLAudioElement(wavFile(2));
+            const ticks = events(el, ['timeupdate']);
+            await el.play();
+            await new Promise<void>((r) => setTimeout(r, 700));
+            expect(ticks.length >= 2).toBe(true);
+            expect(el.currentTime > 0).toBe(true);
+            el.pause();
+            el._release();
+        });
+
+        await it('loop restarts at the end without ended and keeps playing', async () => {
+            const el = new HTMLAudioElement(wavFile(0.2));
+            el.loop = true;
+            const seen = events(el, ['ended']);
+            await el.play();
+            expect(await until(() => el._loops >= 2)).toBe(true);
+            expect(seen.length).toBe(0);
+            expect(el.paused).toBe(false);
+            expect(el.currentTime < 0.25).toBe(true);
+            el._release();
+        });
+
+        await it('close() releases the element pipelines connected to the context', async () => {
+            const ctx = new AudioContext();
+            const el = new HTMLAudioElement(wavFile(1));
+            const g = ctx.createGain();
+            ctx.createMediaElementSource(el).connect(g).connect(ctx.destination);
+            await el.play();
+            expect(el._hasPipeline).toBe(true);
+            await closeAll(ctx);
+            expect(el._hasPipeline).toBe(false);
+            expect(el.paused).toBe(true);
+            expect(livePipelineCount()).toBe(0);
         });
     });
 

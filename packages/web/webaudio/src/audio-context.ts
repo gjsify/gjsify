@@ -12,6 +12,8 @@ import { AudioNode } from './audio-node.js';
 import { AudioDestinationNode } from './audio-destination-node.js';
 import { AudioBufferSourceNode } from './audio-buffer-source-node.js';
 import { GainNode } from './gain-node.js';
+import { MediaElementAudioSourceNode } from './media-element-audio-source-node.js';
+import type { HTMLAudioElement } from './html-audio-element.js';
 import { decodeAudioDataSync } from './gst-decoder.js';
 import { stopAllPipelines } from './gst-teardown.js';
 
@@ -22,6 +24,7 @@ export class AudioContext {
     readonly listener = {};
 
     private _startTime: number;
+    private _mediaSources = new Set<MediaElementAudioSourceNode>();
 
     /**
      * CONSTRUCTING A CONTEXT IS NOT PLAYING AUDIO, so a missing audio backend
@@ -76,6 +79,16 @@ export class AudioContext {
         return source;
     }
 
+    /**
+     * Route an element's own playbin into the graph. Its volume becomes
+     * `element.volume · every GainNode on the path to the destination`.
+     */
+    createMediaElementSource(mediaElement: HTMLAudioElement): MediaElementAudioSourceNode {
+        const node = new MediaElementAudioSourceNode(mediaElement);
+        this._mediaSources.add(node);
+        return node;
+    }
+
     createBuffer(numberOfChannels: number, length: number, sampleRate: number): AudioBuffer {
         return new AudioBuffer({ numberOfChannels, length, sampleRate });
     }
@@ -111,6 +124,11 @@ export class AudioContext {
 
     async close(): Promise<void> {
         this.state = 'closed';
+        for (const node of this._mediaSources) {
+            node._unregisterGains();
+            node.mediaElement._release();
+        }
+        this._mediaSources.clear();
         // W3C: close() releases the context's system audio resources. Here that
         // is the GStreamer side — bring every pipeline this package still holds
         // to NULL now rather than leaving it to a deferred idle that a quitting
