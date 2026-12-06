@@ -129,6 +129,21 @@ function safeMkdtemp(): string | undefined {
     }
 }
 
+/**
+ * The first of `args` that `gjs` would eat as ITS OWN flag instead of handing it to the script:
+ * `gjs -m app.mjs --profile development` starts the GJS profiler and writes a file named
+ * `development` into the cwd, and the app never sees the flag. `--` does not help — it reaches
+ * the app as a literal `--`. So the only safe spelling is no such flag; for the build profile
+ * that is `GJSIFY_PROFILE=development` (what `gjsify ship` already sets).
+ */
+export function gjsSwallowedFlag(args: readonly string[]): string | undefined {
+    for (const arg of args) {
+        if (arg === '--') return undefined;
+        if (arg === '--profile' || arg.startsWith('--profile=')) return arg;
+    }
+    return undefined;
+}
+
 export async function runGjsBundle(
     bundlePath: string,
     extraArgs: string[] = [],
@@ -153,6 +168,16 @@ export async function runGjsBundle(
     const heartbeatPath = heartbeatDir ? join(heartbeatDir, 'unit.heartbeat') : undefined;
 
     const env = heartbeatEnv({ ...process.env, ...nativeEnv }, heartbeatPath);
+
+    const swallowed = gjsSwallowedFlag(extraArgs);
+    if (swallowed !== undefined) {
+        console.error(
+            `gjsify run: gjs would take \`${swallowed}\` as its own profiler flag and never pass it to the app ` +
+                '(and write a file into the cwd). For the build profile set GJSIFY_PROFILE=development instead.',
+        );
+        process.exitCode = 1;
+        return process.exit(1);
+    }
 
     const gjsArgs = ['-m', bundlePath, ...extraArgs];
 

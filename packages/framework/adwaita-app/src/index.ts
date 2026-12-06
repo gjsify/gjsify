@@ -30,6 +30,7 @@ export {
     markDevelopmentWindows,
     profile,
     profileAppId,
+    profileAppName,
 } from './profile.js';
 export type { Profile, WindowHost, XdgRoots } from './profile.js';
 

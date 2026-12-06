@@ -162,6 +162,7 @@ import webextAmoSuite from './utils/webext/stores/amo.spec.js';
 import webextAmoListingSuite from './utils/webext/stores/amo-listing.spec.js';
 import webextSubmitPollSuite from './utils/webext/stores/poll.spec.js';
 import webextSubmitSuite from './utils/webext/submit.spec.js';
+import runGjsSuite from './utils/run-gjs.spec.js';
 import spawnSuite from './utils/spawn.spec.js';
 import win32CommandSuite from './utils/win32-command.spec.js';
 import envCommandSuite from './commands/env.spec.js';
@@ -473,6 +474,7 @@ run(
         webextAmoListingSuite,
         webextSubmitPollSuite,
         webextSubmitSuite,
+        runGjsSuite,
         spawnSuite,
         win32CommandSuite,
         envCommandSuite,

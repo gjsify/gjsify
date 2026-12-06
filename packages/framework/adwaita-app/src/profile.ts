@@ -3,7 +3,9 @@
 //
 // The CLI sets the defines (`gjsify build --profile development`, `gjsify ship --profile
 // development`); an app keeps only its normal id. Pure and free of platform imports, so Node
-// tests it; the one GTK step (the `devel` class) takes the application as a parameter.
+// tests it. Import it from `@gjsify/adwaita-app/profile`, which pulls in no `gi://` (the barrel
+// does), so app-core and platform-free store packages share it instead of mirroring it. The one
+// GTK step (the `devel` class) takes the application as a parameter.
 
 declare const __GJSIFY_PROFILE__: string | undefined;
 declare const __GJSIFY_APP_VERSION__: string | undefined;
@@ -11,6 +13,7 @@ declare const __GJSIFY_APP_VERSION__: string | undefined;
 export type Profile = 'default' | 'development';
 
 const DEVEL_ID_SUFFIX = '.Devel';
+const DEVEL_NAME_SUFFIX = ' (Dev)';
 
 /** The profile this build was made for. A plain `tsc` or test run has no define: `default`. */
 export const profile: Profile =
@@ -26,6 +29,11 @@ export const appVersion: string | undefined =
 /** `id` as this profile spells it: `<id>.Devel` for development, `id` itself otherwise. Idempotent. */
 export function profileAppId(id: string, forProfile: Profile = profile): string {
     return forProfile === 'development' && !id.endsWith(DEVEL_ID_SUFFIX) ? `${id}${DEVEL_ID_SUFFIX}` : id;
+}
+
+/** `name` as this profile spells it: `<name> (Dev)` for development, `name` itself otherwise. Idempotent. */
+export function profileAppName(name: string, forProfile: Profile = profile): string {
+    return forProfile === 'development' && !name.endsWith(DEVEL_NAME_SUFFIX) ? `${name}${DEVEL_NAME_SUFFIX}` : name;
 }
 
 /**
