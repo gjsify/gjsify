@@ -183,7 +183,7 @@ export function ensureGjsifyShimOnPath(): void {
     const envPreamble = gjs ? selfShimPreamble(selfEntry) : '';
     const files: Record<string, string> = {
         gjsify: gjs
-            ? buildShLauncher(selfEntry, { isGjsBundle: true, envPreamble, gjs: interpreter })
+            ? buildShLauncher(selfEntry, { isGjsBundle: true, envPreamble, gjs: interpreter, endGjsOptions: true })
             : `#!/bin/sh\nexec "${interpreter}" "${selfEntry}" "$@"\n`,
     };
 
