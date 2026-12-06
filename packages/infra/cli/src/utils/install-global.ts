@@ -35,6 +35,7 @@ import {
     buildLauncherShims,
     buildNativeEnvPreamble,
     buildShLauncher,
+    launcherEndsGjsOptions,
     isGjsBundlePath,
     parseShebang,
     pickBinMap,
@@ -292,7 +293,11 @@ export function linkGlobalBins(packageNames: string[], layout: GlobalLayout): Li
             // Only GJS bundles need the GI typelib search path. Plain Node
             // scripts ignore GI_TYPELIB_PATH, so skipping the preamble there
             // keeps the launcher minimal.
-            fs.writeFileSync(linkPath, buildShLauncher(targetAbs, { envPreamble, isGjsBundle, nodeFallbackAbs }));
+            const endGjsOptions = launcherEndsGjsOptions(pkgName, (pkgJson as { version?: string }).version);
+            fs.writeFileSync(
+                linkPath,
+                buildShLauncher(targetAbs, { envPreamble, isGjsBundle, nodeFallbackAbs, endGjsOptions }),
+            );
             fs.chmodSync(linkPath, 0o755);
             // Windows runs neither an extension-less file nor a `#!` line, so
             // the `sh` launcher above is only reachable from git-bash/MSYS/WSL.

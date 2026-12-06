@@ -119,6 +119,16 @@ export function needsSelfShim(opts: { gjs: boolean; selfEntry: string; workspace
     return rel === '' || rel.startsWith('..') || isAbsolute(rel);
 }
 
+/** Whether the shim in `dir` re-invokes the CLI at `selfEntry`: every shim names its target in full. */
+export function shimInvokes(dir: string, selfEntry: string): boolean {
+    try {
+        return readFileSync(join(dir, 'gjsify'), 'utf8').includes(selfEntry);
+    } catch {
+        // No readable member: not a shim this process can reuse.
+        return false;
+    }
+}
+
 /**
  * Ensure a runnable `gjsify` is on `process.env.PATH` for child processes.
  * Idempotent per process; children inherit the shim via `GJSIFY_SHIM_DIR` and
@@ -128,23 +138,32 @@ export function ensureGjsifyShimOnPath(): void {
     if (_ensured) return;
     _ensured = true;
 
+    const gjs = isGjs();
+    // Under GJS the whole CLI collapses into one `cli.gjs.mjs` bundle, so
+    // `import.meta.url` IS the entry. Under Node this module is
+    // `lib/utils/gjsify-shim.js` and the npm bin is `lib/index.js`, one hop up.
+    const selfEntry = gjs ? fileURLToPath(import.meta.url) : fileURLToPath(new URL('../index.js', import.meta.url));
+
     // A parent gjsify already created the shim — reuse it so nested orchestration
     // doesn't pile up temp dirs / PATH entries. The extension-less member is
     // written on every host, so it stays the probe.
     const inherited = process.env.GJSIFY_SHIM_DIR;
-    if (inherited && existsSync(join(inherited, 'gjsify'))) {
+    if (inherited && shimInvokes(inherited, selfEntry)) {
         _selfShimActive = true;
         if (!(process.env.PATH ?? '').split(delimiter).includes(inherited)) {
             process.env.PATH = inherited + delimiter + (process.env.PATH ?? '');
         }
         return;
     }
+    // A shim for a DIFFERENT CLI is not a parent's: it leaked in from an unrelated
+    // ancestor. Measured: an app started by the global `gjsify run` (0.64.61) passed
+    // its shim to every descendant, so a project's own CLI (0.64.65) ran its scripts'
+    // nested `gjsify` on the global one and failed `Unknown argument: profile`.
+    if (inherited) {
+        process.env.PATH = pathWithoutSelfShim(process.env.PATH, inherited);
+        delete process.env.GJSIFY_SHIM_DIR;
+    }
 
-    const gjs = isGjs();
-    // Under GJS the whole CLI collapses into one `cli.gjs.mjs` bundle, so
-    // `import.meta.url` IS the entry. Under Node this module is
-    // `lib/utils/gjsify-shim.js` and the npm bin is `lib/index.js`, one hop up.
-    const selfEntry = gjs ? fileURLToPath(import.meta.url) : fileURLToPath(new URL('../index.js', import.meta.url));
     const workspaceRoot = findWorkspaceRoot(process.cwd()) ?? process.cwd();
     if (!needsSelfShim({ gjs, selfEntry, workspaceRoot })) return;
 
@@ -164,7 +183,7 @@ export function ensureGjsifyShimOnPath(): void {
     const envPreamble = gjs ? selfShimPreamble(selfEntry) : '';
     const files: Record<string, string> = {
         gjsify: gjs
-            ? buildShLauncher(selfEntry, { isGjsBundle: true, envPreamble, gjs: interpreter })
+            ? buildShLauncher(selfEntry, { isGjsBundle: true, envPreamble, gjs: interpreter, endGjsOptions: true })
             : `#!/bin/sh\nexec "${interpreter}" "${selfEntry}" "$@"\n`,
     };
 

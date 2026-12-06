@@ -20,9 +20,11 @@ import {
     buildShLauncher,
     dyldFallbackPreamble,
     isGjsBundlePath,
+    launcherEndsGjsOptions,
     normalizeBinMap,
     parseShebang,
     pickBinMap,
+    withoutLauncherSeparator,
 } from './bin-shim.js';
 import { writeBinEntry } from './install-backend-native.js';
 
@@ -474,6 +476,79 @@ export default async () => {
 
         await it('expands the string shorthand against the unscoped name', async () => {
             expect(normalizeBinMap('@scope/tool', 'bin/run.js').get('tool')).toBe('bin/run.js');
+        });
+    });
+
+    // gjs reads `--profile` / `-I` / `--coverage-*` even after the `-m` script: `gjsify build
+    // --profile development` started gjs's profiler and left a 4 MB capture named `development`
+    // in the cwd. Only `--` stops gjs, so the CLI's own launcher passes one and the CLI drops it.
+    await describe('the CLI launcher ends gjs options', async () => {
+        await it('puts `--` before the arguments when asked, in both launcher shapes', async () => {
+            expect(buildShLauncher('/p/cli.gjs.mjs', { isGjsBundle: true, endGjsOptions: true })).toContain(
+                `exec gjs -m '/p/cli.gjs.mjs' -- "$@"`,
+            );
+            const withNode = buildShLauncher('/p/cli.gjs.mjs', {
+                isGjsBundle: true,
+                nodeFallbackAbs: '/p/lib/index.js',
+                endGjsOptions: true,
+            });
+            expect(withNode).toContain(`exec gjs -m '/p/cli.gjs.mjs' -- "$@"`);
+            expect(withNode).toContain(`exec node '/p/lib/index.js' "$@"`);
+        });
+
+        await it('leaves an app launcher alone: an app would see the `--`', async () => {
+            expect(buildShLauncher('/p/app.gjs.mjs', { isGjsBundle: true })).toContain(
+                `exec gjs -m '/p/app.gjs.mjs' "$@"`,
+            );
+        });
+
+        await it('reaches gjs as `-m <bundle> -- <args>`', async () => {
+            if (process.platform === 'win32') return;
+            const dir = mkdtempSync(join(tmpdir(), 'gjsify-end-opts-'));
+            try {
+                writeFileSync(join(dir, 'gjs'), '#!/bin/sh\nprintf "%s\\n" "$@"\n', { mode: 0o755 });
+                const launcher = join(dir, 'gjsify');
+                writeFileSync(launcher, buildShLauncher('/p/cli.gjs.mjs', { isGjsBundle: true, endGjsOptions: true }), {
+                    mode: 0o755,
+                });
+                const out = spawnSync('sh', [launcher, 'build', '--profile', 'development'], {
+                    encoding: 'utf8',
+                    env: { ...process.env, PATH: `${dir}:${process.env.PATH ?? ''}` },
+                });
+                expect(out.stdout.trim().split('\n')).toStrictEqual([
+                    '-m',
+                    '/p/cli.gjs.mjs',
+                    '--',
+                    'build',
+                    '--profile',
+                    'development',
+                ]);
+            } finally {
+                rmSync(dir, { recursive: true, force: true });
+            }
+        });
+
+        await it('is only for a CLI release that drops the `--`', async () => {
+            expect(launcherEndsGjsOptions('@gjsify/cli', '0.64.67')).toBe(true);
+            expect(launcherEndsGjsOptions('@gjsify/cli', '0.65.0')).toBe(true);
+            expect(launcherEndsGjsOptions('@gjsify/cli', '0.64.66')).toBe(false);
+            expect(launcherEndsGjsOptions('@gjsify/cli', undefined)).toBe(false);
+            expect(launcherEndsGjsOptions('some-app', '9.0.0')).toBe(false);
+        });
+
+        await it('drops exactly one leading `--` from the CLI argv', async () => {
+            expect(withoutLauncherSeparator(['--', 'build', '--profile', 'development'])).toStrictEqual([
+                'build',
+                '--profile',
+                'development',
+            ]);
+            expect(withoutLauncherSeparator(['--', 'run', 'x', '--', '--flag'])).toStrictEqual([
+                'run',
+                'x',
+                '--',
+                '--flag',
+            ]);
+            expect(withoutLauncherSeparator(['build'])).toStrictEqual(['build']);
         });
     });
 

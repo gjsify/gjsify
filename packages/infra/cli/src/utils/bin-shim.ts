@@ -25,6 +25,7 @@
 // declaring `#!/usr/bin/env node` and one declaring `#!/usr/bin/env -S gjs -m`
 // both work without the caller knowing which it is.
 
+import { compare, parse } from '@gjsify/semver';
 import { detectHostLibc, type HostLibc, libraryPathVar, prebuildDirCandidates } from './detect-native-packages.js';
 import { dyldDefaultFallbackDirs } from './system-gi.js';
 
@@ -656,22 +657,53 @@ export function buildShLauncher(
          * every OS.
          */
         gjs?: string;
+        /** Pass `--` before the arguments; only for a target that drops it ({@link launcherEndsGjsOptions}). */
+        endGjsOptions?: boolean;
     },
 ): string {
     const preamble = opts.isGjsBundle ? (opts.envPreamble ?? '') : '';
     const gjs = opts.gjs === undefined || opts.gjs === 'gjs' ? 'gjs' : shQuote(opts.gjs);
+    const gjsArgs = opts.endGjsOptions ? '-- "$@"' : '"$@"';
     if (opts.isGjsBundle && opts.nodeFallbackAbs !== undefined) {
         // The preamble only ever configures the GI search path, so it stays
         // inside the gjs branch — exporting it around a Node exec would be
         // inert at best and misleading to anyone reading the shim.
         return (
             `#!/bin/sh\nif command -v ${gjs} >/dev/null 2>&1; then\n${preamble}` +
-            `exec ${gjs} -m ${shQuote(targetAbs)} "$@"\nfi\n` +
+            `exec ${gjs} -m ${shQuote(targetAbs)} ${gjsArgs}\nfi\n` +
             `exec node ${shQuote(opts.nodeFallbackAbs)} "$@"\n`
         );
     }
-    const exec = opts.isGjsBundle ? `exec ${gjs} -m ${shQuote(targetAbs)} "$@"` : `exec ${shQuote(targetAbs)} "$@"`;
+    const exec = opts.isGjsBundle
+        ? `exec ${gjs} -m ${shQuote(targetAbs)} ${gjsArgs}`
+        : `exec ${shQuote(targetAbs)} "$@"`;
     return `#!/bin/sh\n${preamble}${exec}\n`;
+}
+
+/**
+ * The last `@gjsify/cli` release whose entry does NOT drop a leading `--`
+ * ({@link withoutLauncherSeparator}). Bump it if a release ships before this lands.
+ */
+export const LAST_CLI_KEEPING_SEPARATOR = '0.64.66';
+
+/**
+ * Whether the launcher for `pkgName@version` passes `--` before the arguments.
+ *
+ * gjs reads `--profile`, `-I`/`--include-path` and `--coverage-*` even AFTER the `-m` script —
+ * measured on gjs 1.90: `gjs -m cli.gjs.mjs build --profile development` starts the profiler and
+ * writes a 4 MB capture named `development` into the cwd. Only `--` stops that, and gjs hands the
+ * `--` on in ARGV. The CLI drops it; an app would see it, so only the CLI's own bin gets one, and
+ * only a CLI release that drops it: the CLI writing a launcher may be newer than the CLI it links.
+ */
+export function launcherEndsGjsOptions(pkgName: string | undefined, version: string | undefined): boolean {
+    if (pkgName !== '@gjsify/cli' || version === undefined) return false;
+    const parsed = parse(version);
+    return parsed !== null && compare(parsed, LAST_CLI_KEEPING_SEPARATOR) > 0;
+}
+
+/** `argv` without the one leading `--` the CLI's own launcher adds ({@link launcherEndsGjsOptions}). */
+export function withoutLauncherSeparator(argv: readonly string[]): string[] {
+    return argv[0] === '--' ? argv.slice(1) : [...argv];
 }
 
 /** True when a bin target is a GJS-runnable bundle rather than a Node script. */
