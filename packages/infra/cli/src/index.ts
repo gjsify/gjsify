@@ -7,10 +7,11 @@
 import { hideBin } from 'yargs/helpers';
 import { runCli } from './cli-app.js';
 import { exitOnReportedFailure } from './utils/cli-exit.js';
+import { withoutLauncherSeparator } from './utils/bin-shim.js';
 import { gjsExit } from '@gjsify/rolldown-plugin-gjsify/runtime';
 
 try {
-    await runCli(hideBin(process.argv));
+    await runCli(withoutLauncherSeparator(hideBin(process.argv)));
 } catch (err) {
     // A command handler (or yargs) rejected. Print the message cleanly and exit
     // 1 on BOTH runtimes. Without this, the rejection escapes the entry's

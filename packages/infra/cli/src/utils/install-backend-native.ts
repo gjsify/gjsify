@@ -96,6 +96,7 @@ import {
     buildLauncherShims,
     buildNativeEnvPreamble,
     buildShLauncher,
+    launcherEndsGjsOptions,
     isGjsBundlePath,
     parseShebang,
     pickBinMap,
@@ -2300,8 +2301,10 @@ export function writeBinEntry(opts: {
      * every package but `@gjsify/cli` today.
      */
     nodeFallbackAbs?: string;
+    /** See {@link launcherEndsGjsOptions}. */
+    endGjsOptions?: boolean;
 }): void {
-    const { binDir, binName, targetAbs, gjs, nodeFallbackAbs } = opts;
+    const { binDir, binName, targetAbs, gjs, nodeFallbackAbs, endGjsOptions } = opts;
     const platform = opts.platform ?? process.platform;
     const linkPath = path.join(binDir, binName);
 
@@ -2312,7 +2315,12 @@ export function writeBinEntry(opts: {
         for (const stale of [linkPath, `${linkPath}.cmd`, `${linkPath}.ps1`]) rmWithRetry(stale);
         fs.writeFileSync(
             linkPath,
-            buildShLauncher(targetAbs, { envPreamble: gjs.envPreamble, isGjsBundle: isBundle, nodeFallbackAbs }),
+            buildShLauncher(targetAbs, {
+                envPreamble: gjs.envPreamble,
+                isGjsBundle: isBundle,
+                nodeFallbackAbs,
+                endGjsOptions,
+            }),
         );
         try {
             fs.chmodSync(linkPath, 0o755);
@@ -2418,6 +2426,7 @@ async function linkBins(nodes: ResolvedNode[], prefix: string, log: Logger): Pro
                 targetAbs,
                 gjs: picked.isGjsBin ? gjsEnvForPrefix() : undefined,
                 nodeFallbackAbs: fallbackAbs !== undefined && fs.existsSync(fallbackAbs) ? fallbackAbs : undefined,
+                endGjsOptions: launcherEndsGjsOptions(node.name, 'version' in manifest ? manifest.version : undefined),
             });
             created++;
         }
@@ -2431,12 +2440,18 @@ async function linkBins(nodes: ResolvedNode[], prefix: string, log: Logger): Pro
  * this platform), and bin linking is not the place to fail an otherwise-complete
  * install. The caller falls back to the resolved npm `bin`.
  */
-function readInstalledManifest(
-    pkgDir: string,
-): { bin?: string | Record<string, string>; gjsify?: { bin?: string | Record<string, string> } } | null {
+function readInstalledManifest(pkgDir: string): {
+    version?: string;
+    bin?: string | Record<string, string>;
+    gjsify?: { bin?: string | Record<string, string> };
+} | null {
     try {
         const raw = fs.readFileSync(path.join(pkgDir, 'package.json'), 'utf-8');
-        return JSON.parse(raw) as { bin?: string | Record<string, string>; gjsify?: { bin?: string } };
+        return JSON.parse(raw) as {
+            version?: string;
+            bin?: string | Record<string, string>;
+            gjsify?: { bin?: string };
+        };
     } catch {
         return null;
     }

@@ -1126,7 +1126,15 @@ function writeWorkspaceBinShims(cwd: string, workspaces: ReturnType<typeof disco
             }
             writeFileSync(
                 linkPath,
-                buildBinShim(ws.location, nodeTarget, gjsTarget, nativePrebuildDirs, process.platform, cwd),
+                buildBinShim(
+                    ws.location,
+                    nodeTarget,
+                    gjsTarget,
+                    nativePrebuildDirs,
+                    process.platform,
+                    cwd,
+                    ws.name === '@gjsify/cli',
+                ),
                 { mode: 0o755 },
             );
             chmodSync(linkPath, 0o755);
@@ -1256,8 +1264,11 @@ export function buildBinShim(
     nativePrebuildDirs: string[] = [],
     platform: string = process.platform,
     scanRoot: string = wsLocation,
+    /** The in-tree CLI drops a leading `--`; see `launcherEndsGjsOptions`. */
+    endGjsOptions = false,
 ): string {
     const nodeAbs = nodeTarget ? join(wsLocation, nodeTarget) : null;
+    const gjsArgs = endGjsOptions ? '-- "$@"' : '"$@"';
     const gjsAbs = gjsTarget ? join(wsLocation, gjsTarget) : null;
     // Scoped to the gjs branch because Node ignores GI_TYPELIB_PATH.
     //
@@ -1290,18 +1301,18 @@ export function buildBinShim(
         const nodeFirstPlatform = platform === 'darwin' || platform === 'win32';
         const gjsFirst =
             `if command -v gjs >/dev/null 2>&1 && [ -f "${gjsAbs}" ]; then\n` +
-            `${gjsPreamble}exec gjs -m "${gjsAbs}" "$@"\n` +
+            `${gjsPreamble}exec gjs -m "${gjsAbs}" ${gjsArgs}\n` +
             `fi\n` +
             `exec node "${nodeAbs}" "$@"\n`;
         const nodeFirst =
             `if command -v node >/dev/null 2>&1 && [ -f "${nodeAbs}" ]; then\n` +
             `exec node "${nodeAbs}" "$@"\n` +
             `fi\n` +
-            `${gjsPreamble}exec gjs -m "${gjsAbs}" "$@"\n`;
+            `${gjsPreamble}exec gjs -m "${gjsAbs}" ${gjsArgs}\n`;
         return `#!/bin/sh\n` + (nodeFirstPlatform ? nodeFirst : gjsFirst);
     }
     if (nodeAbs) return `#!/bin/sh\nexec node "${nodeAbs}" "$@"\n`;
-    if (gjsAbs) return `#!/bin/sh\n${gjsPreamble}exec gjs -m "${gjsAbs}" "$@"\n`;
+    if (gjsAbs) return `#!/bin/sh\n${gjsPreamble}exec gjs -m "${gjsAbs}" ${gjsArgs}\n`;
     throw new Error('buildBinShim: either nodeTarget or gjsTarget must be provided');
 }
 
