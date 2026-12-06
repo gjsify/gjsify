@@ -19,6 +19,10 @@
             "types": "./lib/types/appearance/index.d.ts",
             "default": "./lib/esm/appearance/index.js"
         },
+        "./profile": {
+            "types": "./lib/types/profile.d.ts",
+            "default": "./lib/esm/profile.js"
+        },
         "./system-accent": {
             "types": "./lib/types/system-accent.d.ts",
             "default": "./lib/esm/system-accent.js"
@@ -85,6 +89,12 @@
             "nativescript": "none"
         },
         "runtimeSubpaths": {
+            "./profile": {
+                "gjs": "polyfill",
+                "node": "polyfill",
+                "browser": "none",
+                "nativescript": "none"
+            },
             "./locale": {
                 "gjs": "polyfill",
                 "node": "none",

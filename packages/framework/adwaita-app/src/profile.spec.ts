@@ -1,5 +1,13 @@
 import { describe, expect, it } from '@gjsify/unit';
-import { appDirName, appDirs, isDevelopment, markDevelopmentWindows, profile, profileAppId } from './profile.js';
+import {
+    appDirName,
+    appDirs,
+    isDevelopment,
+    markDevelopmentWindows,
+    profile,
+    profileAppId,
+    profileAppName,
+} from './profile.js';
 
 interface FakeWindow {
     add_css_class(name: string): void;
@@ -30,6 +38,12 @@ export default async () => {
             expect(profileAppId('eu.x.App', 'default')).toBe('eu.x.App');
             expect(profileAppId('eu.x.App', 'development')).toBe('eu.x.App.Devel');
             expect(profileAppId('eu.x.App.Devel', 'development')).toBe('eu.x.App.Devel');
+        });
+
+        await it('suffixes the name only for development, idempotently', async () => {
+            expect(profileAppName('Lotsman', 'default')).toBe('Lotsman');
+            expect(profileAppName('Lotsman', 'development')).toBe('Lotsman (Dev)');
+            expect(profileAppName('Lotsman (Dev)', 'development')).toBe('Lotsman (Dev)');
         });
 
         await it('derives XDG directory names from the id', async () => {
