@@ -116,7 +116,11 @@ export class SpeechSynthesis extends EventTarget {
     }
 
     #load(): Promise<SpeechBackend> {
-        this.#loading ??= loadSpeechSynthesisBackend(this.#options).then((backend) => {
+        // Asked again while it cannot speak: a voice installed since makes the sherpa route usable.
+        if (this.#backend !== null && !backendCanSpeak(this.#backend)) this.#loading = null;
+        // The options belong to the first probe; the backend module rejects them on a repeat.
+        this.#loading ??= loadSpeechSynthesisBackend(this.#backend === null ? this.#options : {}).then((backend) => {
+            if (backend === this.#backend) return backend;
             this.#backend = backend;
             if (backend.status === 'spiel' && backend.speaker) this.#attach(backend.speaker);
             else if (backend.status === 'sherpa' && backend.sherpa?.model) this.#attachSherpa(backend);
