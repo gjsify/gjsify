@@ -674,6 +674,8 @@ export interface ShipSettings extends PackSettings {
     fontFiles: string[];
     /** `<dest relative to prefix>` → absolute source path. */
     extraFiles: Record<string, string>;
+    /** The `extraFiles` destinations staged executable (0755); every other one is 0644. */
+    extraExecutables: string[];
     /** Arguments appended to the launcher's `exec` line. */
     execArgs: string[];
     /**

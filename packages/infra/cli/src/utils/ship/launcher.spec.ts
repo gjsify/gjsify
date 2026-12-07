@@ -52,6 +52,7 @@ function settings(execArgs: string[]): ShipSettings {
         localeFiles: [],
         fontFiles: [],
         extraFiles: {},
+        extraExecutables: [],
         execArgs,
         outDir: 'ship',
         arch: 'x64',

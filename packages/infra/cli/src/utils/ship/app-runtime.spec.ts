@@ -180,6 +180,7 @@ function planSettings(typelibFiles: string[]): ShipSettings {
         fontFiles: [],
         mimeTypes: [],
         extraFiles: {},
+        extraExecutables: [],
         executables: [],
     } as unknown as ShipSettings;
 }

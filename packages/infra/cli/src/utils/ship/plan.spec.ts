@@ -48,6 +48,7 @@ function settings(overrides: Partial<ShipSettings> = {}): ShipSettings {
         localeFiles: [],
         fontFiles: [],
         extraFiles: {},
+        extraExecutables: [],
         execArgs: [],
         desktopExecArgs: [],
         executables: [],
@@ -271,6 +272,18 @@ export default async () => {
             expect(() => planStage(settings({ extraFiles: { '../etc/passwd': '/project/evil' } }), inputs())).toThrow(
                 'escapes the install prefix',
             );
+        });
+
+        await it('stages an executable extra file 0755 and the rest 0644', async () => {
+            const files = planStage(
+                settings({
+                    extraFiles: { 'lib/hello/h/tool': '/p/tool', 'lib/hello/h/data': '/p/data' },
+                    extraExecutables: ['lib/hello/h/tool'],
+                }),
+                inputs(),
+            );
+            expect(files.find((file) => file.path === 'lib/hello/h/tool')?.mode).toBe(0o755);
+            expect(files.find((file) => file.path === 'lib/hello/h/data')?.mode).toBe(0o644);
         });
 
         await it('lets an extra file override a staged default', async () => {

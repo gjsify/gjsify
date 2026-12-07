@@ -34,6 +34,7 @@ import shipLocalesSuite from './utils/ship/discover-locales.spec.js';
 import shipFontsSuite from './utils/ship/discover-fonts.spec.js';
 import msgfmtMergeSuite from './utils/msgfmt-merge.spec.js';
 import shipTypelibsSuite from './utils/ship/discover-typelibs.spec.js';
+import shipExtraFilesSuite from './utils/ship/discover-extra-files.spec.js';
 import shipBundleDiscoverySuite from './utils/ship/discover-bundle.spec.js';
 import base64Suite from './utils/base64.spec.js';
 import hangWatchdogSuite from './utils/hang-watchdog.spec.js';
@@ -339,6 +340,7 @@ run(
         shipLayoutSuite,
         shipPayloadSuite,
         shipTypelibsSuite,
+        shipExtraFilesSuite,
         shipBundleDiscoverySuite,
         shipLauncherSuite,
         shipPeLauncherSuite,
