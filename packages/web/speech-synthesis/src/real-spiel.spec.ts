@@ -22,6 +22,8 @@ export default async () => {
             }
             const probe = await loadSpeechSynthesisBackend({
                 configureSpeaker: (speaker) => speaker.set_property('sink', sink),
+                // Libspiel only: a host with the sherpa helper and voice would answer with those.
+                sherpa: false,
             });
             if (!(await hasSpeechSynthesisBackend()) || probe.speaker!.voices.get_n_items() === 0) {
                 console.log(`SKIP: no libspiel/provider/voice (${probe.status})`);

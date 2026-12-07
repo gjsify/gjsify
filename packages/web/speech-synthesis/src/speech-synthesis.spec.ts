@@ -208,6 +208,8 @@ export default async () => {
             _resetSpeechBackendCache();
             const synth = new SpeechSynthesis({
                 hostOs: () => 'linux',
+                // A host with the real sherpa helper and voice would otherwise answer with them.
+                sherpa: false,
                 probe: () =>
                     absent(
                         new Error(
@@ -242,6 +244,7 @@ export default async () => {
             const speaker = new FakeSpeaker([], []);
             const backend = await loadSpeechSynthesisBackend({
                 hostOs: () => 'linux',
+                sherpa: false,
                 probe: () => present(speaker),
             });
             expect(backend.status).toBe('spiel');
@@ -253,6 +256,7 @@ export default async () => {
             _resetSpeechBackendCache();
             const backend = await loadSpeechSynthesisBackend({
                 hostOs: () => 'linux',
+                sherpa: false,
                 probe: () =>
                     absent(
                         Object.assign(new Error('libspiel.so: cannot open shared object file'), {
@@ -269,6 +273,7 @@ export default async () => {
                 let imported = false;
                 const backend = await loadSpeechSynthesisBackend({
                     hostOs: () => os,
+                    sherpa: false,
                     probe: () => {
                         imported = true;
                         return absent(new Error('unreachable'));

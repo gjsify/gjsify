@@ -1,17 +1,23 @@
 // The `sherpa` route against a FAKE helper (a /bin/sh script speaking the JSON-lines protocol)
 // and a recording player: deterministic, and silent because no player ever touches a device.
 
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import process from 'node:process';
 
 import { describe, expect, it } from '@gjsify/unit';
 
-import { _resetSpeechBackendCache, describeSpeechSynthesisBackend, loadSpeechSynthesisBackend } from './backend.js';
+import {
+    _resetSpeechBackendCache,
+    describeSpeechSynthesisBackend,
+    hasSpeechSynthesisBackend,
+    loadSpeechSynthesisBackend,
+} from './backend.js';
 import { SpeechSynthesis } from './speech-synthesis.js';
 import { SpeechSynthesisUtterance } from './utterance.js';
 import type { LocatedSynthesisModel } from './tts-models.js';
-import { SYNTHESIS_MODELS } from './tts-models.js';
+import { SYNTHESIS_MODELS, synthesisModelCacheDir } from './tts-models.js';
 
 const FAKE_HELPER = `#!/bin/sh
 echo '{"event":"ready","rate":22050,"voice":"de","sid_count":1}'
@@ -124,6 +130,44 @@ export default async () => {
                 hostOs: () => 'linux',
             });
             expect(off.status).toBe('absent');
+        });
+
+        await it('speaks with a voice installed after the probe, without a restart', async () => {
+            const saved = process.env.XDG_CACHE_HOME;
+            process.env.XDG_CACHE_HOME = join(dir, 'cache');
+            try {
+                _resetSpeechBackendCache();
+                played.length = 0;
+                const synth = new SpeechSynthesis({
+                    sherpa: { helper, player, espeakData: dir },
+                    probe: () => ({ source: 'absent', module: null, reason: 'none', error: new Error('none') }),
+                    hostOs: () => 'linux',
+                });
+                synth.getVoices();
+                await tick();
+                expect(synth.getVoices().length).toBe(0);
+                expect(await hasSpeechSynthesisBackend()).toBe(false);
+
+                // What `installSynthesisModel()` leaves behind; the store checks names and sizes only.
+                const entry = SYNTHESIS_MODELS[0];
+                const modelDir = join(synthesisModelCacheDir(), entry.id);
+                mkdirSync(modelDir, { recursive: true });
+                for (const file of entry.files) {
+                    writeFileSync(join(modelDir, file.file), '');
+                    truncateSync(join(modelDir, file.file), file.bytes);
+                }
+
+                expect(await hasSpeechSynthesisBackend()).toBe(true);
+                const u = new SpeechSynthesisUtterance('Jetzt geht es.');
+                const log = record(u);
+                synth.speak(u);
+                await until(() => log.includes('end') || log.some((l) => l.startsWith('error')));
+                expect(log.join(',')).toBe('start,end');
+                expect(synth.getVoices().length).toBe(1);
+            } finally {
+                if (saved === undefined) delete process.env.XDG_CACHE_HOME;
+                else process.env.XDG_CACHE_HOME = saved;
+            }
         });
 
         await it('is unavailable without a helper, a model or a player', async () => {

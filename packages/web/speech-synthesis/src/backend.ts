@@ -80,6 +80,7 @@ const LOAD_FAULT_TEXT =
     'missing libspiel. getVoices() is empty until it is fixed.';
 
 let cached: Promise<SpeechBackend> | null = null;
+let cachedSherpa: SherpaEngineOptions | false = {};
 let reported = false;
 
 /** `NativeLibraryLoadError`: the typelib was found and its library refused to open. */
@@ -196,10 +197,23 @@ export function loadSpeechSynthesisBackend(options: LoadSpeechBackendOptions = {
                     'process, so the override would be ignored. Call _resetSpeechBackendCache() first (tests only).',
             );
         }
+        cached = cached.then(retrySherpa);
         return cached;
     }
+    cachedSherpa = options.sherpa ?? {};
     cached = probe(options);
     return cached;
+}
+
+/**
+ * A backend that cannot speak is not final: `installSynthesisModel()` after the probe makes the
+ * sherpa route usable, and an app that asked `hasSpeechSynthesisBackend()` before offering the
+ * download must not need a restart to speak. The sherpa check is a few file lookups; the Spiel
+ * probe (a D-Bus activation) is not repeated.
+ */
+function retrySherpa(backend: SpeechBackend): SpeechBackend {
+    if (backendCanSpeak(backend) || cachedSherpa === false) return backend;
+    return probeSherpa(cachedSherpa) ?? backend;
 }
 
 /** Emit the backend's one-time diagnostic — called by `speak()`, never by the queries. */
@@ -244,5 +258,6 @@ export async function describeSpeechSynthesisBackend(): Promise<string> {
 /** Reset the cached probe and its one-time diagnostic — tests only. */
 export function _resetSpeechBackendCache(): void {
     cached = null;
+    cachedSherpa = {};
     reported = false;
 }
