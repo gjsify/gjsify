@@ -71,7 +71,7 @@ export function remoteRelayCommand(socketPath: string): string {
     return [
         `p=${p}`,
         'b=$(command -v systemd-stdio-bridge 2>/dev/null)',
-        '[ -n "$b" ] || for c in /usr/lib/systemd/systemd-stdio-bridge /lib/systemd/systemd-stdio-bridge; do [ -x "$c" ] && b=$c && break; done',
+        '[ -n "$b" ] || [ "$(uname -s | tr A-Z a-z)" = darwin ] || for c in /usr/lib/systemd/systemd-stdio-bridge /lib/systemd/systemd-stdio-bridge; do [ -x "$c" ] && b=$c && break; done',
         'if [ -n "$b" ]; then exec "$b" --bus-path="unix:path=$p"',
         'elif command -v socat >/dev/null 2>&1; then exec socat - "UNIX-CONNECT:$p"',
         'elif command -v nc >/dev/null 2>&1; then exec nc -U "$p"',

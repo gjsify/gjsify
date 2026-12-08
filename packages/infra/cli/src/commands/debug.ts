@@ -240,7 +240,9 @@ export const debugCommand: Command<unknown, DebugCliOptions> = {
         const address = args.address ?? config.address;
         writeFileSync(entryPath, generateEntry(profile, busNameBase, name, version, address));
         // stderr only — stdout is the MCP JSON-RPC channel.
-        console.error(`[gjsify debug] profile=${profile} bus=${busNameBase}${address ? ` address=${address}` : ''}${args.ssh ? ` ssh=${args.ssh}` : ''}`);
+        console.error(
+            `[gjsify debug] profile=${profile} bus=${busNameBase}${address ? ` address=${address}` : ''}${args.ssh ? ` ssh=${args.ssh}` : ''}`,
+        );
 
         // In-process build (runtime-agnostic), then launch with stdio inherited
         // so the bridge's JSON-RPC stdin/stdout are the client's pipes.

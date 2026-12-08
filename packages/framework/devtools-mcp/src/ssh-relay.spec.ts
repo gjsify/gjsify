@@ -50,7 +50,9 @@ export default async () => {
             const argv = buildRelayArgv({ host: 'phone', options: ['Port=2222'] }, '/run/user/1000/a.sock');
             expect(argv.slice(0, 2)).toStrictEqual(['ssh', '-T']);
             expect(argv.includes('BatchMode=yes')).toBe(true);
-            expect(argv.slice(argv.indexOf('-o', argv.indexOf('Port=2222') - 1), argv.indexOf('--')).includes('Port=2222')).toBe(true);
+            expect(
+                argv.slice(argv.indexOf('-o', argv.indexOf('Port=2222') - 1), argv.indexOf('--')).includes('Port=2222'),
+            ).toBe(true);
             const dash = argv.indexOf('--');
             expect(argv[dash + 1]).toBe('phone');
             expect(argv[dash + 2]).toBe(remoteRelayCommand('/run/user/1000/a.sock'));
@@ -64,8 +66,12 @@ export default async () => {
         });
 
         await it('discovery reads the published address file of the instance', async () => {
-            expect(remoteAddressFileCommand('org.example.App').includes('gjsify-devtools/org.example.App.address')).toBe(true);
-            expect(remoteAddressFileCommand('org.example.App', 'host').includes('org.example.App.host.address')).toBe(true);
+            expect(
+                remoteAddressFileCommand('org.example.App').includes('gjsify-devtools/org.example.App.address'),
+            ).toBe(true);
+            expect(remoteAddressFileCommand('org.example.App', 'host').includes('org.example.App.host.address')).toBe(
+                true,
+            );
             const argv = buildDiscoveryArgv({ host: 'u@h', binary: '/fake/ssh' }, 'org.example.App');
             expect(argv[0]).toBe('/fake/ssh');
             expect(argv[argv.indexOf('--') + 1]).toBe('u@h');
