@@ -1224,3 +1224,26 @@ build) builds the app as a second app, like GNOME's Meson `-Dprofile=development
 - GSettings schemas and a hand-written metainfo move to the Devel id (`id`, `path`, `<id>`, `<launchable>`, the component `<name>`; the developer name stays).
 - defines `__GJSIFY_PROFILE__`, `__GJSIFY_APP_ID__`, `__GJSIFY_APP_NAME__`, `__GJSIFY_APP_VERSION__`; runtime half in `@gjsify/adwaita-app` (`profile.ts`); a platform-free package (app core, a store) imports it from `@gjsify/adwaita-app/profile`, which pulls in no `gi://`, instead of mirroring it.
 - **Never pass `--profile` after a bundle** (`gjsify run x.gjs.mjs --profile development`): `gjs` takes it as its own profiler flag, writes a file named `development` into the cwd and never hands it to the app. `gjsify run` refuses it and names `GJSIFY_PROFILE=development`.
+
+## `apk`: Alpine and postmarketOS (#2660)
+
+Hand-written in `utils/ship/apk.ts`, like `.deb`/`.rpm`: no `abuild`, no `apk` on the packing host.
+`layoutOs: 'linux'`, prefix `/usr`, `finishOn: ['linux']`, so `defaultFormatIds('linux')` stays
+`['deb', 'rpm']`; ask for it with `gjsify ship --target apk`. Output: `<name>-<version>-r<release>.<arch>.apk`.
+
+- **Layout**: two gzip members, control then data. No signature member: install with
+  `apk add --allow-untrusted`. Signing needs a user-owned RSA key and is not done.
+- **Control tar has no end-of-archive blocks** (apk would read them as the end of the package).
+  `.PKGINFO` carries `datahash`, the sha256 of the data member's gzip bytes.
+- **Every data file is preceded by a PAX header `APK-TOOLS.checksum.SHA1`**; without it apk 2.x
+  refuses with "file format is obsolete (e.g. missing embedded checksum)".
+- **Scripts**: `.post-install` and `.post-deinstall` run the same cache refresh as deb/rpm, only if the
+  payload needs one.
+- **Versions**: `-r<N>` must be numeric (`apkRelease`); a `~rc.1` prerelease becomes `_rc1`, and only
+  `_alpha`, `_beta`, `_pre`, `_rc` exist (`apkVersion` refuses the rest). Bounds are `name>=ver`.
+- **Arch**: `x64`→`x86_64`, `arm64`→`aarch64`, `arm`→`armv7`, `ia32`→`x86`, `ppc64`→`ppc64le`, archless → `noarch`.
+- **Dependencies**: `TYPELIB_PACKAGES` gains an `apk` column (measured on Alpine edge; e.g. `Gtk-4.0`→`gtk4.0`,
+  `WebKit-6.0`→`webkit2gtk-6.0`), plus the `GstApp-1.0` row for all three formats (#2764).
+  `gjsify.ship.depends.apk` and `typelibPackages.<ns>.apk` are the project-side escape hatches; a row
+  without `apk` is an unmapped namespace for this format.
+- **Recommends are dropped**: apk has no soft dependency.
