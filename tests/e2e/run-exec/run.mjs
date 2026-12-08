@@ -21,7 +21,7 @@ import { e2eSkipReason, hasCommand } from '../helpers.mjs';
 
 const CLI_NODE_ENTRY = fileURLToPath(new URL('../../../packages/infra/cli/lib/index.js', import.meta.url));
 
-const PROBE = `import GLib from 'gi://GLib';
+const PROBE = `import GLib from 'gi://GLib?version=2.0';
 import system from 'system';
 const [mode, code] = system.programArgs;
 print('pid=' + GLib.file_read_link('/proc/self'));
