@@ -269,7 +269,8 @@ fi
 echo "== dpkg --install"
 sudo dpkg --install --force-depends "$DEB"
 dpkg --status "$PKG" | sed -n '1,12p'
-dpkg --status "$PKG" | grep -q '^Status: install ok installed$' ||
+DPKG_STATUS=$(dpkg --status "$PKG")
+grep -q '^Status: install ok installed$' <<<"$DPKG_STATUS" ||
     fail "dpkg did not reach 'install ok installed'"
 
 # dpkg recomputing the md5sums OUR writer put in the control member, against the

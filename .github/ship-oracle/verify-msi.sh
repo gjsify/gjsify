@@ -53,6 +53,15 @@
 # side of a pipeline runs in a SUBSHELL, so an `exit 1` inside one ends the
 # subshell and the script carries on green. Same rule, same reason, as
 # `verify-deb.sh` and `verify-app-zip.sh`.
+#
+# AND NO ASSERTION READS FROM A PIPE: `grep -q … <<<"$VAR"`, never
+# `printf … | grep -q`. `grep -q` exits at its first match, `printf` dies of
+# SIGPIPE on its next write, and pipefail turns that into a failed pipeline —
+# so a FOUND row reads as a missing one. This file kept one such pipe, on the
+# Directory table, and it is what reported "there is no INSTALLDIR row" about
+# installers that have one (2026-09-08, 09-13, 10-31, 12-08): the table of a
+# payload with a `node_modules` tree is larger than one stdio flush, so the
+# race is a coin toss. `verify-deb.sh` measured the same mechanism first.
 set -euo pipefail
 
 MSI=${1:?usage: verify-msi.sh <artifact.msi> <program directory> <producer|!producer>}
@@ -144,11 +153,11 @@ mkdir -p "$SCRATCH/export"
 # is the reader, or whatever last wrote the file, losing that table's stream.
 #
 # EVERY TABLE IS READ UNTIL TWO READS AGREE, because one read is not evidence.
-# Measured 2026-10-31 on `E2E 4/4` (PR #2488, a branch that touches no ship
-# code): an export of `Directory` came back with rows but WITHOUT the INSTALLDIR
-# row, on the original installer — no mutation anywhere near it — while the case
-# just after it read that row out of the same file. Rows present, so neither
-# floor below could see it. The bytes do not change between two reads, so a
+# Added for 2026-10-31 on `E2E 4/4` (PR #2488): "rows but WITHOUT the INSTALLDIR
+# row" on an installer that has it. That incident was later traced to the
+# `printf | grep -q` pipe on § 4 (see the header), not to the reader; the loop
+# stays as a cheap guard against a reader that does contradict itself. The
+# bytes do not change between two reads, so a
 # correct reader answers the same twice; an answer the next read contradicts is
 # the reader's, and is discarded with a warning naming both row counts. A table
 # that is truly missing a row reads the same every time and still fails below.
@@ -302,7 +311,7 @@ UNIQUE=$(sort -u <<<"${GUIDS:-}" | grep -c . || true)
 
 # ── 4. WHERE IT LANDS ────────────────────────────────────────────────────────
 DIRECTORY=$(idt Directory)
-printf '%s\n' "$DIRECTORY" | grep -q "^INSTALLDIR	" ||
+grep -q "^INSTALLDIR	" <<<"$DIRECTORY" ||
     fail "there is no INSTALLDIR row, so \`msiexec INSTALLDIR=…\` has nothing to override and the install location is not addressable"
 INSTALL_ROW=$(grep "^INSTALLDIR	" <<<"$DIRECTORY")
 INSTALL_PARENT=$(cut -f2 <<<"$INSTALL_ROW")

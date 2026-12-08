@@ -628,6 +628,36 @@ describe('CLI ship Windows installer E2E', { timeout: 10 * 60 * 1000 }, () => {
         assert.doesNotMatch(failure, /there is no INSTALLDIR row/);
     });
 
+    it('finds INSTALLDIR in a Directory table larger than one pipe buffer', () => {
+        // THE CAUSE OF "there is no INSTALLDIR row" on installers that have one
+        // (`E2E 4/4`, 2026-12-08, run 48165831088, and the incidents the reader
+        // was blamed for before it). The check read `printf … | grep -q`: grep
+        // exits at the match, printf dies of SIGPIPE on its next write, and
+        // pipefail fails the pipeline — a found row reported as missing. A real
+        // payload's table crosses one stdio flush only sometimes; ~500 KB of rows
+        // AFTER the real ones makes the race certain, so the pipe form fails this
+        // case every time and the here-string never.
+        const stub = join(tmpDir, 'reader-stub-large-directory');
+        mkdirSync(stub, { recursive: true });
+        const realMsiinfo = execFileSync('bash', ['-c', 'command -v msiinfo'], { encoding: 'utf-8' }).trim();
+        writeFileSync(
+            join(stub, 'msiinfo'),
+            '#!/usr/bin/env bash\n' +
+                'if [ "$1" = export ] && [ "$3" = Directory ]; then\n' +
+                `    ${JSON.stringify(realMsiinfo)} "$@" || exit\n` +
+                "    seq -f 'PAD%06g\tINSTALLDIR\tpad\r' 1 20000\n" +
+                '    exit 0\n' +
+                'fi\n' +
+                `exec ${JSON.stringify(realMsiinfo)} "$@"\n`,
+            { mode: 0o755 },
+        );
+        const out = oracle([msi, programDir, 'msitools'], {
+            env: { ...process.env, PATH: `${stub}:${process.env.PATH}` },
+            stdio: ['ignore', 'pipe', 'pipe'],
+        });
+        assert.match(out, /INSTALLDIR = ProgramFiles64Folder/);
+    });
+
     it('the oracle refuses a producer the file does not claim', () => {
         // The third argument is what makes this script something other than
         // msitools reading msitools. If it did not compare, the cross-read job
