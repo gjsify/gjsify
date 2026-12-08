@@ -93,6 +93,7 @@
         "test:e2e:install-non-destructive": "node --test tests/e2e/install-non-destructive/run.mjs",
         "test:e2e:foreach-command": "node --test tests/e2e/foreach-command/run.mjs",
         "test:e2e:run-command": "node --test tests/e2e/run-command/run.mjs",
+        "test:e2e:run-exec": "node --test tests/e2e/run-exec/run.mjs",
         "test:e2e:install-immutable": "node --test tests/e2e/install-immutable/run.mjs",
         "test:e2e:install-timeout": "node --test tests/e2e/install-timeout/run.mjs",
         "test:e2e:install-extract-stall": "node --test tests/e2e/install-extract-stall/run.mjs",
