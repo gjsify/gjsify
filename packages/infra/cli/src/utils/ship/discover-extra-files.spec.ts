@@ -41,9 +41,7 @@ export default async () => {
                     'lib/app/helper/tool',
                 ]);
                 // The exec bit is POSIX-only: a Windows file has none to record.
-                expect(out.extraExecutables).toStrictEqual(
-                    process.platform === 'win32' ? [] : ['lib/app/helper/tool'],
-                );
+                expect(out.extraExecutables).toStrictEqual(process.platform === 'win32' ? [] : ['lib/app/helper/tool']);
             } finally {
                 rmSync(root, { recursive: true, force: true });
             }
