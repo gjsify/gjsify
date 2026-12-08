@@ -4,7 +4,7 @@
 /** The transport the bridge uses to reach `org.gjsify.Devtools`. */
 export type ClientTransportChoice =
     /** A `Gio.DBusServer` peer address (no bus daemon, no bus name). */
-    | { kind: 'peer'; address: string; source: 'option' | 'env' | 'address-file' }
+    | { kind: 'peer'; address: string; source: 'option' | 'env' | 'address-file' | 'ssh' }
     /** The session bus, addressed by the app's well-known bus name. */
     | { kind: 'session-bus' }
     /** Nothing to dial — the caller must explain all three ways in. */
