@@ -334,6 +334,12 @@ Follow-up work lands in `status/open-todos/README.md` per governance; this ADR r
 
 ## Implementation status
 
+**Landed since: `.apk` (Alpine, postmarketOS, #2660).** The third hand-written distro packer
+(`utils/ship/apk.ts`), for the same reason as `.deb` and `.rpm`: no `abuild` or `apk` on the packing
+host. It is opt-in (`--target apk`, `finishOn: ['linux']`), so a bare `gjsify ship` keeps emitting
+`deb` and `rpm`. Unsigned; installs with `apk add --allow-untrusted`. Details and the two quirks
+only `apk add` enforces: [ship-formats.md § apk](../ship-formats.md).
+
 **Landed: stages 2, 3 and 6.** `gjsify ship` stages the payload and packs `.deb` and `.rpm`, proven by
 `tests/e2e/ship` — which builds real artifacts and reads them back with `rpm` (`-K`, `-qp --info`,
 `-qpl`, `-qp --requires`, `-qp --scripts`, `-i --test`, `rpm2cpio | cpio -it`), GNU `ar` and GNU
