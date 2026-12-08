@@ -54,7 +54,7 @@ function settings(overrides: Partial<ShipSettings> = {}): ShipSettings {
         group: 'Applications/System',
         kind: 'cli',
         mimeTypes: [],
-        extraDepends: { deb: [], rpm: [] },
+        extraDepends: { deb: [], rpm: [], apk: [] },
         typelibPackages: {},
         bundlePath: '/p/dist/gjs.js',
         bundleDir: '/p/dist',

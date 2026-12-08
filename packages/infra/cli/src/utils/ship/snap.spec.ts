@@ -39,7 +39,7 @@ function packSettings(overrides: Partial<PackSettings> = {}): PackSettings {
         homepage: 'https://example.org/hello',
         section: 'utils',
         group: 'Applications/System',
-        extraDepends: { deb: [], rpm: [] },
+        extraDepends: { deb: [], rpm: [], apk: [] },
         typelibPackages: {},
         app: 'gjs' as const,
         minGjsVersion: '1.86',

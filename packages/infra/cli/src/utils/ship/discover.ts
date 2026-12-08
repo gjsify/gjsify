@@ -53,7 +53,7 @@ const WEB_FONT_EXTENSIONS = ['.woff', '.woff2', '.eot'];
  * and not here fails to BUILD, where a list would merely refuse the new key at run time, in a
  * project that declared it correctly.
  */
-const FORMAT_FILES_IDS = Object.keys({ deb: null, rpm: null, appimage: null } satisfies Record<
+const FORMAT_FILES_IDS = Object.keys({ deb: null, rpm: null, apk: null, appimage: null } satisfies Record<
     FormatFilesId,
     null
 >) as FormatFilesId[];

@@ -45,6 +45,7 @@ import { readPackageJson } from '../utils/pkg-json.js';
 import { parseSpec } from '../utils/parse-spec.js';
 import { cliVersion } from '../utils/publish-headers.js';
 import { describeExit, spawnToCompletion } from '../utils/spawn.js';
+import { buildApk } from '../utils/ship/apk.js';
 import { buildDeb } from '../utils/ship/deb.js';
 import { deriveDepends, warnAboutGjsFloor, warnAboutNodeFloor } from '../utils/ship/depends.js';
 import { isGtkRuntimeTarget, stageAppRuntime, type StagedAppRuntime } from '../utils/ship/app-runtime.js';
@@ -1449,6 +1450,9 @@ async function packOne(input: PackInput): Promise<ShipArtifact> {
             break;
         case 'rpm':
             writeFileSync(target, await buildRpm(common));
+            break;
+        case 'apk':
+            writeFileSync(target, await buildApk(common));
             break;
         case 'flatpak':
             await buildFlatpakBundle({

@@ -88,6 +88,11 @@ packer, because the packer has to run under GJS, offline, and on a Fedora CI ima
 `dpkg-deb` does not exist. What that bought, and the defect `rpm`-as-an-independent-oracle caught
 on the first artifact: [ADR 0024](../../../docs/adr/0024-ship-installable-artifacts.md) §
 Implementation status.
+**`.apk` (Alpine, postmarketOS) is written the same way** (`utils/ship/apk.ts`), opt-in
+(`gjsify ship --target apk`, `finishOn: ['linux']`, so bare `ship` stays deb + rpm). Two quirks apk
+enforces and `apk add` is the only oracle for: the control tar has NO end-of-archive blocks, and
+every data-file header needs a PAX `APK-TOOLS.checksum.SHA1` record. Unsigned → installs with
+`--allow-untrusted`. Spec: [ship-formats.md § apk](../../../docs/ship-formats.md).
 
 **A FORMAT DECLARES WHERE IT CAN BE PACKED** (ADR 0024 § A3) — `FormatDescriptor.host` is
 `finishOn`/`requiredTools`/`oracle`; `flatpak` is the first not `'any'`, `msi` the one whose BACKEND

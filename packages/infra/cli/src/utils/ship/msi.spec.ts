@@ -39,7 +39,7 @@ const SETTINGS: PackSettings = {
     homepage: 'https://example.org/ship-demo',
     section: 'utils',
     group: 'Applications/Productivity',
-    extraDepends: { deb: [], rpm: [] },
+    extraDepends: { deb: [], rpm: [], apk: [] },
     typelibPackages: {},
     executables: [],
     app: 'node',

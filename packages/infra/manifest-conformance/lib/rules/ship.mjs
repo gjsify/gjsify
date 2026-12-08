@@ -64,6 +64,7 @@ const BINARY_NAME = /^[a-z\d][a-z\d+.-]+$/;
 const TARGETS = new Set([
     'deb',
     'rpm',
+    'apk',
     'flatpak',
     'appimage',
     'snap',
@@ -138,13 +139,13 @@ const APP_RUNTIMES = new Set(['gjs', 'node']);
  * package.json files without loading the CLI.
  *
  * NOT the formats that have a `Depends:` field, which is the neighbouring and narrower question
- * `gjsify.ship.depends` is keyed on (`deb`, `rpm`). An AppImage declares no dependency and still
+ * `gjsify.ship.depends` is keyed on (`deb`, `rpm`, `apk`). An AppImage declares no dependency and still
  * carries files: its payload goes through the same overlay, under the AppDir's `usr/`.
  *
  * An ARRAY and not a `Set`, because the refusal prints the list and the order it prints is this
  * one.
  */
-const FORMAT_FILES_IDS = ['deb', 'rpm', 'appimage'];
+const FORMAT_FILES_IDS = ['deb', 'rpm', 'apk', 'appimage'];
 
 export function auditShip(ctx) {
     const failures = [];

@@ -130,7 +130,7 @@ export default async () => {
             const { requires } = deriveDepends('deb', {
                 ...base,
                 namespaces: ['Nautilus-3.0'],
-                typelibPackages: { 'Nautilus-3.0': { deb: 'gir1.2-nautilus-3.0', rpm: 'nautilus' } },
+                typelibPackages: { 'Nautilus-3.0': { deb: 'gir1.2-nautilus-3.0', rpm: 'nautilus', apk: 'nautilus' } },
             });
             expect(requires).toContain('gir1.2-nautilus-3.0');
         });
@@ -224,6 +224,16 @@ export default async () => {
             expect(formatDebDepend('nodejs >= 24')).toBe('nodejs (>= 24)');
         });
 
+        await it('maps every namespace to an Alpine package too, GstApp included', async () => {
+            const { requires } = deriveDepends('apk', { ...base, namespaces: ['Gtk-4.0', 'Adw-1', 'GstApp-1.0'] });
+            expect(requires).toContain('gtk4.0');
+            expect(requires).toContain('libadwaita');
+            expect(requires).toContain('gst-plugins-base');
+            expect(deriveDepends('deb', { ...base, namespaces: ['GstApp-1.0'] }).requires).toContain(
+                'gir1.2-gst-plugins-base-1.0',
+            );
+        });
+
         await it("knows every namespace this repo's own showcases import", async () => {
             for (const namespace of ['Gtk-4.0', 'Adw-1', 'GLib-2.0', 'Gio-2.0', 'GObject-2.0', 'GtkSource-5']) {
                 expect(knownNamespaces()).toContain(namespace);
@@ -297,7 +307,7 @@ export default async () => {
                 ...base,
                 namespaces: ['Nautilus-3.0'],
                 optionalNamespaces: ['Nautilus-3.0'],
-                typelibPackages: { 'Nautilus-3.0': { deb: 'gir1.2-nautilus-3.0', rpm: 'nautilus' } },
+                typelibPackages: { 'Nautilus-3.0': { deb: 'gir1.2-nautilus-3.0', rpm: 'nautilus', apk: 'nautilus' } },
             });
             expect(derived.recommends).toStrictEqual(['gir1.2-nautilus-3.0']);
             expect(derived.unmappedOptional).toStrictEqual([]);

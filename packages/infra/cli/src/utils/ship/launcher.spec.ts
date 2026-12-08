@@ -41,7 +41,7 @@ function settings(execArgs: string[]): ShipSettings {
         group: 'Applications/System',
         kind: 'app',
         mimeTypes: [],
-        extraDepends: { deb: [], rpm: [] },
+        extraDepends: { deb: [], rpm: [], apk: [] },
         typelibPackages: {},
         bundlePath: '/project/dist/gjs.js',
         bundleDir: '/project/dist',

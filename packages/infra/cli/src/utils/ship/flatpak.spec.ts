@@ -50,7 +50,7 @@ function packSettings(overrides: Partial<PackSettings> = {}): PackSettings {
         license: 'MIT',
         section: 'utils',
         group: 'Applications/System',
-        extraDepends: { deb: [], rpm: [] },
+        extraDepends: { deb: [], rpm: [], apk: [] },
         typelibPackages: {},
         app: 'gjs' as const,
         minGjsVersion: '1.86',

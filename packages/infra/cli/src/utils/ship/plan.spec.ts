@@ -38,7 +38,7 @@ function settings(overrides: Partial<ShipSettings> = {}): ShipSettings {
         group: 'Applications/System',
         kind: 'app',
         mimeTypes: [],
-        extraDepends: { deb: [], rpm: [] },
+        extraDepends: { deb: [], rpm: [], apk: [] },
         bundlePath: '/project/dist/gjs.js',
         bundleDir: '/project/dist',
         iconFiles: [],

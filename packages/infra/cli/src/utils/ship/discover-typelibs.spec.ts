@@ -272,16 +272,20 @@ export default async () => {
                 message = (error as Error).message;
             }
             expect(message).toContain('formats.flatpak');
-            expect(message).toContain('Known: deb, rpm, appimage.');
+            expect(message).toContain('Known: deb, rpm, apk, appimage.');
         });
 
         await it('does NOT give the AppImage a `depends` entry', () => {
             // The other half of the split, pinned where it can be read next to the half above: an
             // AppImage carries its libraries and has nowhere to declare one, so `gjsify.ship.depends`
-            // stays `deb`/`rpm`. Adding a key to that type fails to BUILD on this literal — which is
+            // stays `deb`/`rpm`/`apk`. Adding a key to that type fails to BUILD on this literal — which is
             // the same guard `Record<DistroFormatId, …>` gives every table in `depends.ts`.
-            const keys: Record<keyof NonNullable<ConfigDataShip['depends']>, true> = { deb: true, rpm: true };
-            expect(Object.keys(keys).sort()).toStrictEqual(['deb', 'rpm']);
+            const keys: Record<keyof NonNullable<ConfigDataShip['depends']>, true> = {
+                deb: true,
+                rpm: true,
+                apk: true,
+            };
+            expect(Object.keys(keys).sort()).toStrictEqual(['apk', 'deb', 'rpm']);
             expect(FORMATS.appimage.depends).toBe(null);
         });
     });

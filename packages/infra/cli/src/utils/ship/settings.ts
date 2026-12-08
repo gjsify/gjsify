@@ -382,8 +382,10 @@ export function resolveShipSettings(input: SettingsInput): ResolvedSettings {
         group: ship.group ?? sections.group,
         kind,
         mimeTypes,
-        extraDepends: { deb: ship.depends?.deb ?? [], rpm: ship.depends?.rpm ?? [] },
-        typelibPackages: ship.typelibPackages ?? {},
+        extraDepends: { deb: ship.depends?.deb ?? [], rpm: ship.depends?.rpm ?? [], apk: ship.depends?.apk ?? [] },
+        typelibPackages: Object.fromEntries(
+            Object.entries(ship.typelibPackages ?? {}).map(([ns, row]) => [ns, { ...row, apk: row.apk ?? '' }]),
+        ),
         bundlePath: discovered.bundlePath,
         bundleDir: discovered.bundleDir,
         iconFiles: discovered.iconFiles,

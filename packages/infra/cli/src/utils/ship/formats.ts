@@ -14,6 +14,7 @@ import { SNAP_BASE, SNAP_TOOL } from './snap.js';
 import { DMG_TOOL } from './dmg.js';
 import { LAYOUTS, LAYOUT_NAMES, type Layout } from './layout.js';
 import { SCHEMA_COMPILER, SCHEMA_COMPILER_HINT } from './schemas.js';
+import { apkRelease, apkVersion } from './version.js';
 import type { FormatDescriptor, FormatId, HostOs, PackSettings, RequiredTools } from './types.js';
 
 // `process.arch` → the format's architecture name. Taken from dpkg's own
@@ -65,6 +66,22 @@ const FLATPAK_ARCH: Record<string, string> = {
 
 function debArch(arch: string, archIndependent: boolean): string {
     return archIndependent ? 'all' : lookupArch(DEBIAN_ARCH, arch, 'Debian');
+}
+
+// Alpine's names are `uname -m`'s, like rpm's, but a TABLE OF ITS OWN: `arm` is `armv7`
+// (armhf is the 32-bit hard-float port apk calls `armhf`), and `ia32` is `x86`.
+const APK_ARCH: Record<string, string> = {
+    x64: 'x86_64',
+    arm64: 'aarch64',
+    ia32: 'x86',
+    arm: 'armv7',
+    riscv64: 'riscv64',
+    ppc64: 'ppc64le',
+    s390x: 's390x',
+};
+
+function apkArch(arch: string, archIndependent: boolean): string {
+    return archIndependent ? 'noarch' : lookupArch(APK_ARCH, arch, 'Alpine');
 }
 
 function rpmArch(arch: string, archIndependent: boolean): string {
@@ -377,6 +394,27 @@ export const FORMATS: Record<FormatId, FormatDescriptor> = {
         licenseKind: 'plain',
         archName: rpmArch,
         fileName: (s: PackSettings, archLabel: string) => `${s.binaryName}-${s.version}-${s.release}.${archLabel}.rpm`,
+        artifactKind: 'file',
+    },
+    apk: {
+        id: 'apk',
+        layoutOs: 'linux',
+        prefix: '/usr',
+        // Written here like deb and rpm, but OPT-IN: a bare `gjsify ship` on Linux keeps emitting
+        // deb + rpm, and an `.apk` is asked for by name (`gjsify ship --target apk`).
+        host: {
+            finishOn: ['linux'],
+            requiredTools: [],
+            oracle: { readWith: ['tar', 'apk'], readOn: ['linux'], selfReading: false },
+        },
+        depends: 'apk',
+        interpreters: ['gjs', 'node'],
+        interpreterGap: DISTRO_INTERPRETER_GAP,
+        licenseDest: SHARE_LICENSE_DEST,
+        licenseKind: 'plain',
+        archName: apkArch,
+        fileName: (s: PackSettings, archLabel: string) =>
+            `${s.binaryName}-${apkVersion(s.version)}-r${apkRelease(s.release)}.${archLabel}.apk`,
         artifactKind: 'file',
     },
     flatpak: {
@@ -1386,6 +1424,7 @@ export function canCarryTicket(id: FormatId): boolean {
         // accrues reputation per file hash instead).
         case 'deb':
         case 'rpm':
+        case 'apk':
         case 'flatpak':
         case 'appimage':
         case 'snap':
