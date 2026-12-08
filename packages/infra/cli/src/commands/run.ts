@@ -43,6 +43,7 @@ interface RunOptions {
     workspace?: string;
     runtime?: string;
     nodeScript?: boolean;
+    exec?: boolean;
 }
 
 export const runCommand: Command<unknown, RunOptions> = {
@@ -84,6 +85,15 @@ export const runCommand: Command<unknown, RunOptions> = {
                 default: false,
                 description:
                     'Treat <target> as an unbundled Node-style script (imports `node:` builtins) and run it on the host runtime. Under GJS the file is bundled `--app gjs` on the fly first, which is what makes a repo script runnable on a host that has no Node.',
+            })
+            .option('exec', {
+                // Declared so yargs captures it rather than forwarding it to the
+                // target. A launcher (desktop file, self-restart) is the caller:
+                // it wants the app, not a resident CLI parent beside it.
+                type: 'boolean',
+                default: false,
+                description:
+                    'Replace this process with gjs instead of supervising it (execve), so no CLI process stays resident beside the app. Needs a gjs bundle FILE; a host without execve (GJS, Windows, Node < 22.15) runs it supervised as usual.',
             })
             .option('runtime', {
                 // Runtime selector for a BUNDLE FILE. `gjs` (default) launches
@@ -141,6 +151,15 @@ export const runCommand: Command<unknown, RunOptions> = {
         // are never forwarded to the child).
         const positionalArgs = (args.args as string[]) ?? [];
         const extraArgs = [...positionalArgs, ...doubleDashArgs(args)];
+        const exec = args.exec === true;
+        const scriptMode =
+            args.nodeScript === true || (typeof args.workspace === 'string' && args.workspace.length > 0);
+        if (exec && scriptMode) {
+            console.error(
+                'gjsify run: --exec needs a gjs bundle FILE; it cannot be combined with --node-script or --workspace.',
+            );
+            return process.exit(1);
+        }
 
         // `--node-script` (explicit) → run an UNBUNDLED Node-style script on the
         // host runtime; under GJS it is bundled `--app gjs` on the fly first.
@@ -176,7 +195,7 @@ export const runCommand: Command<unknown, RunOptions> = {
                 );
                 return process.exit(1);
             }
-            await runTargetOnRuntime(runtimeArg, target, extraArgs);
+            await runTargetOnRuntime(runtimeArg, target, extraArgs, exec);
             return;
         }
 
@@ -211,13 +230,18 @@ export const runCommand: Command<unknown, RunOptions> = {
             // Terminal calls — exit on success, or the GJS main loop parks
             // this process forever (see RunGjsBundleOptions.exitOnSuccess).
             if (runtime === 'gjs') {
-                await runGjsBundle(file, extraArgs, { completion: 'exit', exitOnSuccess: true });
+                await runGjsBundle(file, extraArgs, { completion: 'exit', exitOnSuccess: true, exec });
             } else {
+                if (exec) return rejectExecOnRuntime(runtime);
                 await runRuntimeBundle(runtime, file, extraArgs, { completion: 'exit', exitOnSuccess: true });
             }
             return;
         }
 
+        if (exec) {
+            console.error(`gjsify run: --exec needs a gjs bundle FILE, but "${target}" is a script name.`);
+            return process.exit(1);
+        }
         await runScript(target, extraArgs);
     },
 };
@@ -230,7 +254,13 @@ export const runCommand: Command<unknown, RunOptions> = {
  * clean, actionable error instead of a deep bundle crash. gjs → `runGjsBundle`;
  * node/bun/deno → `runRuntimeBundle` (the shared `--app node` launcher).
  */
-async function runTargetOnRuntime(runtime: ExampleRuntime, target: string, extraArgs: string[]): Promise<void> {
+async function runTargetOnRuntime(
+    runtime: ExampleRuntime,
+    target: string,
+    extraArgs: string[],
+    exec: boolean,
+): Promise<void> {
+    if (exec && runtime !== 'gjs') return rejectExecOnRuntime(runtime);
     if (!looksLikeFile(target)) {
         console.error(
             `gjsify run: --runtime ${runtime} needs a bundle FILE, but "${target}" is not a path.\n` +
@@ -253,10 +283,15 @@ async function runTargetOnRuntime(runtime: ExampleRuntime, target: string, extra
     const file = resolve(target);
     // Terminal call — exit on success (the GJS/GLib loop would otherwise park).
     if (runtime === 'gjs') {
-        await runGjsBundle(file, extraArgs, { completion: 'exit', exitOnSuccess: true });
+        await runGjsBundle(file, extraArgs, { completion: 'exit', exitOnSuccess: true, exec });
     } else {
         await runRuntimeBundle(runtime, file, extraArgs, { completion: 'exit', exitOnSuccess: true });
     }
+}
+
+function rejectExecOnRuntime(runtime: string): never {
+    console.error(`gjsify run: --exec launches gjs only; the ${runtime} bundle runs supervised (drop --exec).`);
+    return process.exit(1);
 }
 
 /**

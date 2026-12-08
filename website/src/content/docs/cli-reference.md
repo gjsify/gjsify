@@ -363,6 +363,7 @@ gjsify run ./server.mjs -- --port 8080
 | `-w`, `--workspace <name>` | Run `<target>` as a script in the named workspace, like `npm run <script> -w <name>`. Matches the package name, the workspace-relative path, or the directory basename. |
 | `--runtime <gjs\|node\|bun\|deno>` | Launch a bundle **file** on this runtime. Forces file mode. |
 | `--node-script` | Treat `<target>` as an unbundled Node-style script that imports `node:` builtins, and run it on the host runtime. Under GJS the file is bundled `--app gjs` on the fly first, which is what lets a repo script run on a machine with no Node. Cannot be combined with `--runtime` or `--workspace`. |
+| `--exec` | Replace the CLI process with `gjs` instead of running the bundle as its child, so nothing stays resident beside the app (a supervising Node parent holds about 120 MB). Exit code, signals and stdio are then the app's own. For launchers: a `.desktop` file, an app that restarts itself. Needs a gjs bundle file. Where the host has no `execve` (the CLI running on GJS, Windows, Node before 22.15) the bundle runs supervised as without the flag. |
 
 A script name in `package.json` wins over a same-named file on disk, so `gjsify run build` still runs your `build` script even when a `build/` directory exists. To force file mode, write a path (`./build`) or pass `--runtime`.
 

@@ -10,9 +10,9 @@
 // Env composition is split out as the pure `computeNativeEnvForBundle()` so the e2e tests can
 // assert the env without spawning gjs.
 
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { accessSync, constants, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, posix, resolve } from 'node:path';
 import type { ChildProcess } from 'node:child_process';
 import { detectNativePackages, buildNativeEnv, type NativeEnv } from './detect-native-packages.js';
 import { type SpawnCompletionContract, describeExit, spawnToCompletion } from './spawn.js';
@@ -113,6 +113,56 @@ export interface RunGjsBundleOptions {
      * died at load with `Typelib file for namespace 'GjsifyHttpSoupBridge' … not found`.
      */
     nativeRoots?: readonly string[];
+    /**
+     * Replace this process with `gjs` (execve) instead of supervising it as a child. A
+     * supervising parent stays resident for the app's whole lifetime — ~120 MB RSS of Node
+     * behind a desktop app, measured on an aarch64 phone — and does not forward a `kill` to
+     * the child either. After the exec, the exit code, signals and stdio are the bundle's own.
+     * What is given up is the hang watchdog, which only ever armed for unit runs. A host that
+     * cannot exec (see {@link hostExecve}) falls back to supervising.
+     */
+    exec?: boolean;
+}
+
+type Execve = (file: string, args: readonly string[], env: NodeJS.ProcessEnv) => never;
+
+/**
+ * The `execve` this host can replace itself with, or `undefined`. Node ships `process.execve`
+ * from 22.15 / 23.11 on POSIX only; GJS has none, because GLib binds no exec. Windows has no
+ * exec semantics at all (its CRT `_execv` spawns and exits, which loses the exit code).
+ */
+export function hostExecve(proc: { execve?: unknown; platform: string } = process): Execve | undefined {
+    if (proc.platform === 'win32' || typeof proc.execve !== 'function') return undefined;
+    return (proc.execve as Execve).bind(proc);
+}
+
+/**
+ * `cmd` resolved against `PATH` the way execvp(3) would. `process.execve` is execve(2): it
+ * searches nothing, so a bare `gjs` would fail with ENOENT where the spawn path finds it.
+ * POSIX spelling on every host: it only runs where {@link hostExecve} found an execve.
+ */
+export function resolveOnPath(
+    cmd: string,
+    pathVar: string | undefined,
+    isExecutable: (file: string) => boolean = isExecutableFile,
+): string | undefined {
+    if (cmd.includes('/')) return isExecutable(cmd) ? cmd : undefined;
+    for (const dir of (pathVar ?? '').split(':')) {
+        // An empty PATH entry means the current directory, as in execvp(3).
+        const candidate = posix.join(dir === '' ? '.' : dir, cmd);
+        if (isExecutable(candidate)) return posix.isAbsolute(candidate) ? candidate : posix.resolve(candidate);
+    }
+    return undefined;
+}
+
+function isExecutableFile(file: string): boolean {
+    try {
+        accessSync(file, constants.X_OK);
+        return statSync(file).isFile();
+    } catch (_e) {
+        /* absent or not executable — the next PATH entry may have it */
+        return false;
+    }
 }
 
 /**
@@ -163,8 +213,10 @@ export async function runGjsBundle(
     // REMOVES an inherited one when this spawn mints none, so two runs can never write into
     // one file — but a bundle that spawns a unit run without going through this function still
     // hands it whatever it inherited, so route such a spawn here.
+    const execve = options.exec ? hostExecve() : undefined;
     const graceMs = hangGraceMs(process.env);
-    const heartbeatDir = graceMs > 0 ? safeMkdtemp() : undefined;
+    // Under exec nothing would be left to poll the heartbeat, and nothing to remove the dir.
+    const heartbeatDir = graceMs > 0 && !execve ? safeMkdtemp() : undefined;
     const heartbeatPath = heartbeatDir ? join(heartbeatDir, 'unit.heartbeat') : undefined;
 
     const env = heartbeatEnv({ ...process.env, ...nativeEnv }, heartbeatPath);
@@ -185,6 +237,16 @@ export async function runGjsBundle(
     // stderr, so children speaking a protocol on stdout (an MCP stdio server) keep a clean one.
     const gjsCommand = ['gjs', ...gjsArgs.map((a) => (a.includes(' ') ? `"${a}"` : a))].join(' ');
     if (!options.quiet) console.error(`$ ${envPrefix ? `${envPrefix} ` : ''}${gjsCommand}`);
+
+    if (execve) {
+        const gjs = resolveOnPath('gjs', process.env.PATH);
+        if (!gjs) {
+            console.error('gjsify run: `gjs` not found on PATH.');
+            process.exitCode = 1;
+            return process.exit(1);
+        }
+        return execve(gjs, ['gjs', ...gjsArgs], env);
+    }
 
     // The CHILD's own exit code is re-raised verbatim; a spawn error (no `gjs` on PATH) has
     // none of its own and falls back to 1. Collapsing every failure to 1 lost information
