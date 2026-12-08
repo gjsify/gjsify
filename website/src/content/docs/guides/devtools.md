@@ -216,6 +216,22 @@ gjsify debug --address unix:path=/tmp/myapp.sock
 
 `--address` also accepts `unix:tmpdir=/tmp` and `nonce-tcp:host=127.0.0.1`.
 
+## 5. For an app on another machine
+
+```bash
+gjsify debug --ssh user@phone
+```
+
+The bridge runs `ssh user@phone` and relays D-Bus through the ssh channel itself. Hosts that
+set `AllowTcpForwarding no` (the postmarketOS default) therefore work, because no socket
+forwarding is involved. The host needs a relay (`systemd-stdio-bridge`, `socat` or `nc -U`),
+and the app must run there with `GJSIFY_DEVTOOLS=1`. Without `--remote-address` the bridge
+reads the address file the app published on the host. If the app listens on a fixed socket,
+start it with `GJSIFY_DEVTOOLS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/myapp-dt.sock` and pass
+`--remote-address unix:path=/run/user/1000/myapp-dt.sock`. ssh never prompts (`BatchMode`), so
+use a key or an agent; add options with `--ssh-option Port=2222`. Only `unix:path=` addresses
+can be relayed.
+
 ## 5. Debug a web app with `gjsify browse`
 
 The bundled Adwaita browser renders your web app and exposes the same control plane, so an
