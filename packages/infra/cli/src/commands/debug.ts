@@ -22,6 +22,18 @@ interface DebugCliOptions {
     globals?: string;
     out?: string;
     buildOnly: boolean;
+    ssh?: string;
+    sshOption?: string[];
+    remoteAddress?: string;
+}
+
+/** Env the bridge reads (`@gjsify/devtools-mcp` `sshTargetFromEnv`); names mirror its SSH_*_ENV. */
+export function sshEnv(args: Pick<DebugCliOptions, 'ssh' | 'sshOption' | 'remoteAddress'>): Record<string, string> {
+    if (!args.ssh) return {};
+    const env: Record<string, string> = { GJSIFY_DEVTOOLS_SSH: args.ssh };
+    if (args.sshOption?.length) env.GJSIFY_DEVTOOLS_SSH_OPTIONS = args.sshOption.join('\n');
+    if (args.remoteAddress) env.GJSIFY_DEVTOOLS_SSH_REMOTE_ADDRESS = args.remoteAddress;
+    return env;
 }
 
 interface DevtoolsConfig {
@@ -131,6 +143,22 @@ export const debugCommand: Command<unknown, DebugCliOptions> = {
                     'file the app publishes, then the session bus',
                 type: 'string',
             })
+            .option('ssh', {
+                description:
+                    'Reach the app on ANOTHER machine: relay D-Bus through `ssh <host>` (user@host or an ssh_config alias). ' +
+                    'Needs only a login shell on the host plus systemd-stdio-bridge, socat or nc there — no port forwarding',
+                type: 'string',
+            })
+            .option('ssh-option', {
+                description: 'Extra ssh -o option, repeatable (e.g. Port=2222)',
+                type: 'string',
+                array: true,
+            })
+            .option('remote-address', {
+                description:
+                    'unix:path=… address the app listens on ON THE REMOTE host (default: read the address file the app publishes there)',
+                type: 'string',
+            })
             .option('profile', {
                 description:
                     'Tool profile: generic | storybook | browser | cdp (default: auto — storybook if @gjsify/storybook is a dep, browser if @gjsify/devtools-browser is, cdp if @gjsify/devtools-cdp is, else generic)',
@@ -184,6 +212,22 @@ export const debugCommand: Command<unknown, DebugCliOptions> = {
             return process.exit(1);
         }
 
+        if ((args.remoteAddress || args.sshOption?.length) && !args.ssh) {
+            console.error('gjsify debug: --remote-address / --ssh-option need --ssh <host>');
+            return process.exit(1);
+        }
+
+        // A machine that only drives a remote app (a laptop with ssh, no app code) often has
+        // no devtools-mcp yet: say how to get it instead of failing deep inside the bundler.
+        const { resolveNpmPackage } = await import('../utils/resolve-npm-package.js');
+        if (!resolveNpmPackage('@gjsify/devtools-mcp', { cwd, bundleUrl: import.meta.url })) {
+            console.error(
+                'gjsify debug: @gjsify/devtools-mcp is not installed here. Run `gjsify install @gjsify/devtools-mcp` ' +
+                    '(or add it to devDependencies) in this project — with --ssh nothing else of the app is needed locally.',
+            );
+            return process.exit(1);
+        }
+
         const globals = args.globals ?? config.globals ?? 'auto';
         const name = pkg.name ? `${pkg.name}-devtools` : 'gjsify-devtools';
         const version = '0.8.0';
@@ -196,7 +240,7 @@ export const debugCommand: Command<unknown, DebugCliOptions> = {
         const address = args.address ?? config.address;
         writeFileSync(entryPath, generateEntry(profile, busNameBase, name, version, address));
         // stderr only — stdout is the MCP JSON-RPC channel.
-        console.error(`[gjsify debug] profile=${profile} bus=${busNameBase}${address ? ` address=${address}` : ''}`);
+        console.error(`[gjsify debug] profile=${profile} bus=${busNameBase}${address ? ` address=${address}` : ''}${args.ssh ? ` ssh=${args.ssh}` : ''}`);
 
         // In-process build (runtime-agnostic), then launch with stdio inherited
         // so the bridge's JSON-RPC stdin/stdout are the client's pipes.
@@ -207,6 +251,9 @@ export const debugCommand: Command<unknown, DebugCliOptions> = {
             console.error(`[gjsify debug] built ${outPath}`);
             return;
         }
+
+        // The bridge inherits process.env; its stdout is the MCP channel, so env is the way in.
+        Object.assign(process.env, sshEnv(args));
 
         const { runGjsBundle } = await import('../utils/run-gjs.js');
         await runGjsBundle(outPath, [], { completion: 'exit', exitOnSuccess: true });

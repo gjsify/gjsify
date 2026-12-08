@@ -25,7 +25,7 @@ gjsify upgrade [--latest|--minor|--patch|--align|--check] [--exact] [-p glob]   
 gjsify ship [linux|darwin|windows] [--target <fmt..>] [--stage] [--profile <p>]   # phase 1: assemble ONE staged payload for that OS's LAYOUT (ADR 0024)
 gjsify ship --from-stage <dir> [--expect-target <os>-<arch>]   # phase 2: pack a stage, no project needed
 gjsify flatpark [project] --out <dir>   # FlatPark package from a ship stage (ADR 0143)
-gjsify install [--immutable|--refresh-lockfile|--focus <ws…>] | gjsify dlx <pkg> | gjsify showcase <name> | gjsify storybook | gjsify debug
+gjsify install [--immutable|--refresh-lockfile|--focus <ws…>] | gjsify dlx <pkg> | gjsify showcase <name> | gjsify storybook | gjsify debug [--ssh <host>]
 gjsify link <checkout> [--packages <glob>] | gjsify unlink   # develop a consumer against a LOCAL gjsify checkout (ADR 0065)
 gjsify dev [entry] [--runtime <r>] [--script <s>]   # watch → rebuild → relaunch; the templates' `dev` script
 gjsify prune [-g] [--dry-run]              # drop installed packages this host cannot use (ADR 0025)
