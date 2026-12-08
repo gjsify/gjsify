@@ -12,7 +12,7 @@
 
 import { accessSync, constants, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
+import { dirname, join, posix, resolve } from 'node:path';
 import type { ChildProcess } from 'node:child_process';
 import { detectNativePackages, buildNativeEnv, type NativeEnv } from './detect-native-packages.js';
 import { type SpawnCompletionContract, describeExit, spawnToCompletion } from './spawn.js';
@@ -139,6 +139,7 @@ export function hostExecve(proc: { execve?: unknown; platform: string } = proces
 /**
  * `cmd` resolved against `PATH` the way execvp(3) would. `process.execve` is execve(2): it
  * searches nothing, so a bare `gjs` would fail with ENOENT where the spawn path finds it.
+ * POSIX spelling on every host: it only runs where {@link hostExecve} found an execve.
  */
 export function resolveOnPath(
     cmd: string,
@@ -146,10 +147,10 @@ export function resolveOnPath(
     isExecutable: (file: string) => boolean = isExecutableFile,
 ): string | undefined {
     if (cmd.includes('/')) return isExecutable(cmd) ? cmd : undefined;
-    for (const dir of (pathVar ?? '').split(delimiter)) {
+    for (const dir of (pathVar ?? '').split(':')) {
         // An empty PATH entry means the current directory, as in execvp(3).
-        const candidate = join(dir === '' ? '.' : dir, cmd);
-        if (isExecutable(candidate)) return isAbsolute(candidate) ? candidate : resolve(candidate);
+        const candidate = posix.join(dir === '' ? '.' : dir, cmd);
+        if (isExecutable(candidate)) return posix.isAbsolute(candidate) ? candidate : posix.resolve(candidate);
     }
     return undefined;
 }
