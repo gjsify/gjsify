@@ -147,7 +147,10 @@ while read -r name; do
 done < <(unzip -Z1 "$ZIP")
 
 # ── 2. the sidecar is metadata about the stage, never payload ────────────────
-if unzip -Z1 "$ZIP" | grep -q 'gjsify-ship-stage\.json'; then
+# A here-string, not `unzip | grep -q`: under pipefail a SIGPIPE'd unzip makes
+# the condition false, and this check would pass on an archive that fails it.
+ZIP_NAMES=$(unzip -Z1 "$ZIP")
+if grep -q 'gjsify-ship-stage\.json' <<<"$ZIP_NAMES"; then
     fail ".gjsify-ship-stage.json was packed into the archive. The sidecar describes the stage; it must never be part of it."
 fi
 
