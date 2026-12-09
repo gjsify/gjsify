@@ -74,6 +74,7 @@ export interface ShipArtifact {
 export type FormatId =
     | 'deb'
     | 'rpm'
+    | 'apk'
     | 'flatpak'
     | 'appimage'
     | 'snap'
@@ -103,7 +104,7 @@ export type FormatId =
  * it. The other direction is covered by {@link FormatDescriptor.depends} being
  * REQUIRED — a new format cannot be added without saying which side it is on.
  */
-export type DistroFormatId = Extract<FormatId, 'deb' | 'rpm'>;
+export type DistroFormatId = Extract<FormatId, 'deb' | 'rpm' | 'apk'>;
 
 /**
  * The formats that carry FILES of their own (`gjsify.ship.formats.<id>`).
@@ -124,7 +125,7 @@ export type DistroFormatId = Extract<FormatId, 'deb' | 'rpm'>;
  *
  * `Extract<…>` for {@link DistroFormatId}'s reason: it cannot outlive `FormatId`.
  */
-export type FormatFilesId = Extract<FormatId, 'deb' | 'rpm' | 'appimage'>;
+export type FormatFilesId = Extract<FormatId, 'deb' | 'rpm' | 'apk' | 'appimage'>;
 
 /** An operating system in the repo-wide `process.platform` spelling (root AGENTS.md § Runtime & platform model). */
 export type HostOs = 'linux' | 'darwin' | 'win32';

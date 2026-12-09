@@ -629,6 +629,9 @@ function readPackSettings(data: Record<string, unknown>, at: string): PackSettin
             rpm: expectArray(extraDepends.rpm ?? [], field('extraDepends.rpm')).map((entry, index) =>
                 expectString(entry, field(`extraDepends.rpm[${index}]`)),
             ),
+            apk: expectArray(extraDepends.apk ?? [], field('extraDepends.apk')).map((entry, index) =>
+                expectString(entry, field(`extraDepends.apk[${index}]`)),
+            ),
         },
         typelibPackages: Object.fromEntries(
             Object.entries(typelibPackages).map(([namespace, value]) => {
@@ -638,6 +641,10 @@ function readPackSettings(data: Record<string, unknown>, at: string): PackSettin
                     {
                         deb: expectString(row.deb, field(`typelibPackages.${namespace}.deb`)),
                         rpm: expectString(row.rpm, field(`typelibPackages.${namespace}.rpm`)),
+                        apk:
+                            row.apk === undefined
+                                ? ''
+                                : expectString(row.apk, field(`typelibPackages.${namespace}.apk`)),
                     },
                 ];
             }),

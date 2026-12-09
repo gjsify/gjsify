@@ -103,7 +103,7 @@ export const DEFAULT_NODE_FLOOR = '24';
  * reads as a two-way choice and is really "deb, or ELSE rpm's name", and a third
  * format silently inheriting rpm's spelling has happened here before, at exit 0.
  */
-const NODE_PACKAGE: Record<DistroFormatId, string> = { deb: 'nodejs', rpm: 'nodejs(engine)' };
+const NODE_PACKAGE: Record<DistroFormatId, string> = { deb: 'nodejs', rpm: 'nodejs(engine)', apk: 'nodejs' };
 
 /**
  * The package providing `glib-compile-schemas`, per format.
@@ -113,7 +113,7 @@ const NODE_PACKAGE: Record<DistroFormatId, string> = { deb: 'nodejs', rpm: 'node
  * format, `dmg` got `glib2`, at exit 0, in the `Depends:` of a package that has
  * no such thing. Adding a `DistroFormatId` now fails to build here instead.
  */
-const SCHEMA_COMPILER_PACKAGE: Record<DistroFormatId, string> = { deb: 'libglib2.0-bin', rpm: 'glib2' };
+const SCHEMA_COMPILER_PACKAGE: Record<DistroFormatId, string> = { deb: 'libglib2.0-bin', rpm: 'glib2', apk: 'glib' };
 
 /** Debian's `gjs` versions per suite, as measured 2026-08-15 — see {@link warnAboutGjsFloor}. */
 const DEBIAN_GJS = 'trixie ships 1.82.3 and forky 1.88.1; 1.84 and 1.86 were skipped';
@@ -132,7 +132,7 @@ const DEBIAN_GJS = 'trixie ships 1.82.3 and forky 1.88.1; 1.84 and 1.86 were ski
  * someone decides. `rpm` is false because Fedora ships a current GJS, which is a
  * measured fact about Fedora, not a default.
  */
-const GJS_FLOOR_IS_DEBIAN_NEWS: Record<DistroFormatId, boolean> = { deb: true, rpm: false };
+const GJS_FLOOR_IS_DEBIAN_NEWS: Record<DistroFormatId, boolean> = { deb: true, rpm: false, apk: false };
 
 export function warnAboutGjsFloor(format: DistroFormatId, floor: string): string[] {
     if (!GJS_FLOOR_IS_DEBIAN_NEWS[format]) return [];
@@ -168,7 +168,7 @@ const DEBIAN_NODE = 'trixie ships 20, forky 24; Ubuntu 24.04 LTS ships 18 and 26
  * quiet" for every format that will ever exist, including ones nobody has
  * checked a distribution for.
  */
-const NODE_FLOOR_IS_DEBIAN_NEWS: Record<DistroFormatId, boolean> = { deb: true, rpm: false };
+const NODE_FLOOR_IS_DEBIAN_NEWS: Record<DistroFormatId, boolean> = { deb: true, rpm: false, apk: false };
 
 /**
  * Warn when the Node floor cannot be satisfied by a released Debian or Ubuntu.
@@ -214,32 +214,33 @@ function compareVersions(a: string, b: string): number {
  */
 const TYPELIB_PACKAGES: Record<string, Record<DistroFormatId, string>> = {
     // GLib stack — one package each side covers all four namespaces.
-    'GLib-2.0': { deb: 'gir1.2-glib-2.0', rpm: 'glib2' },
-    'GObject-2.0': { deb: 'gir1.2-glib-2.0', rpm: 'glib2' },
-    'Gio-2.0': { deb: 'gir1.2-glib-2.0', rpm: 'glib2' },
-    'GioUnix-2.0': { deb: 'gir1.2-glib-2.0', rpm: 'glib2' },
-    'GModule-2.0': { deb: 'gir1.2-glib-2.0', rpm: 'glib2' },
+    'GLib-2.0': { deb: 'gir1.2-glib-2.0', rpm: 'glib2', apk: 'glib' },
+    'GObject-2.0': { deb: 'gir1.2-glib-2.0', rpm: 'glib2', apk: 'glib' },
+    'Gio-2.0': { deb: 'gir1.2-glib-2.0', rpm: 'glib2', apk: 'glib' },
+    'GioUnix-2.0': { deb: 'gir1.2-glib-2.0', rpm: 'glib2', apk: 'glib' },
+    'GModule-2.0': { deb: 'gir1.2-glib-2.0', rpm: 'glib2', apk: 'glib' },
     // GTK4 — Gdk/Gsk/Gtk all live in the same shared object.
-    'Gtk-4.0': { deb: 'gir1.2-gtk-4.0', rpm: 'gtk4' },
-    'Gdk-4.0': { deb: 'gir1.2-gtk-4.0', rpm: 'gtk4' },
-    'Gsk-4.0': { deb: 'gir1.2-gtk-4.0', rpm: 'gtk4' },
-    'Adw-1': { deb: 'gir1.2-adw-1', rpm: 'libadwaita' },
-    'GdkPixbuf-2.0': { deb: 'gir1.2-gdkpixbuf-2.0', rpm: 'gdk-pixbuf2' },
-    'Pango-1.0': { deb: 'gir1.2-pango-1.0', rpm: 'pango' },
-    'PangoCairo-1.0': { deb: 'gir1.2-pango-1.0', rpm: 'pango' },
-    'Graphene-1.0': { deb: 'gir1.2-graphene-1.0', rpm: 'graphene' },
+    'Gtk-4.0': { deb: 'gir1.2-gtk-4.0', rpm: 'gtk4', apk: 'gtk4.0' },
+    'Gdk-4.0': { deb: 'gir1.2-gtk-4.0', rpm: 'gtk4', apk: 'gtk4.0' },
+    'Gsk-4.0': { deb: 'gir1.2-gtk-4.0', rpm: 'gtk4', apk: 'gtk4.0' },
+    'Adw-1': { deb: 'gir1.2-adw-1', rpm: 'libadwaita', apk: 'libadwaita' },
+    'GdkPixbuf-2.0': { deb: 'gir1.2-gdkpixbuf-2.0', rpm: 'gdk-pixbuf2', apk: 'gdk-pixbuf' },
+    'Pango-1.0': { deb: 'gir1.2-pango-1.0', rpm: 'pango', apk: 'pango' },
+    'PangoCairo-1.0': { deb: 'gir1.2-pango-1.0', rpm: 'pango', apk: 'pango' },
+    'Graphene-1.0': { deb: 'gir1.2-graphene-1.0', rpm: 'graphene', apk: 'graphene' },
     // cairo's typelib is packaged with gobject-introspection on Fedora and in
     // the catch-all gir1.2-freedesktop on Debian.
-    'cairo-1.0': { deb: 'gir1.2-freedesktop', rpm: 'gobject-introspection' },
-    'GtkSource-5': { deb: 'gir1.2-gtksource-5', rpm: 'gtksourceview5' },
-    'WebKit-6.0': { deb: 'gir1.2-webkit-6.0', rpm: 'webkitgtk6.0' },
-    'Soup-3.0': { deb: 'gir1.2-soup-3.0', rpm: 'libsoup3' },
-    'Json-1.0': { deb: 'gir1.2-json-1.0', rpm: 'json-glib' },
-    'Gst-1.0': { deb: 'gir1.2-gstreamer-1.0', rpm: 'gstreamer1' },
-    'Secret-1': { deb: 'gir1.2-secret-1', rpm: 'libsecret' },
-    'Notify-0.7': { deb: 'gir1.2-notify-0.7', rpm: 'libnotify' },
-    'Vte-3.91': { deb: 'gir1.2-vte-3.91', rpm: 'vte291-gtk4' },
-    'Manette-0.2': { deb: 'gir1.2-manette-0.2', rpm: 'libmanette' },
+    'cairo-1.0': { deb: 'gir1.2-freedesktop', rpm: 'gobject-introspection', apk: 'gobject-introspection' },
+    'GtkSource-5': { deb: 'gir1.2-gtksource-5', rpm: 'gtksourceview5', apk: 'gtksourceview5' },
+    'WebKit-6.0': { deb: 'gir1.2-webkit-6.0', rpm: 'webkitgtk6.0', apk: 'webkit2gtk-6.0' },
+    'Soup-3.0': { deb: 'gir1.2-soup-3.0', rpm: 'libsoup3', apk: 'libsoup3' },
+    'Json-1.0': { deb: 'gir1.2-json-1.0', rpm: 'json-glib', apk: 'json-glib' },
+    'Gst-1.0': { deb: 'gir1.2-gstreamer-1.0', rpm: 'gstreamer1', apk: 'gstreamer' },
+    'GstApp-1.0': { deb: 'gir1.2-gst-plugins-base-1.0', rpm: 'gstreamer1-plugins-base', apk: 'gst-plugins-base' },
+    'Secret-1': { deb: 'gir1.2-secret-1', rpm: 'libsecret', apk: 'libsecret' },
+    'Notify-0.7': { deb: 'gir1.2-notify-0.7', rpm: 'libnotify', apk: 'libnotify' },
+    'Vte-3.91': { deb: 'gir1.2-vte-3.91', rpm: 'vte291-gtk4', apk: 'vte3-gtk4' },
+    'Manette-0.2': { deb: 'gir1.2-manette-0.2', rpm: 'libmanette', apk: 'libmanette' },
 };
 
 export interface DependsInputs {
@@ -402,7 +403,9 @@ export function deriveDepends(format: DistroFormatId, inputs: DependsInputs): De
 
     for (const namespace of hostProvidedNamespaces(inputs.namespaces, inputs.bundledTypelibs)) {
         const entry = lookupTypelib(namespace, inputs.typelibPackages);
-        if (entry === undefined) {
+        // A project row written before `apk` existed carries an empty apk name: that is an
+        // unmapped namespace for this format, not a package called "".
+        if (entry === undefined || entry[format] === '') {
             (optional.has(namespace) ? unmappedOptional : unmapped).push(namespace);
             continue;
         }
@@ -419,7 +422,7 @@ export function deriveDepends(format: DistroFormatId, inputs: DependsInputs): De
                 "An undeclared runtime dependency does not fail here — it fails on a user's machine after the " +
                 'download. Fill the gap in package.json:\n' +
                 `  "gjsify": { "ship": { "typelibPackages": { ${JSON.stringify(unmapped[0])}: ` +
-                '{ "deb": "gir1.2-…", "rpm": "…" } } } }\n' +
+                '{ "deb": "gir1.2-…", "rpm": "…", "apk": "…" } } } }\n' +
                 'and please contribute the mapping back to `utils/ship/depends.ts` so the next project does not ' +
                 'have to. (`gjsify.ship.depends.<format>` is for dependencies that are not typelibs at all — it ' +
                 'appends, and deliberately does not silence this.)',

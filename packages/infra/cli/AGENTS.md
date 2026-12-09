@@ -83,7 +83,7 @@ a body may legitimately block, and the report names the variable for the reader 
 `eu-stack` is `elfutils`, which `.docker/ci-fedora.Dockerfile` installs for this and no macOS or
 Windows runner has — a missing backtrace is reported as missing, never silently left out.
 
-**`gjsify ship` writes `.deb` and `.rpm` ITSELF** — no `dpkg-deb`, no `rpmbuild`, no vendored
+**`gjsify ship` writes `.deb`/`.rpm`/`.apk` ITSELF** — no `dpkg-deb`, no `rpmbuild`, no vendored
 packer, because the packer has to run under GJS, offline, and on a Fedora CI image where
 `dpkg-deb` does not exist. What that bought, and the defect `rpm`-as-an-independent-oracle caught
 on the first artifact: [ADR 0024](../../../docs/adr/0024-ship-installable-artifacts.md) §

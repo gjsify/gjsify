@@ -64,7 +64,7 @@ function packSettings(overrides: Partial<PackSettings> = {}): PackSettings {
         license: 'MIT',
         section: 'utils',
         group: 'Applications/System',
-        extraDepends: { deb: [], rpm: [] },
+        extraDepends: { deb: [], rpm: [], apk: [] },
         typelibPackages: {},
         app: 'node' as const,
         minGjsVersion: '1.86',

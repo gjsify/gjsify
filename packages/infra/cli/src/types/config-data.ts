@@ -643,7 +643,7 @@ export interface ConfigDataShip extends AppMetadata {
      * `gi://` imports — the escape hatch for a namespace the table does not
      * know, and for anything that is not a typelib at all.
      */
-    depends?: { deb?: string[]; rpm?: string[] };
+    depends?: { deb?: string[]; rpm?: string[]; apk?: string[] };
     /**
      * GI namespace → the package that ships its typelib, filling gaps in the
      * built-in table (`Nautilus-3.0`, a namespace from a private library, …).
@@ -653,7 +653,7 @@ export interface ConfigDataShip extends AppMetadata {
      * is for dependencies that are not typelibs at all and deliberately does
      * not silence the unmapped-namespace failure.
      */
-    typelibPackages?: Record<string, { deb: string; rpm: string }>;
+    typelibPackages?: Record<string, { deb: string; rpm: string; apk?: string }>;
     /**
      * Directories whose `*.typelib` and `lib*.so*` the package CARRIES ITSELF, e.g.
      * `["../node_modules/@gjsify/webgl-linux-x64/prebuilds/linux-x64"]`.

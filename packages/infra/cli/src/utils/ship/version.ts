@@ -71,3 +71,37 @@ export function assertRelease(release: string): string {
     }
     return release;
 }
+
+const APK_PRE_SUFFIXES = ['alpha', 'beta', 'pre', 'rc'];
+
+/**
+ * The package version in apk's grammar.
+ *
+ * apk orders `1.0_rc1` before `1.0` — the same intent as dpkg/rpm's `~` — but spells it with a
+ * closed suffix set (`_alpha`, `_beta`, `_pre`, `_rc`) and has no `~`. A prerelease outside that
+ * set cannot be ordered correctly, so it is refused instead of becoming a package that upgrades
+ * to nothing.
+ */
+export function apkVersion(version: string): string {
+    const tilde = version.indexOf('~');
+    if (tilde === -1) return version;
+    const match = /^([A-Za-z]+)\.?(\d*)$/.exec(version.slice(tilde + 1));
+    if (!match || !APK_PRE_SUFFIXES.includes(match[1] as string)) {
+        throw new Error(
+            `gjsify ship: the prerelease of "${version}" has no apk spelling — apk only knows ` +
+                `${APK_PRE_SUFFIXES.map((s) => `_${s}`).join(', ')}. Set \`gjsify.ship.version\` to pin one.`,
+        );
+    }
+    return `${version.slice(0, tilde)}_${match[1]}${match[2]}`;
+}
+
+/** apk's `-r<N>` revision: numeric only, unlike dpkg's and rpm's free-form release. */
+export function apkRelease(release: string): string {
+    if (!/^\d+$/.test(release)) {
+        throw new Error(
+            `gjsify ship: "${release}" is not a usable apk revision — apk writes it as \`-r<N>\` and N is a ` +
+                'number. Set `gjsify.ship.release` to a plain integer to build an `.apk`.',
+        );
+    }
+    return release;
+}
