@@ -119,6 +119,7 @@ export function discoverPayload(input: DiscoverInput): DiscoveredPayload {
             projectDir,
             resolveBundledTypelibs(ship.bundledTypelibs, input.layoutOs, input.layoutArch),
         ),
+        ...discoverExtraFiles(projectDir, ship.extraFiles, input.layoutOs, input.layoutArch),
         formatFiles: discoverFormatFiles(projectDir, ship, input.layoutOs),
         localeFiles,
         fontFiles: discoverFonts(projectDir, ship.fonts),
@@ -156,6 +157,61 @@ function discoverFormatFiles(
         };
     }
     return out;
+}
+
+/**
+ * `gjsify.ship.extraFiles`, resolved for ONE layout.
+ *
+ * String values are the plain destination → source entries; object values are per-target tables
+ * keyed `<os>` / `<os>-<arch>`, read only when they match the layout (same keys, same refusal of
+ * an unknown one as {@link resolveBundledTypelibs}). A source directory expands to its files with
+ * their relative paths kept, and a source with an executable bit is reported in `extraExecutables`
+ * so the planner — which never touches the filesystem — can stage it 0755.
+ */
+export function discoverExtraFiles(
+    projectDir: string,
+    declared: ConfigDataShip['extraFiles'],
+    layoutOs: HostOs | undefined,
+    layoutArch?: string,
+): { extraFiles: Record<string, string>; extraExecutables: string[] } {
+    const extraFiles: Record<string, string> = {};
+    const extraExecutables: string[] = [];
+    const add = (dest: string, source: string): void => {
+        const abs = resolve(projectDir, source);
+        if (!existsSync(abs)) {
+            throw new Error(
+                `gjsify ship: \`gjsify.ship.extraFiles\` names ${source}, which does not exist. ` +
+                    'A missing source means the package would install without a file it promises.',
+            );
+        }
+        const stage = (to: string, from: string): void => {
+            extraFiles[to] = from;
+            if ((statSync(from).mode & 0o111) !== 0) extraExecutables.push(to);
+        };
+        if (statSync(abs).isDirectory()) {
+            for (const rel of listFilesRecursive(abs)) stage(posix.join(dest, rel), join(abs, rel));
+        } else {
+            stage(dest, abs);
+        }
+    };
+    const known = ['linux', 'darwin', 'win32'];
+    for (const [key, value] of Object.entries(declared ?? {})) {
+        if (typeof value === 'string') {
+            add(key, value);
+            continue;
+        }
+        const [os, arch, ...rest] = key.split('-');
+        if (!known.includes(os) || (arch !== undefined && (rest.length > 0 || !TYPELIB_ARCHES.includes(arch)))) {
+            throw new Error(
+                `gjsify ship: \`gjsify.ship.extraFiles.${key}\` is a per-target table, so its key must be ` +
+                    `\`<os>\` or \`<os>-<arch>\` (os one of ${known.join(', ')}; the \`process.platform\` / ` +
+                    '`process.arch` spelling).',
+            );
+        }
+        if (os !== layoutOs || (arch !== undefined && arch !== layoutArch)) continue;
+        for (const [dest, source] of Object.entries(value)) add(dest, source);
+    }
+    return { extraFiles, extraExecutables: [...new Set(extraExecutables)] };
 }
 
 /** `process.arch` spellings a `bundledTypelibs` key may name after the OS (`linux-arm64`). */

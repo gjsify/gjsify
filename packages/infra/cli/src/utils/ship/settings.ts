@@ -43,6 +43,13 @@ export interface ShipPackageManifest {
 
 /** Paths the caller has already found on disk. */
 export interface DiscoveredPayload {
+    /**
+     * `gjsify.ship.extraFiles` resolved for THIS layout: `<dest>` → absolute source file, with every
+     * directory source expanded to its files and every per-target table reduced to its matching keys.
+     */
+    extraFiles: Record<string, string>;
+    /** The `extraFiles` destinations whose source carries an executable bit; staged 0755. */
+    extraExecutables: string[];
     /** Absolute path to the built bundle. */
     bundlePath: string;
     /** Absolute path to the directory staged into `lib/<binaryName>/`. */
@@ -392,7 +399,8 @@ export function resolveShipSettings(input: SettingsInput): ResolvedSettings {
         formatFiles: discovered.formatFiles,
         localeFiles: discovered.localeFiles,
         fontFiles: discovered.fontFiles,
-        extraFiles: ship.extraFiles ?? {},
+        extraFiles: discovered.extraFiles,
+        extraExecutables: discovered.extraExecutables,
         execArgs: ship.execArgs ?? [],
         desktopExecArgs: ship.desktopExecArgs ?? [],
         executables: resolveShipExecutables({

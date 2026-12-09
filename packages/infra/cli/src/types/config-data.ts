@@ -755,8 +755,20 @@ export interface ConfigDataShip extends AppMetadata {
      * exists to prevent. Ship the desktop face.
      */
     fonts?: string;
-    /** Extra payload entries: prefix-relative destination → project-relative source. */
-    extraFiles?: Record<string, string>;
+    /**
+     * Extra payload entries: prefix-relative destination → project-relative source.
+     *
+     * A source DIRECTORY is staged as a tree: the destination is the directory it lands in and
+     * every file keeps its relative path (a helper's `espeak-ng-data/lang/gmw/de` data tree, say).
+     * A file whose source has an executable bit is staged 0755 — a helper binary shipped by an npm
+     * prebuild keeps the bit it was published with.
+     *
+     * A value that is an object instead of a string is a per-target table: the key is `<os>` or
+     * `<os>-<arch>` (`process.platform` / `process.arch` spelling) and the value is its own
+     * destination → source map, staged only for that layout. A prebuild is per-architecture, so a
+     * helper for `linux-arm64` must not land in the x64 package.
+     */
+    extraFiles?: Record<string, string | Record<string, string>>;
     /** Arguments the launcher appends before the user's own. */
     execArgs?: string[];
     /**

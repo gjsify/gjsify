@@ -65,6 +65,7 @@ function settings(overrides: Partial<ShipSettings> = {}): ShipSettings {
         localeFiles: [],
         fontFiles: [],
         extraFiles: {},
+        extraExecutables: [],
         execArgs: [],
         desktopExecArgs: [],
         executables: [],

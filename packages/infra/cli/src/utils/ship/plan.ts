@@ -143,8 +143,13 @@ export function planStage(settings: ShipSettings, inputs: StageInputs): StagedFi
 
     for (const font of planFonts(settings)) files.push(font);
 
+    const executable = new Set(settings.extraExecutables);
     for (const [dest, source] of Object.entries(settings.extraFiles)) {
-        files.push({ path: assertInsidePrefix(dest), mode: 0o644, source: { kind: 'file', path: source } });
+        files.push({
+            path: assertInsidePrefix(dest),
+            mode: executable.has(dest) || isExecutableAsset(dest) ? 0o755 : 0o644,
+            source: { kind: 'file', path: source },
+        });
     }
 
     return normalise(files);
