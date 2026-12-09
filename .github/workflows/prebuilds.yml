@@ -125,6 +125,11 @@ on:
       - 'packages/web/spiel-native/subprojects/libspiel.wrap'
       - 'packages/web/spiel-native/subprojects/libspeechprovider.wrap'
       - 'packages/web/spiel-native/meson.build'
+      # `src/ts/**` does not exist: the package ships no JavaScript. The wrap pins the
+      # Priel revision, so bumping it changes the bytes without touching another file here.
+      - 'packages/framework/priel-native/test/**'
+      - 'packages/framework/priel-native/subprojects/priel.wrap'
+      - 'packages/framework/priel-native/meson.build'
       # `src/ts/**` is left out for the same reason as spiel-native's. The wrap
       # IS listed: it pins the sherpa-onnx revision, so bumping it changes every
       # byte of a 26.5 MiB artifact without touching another file here, and this
@@ -253,6 +258,11 @@ on:
       - 'packages/web/spiel-native/subprojects/libspiel.wrap'
       - 'packages/web/spiel-native/subprojects/libspeechprovider.wrap'
       - 'packages/web/spiel-native/meson.build'
+      # `src/ts/**` does not exist: the package ships no JavaScript. The wrap pins the
+      # Priel revision, so bumping it changes the bytes without touching another file here.
+      - 'packages/framework/priel-native/test/**'
+      - 'packages/framework/priel-native/subprojects/priel.wrap'
+      - 'packages/framework/priel-native/meson.build'
       # `src/ts/**` is left out for the same reason as spiel-native's. The wrap
       # IS listed: it pins the sherpa-onnx revision, so bumping it changes every
       # byte of a 26.5 MiB artifact without touching another file here, and this
@@ -1024,7 +1034,7 @@ jobs:
           PREBUILD_TARGET: linux-${{ matrix.arch }}
           PREBUILD_REPORT: ${{ needs.changes.outputs.report }}
         run: |
-          PREBUILD_REPORT=$(node -e 'const r = JSON.parse(process.env.PREBUILD_REPORT); process.stdout.write(JSON.stringify(r.map((e) => e.key === "sherpa-native" || e.key === "sherpa-tts" ? { ...e, build: false, why: "built in " + e.key + "-prebuild" } : e)))')
+          PREBUILD_REPORT=$(node -e 'const r = JSON.parse(process.env.PREBUILD_REPORT); process.stdout.write(JSON.stringify(r.map((e) => e.key === "sherpa-native" || e.key === "sherpa-tts" || e.key === "priel-native" ? { ...e, build: false, why: "built in " + e.key + "-prebuild" } : e)))')
           export PREBUILD_REPORT
           node scripts/check-staged-prebuild-libc.mjs
 
@@ -1326,7 +1336,7 @@ jobs:
           PREBUILD_TARGET: linux-${{ matrix.arch }}
           PREBUILD_REPORT: ${{ needs.changes.outputs.report }}
         run: |
-          PREBUILD_REPORT=$(node -e 'const r = JSON.parse(process.env.PREBUILD_REPORT); process.stdout.write(JSON.stringify(r.map((e) => e.key === "sherpa-native" || e.key === "sherpa-tts" ? { ...e, build: false, why: "built in " + e.key + "-prebuild" } : e)))')
+          PREBUILD_REPORT=$(node -e 'const r = JSON.parse(process.env.PREBUILD_REPORT); process.stdout.write(JSON.stringify(r.map((e) => e.key === "sherpa-native" || e.key === "sherpa-tts" || e.key === "priel-native" ? { ...e, build: false, why: "built in " + e.key + "-prebuild" } : e)))')
           export PREBUILD_REPORT
           node scripts/check-staged-prebuild-libc.mjs
 
@@ -4152,6 +4162,103 @@ jobs:
           node scripts/check-staged-prebuild-libc.mjs
 
   # ----------------------------------------------------------------
+  # @gjsify/priel-native (GjsifyPriel) — libpriel + Priel-0.typelib
+  #
+  # Its own job because Priel needs GTK >= 4.22 and libadwaita >= 1.9, and
+  # `fedora:43` ships 4.20 / 1.8: `fedora:44` (gtk4 4.22.5, libadwaita 1.9.4) is the
+  # oldest image that builds it. The glibc floor of the bytes is the image's, and
+  # the `include:` rows are what `parseCiPlatforms()` credits `gjsify.platforms` with.
+  # ----------------------------------------------------------------
+  priel-native-prebuild:
+    name: Build prebuilds (linux-${{ matrix.arch }}) [priel-native]
+    needs: [changes]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    container:
+      image: fedora:44
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+
+    steps:
+      # No `if:`: the glibc gate at the end runs on a skipped leg too, and it is a node script.
+      - name: Install node
+        run: >
+          dnf install -y --setopt=install_weak_deps=False --disablerepo=fedora-cisco-openh264
+          nodejs
+
+      # gtk4 (the runtime) carries `gtk4-broadwayd`, the display the widget test shows
+      # its window on; no compositor is needed.
+      - name: Install the meson toolchain and GTK/libadwaita
+        if: ${{ !contains(needs.changes.outputs.skip, '"priel-native"') }}
+        run: >
+          dnf install -y --setopt=install_weak_deps=False --disablerepo=fedora-cisco-openh264
+          git tar xz findutils
+          meson gcc pkgconf gettext binutils
+          glib2-devel gobject-introspection-devel gtk4-devel libadwaita-devel
+          gjs python3 adwaita-sans-fonts
+
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      # `meson setup` clones the pinned Priel revision, so this step needs the network.
+      - name: Build @gjsify/priel-native (libpriel + typelib)
+        if: ${{ !contains(needs.changes.outputs.skip, '"priel-native"') }}
+        working-directory: packages/framework/priel-native
+        run: |
+          meson setup build .
+          meson compile -C build
+
+      # `elf-deps` and `load-typelib-gjs` need no display. `widget-gjs` is THE GATE: it
+      # shows Priel widgets and measures that they were mapped and allocated, so it
+      # runs on a private Broadway display, and GJSIFY_PRIEL_REQUIRE_DISPLAY=1 turns
+      # "no display" from a skip into a failure.
+      - name: Test @gjsify/priel-native (elf-deps, load-typelib, widget under Broadway)
+        if: ${{ !contains(needs.changes.outputs.skip, '"priel-native"') }}
+        working-directory: packages/framework/priel-native
+        env:
+          GDK_BACKEND: broadway
+          BROADWAY_DISPLAY: ":5"
+          GJSIFY_PRIEL_REQUIRE_DISPLAY: "1"
+          XDG_RUNTIME_DIR: /tmp/priel-runtime
+        run: |
+          mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
+          gtk4-broadwayd :5 >/tmp/broadwayd.log 2>&1 &
+          sleep 1
+          meson test -C build --print-errorlogs
+
+      - name: Collect @gjsify/priel-native prebuilds
+        if: ${{ !contains(needs.changes.outputs.skip, '"priel-native"') }}
+        working-directory: packages/framework/priel-native
+        run: |
+          node ../../../scripts/stage-prebuild.mjs . --scratch
+          ls -l prebuilds/linux-*/
+
+      - name: Upload @gjsify/priel-native prebuilds artifact
+        if: ${{ !contains(needs.changes.outputs.skip, '"priel-native"') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: priel-native-prebuilds-linux-${{ matrix.arch }}
+          path: packages/framework/priel-native/prebuilds/linux-${{ matrix.arch }}/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Gate on the glibc floor of what this leg just built
+        env:
+          PREBUILD_TARGET: linux-${{ matrix.arch }}
+          PREBUILD_REPORT: ${{ needs.changes.outputs.report }}
+        run: |
+          PREBUILD_REPORT=$(node -e 'const r = JSON.parse(process.env.PREBUILD_REPORT); process.stdout.write(JSON.stringify(r.filter((e) => e.dir === "packages/framework/priel-native")))')
+          export PREBUILD_REPORT
+          node scripts/check-staged-prebuild-libc.mjs
+
+  # ----------------------------------------------------------------
   # @gjsify/sherpa-tts — the GPL-3.0-or-later speech-synthesis helper PROCESS
   #
   # Not a GI bridge and not built with meson: `build.sh` compiles one C file
@@ -4565,7 +4672,7 @@ jobs:
     # and leaving it out of this list would mean a leg that builds a prebuild
     # every run and hands it to nobody. It satisfies the corollary above: every
     # step of it is gated individually, so it never skips as a whole job.
-    needs: [changes, build-prebuilds, build-prebuilds-qemu, build-prebuilds-macos, build-prebuilds-musl, build-prebuilds-win32, build-prebuilds-win32-webview2, build-prebuilds-win32-gamepad, sherpa-native-prebuild, sherpa-tts-prebuild]
+    needs: [changes, build-prebuilds, build-prebuilds-qemu, build-prebuilds-macos, build-prebuilds-musl, build-prebuilds-win32, build-prebuilds-win32-webview2, build-prebuilds-win32-gamepad, sherpa-native-prebuild, priel-native-prebuild, sherpa-tts-prebuild]
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     permissions:
@@ -4734,6 +4841,21 @@ jobs:
         with:
           name: sherpa-native-prebuilds-linux-arm64
           path: packages/web/sherpa-native-linux-arm64/prebuilds/linux-arm64/
+
+      # -------- @gjsify/priel-native (linux only; built by its own leg) --------
+      - name: Download priel-native x64 prebuilds
+        if: ${{ !contains(needs.changes.outputs.skip, '"priel-native"') }}
+        uses: actions/download-artifact@v8
+        with:
+          name: priel-native-prebuilds-linux-x64
+          path: packages/framework/priel-native-linux-x64/prebuilds/linux-x64/
+
+      - name: Download priel-native arm64 prebuilds
+        if: ${{ !contains(needs.changes.outputs.skip, '"priel-native"') }}
+        uses: actions/download-artifact@v8
+        with:
+          name: priel-native-prebuilds-linux-arm64
+          path: packages/framework/priel-native-linux-arm64/prebuilds/linux-arm64/
 
       - name: Download sherpa-tts x64 prebuilds
         if: ${{ !contains(needs.changes.outputs.skip, '"sherpa-tts"') }}
@@ -5678,6 +5800,7 @@ jobs:
       - gamepad-native-gir-linux
       - build-prebuilds-win32-gamepad
       - sherpa-native-prebuild
+      - priel-native-prebuild
       - sherpa-tts-prebuild
       - build-prebuilds-musl
       - check-committed-musl

@@ -1,0 +1,4 @@
+# meson wrap checkout, fetched from the revision pinned in subprojects/priel.wrap
+/subprojects/priel/
+/subprojects/packagecache/
+/subprojects/.wraplock
