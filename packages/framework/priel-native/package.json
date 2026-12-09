@@ -1,0 +1,68 @@
+{
+    "name": "@gjsify/priel-native",
+    "version": "0.64.67",
+    "description": "libpriel, JumpLink's touch-first Adwaita widget library, built as one relocatable shared library plus its typelib so `gi://Priel?version=0` can be imported without a system libpriel. Contains no JavaScript; the prebuilt library and typelib arrive through per-target optionalDependencies.",
+    "type": "module",
+    "files": [
+        "meson.build",
+        "subprojects",
+        "test"
+    ],
+    "gjsify": {
+        "platforms": [
+            "linux-x64",
+            "linux-arm64"
+        ],
+        "runtimes": {
+            "gjs": "polyfill",
+            "node": "none",
+            "browser": "none",
+            "nativescript": "none"
+        },
+        "os": {
+            "linux": "partial",
+            "darwin": "none",
+            "win32": "none"
+        },
+        "osNotes": {
+            "linux": "Builds for linux-x64 and linux-arm64 against the host GTK 4.22+ and libadwaita 1.9+; the prebuild is one `.so` with no RUNPATH, and `gi://Priel` loads from the staged directory. The widget test needs a display (run under a headless compositor).",
+            "darwin": "Not built here: Priel itself builds on macOS, but GTK and libadwaita come from the app's own runtime closure there.",
+            "win32": "Not built."
+        },
+        "prebuildLicense": "MIT AND LGPL-2.1-or-later",
+        "tier": 3
+    },
+    "scripts": {
+        "clear": "gjsify clear build",
+        "check": "echo 'no TypeScript in this package'",
+        "init:meson": "meson setup build .",
+        "init:meson:wipe": "gjsify run init:meson --wipe",
+        "build": "echo 'native only — see build:prebuilds'",
+        "build:meson": "gjsify run init:meson && meson compile -C build",
+        "build:prebuilds": "gjsify run build:meson && node ../../../scripts/stage-prebuild.mjs .",
+        "test": "echo 'native only — see test:meson'",
+        "test:meson": "meson test -C build --print-errorlogs"
+    },
+    "keywords": [
+        "gjs",
+        "gtk",
+        "adwaita",
+        "priel",
+        "touch",
+        "linux"
+    ],
+    "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/gjsify/gjsify.git",
+        "directory": "packages/framework/priel-native"
+    },
+    "bugs": {
+        "url": "https://github.com/gjsify/gjsify/issues"
+    },
+    "homepage": "https://github.com/gjsify/gjsify/tree/main/packages/framework/priel-native#readme",
+    "optionalDependencies": {
+        "@gjsify/priel-native-linux-arm64": "workspace:*",
+        "@gjsify/priel-native-linux-x64": "workspace:*"
+    }
+}

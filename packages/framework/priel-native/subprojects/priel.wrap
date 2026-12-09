@@ -1,0 +1,8 @@
+# Priel — touch-first Adwaita widgets (LGPL-2.1-or-later, github.com/JumpLink/priel).
+# Pinned to a commit, not a tag: the only tag is a demo tag (v0.0.1-demo.1). Bumping it:
+# change `revision`, rebuild, re-run `meson test -C build`, re-measure README.md § Size.
+# No `depth`: a shallow clone can only fetch a commit the server offers as a tip.
+[wrap-git]
+directory = priel
+url = https://github.com/JumpLink/priel.git
+revision = 9ef341485165a4d9c0337dff39db13d5ad2614e4

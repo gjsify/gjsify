@@ -79,8 +79,8 @@ export const pillarCoverage: readonly PillarCoverage[] = [
     },
     {
         category: 'Framework',
-        total: 27,
-        full: 21,
+        total: 28,
+        full: 22,
         partial: 6,
         stub: 0,
     },
