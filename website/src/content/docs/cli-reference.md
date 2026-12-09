@@ -1582,6 +1582,7 @@ ship/out/              the artifacts
 |---|---|---|---|---|
 | `deb` | linux | yes | any host | nothing |
 | `rpm` | linux | yes | any host | nothing |
+| `apk` | linux | no | linux | nothing |
 | `flatpak` | linux | no | linux | `flatpak-builder`, `flatpak` |
 | `appimage` | linux | no | linux | `appimagetool`, `glib-compile-schemas` |
 | `snap` | linux | no | linux | `snapcraft` |
