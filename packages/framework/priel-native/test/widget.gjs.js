@@ -8,11 +8,12 @@ import GLib from 'gi://GLib?version=2.0';
 import Gtk from 'gi://Gtk?version=4.0';
 import Adw from 'gi://Adw?version=1';
 import Priel from 'gi://Priel?version=0';
+import system from 'system';
 
 if (!Gtk.init_check()) {
     console.log('widget: no display');
     if (GLib.getenv('GJSIFY_PRIEL_REQUIRE_DISPLAY') === '1') throw new Error('FAIL: no display, and one is required');
-    imports.system.exit(77);
+    system.exit(77);
 }
 Adw.init();
 
