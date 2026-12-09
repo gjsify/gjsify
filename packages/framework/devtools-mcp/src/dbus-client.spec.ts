@@ -248,4 +248,37 @@ export default async () => {
             expect(sessionBusConsulted).toBe(false);
         });
     });
+
+    await describe('GJSIFY_DEVTOOLS_DENY', async () => {
+        /** The constructor's error message with `deny` set, or '' if it did not throw. */
+        function messageWithDeny(deny: string, appId: string, instance?: string): string {
+            return withoutEnv([...BUS_ENV, 'GJSIFY_DEVTOOLS_DENY'], () => {
+                GLib.setenv('GJSIFY_DEVTOOLS_DENY', deny, true);
+                try {
+                    new DbusDevtoolsClient(appId, { instance });
+                    return '';
+                } catch (error) {
+                    return error instanceof Error ? error.message : String(error);
+                } finally {
+                    GLib.unsetenv('GJSIFY_DEVTOOLS_DENY');
+                }
+            });
+        }
+
+        await it('refuses a listed bus name before dialling anything', async () => {
+            const appId = `org.gjsify.McpDenied${GLib.random_int_range(0, 1_000_000)}`;
+            const message = messageWithDeny(`org.example.Other, ${appId}`, appId);
+            expect(message).toContain(`${appId} is listed in GJSIFY_DEVTOOLS_DENY`);
+            // Refused, not resolved: the "no way to reach" path never ran.
+            expect(message).not.toContain('no way to reach');
+        });
+
+        await it('lets another instance of the same app through', async () => {
+            const appId = `org.gjsify.McpDenied${GLib.random_int_range(0, 1_000_000)}`;
+            // Nothing listens, so the dial fails, but on reachability, not on the deny list.
+            const message = messageWithDeny(appId, appId, 'other');
+            expect(message).not.toContain('GJSIFY_DEVTOOLS_DENY');
+            expect(message).toContain('no way to reach');
+        });
+    });
 };
