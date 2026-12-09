@@ -11,6 +11,7 @@ import {
     DEVTOOLS_INTERFACE,
     devtoolsAddressFilePath,
     isDevtoolsEnabledValue,
+    resolveBusAddress,
 } from '@gjsify/devtools-protocol';
 import { DevtoolsService } from './devtools-service.js';
 import type { InstallDevtoolsOptions } from './extension.js';
@@ -20,6 +21,19 @@ import {
     startDevtoolsPeerServer,
     writeDevtoolsAddressFile,
 } from './peer-transport.js';
+
+/**
+ * Where a LABELLED instance must answer on the session bus so the bridge finds it: the bus name and
+ * object path `resolveBusAddress` predicts. `null` for the default instance, which answers under the
+ * app's own name and path.
+ */
+export function labelledSessionTarget(
+    appId: string,
+    instance: string | undefined,
+): { busName: string; objectPath: string } | null {
+    const target = resolveBusAddress(appId, instance);
+    return target.instance === 'default' ? null : { busName: target.busName, objectPath: target.objectPath };
+}
 
 /** The variable that carries a session-bus address, if the platform has one. */
 const SESSION_BUS_ENV = 'DBUS_SESSION_BUS_ADDRESS';
@@ -214,12 +228,28 @@ function exportDevtools(
     }
 
     if (transport.kind === 'session-bus' && connection) {
-        service.export(connection, objectPath);
+        // A labelled instance answers where the bridge dials it: `<id>.<label>` at
+        // `<path>/<label>/devtools` (resolveBusAddress). The app's own name is the app id, so
+        // without owning the labelled name every label routed to nothing.
+        const target = labelledSessionTarget(appId, instance);
+        service.export(connection, target?.objectPath ?? objectPath);
+        if (target) {
+            const owner = Gio.bus_own_name_on_connection(
+                connection,
+                target.busName,
+                Gio.BusNameOwnerFlags.NONE,
+                null,
+                () => console.error(`[gjsify-devtools] ${target.busName} is owned by another process`),
+            );
+            app.connect('shutdown', () => Gio.bus_unown_name(owner));
+        }
         // Confirms the export, so "did devtools come up?" is answerable from the app's
         // own stderr. Only reachable with devtools ENABLED, so its ABSENCE is the
         // diagnostic: no line means installDevtools never ran (a stale bundle) or the
         // gate was off.
-        console.log(`[gjsify-devtools] exported ${DEVTOOLS_INTERFACE} at ${objectPath} (dest ${appId})`);
+        console.log(
+            `[gjsify-devtools] exported ${DEVTOOLS_INTERFACE} at ${target?.objectPath ?? objectPath} (dest ${target?.busName ?? appId})`,
+        );
     } else if (transport.kind === 'peer') {
         // Throws a DevtoolsPeerServerError when the address cannot be listened on
         // (in use, occupied by a non-socket, malformed). installDevtools catches it.

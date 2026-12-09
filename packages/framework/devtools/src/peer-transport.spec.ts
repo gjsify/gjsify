@@ -14,7 +14,13 @@ import GLib from 'gi://GLib?version=2.0';
 import Gtk from 'gi://Gtk?version=4.0';
 import { describe, expect, it } from '@gjsify/unit';
 import { DEVTOOLS_INTERFACE, devtoolsAddressFilePath } from '@gjsify/devtools-protocol';
-import { chooseDevtoolsTransport, describeMissingConnection, installDevtools, uninstallDevtools } from './install.js';
+import {
+    chooseDevtoolsTransport,
+    labelledSessionTarget,
+    describeMissingConnection,
+    installDevtools,
+    uninstallDevtools,
+} from './install.js';
 import { startDevtoolsPeerServer, writeDevtoolsAddressFile, removeDevtoolsAddressFile } from './peer-transport.js';
 import { DevtoolsService } from './devtools-service.js';
 
@@ -107,6 +113,20 @@ export default async () => {
             expect(chooseDevtoolsTransport({ hasAppConnection: false, sessionBusUsable: true })).toStrictEqual({
                 kind: 'unregistered',
             });
+        });
+    });
+
+    await describe('labelledSessionTarget', async () => {
+        await it('names the bus name and path the bridge dials for a label', async () => {
+            // Before, a labelled app exported only under its app id, so a bridge with
+            // GJSIFY_DEVTOOLS_INSTANCE reached nothing.
+            const target = labelledSessionTarget('org.example.App', 'dev');
+            expect(target?.busName).toBe('org.example.App.dev');
+            expect(target?.objectPath).toBe('/org/example/App/dev/devtools');
+        });
+        await it('leaves the default instance on the app name', async () => {
+            expect(labelledSessionTarget('org.example.App', undefined)).toBeNull();
+            expect(labelledSessionTarget('org.example.App', 'default')).toBeNull();
         });
     });
 
