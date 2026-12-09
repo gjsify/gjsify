@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.64.67](https://github.com/gjsify/gjsify/compare/v0.64.66...v0.64.67) (2026-12-09)
+
+### Features
+
+* **cli:** add gjsify run --exec ([#2804](https://github.com/gjsify/gjsify/issues/2804)) ([3d1868a](https://github.com/gjsify/gjsify/commit/3d1868a5dd2fe09121db6acbd054b654ca2cbc14))
+
+### Bug Fixes
+
+* **cli:** stop gjs reading CLI flags; reuse only own shim ([#2801](https://github.com/gjsify/gjsify/issues/2801)) ([f8762eb](https://github.com/gjsify/gjsify/commit/f8762eb9888aeeafa4888e81bee079b00f94640a))
+* **ship-oracle:** no grep -q on a pipe under pipefail ([#2805](https://github.com/gjsify/gjsify/issues/2805)) ([8a05abe](https://github.com/gjsify/gjsify/commit/8a05abec84f5fa8baac19a0b171780e2a174f0fd)), closes [#2804](https://github.com/gjsify/gjsify/issues/2804)
+* **speech-synthesis:** speak once a voice lands ([#2802](https://github.com/gjsify/gjsify/issues/2802)) ([8f039e8](https://github.com/gjsify/gjsify/commit/8f039e888e5f7acb3177cb40999c831142423232))
+
+### Maintenance
+
+* update native prebuilds [skip ci] ([0532ae7](https://github.com/gjsify/gjsify/commit/0532ae749c297bd4d26179a0b73c4eb793c71a07))
+
 ## [0.64.66](https://github.com/gjsify/gjsify/compare/v0.64.65...v0.64.66) (2026-12-06)
 
 ### Features
