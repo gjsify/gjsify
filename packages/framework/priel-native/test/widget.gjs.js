@@ -35,7 +35,9 @@ let result = 1;
 GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1500, () => {
     const mapped = chip.get_mapped() && bar.get_mapped();
     const sized = chip.get_width() > 0 && bar.get_width() > 0;
-    console.log(`widget: mapped=${mapped} chip=${chip.get_width()}x${chip.get_height()} bar=${bar.get_width()}x${bar.get_height()}`);
+    console.log(
+        `widget: mapped=${mapped} chip=${chip.get_width()}x${chip.get_height()} bar=${bar.get_width()}x${bar.get_height()}`,
+    );
     result = mapped && sized ? 0 : 1;
     loop.quit();
     return GLib.SOURCE_REMOVE;
