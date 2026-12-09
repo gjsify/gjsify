@@ -228,6 +228,17 @@ Two invariants ride along, each paid for with a measured incident:
   `pngSize()` reads the IHDR header instead, which is the one number about a screenshot that cannot
   be faked — so `resize` cannot report its own failure and `shot` can.
 
+## Denying a host's own window
+
+An app that starts AI agents (an ACP client, say) also shows the dialog where a person approves the
+agent's tool calls. If the agent can reach that window through the bridge, it can approve itself.
+Such a host sets `GJSIFY_DEVTOOLS_DENY` in the agent's environment to its own resolved bus name
+(comma- or space-separated for several). The bridge refuses a listed name before dialing and names
+the variable in the error. The comparison runs after instance resolution, so a second instance of the
+same app (`GJSIFY_DEVTOOLS_INSTANCE=dev`) stays reachable. Over SSH the check is skipped: there the
+name is another device's instance. This guards against accidents, not against an agent with a shell.
+[ADR 0154](../../../docs/adr/0154-a-host-can-deny-its-own-window-to-the-devtools-bridge.md).
+
 ## App-specific methods — a `DevtoolsExtension`
 
 Add your own methods without forking the core. The `<method>` XML is merged into the interface, handlers attach as DBus methods, and each method declares a kind the pause guard enforces.

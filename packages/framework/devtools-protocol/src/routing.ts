@@ -68,6 +68,27 @@ export const DEVTOOLS_INSTANCE_ENV = 'GJSIFY_DEVTOOLS_INSTANCE';
  * `nonce-tcp:host=127.0.0.1`), the bridge DIALS it.
  */
 export const DEVTOOLS_ADDRESS_ENV = 'GJSIFY_DEVTOOLS_ADDRESS';
+/**
+ * Bus names a bridge must not dial, separated by commas or whitespace (ADR 0154). A host that
+ * runs an agent sets it to its OWN resolved bus name, so the agent cannot drive the window that
+ * asks a person to approve the agent's actions.
+ */
+export const DEVTOOLS_DENY_ENV = 'GJSIFY_DEVTOOLS_DENY';
+
+/**
+ * The bus name `(base, label)` resolves to if {@link DEVTOOLS_DENY_ENV}'s value lists it, else
+ * `null`. Compared after resolution, so a second instance of the same app (another label) stays
+ * reachable.
+ */
+export function deniedDevtoolsTarget(
+    denyValue: string | null | undefined,
+    base: string,
+    label?: string,
+): string | null {
+    if (!denyValue) return null;
+    const { busName } = resolveBusAddress(base, label);
+    return denyValue.split(/[\s,]+/).includes(busName) ? busName : null;
+}
 
 /** Whether a value read from {@link DEVTOOLS_ENABLE_ENV} turns devtools on. */
 export function isDevtoolsEnabledValue(value: string | null | undefined): boolean {

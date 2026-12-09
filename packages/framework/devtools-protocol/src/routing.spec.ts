@@ -4,6 +4,7 @@
 import { describe, expect, it } from '@gjsify/unit';
 import {
     appIdToObjectPath,
+    deniedDevtoolsTarget,
     DEVTOOLS_ADDRESS_ENV,
     devtoolsAddressFilePath,
     isDevtoolsEnabledValue,
@@ -98,6 +99,22 @@ export default async () => {
     await describe('env contract', async () => {
         await it('names the address variable both sides read', async () => {
             expect(DEVTOOLS_ADDRESS_ENV).toBe('GJSIFY_DEVTOOLS_ADDRESS');
+        });
+    });
+
+    await describe('deniedDevtoolsTarget', async () => {
+        await it('matches the RESOLVED bus name, comma or whitespace separated', async () => {
+            expect(deniedDevtoolsTarget('a.B, org.example.App', 'org.example.App')).toBe('org.example.App');
+            expect(deniedDevtoolsTarget('a.B\norg.example.App.host', 'org.example.App', 'Host')).toBe(
+                'org.example.App.host',
+            );
+        });
+
+        await it('lets another instance and an unset or empty list through', async () => {
+            expect(deniedDevtoolsTarget('org.example.App', 'org.example.App', 'other')).toBeNull();
+            expect(deniedDevtoolsTarget('org.example.App.Devel', 'org.example.App')).toBeNull();
+            expect(deniedDevtoolsTarget(undefined, 'org.example.App')).toBeNull();
+            expect(deniedDevtoolsTarget('', 'org.example.App')).toBeNull();
         });
     });
 };

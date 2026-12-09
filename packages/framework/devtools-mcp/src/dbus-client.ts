@@ -11,7 +11,9 @@ import GLib from '@girs/glib-2.0';
 import {
     type BusAddress,
     DEVTOOLS_ADDRESS_ENV,
+    DEVTOOLS_DENY_ENV,
     DEVTOOLS_INSTANCE_ENV,
+    deniedDevtoolsTarget,
     DEVTOOLS_INTERFACE,
     devtoolsAddressFilePath,
     resolveBusAddress,
@@ -224,6 +226,15 @@ export class DbusDevtoolsClient {
         const instance = options.instance ?? envValue(DEVTOOLS_INSTANCE_ENV) ?? undefined;
         const addressFilePath = devtoolsAddressFilePath(GLib.get_user_runtime_dir(), busNameBase, instance);
         const ssh = options.ssh ?? sshTargetFromEnv(envValue);
+        // Local only: the denied name is the host's own window on THIS machine; the same id over
+        // SSH is another device's instance.
+        const denied = ssh ? null : deniedDevtoolsTarget(envValue(DEVTOOLS_DENY_ENV), busNameBase, instance);
+        if (denied) {
+            throw new Error(
+                `${denied} is listed in ${DEVTOOLS_DENY_ENV}: the program that started this bridge runs in that ` +
+                    `app and must not drive it. Point the bridge at another instance (GJSIFY_DEVTOOLS_INSTANCE).`,
+            );
+        }
         if (ssh) {
             // Explicit, like --address: no fallback, a wrong host must be reported, not hidden.
             const { bus, remoteAddress } = dialOverSsh(ssh, busNameBase, instance);
