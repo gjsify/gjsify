@@ -1428,6 +1428,9 @@ gjsify debug --build-only --out dist/bridge.gjs.mjs   # build once, point .mcp.j
 |---|---|---|
 | `--bus-name <name>` | `gjsify.devtools.busNameBase`, else the storybook or browser app id | The app's D-Bus base name. |
 | `--address <addr>` | `GJSIFY_DEVTOOLS_ADDRESS`, then the address file the app publishes, then the session bus | Peer D-Bus address (`unix:path=…`, `nonce-tcp:…`) instead of the session bus. This is how you reach an app on macOS or Windows, which have no session bus. |
+| `--ssh <host>` | none | Reach an app on another machine (`user@host` or an ssh_config alias). The bridge runs `ssh <host>` and relays D-Bus through its stdio, so no port forwarding is needed. The host needs `systemd-stdio-bridge`, `socat` or `nc` and the app running with `GJSIFY_DEVTOOLS=1`. |
+| `--ssh-option <opt>` | none | Extra `ssh -o` option, repeatable (for example `Port=2222`). Needs `--ssh`. |
+| `--remote-address <addr>` | the address file the app publishes on the host | `unix:path=…` address the app listens on, on the remote host. Needs `--ssh`. |
 | `--profile <kind>` | auto | `generic`, `storybook`, `browser` or `cdp`. Auto picks `storybook` when `@gjsify/storybook` is a dependency, `browser` for `@gjsify/devtools-browser`, `cdp` for `@gjsify/devtools-cdp`, otherwise `generic`. |
 | `--globals <value>` | `auto` | Value for `gjsify build --globals`. |
 | `--out <path>` | `node_modules/.cache/gjsify-debug` | Output bundle path. |

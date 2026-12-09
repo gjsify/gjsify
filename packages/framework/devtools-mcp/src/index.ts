@@ -6,6 +6,8 @@ export { runDevtoolsCli } from './cli.js';
 export type { DevtoolsCliClient, DevtoolsCliGlobalOptions, RunDevtoolsCliOptions } from './cli.js';
 export { DbusDevtoolsClient } from './dbus-client.js';
 export type { DbusDevtoolsClientOptions, DevtoolsInstanceRef } from './dbus-client.js';
+export * from './ssh-relay.js';
+export { SSH_HOST_ENV, SSH_OPTIONS_ENV, SSH_REMOTE_ADDRESS_ENV, sshTargetFromEnv } from './ssh-transport.js';
 export { chooseClientTransport } from './transport-choice.js';
 export type { ClientTransportChoice } from './transport-choice.js';
 export { registerGenericTools } from './generic-tools.js';

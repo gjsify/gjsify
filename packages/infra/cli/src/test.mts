@@ -93,6 +93,7 @@ import checkSystemDepsSuite from './utils/check-system-deps.spec.js';
 import dlxCacheSuite from './utils/dlx-cache.spec.js';
 import installCacheFsSuite from './utils/install-cache-fs.spec.js';
 import installLockSuite from './utils/install-lock.spec.js';
+import debugSshEnvSuite from './commands/debug-ssh-env.spec.js';
 import processTableSuite from './utils/process-table.spec.js';
 import installBackendNativeWarnSuite from './utils/install-backend-native-warn.spec.js';
 import installOptionalEdgesSuite from './utils/install-optional-edges.spec.js';
@@ -413,6 +414,7 @@ run(
         installCacheFsSuite,
         installLockSuite,
         processTableSuite,
+        debugSshEnvSuite,
         installBackendNativeWarnSuite,
         installOptionalEdgesSuite,
         installPeerEdgesSuite,

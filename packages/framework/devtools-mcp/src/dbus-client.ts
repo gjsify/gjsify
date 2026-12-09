@@ -16,6 +16,8 @@ import {
     devtoolsAddressFilePath,
     resolveBusAddress,
 } from '@gjsify/devtools-protocol';
+import type { SshTarget } from './ssh-relay.js';
+import { dialOverSsh, sshTargetFromEnv } from './ssh-transport.js';
 import { type ClientTransportChoice, chooseClientTransport } from './transport-choice.js';
 
 const DBUS_IFACE = 'org.freedesktop.DBus';
@@ -30,6 +32,11 @@ export interface DbusDevtoolsClientOptions {
     address?: string;
     /** Instance label used to locate the published address file. Default: `GJSIFY_DEVTOOLS_INSTANCE`. */
     instance?: string;
+    /**
+     * Reach an app on ANOTHER machine by relaying D-Bus through `ssh <host>`. Outranks every
+     * other transport; default is the `GJSIFY_DEVTOOLS_SSH*` env vars `gjsify debug --ssh` sets.
+     */
+    ssh?: SshTarget;
 }
 
 /** A devtools instance reachable from this client. */
@@ -216,6 +223,18 @@ export class DbusDevtoolsClient {
     ) {
         const instance = options.instance ?? envValue(DEVTOOLS_INSTANCE_ENV) ?? undefined;
         const addressFilePath = devtoolsAddressFilePath(GLib.get_user_runtime_dir(), busNameBase, instance);
+        const ssh = options.ssh ?? sshTargetFromEnv(envValue);
+        if (ssh) {
+            // Explicit, like --address: no fallback, a wrong host must be reported, not hidden.
+            const { bus, remoteAddress } = dialOverSsh(ssh, busNameBase, instance);
+            this._bus = bus;
+            this.transport = {
+                kind: 'peer',
+                address: `ssh://${ssh.host} ${remoteAddress}`,
+                source: 'ssh',
+            };
+            return;
+        }
         // One resolution step, so `transport` and `_bus` cannot disagree: the transport a
         // dial SUCCEEDED on is the transport reported.
         const { bus, transport } = connectToDevtools({
