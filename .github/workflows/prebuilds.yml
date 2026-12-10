@@ -1742,7 +1742,11 @@ jobs:
       - name: Test @gjsify/secret-store-native (Keychain contract vectors, gjs)
         if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
         working-directory: packages/gjs/secret-store-native
-        run: meson test -C build --print-errorlogs
+        run: |
+          # Homebrew's x64 gjs does not find its own libgjs.0.dylib once
+          # DYLD_LIBRARY_PATH is set (the Gio override loads it); arm64 does.
+          export DYLD_FALLBACK_LIBRARY_PATH="$(brew --prefix gjs)/lib:$(brew --prefix)/lib"
+          meson test -C build --print-errorlogs
 
       - name: Collect @gjsify/secret-store-native prebuilds
         if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
