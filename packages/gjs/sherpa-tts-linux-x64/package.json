@@ -1,6 +1,6 @@
 {
     "name": "@gjsify/sherpa-tts-linux-x64",
-    "version": "0.64.67",
+    "version": "0.64.68",
     "description": "linux-x64 build of the @gjsify/sherpa-tts helper: the gjsify-sherpa-tts executable (GPL-3.0-or-later, links espeak-ng), sherpa-onnx's C API and onnxruntime shared libraries, and the German slice of espeak-ng's data. Installed as an optionalDependency of @gjsify/speech-synthesis and @gjsify/sherpa-tts, skipped elsewhere. Contains no JavaScript; started as a child process, never loaded.",
     "license": "GPL-3.0-or-later AND Apache-2.0 AND MIT",
     "os": [

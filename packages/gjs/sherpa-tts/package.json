@@ -1,6 +1,6 @@
 {
     "name": "@gjsify/sherpa-tts",
-    "version": "0.64.67",
+    "version": "0.64.68",
     "description": "GPL-3.0-or-later helper process for local German speech synthesis: sherpa-onnx (VITS/Piper voices) plus espeak-ng phonemisation, speaking JSON lines over stdin/stdout and writing audio to WAV files. Source and build recipe only; the binaries ship in @gjsify/sherpa-tts-linux-<arch>. Used by @gjsify/speech-synthesis as a child process, never linked.",
     "license": "GPL-3.0-or-later",
     "files": [

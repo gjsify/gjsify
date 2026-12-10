@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.64.68](https://github.com/gjsify/gjsify/compare/v0.64.67...v0.64.68) (2026-12-10)
+
+### Features
+
+* **cli:** gjsify debug --ssh for apps on another machine ([#2807](https://github.com/gjsify/gjsify/issues/2807)) ([e39d186](https://github.com/gjsify/gjsify/commit/e39d1861dc86730fd3140f5ff98eb5dd3425f3df)), closes [#2652](https://github.com/gjsify/gjsify/issues/2652)
+* **cli:** ship extraFiles trees, exec bit, per-target ([#2803](https://github.com/gjsify/gjsify/issues/2803)) ([e11c023](https://github.com/gjsify/gjsify/commit/e11c023f1310c89a243264eb0d7e3495dffebd08))
+* **devtools:** refuse bus names in GJSIFY_DEVTOOLS_DENY ([#2808](https://github.com/gjsify/gjsify/issues/2808)) ([0ea91f3](https://github.com/gjsify/gjsify/commit/0ea91f347aa9e464954edf083157f827eed4c5e1))
+* **priel-native:** add libpriel prebuild and typelib ([#2810](https://github.com/gjsify/gjsify/issues/2810)) ([7799048](https://github.com/gjsify/gjsify/commit/779904807c9301b3356a6044b29a14c6035e49e5))
+* **ship:** add the Alpine apk package format ([#2806](https://github.com/gjsify/gjsify/issues/2806)) ([15654e6](https://github.com/gjsify/gjsify/commit/15654e6bc7d65aafd034cc4f7f2ae1ace3dec227)), closes [#2764](https://github.com/gjsify/gjsify/issues/2764)
+* **webext:** `AMO` compatibility and requires_payment ([#2811](https://github.com/gjsify/gjsify/issues/2811)) ([9235dfe](https://github.com/gjsify/gjsify/commit/9235dfe990eb2d3d5844e82a39f30147e62dea1b))
+
+### Bug Fixes
+
+* **devtools:** own the labelled bus name on the session bus ([#2809](https://github.com/gjsify/gjsify/issues/2809)) ([77b6dfd](https://github.com/gjsify/gjsify/commit/77b6dfd9af186df09f6af8d160f7d47bb7823ec5))
+
+### Maintenance
+
+* update native prebuilds [skip ci] ([10d2817](https://github.com/gjsify/gjsify/commit/10d2817ff95f96379ded6c16735998457650d3e4))
+* update native prebuilds [skip ci] ([64356e0](https://github.com/gjsify/gjsify/commit/64356e06a1580f308dbef8f1963d98dbcd9c0bd8))
+
 ## [0.64.67](https://github.com/gjsify/gjsify/compare/v0.64.66...v0.64.67) (2026-12-09)
 
 ### Features
