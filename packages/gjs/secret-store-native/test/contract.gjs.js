@@ -1,10 +1,11 @@
 // The contract vectors against the macOS Keychain, through the typelib under gjs.
 import GLib from 'gi://GLib?version=2.0';
+// Side effect only: gjs needs Gio's overrides to wrap the GTask a callback receives.
+import 'gi://Gio?version=2.0';
 import GjsifySecret from 'gi://GjsifySecret?version=1.0';
 import system from 'system';
 import { runContract } from './contract-vectors.js';
 
-// No Gio import: the callback form is all the library needs.
 const call = (start, finish) =>
     new Promise((resolve, reject) => {
         start((source, result) => {
