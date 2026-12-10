@@ -13,6 +13,9 @@
         "prebuilds"
     ],
     "gjsify": {
+        "glibcRequires": {
+            "linux-arm64": "2.35"
+        },
         "platformsUncommitted": {
             "linux-arm64": "prebuilds.yml's `priel-native-prebuild` leg builds and tests it; `commit-prebuilds` commits it after the first merge"
         },
