@@ -117,6 +117,10 @@ on:
       - 'packages/web/gamepad-native/subprojects/sdl3.wrap'
       - 'packages/web/gamepad-native/meson.build'
       - 'packages/web/gamepad-native/meson_options.txt'
+      - 'packages/gjs/secret-store-native/src/**'
+      - 'packages/gjs/secret-store-native/test/**'
+      - 'packages/gjs/secret-store-native/meson.build'
+      - 'packages/gjs/secret-store-native/meson_options.txt'
       # `src/c/**` is the version script and `src/ts/**` is deliberately NOT here:
       # the TypeScript probe is bundled by the ordinary build, not by this workflow,
       # and listing it would rebuild libspiel for a comment change.
@@ -250,6 +254,10 @@ on:
       - 'packages/web/gamepad-native/subprojects/sdl3.wrap'
       - 'packages/web/gamepad-native/meson.build'
       - 'packages/web/gamepad-native/meson_options.txt'
+      - 'packages/gjs/secret-store-native/src/**'
+      - 'packages/gjs/secret-store-native/test/**'
+      - 'packages/gjs/secret-store-native/meson.build'
+      - 'packages/gjs/secret-store-native/meson_options.txt'
       # `src/c/**` is the version script and `src/ts/**` is deliberately NOT here:
       # the TypeScript probe is bundled by the ordinary build, not by this workflow,
       # and listing it would rebuild libspiel for a comment change.
@@ -1717,6 +1725,36 @@ jobs:
         with:
           name: gamepad-native-prebuilds-darwin-${{ matrix.arch }}
           path: packages/web/gamepad-native/prebuilds/darwin-${{ matrix.arch }}/
+          if-no-files-found: error
+          retention-days: 30
+
+      # -------- @gjsify/secret-store-native (GjsifySecret, darwin + win32) --------
+      # The macOS Keychain behind a GObject API. The meson test runs the
+      # secret-store driver-contract vectors against the REAL login keychain
+      # under gjs, in a test-only namespace removed before and after.
+      - name: Build @gjsify/secret-store-native (C, Security.framework)
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        working-directory: packages/gjs/secret-store-native
+        run: |
+          meson setup build .
+          meson compile -C build
+
+      - name: Test @gjsify/secret-store-native (Keychain contract vectors, gjs)
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        working-directory: packages/gjs/secret-store-native
+        run: meson test -C build --print-errorlogs
+
+      - name: Collect @gjsify/secret-store-native prebuilds
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        working-directory: packages/gjs/secret-store-native
+        run: node ../../../scripts/stage-prebuild.mjs . --scratch
+
+      - name: Upload @gjsify/secret-store-native prebuilds artifact
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: secret-store-native-prebuilds-darwin-${{ matrix.arch }}
+          path: packages/gjs/secret-store-native/prebuilds/darwin-${{ matrix.arch }}/
           if-no-files-found: error
           retention-days: 30
 
@@ -3579,6 +3617,164 @@ jobs:
   # makes the leg reproducible by hand, since the script takes the whole job.
   # ----------------------------------------------------------------
   # ════════════════════════════════════════════════════════════════════════════
+  # @gjsify/secret-store-native on Windows (ADR 0152): the GIR is scanned on
+  # Linux, the DLL is built with MSVC, and the driver-contract vectors run
+  # against the real Credential Manager under Node through @gjsify/node-gi.
+  secret-store-native-gir-linux:
+    name: Emit GjsifySecret-1.0.gir for the win32 build (fedora)
+    runs-on: ubuntu-latest
+    needs: [changes]
+    timeout-minutes: 20
+    container:
+      image: ghcr.io/gjsify/ci-fedora:43
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Scan GjsifySecret-1.0.gir with g-ir-scanner
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        working-directory: packages/gjs/secret-store-native
+        run: |
+          meson setup _gir .
+          meson compile -C _gir
+
+      - name: Export the GIR and assert the API is in it
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        run: |
+          set -euo pipefail
+          mkdir -p gir-export
+          cp packages/gjs/secret-store-native/_gir/GjsifySecret-1.0.gir gir-export/
+          for want in get_async set_async delete_async keys_async clear_async; do
+            grep -q "name=\"$want\"" gir-export/GjsifySecret-1.0.gir \
+              || { echo "::error::the GIR has no $want"; exit 1; }
+          done
+
+      - name: Upload the GIR
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: secret-store-native-gir
+          path: gir-export/
+          if-no-files-found: error
+          retention-days: 1
+
+  build-prebuilds-win32-secret-store:
+    name: Build prebuilds (win32-x64) [secret-store-native via MSVC]
+    needs: [changes, secret-store-native-gir-linux]
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      PREBUILD: win32-x64
+      GVSBUILD_VERSION: '2026.6.0'
+      GTK_PREFIX: 'C:\gtk-build\gtk\x64\release'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Use Node.js 24
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Cache gvsbuild GTK4 bundle
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        id: cache-gtk
+        uses: actions/cache@v4
+        with:
+          path: C:\gtk-build\gtk\x64\release
+          key: gvsbuild-gtk4-${{ env.GVSBUILD_VERSION }}-x64-v1
+
+      - name: Download + extract gvsbuild GTK4 (MSVC-ABI, girepository-2.0)
+        if: ${{ steps.cache-gtk.outputs.cache-hit != 'true' && !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = "https://github.com/wingtk/gvsbuild/releases/download/$env:GVSBUILD_VERSION/GTK4_Gvsbuild_${env:GVSBUILD_VERSION}_x64.zip"
+          Write-Host "Downloading $url"
+          curl.exe -L --fail --retry 3 -o gtk4.zip $url
+          New-Item -ItemType Directory -Force -Path $env:GTK_PREFIX | Out-Null
+          tar.exe -xf gtk4.zip -C $env:GTK_PREFIX
+          Remove-Item gtk4.zip
+
+      - name: Put GTK on PATH + set GI/PKG env
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        shell: pwsh
+        run: |
+          "$env:GTK_PREFIX\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          "PKG_CONFIG_PATH=$env:GTK_PREFIX\lib\pkgconfig" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "GI_TYPELIB_PATH=$env:GTK_PREFIX\lib\girepository-1.0" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Install meson + ninja
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        run: python -m pip install --disable-pip-version-check meson ninja
+
+      - name: Download the GIR
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        uses: actions/download-artifact@v8
+        with:
+          name: secret-store-native-gir
+          path: packages/gjs/secret-store-native/gir-export
+
+      # node-gi BEFORE `meson setup`: meson registers `contract-node` only when
+      # the addon exists on disk (the gamepad leg has the same arrangement).
+      - name: Supply libffi headers (gvsbuild omits ffi.h)
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install libffi:x64-windows
+          $inc = "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows\include"
+          Copy-Item "$inc\ffi.h","$inc\ffitarget.h" -Destination "$env:GTK_PREFIX\include" -Force
+
+      - name: Build @gjsify/node-gi (node-gyp / MSVC)
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        working-directory: packages/node-gi/node-gi
+        run: npm install --no-audit --no-fund --foreground-scripts
+
+      - name: Build @gjsify/secret-store-native with MSVC
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        working-directory: packages/gjs/secret-store-native
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do set VSPATH=%%i
+          if not defined VSPATH ( echo ::error::vswhere found no Visual Studio installation & exit /b 1 )
+          call "%VSPATH%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          set INCLUDE=%GTK_PREFIX%\include;%INCLUDE%
+          meson setup build . -Dprebuilt_gir=gir-export || exit /b 1
+          meson compile -C build || exit /b 1
+
+      # THE GATE: the driver-contract vectors against the real Credential
+      # Manager (round trip, replace, keys, clear, namespace isolation,
+      # non-ASCII, the 2560-byte refusal), through the typelib under Node.
+      - name: Test @gjsify/secret-store-native (Credential Manager contract vectors, node-gi)
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        working-directory: packages/gjs/secret-store-native
+        shell: cmd
+        env:
+          NODE_GI_NATIVE: build
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do set VSPATH=%%i
+          call "%VSPATH%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          meson test -C build --print-errorlogs || exit /b 1
+
+      - name: Collect @gjsify/secret-store-native prebuilds
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node scripts/stage-prebuild.mjs packages/gjs/secret-store-native --scratch
+          Get-ChildItem "packages/gjs/secret-store-native/prebuilds/$env:PREBUILD" | Select-Object Name, Length
+
+      - name: Upload @gjsify/secret-store-native win32-x64 prebuilds artifact
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: secret-store-native-prebuilds-win32-x64
+          path: packages/gjs/secret-store-native/prebuilds/win32-x64/
+          if-no-files-found: error
+          retention-days: 30
+
   # @gjsify/gamepad-native beyond the matrix legs (ADR 0075 Amendment 1).
   #
   # Three jobs, each for something the fedora container legs cannot do:
@@ -4672,7 +4868,7 @@ jobs:
     # and leaving it out of this list would mean a leg that builds a prebuild
     # every run and hands it to nobody. It satisfies the corollary above: every
     # step of it is gated individually, so it never skips as a whole job.
-    needs: [changes, build-prebuilds, build-prebuilds-qemu, build-prebuilds-macos, build-prebuilds-musl, build-prebuilds-win32, build-prebuilds-win32-webview2, build-prebuilds-win32-gamepad, sherpa-native-prebuild, priel-native-prebuild, sherpa-tts-prebuild]
+    needs: [changes, build-prebuilds, build-prebuilds-qemu, build-prebuilds-macos, build-prebuilds-musl, build-prebuilds-win32, build-prebuilds-win32-webview2, build-prebuilds-win32-gamepad, secret-store-native-gir-linux, build-prebuilds-win32-secret-store, sherpa-native-prebuild, priel-native-prebuild, sherpa-tts-prebuild]
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     permissions:
@@ -4787,6 +4983,13 @@ jobs:
         with:
           name: gamepad-native-prebuilds-win32-x64
           path: packages/web/gamepad-native-win32-x64/prebuilds/win32-x64/
+
+      - name: Download secret-store-native win32-x64 prebuilds
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        uses: actions/download-artifact@v8
+        with:
+          name: secret-store-native-prebuilds-win32-x64
+          path: packages/gjs/secret-store-native-win32-x64/prebuilds/win32-x64/
 
       - name: Download gamepad-native x64 prebuilds
         if: ${{ !contains(needs.changes.outputs.skip, '"gamepad-native"') }}
@@ -5321,6 +5524,13 @@ jobs:
           name: gamepad-native-prebuilds-darwin-arm64
           path: packages/web/gamepad-native-darwin-arm64/prebuilds/darwin-arm64/
 
+      - name: Download secret-store-native darwin-arm64 prebuilds
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        uses: actions/download-artifact@v8
+        with:
+          name: secret-store-native-prebuilds-darwin-arm64
+          path: packages/gjs/secret-store-native-darwin-arm64/prebuilds/darwin-arm64/
+
       # -------- darwin-x64 (macOS, Intel) --------
       # The SAME packages as the arm64 block above, because both come from
       # the one matrixed `build-prebuilds-macos` job — the sets cannot drift.
@@ -5421,6 +5631,13 @@ jobs:
         with:
           name: gamepad-native-prebuilds-darwin-x64
           path: packages/web/gamepad-native-darwin-x64/prebuilds/darwin-x64/
+
+      - name: Download secret-store-native darwin-x64 prebuilds
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        uses: actions/download-artifact@v8
+        with:
+          name: secret-store-native-prebuilds-darwin-x64
+          path: packages/gjs/secret-store-native-darwin-x64/prebuilds/darwin-x64/
 
       # Two scratch paths, named ONCE, both OUTSIDE the repository so nothing
       # parked in them can be staged by accident. Four steps and two scripts have
@@ -5799,6 +6016,8 @@ jobs:
       - gamepad-native-uinput
       - gamepad-native-gir-linux
       - build-prebuilds-win32-gamepad
+      - secret-store-native-gir-linux
+      - build-prebuilds-win32-secret-store
       - sherpa-native-prebuild
       - priel-native-prebuild
       - sherpa-tts-prebuild
