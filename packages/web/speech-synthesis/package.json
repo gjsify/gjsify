@@ -1,6 +1,6 @@
 {
     "name": "@gjsify/speech-synthesis",
-    "version": "0.64.68",
+    "version": "0.64.69",
     "description": "Web Speech synthesis API (speechSynthesis, SpeechSynthesisUtterance) for GJS, backed by libspiel, with a local German voice (sherpa-onnx) as fallback",
     "type": "module",
     "module": "lib/esm/index.js",

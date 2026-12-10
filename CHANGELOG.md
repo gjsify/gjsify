@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.64.69](https://github.com/gjsify/gjsify/compare/v0.64.68...v0.64.69) (2026-12-10)
+
+### Bug Fixes
+
+* **priel-native:** declare the measured glibc floor ([#2817](https://github.com/gjsify/gjsify/issues/2817)) ([ca06eb3](https://github.com/gjsify/gjsify/commit/ca06eb34f1ff70eb6ba3d18e1f89c1c19ece31c5)), closes [#2813](https://github.com/gjsify/gjsify/issues/2813) [#2813](https://github.com/gjsify/gjsify/issues/2813)
+* **resolve-npm:** depend on @gjsify/empty ([#2816](https://github.com/gjsify/gjsify/issues/2816)) ([bef4598](https://github.com/gjsify/gjsify/commit/bef45987991598fcc9050e9649fb0bfa5b8e19ef))
+* **ship:** add dbus slot for the snap app id ([#2819](https://github.com/gjsify/gjsify/issues/2819)) ([5e82af6](https://github.com/gjsify/gjsify/commit/5e82af6db99d5bd8d1f23ad7f359d24d86f23fef))
+
+### Documentation
+
+* **adr:** plan Priel on every platform ([#2814](https://github.com/gjsify/gjsify/issues/2814)) ([fb01a2b](https://github.com/gjsify/gjsify/commit/fb01a2b5a3f3be62386964aca1ef152c81e4e7e9))
+
 ## [0.64.68](https://github.com/gjsify/gjsify/compare/v0.64.67...v0.64.68) (2026-12-10)
 
 ### Features
