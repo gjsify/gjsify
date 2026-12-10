@@ -93,8 +93,8 @@ export const pillarCoverage: readonly PillarCoverage[] = [
     },
     {
         category: 'GJS infrastructure',
-        total: 22,
-        full: 6,
+        total: 23,
+        full: 7,
         partial: 16,
         stub: 0,
     },
