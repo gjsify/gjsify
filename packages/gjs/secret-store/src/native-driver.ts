@@ -12,7 +12,12 @@ import type { SecretStore, SecretStoreDriver } from './types.js';
 export interface NativeStoreHandle {
     get_async(key: string, cancellable: null, callback: (source: unknown, result: unknown) => void): void;
     get_finish(result: unknown): string | null;
-    set_async(key: string, secret: string, cancellable: null, callback: (source: unknown, result: unknown) => void): void;
+    set_async(
+        key: string,
+        secret: string,
+        cancellable: null,
+        callback: (source: unknown, result: unknown) => void,
+    ): void;
     set_finish(result: unknown): boolean;
     delete_async(key: string, cancellable: null, callback: (source: unknown, result: unknown) => void): void;
     delete_finish(result: unknown): boolean;

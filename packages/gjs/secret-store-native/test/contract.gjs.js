@@ -23,7 +23,9 @@ const makeStore = (ns) => {
 const loop = new GLib.MainLoop(null, false);
 let failure = null;
 runContract(makeStore, { windows: false })
-    .catch((error) => { failure = error; })
+    .catch((error) => {
+        failure = error;
+    })
     .finally(() => loop.quit());
 loop.run();
 if (failure) {
