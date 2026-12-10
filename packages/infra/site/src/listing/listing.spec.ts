@@ -56,6 +56,18 @@ export default async () => {
             expect(parsed.translations).toBe('po');
         });
 
+        await it('validates requiresPayment as a boolean', async () => {
+            expect(config({ requiresPayment: false }).requiresPayment).toBe(false);
+            expect(config().requiresPayment).toBe(undefined);
+            let message = '';
+            try {
+                config({ requiresPayment: 'no' });
+            } catch (error) {
+                message = (error as Error).message;
+            }
+            expect(message).toContain('gjsify.webext.listing.requiresPayment');
+        });
+
         await it('lets the override win and names the key on error', async () => {
             expect(
                 parseListingConfig({ gjsify: { site: { metainfo: 'a.xml' } } }, { metainfo: 'b.xml' }).metainfo,

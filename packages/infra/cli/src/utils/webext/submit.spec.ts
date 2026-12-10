@@ -432,6 +432,21 @@ export default async () => {
             f.cleanup();
         });
 
+        await it('amo: the configured compatibility reaches the publish input, other stores get none', async () => {
+            const f = setup('amo', {});
+            f.project = { ...f.project, amoCompatibility: ['firefox'] };
+            const seen: unknown[] = [];
+            await run(f, { store: 'amo', submit: true, env: AMO_ENV, createBackend: () => publishSpy(seen) });
+            expect(JSON.stringify((seen[0] as { compatibility?: string[] }).compatibility)).toBe('["firefox"]');
+            f.cleanup();
+            const e = setup('edge', {});
+            e.project = { ...e.project, amoCompatibility: ['firefox'] };
+            const edgeSeen: unknown[] = [];
+            await run(e, { store: 'edge', submit: true, env: EDGE_ENV, createBackend: () => publishSpy(edgeSeen) });
+            expect((edgeSeen[0] as { compatibility?: string[] }).compatibility).toBe(undefined);
+            e.cleanup();
+        });
+
         await it('edge without a notes file: no notes and a warning', async () => {
             const f = setup('edge', {});
             const seen: unknown[] = [];

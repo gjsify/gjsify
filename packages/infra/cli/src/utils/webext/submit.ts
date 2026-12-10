@@ -25,6 +25,7 @@ import {
     STORES,
     type EnvLike,
     type StoreBackend,
+    type AmoApplication,
     type StoreBackendOptions,
     type StoreId,
 } from './stores/index.js';
@@ -39,6 +40,10 @@ export interface SubmitProject {
     readonly version: string;
     readonly outDir: string;
     readonly targets: readonly WebextTarget[];
+    /** `gjsify.webext.stores.amo.compatibility`: sent with a new AMO version. */
+    readonly amoCompatibility?: readonly AmoApplication[];
+    /** `gjsify.webext.listing.requiresPayment`: sent with the AMO listing texts. */
+    readonly requiresPayment?: boolean;
 }
 
 export interface SubmitCommandInput {
@@ -207,6 +212,7 @@ export async function runSubmit(input: SubmitCommandInput): Promise<number> {
                 listingRoot: resolve(project.root, input.listingDir ?? 'dist/listing'),
                 dryRun: input.dryRun,
                 notesVersion: input.notesVersion,
+                requiresPayment: project.requiresPayment,
                 backend: () =>
                     (input.createBackend ?? createStoreBackend)(store, env, {
                         fetchImpl: input.fetchImpl,
@@ -297,7 +303,16 @@ export async function runSubmit(input: SubmitCommandInput): Promise<number> {
             {
                 backend,
                 upload: { zipPath, version: project.version },
-                publish: input.submit ? { version: project.version, sourceZip, notes: notes?.text } : undefined,
+                publish: input.submit
+                    ? {
+                          version: project.version,
+                          sourceZip,
+                          notes: notes?.text,
+                          ...(store === 'amo' && project.amoCompatibility !== undefined
+                              ? { compatibility: project.amoCompatibility }
+                              : {}),
+                      }
+                    : undefined,
             },
             { timeoutMs, sleep: input.sleep, now: input.now, log, secrets },
         );

@@ -13,6 +13,8 @@ export interface ListingUploadInput {
     readonly dryRun: boolean;
     /** Send the reviewer notes to this version (id or number); without it they are not sent. */
     readonly notesVersion?: string;
+    /** AMO's `requires_payment`, from `gjsify.webext.listing.requiresPayment`; undefined sends nothing. */
+    readonly requiresPayment?: boolean;
     /** Called only for a real send, so a dry run never builds a backend or reads credentials. */
     readonly backend: () => StoreBackend;
     readonly out: (line: string) => void;
@@ -30,6 +32,7 @@ export async function runListingUpload(input: ListingUploadInput): Promise<numbe
         ...(input.notesVersion !== undefined && approvalNotesText !== undefined
             ? { approvalNotes: { version: input.notesVersion, text: approvalNotesText } }
             : {}),
+        ...(input.requiresPayment === undefined ? {} : { requiresPayment: input.requiresPayment }),
     };
 
     if (input.dryRun) {
@@ -45,6 +48,9 @@ export async function runListingUpload(input: ListingUploadInput): Promise<numbe
             input.out(
                 `  would send approval_notes (version ${listing.approvalNotes.version}): ${listing.approvalNotes.text.length} chars`,
             );
+        }
+        if (listing.requiresPayment !== undefined) {
+            input.out(`  would send requires_payment: ${listing.requiresPayment}`);
         }
         input.out(
             '  name and summary are never sent: AMO takes the name from the manifest, and the store summary is the manifest description.',

@@ -378,7 +378,16 @@ export interface StorePublishInput {
     readonly notes?: string;
     /** AMO only: a source archive attached to the version, for bundled or minified code. Absolute path. */
     readonly sourceZip?: string;
+    /**
+     * AMO only: the Firefox applications the new version is compatible with. AMO otherwise derives it from the
+     * manifest and marks an add-on "Available for Firefox for Android" when the app it needs does not run there.
+     */
+    readonly compatibility?: readonly AmoApplication[];
 }
+
+/** The applications AMO API v5 accepts in a version's `compatibility`. */
+export const AMO_APPLICATIONS = ['firefox', 'android'] as const;
+export type AmoApplication = (typeof AMO_APPLICATIONS)[number];
 
 /** Listing texts for a store whose API takes them (AMO only). Locales are the STORE's codes, already mapped. */
 export interface StoreListingInput {
@@ -386,6 +395,8 @@ export interface StoreListingInput {
     readonly privacyPolicy?: Readonly<Record<string, string>>;
     /** Per version, no locales. `version` is a version id (digits) or a version number. */
     readonly approvalNotes?: { readonly version: string; readonly text: string };
+    /** AMO's `requires_payment`; left out of the PATCH when undefined. */
+    readonly requiresPayment?: boolean;
 }
 
 /** What one field held after the write, as READ back — `unread` when the read did not establish it. */

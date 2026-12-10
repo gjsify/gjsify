@@ -97,6 +97,19 @@ as written. `--dry-run` prints field, locale and length with no network and no c
 
 A real submission (`--store edge|amo --submit`) also sends the reviewer notes: `<listing-dir>/<store>/<lang>/reviewer-notes.txt` (`en`, else the first language with the file) goes out as Edge's certification `notes` or AMO's `approval_notes`; Edge, which requires them, only warns when the file is missing, and `--dry-run` reports file and length.
 
+`gjsify.webext.listing.requiresPayment` (boolean, in `package.json`) adds `requires_payment` to the addon
+`PATCH`; without the key nothing is sent.
+
+### 6a. Compatibility of a new version (`gjsify.webext.stores.amo.compatibility`)
+
+`--submit` creates the version with `POST …/versions/` `{upload, compatibility?}`. When the project lists
+applications, they go out as AMO's array form: `"gjsify": { "webext": { "stores": { "amo": { "compatibility": ["firefox"] } } } }`.
+Allowed values are `firefox` and `android`; anything else, an empty list or a non-array stops the run
+before any request. Without the key nothing is sent and AMO derives compatibility from the manifest. The
+manifest's `gecko_android` key wins over this field (the API refuses to override it), so a project that
+drops `gecko_android` and does not want AMO to mark the add-on "Available for Firefox for Android" sets
+`["firefox"]` here. Chrome and Edge ignore the key.
+
 Screenshots (`POST …/previews/`, multipart `image`) and categories are DOCUMENTED but not wired.
 A listed version requires license, name, summary and categories to exist already; creating the
 add-on itself stays a dashboard step, as for the other two stores.

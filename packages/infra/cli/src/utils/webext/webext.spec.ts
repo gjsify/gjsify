@@ -153,6 +153,38 @@ export default async () => {
             ).toContain('removed Manifest V2');
         });
 
+        await it('reads the AMO compatibility and requiresPayment for submit, and refuses bad values', async () => {
+            const ok = resolveSubmitProject(
+                {
+                    name: 'p',
+                    gjsify: {
+                        webext: {
+                            stores: { amo: { compatibility: ['firefox', 'android', 'firefox'] } },
+                            listing: { requiresPayment: false },
+                        },
+                    },
+                },
+                '/x',
+            );
+            expect(ok.amoCompatibility).toStrictEqual(['firefox', 'android']);
+            expect(ok.requiresPayment).toBe(false);
+            const none = resolveSubmitProject({ name: 'p' }, '/x');
+            expect(none.amoCompatibility).toBe(undefined);
+            expect(none.requiresPayment).toBe(undefined);
+            const bad = (compatibility: unknown): string =>
+                thrown(() =>
+                    resolveSubmitProject({ gjsify: { webext: { stores: { amo: { compatibility } } } } }, '/x'),
+                );
+            expect(bad(['chrome'])).toContain('stores.amo.compatibility');
+            expect(bad([])).toContain('stores.amo.compatibility');
+            expect(bad('firefox')).toContain('stores.amo.compatibility');
+            expect(
+                thrown(() =>
+                    resolveSubmitProject({ gjsify: { webext: { listing: { requiresPayment: 'no' } } } }, '/x'),
+                ),
+            ).toContain('listing.requiresPayment');
+        });
+
         await it('selects targets by name and names what is configured', async () => {
             const root = project(files);
             const config = resolveWebextConfig({ gjsify: { webext: { scripts: { background: 'src/bg.ts' } } } }, root);

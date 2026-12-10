@@ -149,6 +149,22 @@ export default async () => {
             expect((seen[3]!.body as FormData).get('source') !== null).toBe(true);
         });
 
+        await it('sends compatibility on publish only when given', async () => {
+            const replies = (): Reply[] => [
+                { status: 404 },
+                upload({ processed: true, valid: true }),
+                { status: 201, body: JSON.stringify({ id: 77 }) },
+            ];
+            const withCompat = backendWith(replies());
+            await withCompat.backend.upload({ zipPath, version: '1.0.0' });
+            await withCompat.backend.publish({ version: '1.0.0', compatibility: ['firefox'] });
+            expect(String(withCompat.seen[2]!.body)).toBe('{"upload":"u-1","compatibility":["firefox"]}');
+            const without = backendWith(replies());
+            await without.backend.upload({ zipPath, version: '1.0.0' });
+            await without.backend.publish({ version: '1.0.0', compatibility: [] });
+            expect(String(without.seen[2]!.body)).toBe('{"upload":"u-1"}');
+        });
+
         await it('dry-run is one authenticated GET', async () => {
             const { backend, seen } = backendWith([{ status: 200, body: '{}' }]);
             await backend.verifyCredentials!();

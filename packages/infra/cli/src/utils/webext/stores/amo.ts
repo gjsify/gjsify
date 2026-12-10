@@ -12,7 +12,7 @@
 //              GET /upload/<uuid>/ until `processed` and checks `valid`. This creates NO version
 //              and enters NO review: an upload is a validated, unused package. That is the honest
 //              equivalent of Chrome's/Edge's "draft" (ADR 0148).
-//   publish()  POST /addons/addon/<id>/versions/ {upload: uuid, approval_notes?}. For a LISTED
+//   publish()  POST /addons/addon/<id>/versions/ {upload: uuid, approval_notes?, compatibility?}. For a LISTED
 //              channel this is what puts the version into review, which is why `submit` never
 //              calls it without `--submit`. If a source archive is given it is attached by a
 //              second request (PATCH multipart `source`), because the docs say a multipart body
@@ -259,6 +259,9 @@ export const createAmoBackend: StoreBackendFactory = (
         const created = await send('POST', `${addon}/versions/`, {
             json: {
                 upload: lastUpload.uuid,
+                ...(input.compatibility === undefined || input.compatibility.length === 0
+                    ? {}
+                    : { compatibility: input.compatibility }),
                 ...(input.notes === undefined || input.notes === '' ? {} : { approval_notes: input.notes }),
             },
         });
@@ -350,7 +353,12 @@ export const createAmoBackend: StoreBackendFactory = (
         // Never `name` (AMO takes it from the manifest) and never `summary`: the store summary is the manifest's
         // description, while summary.txt is the shorter metainfo text and would overwrite it. `privacy_policy` is
         // ignored on this PATCH — it has its own endpoint.
-        await send('PATCH', `${addon}/`, { json: { description: input.description } });
+        await send('PATCH', `${addon}/`, {
+            json: {
+                description: input.description,
+                ...(input.requiresPayment === undefined ? {} : { requires_payment: input.requiresPayment }),
+            },
+        });
         if (input.privacyPolicy !== undefined) {
             await send('PATCH', `${addon}/eula_policy/`, { json: { privacy_policy: input.privacyPolicy } });
         }

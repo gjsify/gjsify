@@ -50,6 +50,8 @@ export interface ListingConfig {
     privacyUrl?: string;
     /** Used when the metainfo has no privacy URL and no `privacyUrl` is set: `<siteUrl><lang>/privacy/`. */
     siteUrl?: string;
+    /** AMO's `requires_payment`, sent by `gjsify webext submit --store amo --listing-only`; no store text depends on it. */
+    requiresPayment?: boolean;
 }
 
 type Raw = Record<string, unknown>;
@@ -128,6 +130,9 @@ export function parseListingConfig(manifest: ListingManifest, override: unknown 
         }
     }
 
+    if (raw.requiresPayment !== undefined && typeof raw.requiresPayment !== 'boolean')
+        throw new Error(`${where}.requiresPayment must be true or false`);
+
     const icon =
         str(raw, 'icon', where) ??
         (typeof site.icon === 'string' ? site.icon : (manifest.gjsify?.ship?.icon ?? manifest.gjsify?.flatpak?.icon));
@@ -164,6 +169,7 @@ export function parseListingConfig(manifest: ListingManifest, override: unknown 
         reviewerNotes: str(raw, 'reviewerNotes', where),
         privacySummary: str(raw, 'privacySummary', where),
         privacyUrl: str(raw, 'privacyUrl', where),
+        requiresPayment: raw.requiresPayment,
         siteUrl: site.privacy !== undefined && typeof site.url === 'string' ? site.url.replace(/\/?$/, '/') : undefined,
     };
 }

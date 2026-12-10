@@ -7,6 +7,7 @@
 import { existsSync, statSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 
+import { AMO_APPLICATIONS, type AmoApplication } from './stores/index.js';
 import { DEFAULT_WEBEXT_TARGETS, parseWebextTarget, type WebextTarget } from './targets.js';
 
 /** A source SVG per icon name: one file, or one per size ceiling (`{ "default": …, "32": … }`). */
@@ -33,6 +34,15 @@ export interface WebextConfig {
     define?: Record<string, string>;
     watch?: string[];
     minify?: boolean;
+    /** Per-store submit settings. */
+    stores?: {
+        amo?: {
+            /** Applications a new AMO version is compatible with: `["firefox"]`, `["firefox", "android"]`. */
+            compatibility?: string[];
+        };
+    };
+    /** Only the key `webext submit` reads; the rest is `@gjsify/site`'s `parseListingConfig`. */
+    listing?: { requiresPayment?: boolean };
 }
 
 export interface ResolvedWebextIcons {
@@ -289,7 +299,10 @@ export function resolveWebextConfig(
 export function resolveSubmitProject(
     pkg: PackageShape,
     root: string,
-): Pick<ResolvedWebext, 'root' | 'name' | 'version' | 'targets' | 'outDir'> {
+): Pick<ResolvedWebext, 'root' | 'name' | 'version' | 'targets' | 'outDir'> & {
+    amoCompatibility?: AmoApplication[];
+    requiresPayment?: boolean;
+} {
     const raw = pkg.gjsify?.webext;
     if (raw !== undefined && !isRecord(raw)) throw new Error('gjsify webext: `gjsify.webext` must be an object.');
     const block = (raw ?? {}) as WebextConfig;
@@ -307,12 +320,19 @@ export function resolveSubmitProject(
             }
         }
     }
+    const amoCompatibility = parseAmoCompatibility(block.stores?.amo?.compatibility, problems);
+    const requiresPayment = block.listing?.requiresPayment;
+    if (requiresPayment !== undefined && typeof requiresPayment !== 'boolean') {
+        problems.push('`listing.requiresPayment` must be true or false.');
+    }
     if (problems.length > 0) {
         throw new Error(
             `gjsify webext: \`gjsify.webext\` in ${join(root, 'package.json')}:\n  - ${problems.join('\n  - ')}`,
         );
     }
     return {
+        ...(amoCompatibility === undefined ? {} : { amoCompatibility }),
+        ...(requiresPayment === undefined ? {} : { requiresPayment }),
         root,
         name: block.name ?? defaultArtifactName(pkg.name),
         version: pkg.version ?? '0.0.0',
@@ -321,6 +341,20 @@ export function resolveSubmitProject(
             ? (block.outDir as string)
             : resolve(root, block.outDir ?? '.output'),
     };
+}
+
+function parseAmoCompatibility(value: unknown, problems: string[]): AmoApplication[] | undefined {
+    if (value === undefined) return undefined;
+    const known = AMO_APPLICATIONS as readonly string[];
+    if (
+        !Array.isArray(value) ||
+        value.length === 0 ||
+        !value.every((entry) => typeof entry === 'string' && known.includes(entry))
+    ) {
+        problems.push(`\`stores.amo.compatibility\` must be a non-empty list of: ${known.join(', ')}.`);
+        return undefined;
+    }
+    return [...new Set(value as AmoApplication[])];
 }
 
 function defaultExists(path: string, kind: 'file' | 'dir'): boolean {
