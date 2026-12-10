@@ -173,6 +173,7 @@ the TODO records the *what's left*.
 | [0152](0152-app-owned-secrets-get-their-own-seam.md) | App-owned secrets get their own seam, `@gjsify/secret-store`; `system-accounts` stays the user's accounts and answers empty on Android and iOS | Proposed |
 | [0153](0153-an-app-declares-how-much-ai-built-it.md) | An app declares how much AI built it, in its metainfo (`gjsify::ai-involvement`), and the site and store listings show it (amended: `ship` emits it, xgettext extracts it) | Accepted |
 | [0154](0154-a-host-can-deny-its-own-window-to-the-devtools-bridge.md) | A host can deny its own window to the devtools bridge (`GJSIFY_DEVTOOLS_DENY`), so an agent it started cannot approve its own requests | Accepted |
+| [0155](0155-priel-reaches-every-platform-through-the-port.md) | Priel reaches Android, iOS and the web as re-created widgets in the port, measured against real libpriel; real GTK on Android is a switch made by criteria, Wasm GObject an option | Accepted |
 
 Source review: [docs/reports/2026-07-01-architecture-review.md](../reports/2026-07-01-architecture-review.md)
 (condensed findings + prioritized backlog).

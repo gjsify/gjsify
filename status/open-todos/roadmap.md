@@ -32,6 +32,9 @@ Chromium 149 and headless Firefox 151, single-threaded and with **no cross-origi
 isolation** (both browser runs report `cross_origin_isolated: false`). ~1.4 MB gzipped for
 the whole engine; ~90 ms startup; ~3 ms per namespace.
 
+[ADR 0155](../../docs/adr/0155-priel-reaches-every-platform-through-the-port.md) § 4 fixes its
+role for the port: an option behind the web's widgets, decided by a phone-browser measurement.
+
 What is open is not *can we* but *what is it for*. `emit` costs ~3,700 ns against ~16 ns
 for a plain-JS object — but the same `emit` measured in C inside the same wasm module
 costs **88 ns**, so ~98 % of that is the N-API boundary and not Wasm. That rules out
