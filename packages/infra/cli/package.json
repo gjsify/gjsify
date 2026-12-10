@@ -145,6 +145,7 @@
         "@gjsify/blueprint": "workspace:^",
         "@gjsify/buffer": "workspace:^",
         "@gjsify/create-app": "workspace:^",
+        "@gjsify/empty": "workspace:^",
         "@gjsify/node-globals": "workspace:^",
         "@gjsify/node-polyfills": "workspace:^",
         "@gjsify/npm-registry": "workspace:^",
