@@ -32,7 +32,7 @@ function fakeNamespace(options: { failWith?: string } = {}): NativeSecretNamespa
                         done(cb, fail ?? [...items.keys()].filter((k) => k.startsWith(`${namespace}\u0000`)).map((k) => k.slice(namespace.length + 1))),
                     keys_finish: finish,
                     clear_async: (_c, cb) => {
-                        for (const k of [...items.keys()]) if (k.startsWith(`${namespace}\u0000`)) items.delete(k);
+                        for (const k of items.keys()) if (k.startsWith(`${namespace}\u0000`)) items.delete(k);
                         done(cb, fail ?? true);
                     },
                     clear_finish: finish,
