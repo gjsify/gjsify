@@ -106,6 +106,30 @@ export default async () => {
             expect(amoLocale('xx')).toBe(null);
         });
 
+        await it('sends requires_payment with the description only when configured', async () => {
+            for (const value of [true, false]) {
+                const { backend, seen } = fakeAmo();
+                await runListingUpload({
+                    listingRoot: listingDir(FILES),
+                    dryRun: false,
+                    requiresPayment: value,
+                    backend: () => backend,
+                    out: () => undefined,
+                });
+                const patch = seen.find((s) => s.method === 'PATCH' && s.url === `${ADDON}/`)!;
+                expect((patch.body as Record<string, unknown>).requires_payment).toBe(value);
+            }
+            const { backend, seen } = fakeAmo();
+            await runListingUpload({
+                listingRoot: listingDir(FILES),
+                dryRun: false,
+                backend: () => backend,
+                out: () => undefined,
+            });
+            const patch = seen.find((s) => s.method === 'PATCH' && s.url === `${ADDON}/`)!;
+            expect('requires_payment' in (patch.body as object)).toBe(false);
+        });
+
         await it('sends description to the addon, privacy to eula_policy, never name or summary', async () => {
             const { backend, seen } = fakeAmo();
             const lines: string[] = [];
