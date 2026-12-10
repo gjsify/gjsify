@@ -10,7 +10,8 @@ const SECRET = 'dummy-secret-value';
 
 function fakeNamespace(options: { failWith?: string } = {}): NativeSecretNamespace {
     const items = new Map<string, string>();
-    const done = (callback: (source: unknown, result: unknown) => void, value: unknown): void => callback(null, { value });
+    const done = (callback: (source: unknown, result: unknown) => void, value: unknown): void =>
+        callback(null, { value });
     const finish = <T>(result: unknown): T => {
         const { value } = result as { value: unknown };
         if (value instanceof Error) throw value;
@@ -24,12 +25,19 @@ function fakeNamespace(options: { failWith?: string } = {}): NativeSecretNamespa
                 return {
                     get_async: (key, _c, cb) => done(cb, fail ?? items.get(id(key)) ?? null),
                     get_finish: finish,
-                    set_async: (key, secret, _c, cb) => (fail ? done(cb, fail) : (items.set(id(key), secret), done(cb, true))),
+                    set_async: (key, secret, _c, cb) =>
+                        fail ? done(cb, fail) : (items.set(id(key), secret), done(cb, true)),
                     set_finish: finish,
                     delete_async: (key, _c, cb) => (items.delete(id(key)), done(cb, fail ?? true)),
                     delete_finish: finish,
                     keys_async: (_c, cb) =>
-                        done(cb, fail ?? [...items.keys()].filter((k) => k.startsWith(`${namespace}\u0000`)).map((k) => k.slice(namespace.length + 1))),
+                        done(
+                            cb,
+                            fail ??
+                                [...items.keys()]
+                                    .filter((k) => k.startsWith(`${namespace}\u0000`))
+                                    .map((k) => k.slice(namespace.length + 1)),
+                        ),
                     keys_finish: finish,
                     clear_async: (_c, cb) => {
                         for (const k of items.keys()) if (k.startsWith(`${namespace}\u0000`)) items.delete(k);
@@ -83,7 +91,11 @@ export default async () => {
         });
 
         await it('without the typelib open() throws naming the driver and the package, no fallback', async () => {
-            const driver = createNativeDriver({ driver: 'wincred', secret: undefined, nativePackage: '@gjsify/secret-store-native-win32-x64' });
+            const driver = createNativeDriver({
+                driver: 'wincred',
+                secret: undefined,
+                nativePackage: '@gjsify/secret-store-native-win32-x64',
+            });
             const message = await messageOf(() => driver.open('ns'));
             expect(message.includes('(wincred)')).toBe(true);
             expect(message.includes('@gjsify/secret-store-native-win32-x64')).toBe(true);
@@ -91,9 +103,15 @@ export default async () => {
 
         await it('a library that cannot be loaded is named, with its cause', async () => {
             const secret: NativeSecretNamespace = {
-                Store: { new: () => { throw new Error('libgjsifysecret.dylib: image not found'); } },
+                Store: {
+                    new: () => {
+                        throw new Error('libgjsifysecret.dylib: image not found');
+                    },
+                },
             };
-            const message = await messageOf(() => createNativeDriver({ driver: 'keychain', secret, nativePackage: 'x' }).open('ns'));
+            const message = await messageOf(() =>
+                createNativeDriver({ driver: 'keychain', secret, nativePackage: 'x' }).open('ns'),
+            );
             expect(message.includes('(keychain)')).toBe(true);
             expect(message.includes('image not found')).toBe(true);
         });
@@ -101,7 +119,9 @@ export default async () => {
         await it('an OS failure carries the operation and the OS message, never the secret', async () => {
             const driver = createNativeDriver({
                 driver: 'wincred',
-                secret: fakeNamespace({ failWith: 'the secret is 2561 bytes; Credential Manager keeps at most 2560 bytes' }),
+                secret: fakeNamespace({
+                    failWith: 'the secret is 2561 bytes; Credential Manager keeps at most 2560 bytes',
+                }),
                 nativePackage: 'x',
             });
             const store = await driver.open('ns');
