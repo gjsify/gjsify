@@ -172,12 +172,16 @@ export default async () => {
             expect(none.amoCompatibility).toBe(undefined);
             expect(none.requiresPayment).toBe(undefined);
             const bad = (compatibility: unknown): string =>
-                thrown(() => resolveSubmitProject({ gjsify: { webext: { stores: { amo: { compatibility } } } } }, '/x'));
+                thrown(() =>
+                    resolveSubmitProject({ gjsify: { webext: { stores: { amo: { compatibility } } } } }, '/x'),
+                );
             expect(bad(['chrome'])).toContain('stores.amo.compatibility');
             expect(bad([])).toContain('stores.amo.compatibility');
             expect(bad('firefox')).toContain('stores.amo.compatibility');
             expect(
-                thrown(() => resolveSubmitProject({ gjsify: { webext: { listing: { requiresPayment: 'no' } } } }, '/x')),
+                thrown(() =>
+                    resolveSubmitProject({ gjsify: { webext: { listing: { requiresPayment: 'no' } } } }, '/x'),
+                ),
             ).toContain('listing.requiresPayment');
         });
 
