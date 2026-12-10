@@ -2,6 +2,7 @@
 import GLib from 'gi://GLib?version=2.0';
 import Gio from 'gi://Gio?version=2.0';
 import GjsifySecret from 'gi://GjsifySecret?version=1.0';
+import system from 'system';
 import { runContract } from './contract-vectors.js';
 
 for (const op of ['get', 'set', 'delete', 'keys', 'clear']) {
@@ -26,7 +27,7 @@ runContract(makeStore, { windows: false })
     .finally(() => loop.quit());
 loop.run();
 if (failure) {
-    printerr(`FAIL: ${failure.message}`);
-    imports.system.exit(1);
+    console.error(`FAIL: ${failure.message}`);
+    system.exit(1);
 }
-print('contract: ok');
+console.log('contract: ok');
