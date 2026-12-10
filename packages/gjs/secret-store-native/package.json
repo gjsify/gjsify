@@ -1,0 +1,67 @@
+{
+    "name": "@gjsify/secret-store-native",
+    "version": "0.64.68",
+    "description": "The macOS Keychain and the Windows Credential Manager behind a GObject API (GjsifySecret), the native half of the keychain and wincred drivers of @gjsify/secret-store (ADR 0152). Contains no JavaScript; the prebuilt library and typelib arrive through per-target optionalDependencies.",
+    "type": "module",
+    "files": [],
+    "gjsify": {
+        "platforms": [
+            "darwin-x64",
+            "darwin-arm64",
+            "win32-x64"
+        ],
+        "runtimes": {
+            "gjs": "polyfill",
+            "node": "none",
+            "browser": "none",
+            "nativescript": "none"
+        },
+        "os": {
+            "linux": "none",
+            "darwin": "partial",
+            "win32": "partial"
+        },
+        "osNotes": {
+            "linux": "Linux keeps libsecret (@gjsify/secret-store/libsecret). The library still compiles there, with a backend whose every call fails, so g-ir-scanner can emit the GIR the win32 build compiles.",
+            "darwin": "Generic passwords in the login keychain through Security.framework; the driver contract vectors run against the real keychain in CI (macOS runner, under gjs).",
+            "win32": "Generic credentials in the Credential Manager through wincred, at most 2560 bytes per secret; the driver contract vectors run against the real store in CI under Node through @gjsify/node-gi."
+        },
+        "tier": 1
+    },
+    "scripts": {
+        "clear": "gjsify clear build",
+        "check": "echo 'no TypeScript in this package'",
+        "init:meson": "meson setup build .",
+        "init:meson:wipe": "gjsify run init:meson --wipe",
+        "build": "echo 'native only — see build:prebuilds'",
+        "build:meson": "gjsify run init:meson && meson compile -C build",
+        "build:prebuilds": "gjsify run build:meson && node ../../../scripts/stage-prebuild.mjs .",
+        "test": "echo 'native only — see test:meson (runs on the macOS and win32 prebuild legs)'",
+        "test:meson": "meson test -C build --print-errorlogs"
+    },
+    "keywords": [
+        "gjs",
+        "secret",
+        "keychain",
+        "credential-manager",
+        "wincred",
+        "darwin",
+        "macos",
+        "windows"
+    ],
+    "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/gjsify/gjsify.git",
+        "directory": "packages/gjs/secret-store-native"
+    },
+    "bugs": {
+        "url": "https://github.com/gjsify/gjsify/issues"
+    },
+    "homepage": "https://github.com/gjsify/gjsify/tree/main/packages/gjs/secret-store-native#readme",
+    "optionalDependencies": {
+        "@gjsify/secret-store-native-darwin-arm64": "workspace:*",
+        "@gjsify/secret-store-native-darwin-x64": "workspace:*",
+        "@gjsify/secret-store-native-win32-x64": "workspace:*"
+    }
+}
