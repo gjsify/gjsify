@@ -35,6 +35,11 @@ in-tree):
   staged payload (`organize` to `usr/`), `apps.<binary>.command: usr/bin/<binary>`, `desktop:` and
   `common-id: <appId>` from the staged `.desktop` and metainfo. Name, version, summary and description
   come from the same package manifest the `.deb` reads.
+- A top-level `slots.dbus-app-id` (`interface: dbus`, `bus: session`, `name: <appId>`) that the app
+  lists in its own `slots:`. A GApplication owns its id on the session bus, and without the slot
+  AppArmor denies `dbus_bind` and the app aborts at start with "not allowed to own the service"
+  (measured on Ubuntu 24.04 with a core26 snap). The `gnome` extension does not declare it. The
+  store may review a `dbus` slot by hand when the snap is first published.
 - `gjsify.ship.snap` carries only what differs per app: `base`, `grade`, `confinement`, extra `plugs`,
   `name` (the store name, when it is not the binary name). `strict` plus the extension's plugs is the
   default, and an app that needs more says so by name (`home`, `removable-media`), the way

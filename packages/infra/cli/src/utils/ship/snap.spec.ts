@@ -84,6 +84,19 @@ export default async () => {
             expect(m.parts['hello-app']).toStrictEqual({ plugin: 'dump', source: 'payload' });
         });
 
+        await it('declares a session-bus dbus slot named after the app id and lists it on the app', async () => {
+            const m = renderSnapcraftManifest({ settings: packSettings() }) as Record<string, any>;
+            const names = Object.keys(m.slots);
+            expect(names.length).toBe(1);
+            expect(m.slots[names[0]]).toStrictEqual({
+                interface: 'dbus',
+                bus: 'session',
+                name: 'org.example.Hello',
+            });
+            expect(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(names[0])).toBe(true);
+            expect(m.apps['hello-app'].slots).toStrictEqual(names);
+        });
+
         await it('joins the description paragraphs and carries the homepage only when there is one', async () => {
             const m = renderSnapcraftManifest({ settings: packSettings() }) as Record<string, any>;
             expect(m.description).toBe('First paragraph.\n\nSecond paragraph.');

@@ -50,6 +50,14 @@ export const SNAP_DESTRUCTIVE_ENV = 'GJSIFY_SNAP_DESTRUCTIVE';
  */
 const GJS_PRIVATE_TYPELIB_DIR = '$SNAP/gnome-platform/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/gjs/girepository-1.0';
 
+/**
+ * The slot that lets the app own its id on the session bus. A GApplication registers `appId`
+ * there at start, and without this slot AppArmor denies `dbus_bind` and GApplication aborts with
+ * "not allowed to own the service". The `gnome` extension does not declare it. The store may
+ * review a `dbus` slot by hand (ADR 0149).
+ */
+const SNAP_DBUS_SLOT = 'dbus-app-id';
+
 /** Directory inside the work dir that holds the payload `dump` copies. */
 const PAYLOAD_DIR = 'payload';
 
@@ -132,6 +140,7 @@ export function renderSnapcraftManifest(input: SnapManifestInput): Record<string
         extensions: ['gnome'],
         desktop: `${PREFIX_DIR}/${snapDesktopPath(settings)}`,
         'common-id': settings.appId,
+        slots: [SNAP_DBUS_SLOT],
         environment: { GI_TYPELIB_PATH: GJS_PRIVATE_TYPELIB_DIR },
     };
     // snapcraft merges the extension's plugs into this list, so it names only the additions.
@@ -147,6 +156,7 @@ export function renderSnapcraftManifest(input: SnapManifestInput): Record<string
         grade: 'stable',
         confinement: 'strict',
         apps: { [settings.binaryName]: app },
+        slots: { [SNAP_DBUS_SLOT]: { interface: 'dbus', bus: 'session', name: settings.appId } },
         parts: {
             [settings.binaryName]: { plugin: 'dump', source: PAYLOAD_DIR },
         },
