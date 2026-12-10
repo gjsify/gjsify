@@ -117,6 +117,7 @@ export const DARWIN_BRIDGES = /** @type {DarwinBridge[]} */ ([
         rustSibling: false,
     },
     { dir: 'packages/web/gamepad-native', namespace: 'GjsifyGamepad', klass: 'Monitor', rustSibling: false },
+    { dir: 'packages/gjs/secret-store-native', namespace: 'GjsifySecret', klass: 'Store', rustSibling: false },
 ]);
 
 /**
