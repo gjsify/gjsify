@@ -1,22 +1,49 @@
 // The contract vectors against the macOS Keychain, through the typelib under gjs.
 import GLib from 'gi://GLib?version=2.0';
-import Gio from 'gi://Gio?version=2.0';
 import GjsifySecret from 'gi://GjsifySecret?version=1.0';
 import system from 'system';
 import { runContract } from './contract-vectors.js';
 
-for (const op of ['get', 'set', 'delete', 'keys', 'clear']) {
-    Gio._promisify(GjsifySecret.Store.prototype, `${op}_async`, `${op}_finish`);
-}
+// No Gio import: the callback form is all the library needs.
+const call = (start, finish) =>
+    new Promise((resolve, reject) => {
+        start((source, result) => {
+            try {
+                resolve(finish(result));
+            } catch (error) {
+                reject(error);
+            }
+        });
+    });
 
 const makeStore = (ns) => {
     const store = GjsifySecret.Store.new(ns);
     return {
-        get: (k) => store.get_async(k, null),
-        set: (k, v) => store.set_async(k, v, null),
-        del: (k) => store.delete_async(k, null),
-        keys: async () => (await store.keys_async(null)) ?? [],
-        clear: () => store.clear_async(null),
+        get: (k) =>
+            call(
+                (cb) => store.get_async(k, null, cb),
+                (r) => store.get_finish(r),
+            ),
+        set: (k, v) =>
+            call(
+                (cb) => store.set_async(k, v, null, cb),
+                (r) => store.set_finish(r),
+            ),
+        del: (k) =>
+            call(
+                (cb) => store.delete_async(k, null, cb),
+                (r) => store.delete_finish(r),
+            ),
+        keys: async () =>
+            (await call(
+                (cb) => store.keys_async(null, cb),
+                (r) => store.keys_finish(r),
+            )) ?? [],
+        clear: () =>
+            call(
+                (cb) => store.clear_async(null, cb),
+                (r) => store.clear_finish(r),
+            ),
     };
 };
 
