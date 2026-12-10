@@ -83,6 +83,31 @@ describe('CLI-only E2E (no user polyfill deps)', { timeout: 10 * 60 * 1000 }, ()
         assert.ok(existsSync(join(projectDir, 'dist', 'with-events.js')), 'dist/with-events.js missing');
     });
 
+    it('builds for node an import the alias layer routes to @gjsify/empty', () => {
+        // Regression: 70+ `--app node` aliases name `@gjsify/empty`, the alias plugin
+        // resolves a target from the IMPORTER, and no package declared the dependency —
+        // so the stub only resolved when the consumer happened to install it. A consumer
+        // bundling the MCP SDK for Node (its SSE transport imports `eventsource` →
+        // `@gjsify/eventsource` → `@gjsify/web-streams/register`) had to carry
+        // `@gjsify/empty` as its own devDependency. The table owner
+        // (`@gjsify/resolve-npm`) declares it now; this project lists only `@gjsify/cli`.
+        writeFileSync(
+            join(projectDir, 'src', 'node-empty.ts'),
+            "import '@gjsify/web-streams/register';\nimport { EventSource } from 'eventsource';\nconsole.log('ok:' + typeof EventSource);\n",
+        );
+        execSync('npx gjsify build src/node-empty.ts --app node --outfile dist/node-empty.mjs', {
+            cwd: projectDir,
+            stdio: 'pipe',
+            timeout: 60 * 1000,
+        });
+        const out = execFileSync('node', [join(projectDir, 'dist', 'node-empty.mjs')], {
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'pipe'],
+            timeout: 30 * 1000,
+        });
+        assert.match(out, /ok:function/, `expected "ok:function" from the node bundle, got: ${out}`);
+    });
+
     it('build output is valid JavaScript', () => {
         for (const file of ['dist/console-only.js', 'dist/with-path.js', 'dist/with-events.js']) {
             const fullPath = join(projectDir, file);

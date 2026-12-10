@@ -32,6 +32,9 @@
         "alias"
     ],
     "license": "MIT",
+    "dependencies": {
+        "@gjsify/empty": "workspace:^"
+    },
     "repository": {
         "type": "git",
         "url": "git+https://github.com/gjsify/gjsify.git",

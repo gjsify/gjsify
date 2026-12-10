@@ -64,9 +64,11 @@ describe(
             tarballsDir = env.tarballsDir;
             tarballMap = env.tarballMap;
 
-            // Minimal external consumer: ONLY @gjsify/cli + @gjsify/empty as devDeps.
+            // Minimal external consumer: ONLY @gjsify/cli as a devDep.
             // No granular @gjsify/fs / @gjsify/path / @gjsify/node-globals etc. —
-            // the relay must reach those through @gjsify/cli's own deps.
+            // the relay must reach those through @gjsify/cli's own deps. That
+            // includes @gjsify/empty: this fixture used to list it, which hid that
+            // no package declared the stub the alias tables route to.
             projectDir = join(tmpDir, 'pnp-project');
             mkdirSync(join(projectDir, 'src'), { recursive: true });
 
@@ -79,7 +81,6 @@ describe(
                     private: true,
                     devDependencies: {
                         '@gjsify/cli': '^0.3.0',
-                        '@gjsify/empty': '^0.3.0',
                     },
                 },
                 tarballsDir,
@@ -148,6 +149,28 @@ describe(
             assert.ok(
                 existsSync(join(projectDir, 'dist', 'with-cp.js')),
                 'dist/with-cp.js missing — relay failed to resolve @gjsify/child_process',
+            );
+        });
+
+        it('builds for node an import the alias layer routes to @gjsify/empty (relay → CLI dep)', () => {
+            // PnP resolves strictly: the stub is reachable only because the relay
+            // anchor (@gjsify/cli) declares it. See the same case in `cli-only/`.
+            writeFileSync(
+                join(projectDir, 'src', 'node-empty.ts'),
+                "import '@gjsify/web-streams/register';\nconsole.log('ok');\n",
+            );
+            execFileSync(
+                'yarn',
+                ['gjsify', 'build', 'src/node-empty.ts', '--app', 'node', '--outfile', 'dist/node-empty.mjs'],
+                {
+                    cwd: projectDir,
+                    stdio: 'pipe',
+                    timeout: 2 * 60 * 1000,
+                },
+            );
+            assert.ok(
+                existsSync(join(projectDir, 'dist', 'node-empty.mjs')),
+                'dist/node-empty.mjs missing — relay failed to resolve @gjsify/empty',
             );
         });
 
