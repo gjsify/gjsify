@@ -446,11 +446,16 @@ export class BuildAction {
      * STATICALLY imports Node builtins, which stock GJS cannot resolve (see
      * `utils/gjs-bundle-guard.ts` for the full rationale).
      *
-     * The oracle is the bundler's own module graph — each chunk's `imports`
-     * list — not the emitted text. Both engines report it (npm `rolldown`
-     * natively, `@gjsify/rolldown-native` via `synthRolldownOutput`), and it
-     * cannot be fooled by a `node:` specifier quoted inside a string, which a
-     * text scan cannot tell from a statement.
+     * The oracle is TWO-STAGE. Each chunk's `imports` list — the bundler's own
+     * module graph, reported by both engines (npm `rolldown` natively,
+     * `@gjsify/rolldown-native` via `synthRolldownOutput`) — names the
+     * CANDIDATES, and it cannot be fooled by a `node:` specifier quoted inside
+     * a string the way a text scan can. But since rolldown 1.5.0 that list
+     * also names specifiers a chunk only reaches through a lazy `__require(…)`
+     * guarded by try/catch (the 2026-12-10 Curlew incident), so a flagged
+     * candidate is CONFIRMED against the chunk's emitted `code`: only a real
+     * `import` / `export … from` declaration counts, and a chunk whose code
+     * cannot be read or parsed fails closed.
      *
      * The same list also answers the GENERAL form of the question — any bare
      * specifier GJS cannot resolve, `node:` or not — which is why the target's

@@ -13,6 +13,16 @@
 // UNRESOLVED_IMPORT is a rolldown WARNING — and `gjs -m` died with
 // "ImportError: Module not found: react/jsx-runtime". What must NOT trip is
 // pinned beside it: `gi://`, a declared external, a sibling chunk fileName.
+//
+// The fourth, 2026-12-10: rolldown 1.5.0 stopped meaning "statically
+// imported". `chunk.imports` began listing specifiers a chunk only MENTIONS
+// through a lazy `__require(…)` call in try/catch — sharp probing its
+// optional `@img/sharp-libvips-dev/*` packages — and Curlew's CI went red on
+// docs-only PRs over a bundle byte-identical to the green 1.4.0 build.
+// Candidates from `imports` are therefore CONFIRMED against the emitted
+// `code` before they count (acorn, real `import` / `export … from`
+// declarations only), and a chunk the oracle cannot read fails CLOSED — the
+// existing cases above pass no `code`, so they stay flagging on purpose.
 
 import { describe, expect, it } from '@gjsify/unit';
 import {
@@ -64,6 +74,62 @@ export default async () => {
             expect(findDisallowedNodeImports(chunks)).toStrictEqual([]);
         });
 
+        await it('passes a lazy __require that only MENTIONS the specifier', () => {
+            // rolldown ≥ 1.5.0 lists such specifiers in `imports` although no
+            // line statically imports them: the require throws at its call
+            // site, the catch swallows it, no module graph dies.
+            const chunks = [
+                {
+                    fileName: 'window.gjs.mjs',
+                    imports: ['node:fs'],
+                    code: [
+                        'try {',
+                        '    const fs = __require("node:fs");',
+                        '} catch (err) {',
+                        '    stub();',
+                        '}',
+                        'export default 1;',
+                    ].join('\n'),
+                },
+            ];
+            expect(findDisallowedNodeImports(chunks)).toStrictEqual([]);
+        });
+
+        await it('still flags a candidate the emitted code really imports', () => {
+            const chunks = [
+                {
+                    fileName: 'window.gjs.mjs',
+                    imports: ['node:fs'],
+                    code: 'import fs from "node:fs";\nexport default fs;\n',
+                },
+            ];
+            expect(findDisallowedNodeImports(chunks)).toStrictEqual(['node:fs']);
+        });
+
+        await it('cannot be fooled by the specifier inside a STRING in the emitted code', () => {
+            // The code-level twin of the module-graph case above: the
+            // confirmation stage PARSES the code, it does not scan it.
+            const chunks = [
+                {
+                    fileName: 'test.gjs.mjs',
+                    imports: ['node:fs'],
+                    code: 'const name = \'case: import (from "node:fs") preserved\';\nexport default name;\n',
+                },
+            ];
+            expect(findDisallowedNodeImports(chunks)).toStrictEqual([]);
+        });
+
+        await it('fails CLOSED when the emitted code cannot be read', () => {
+            // No `code`, empty `code` or unparseable code: the guard cannot
+            // prove the bundle loads, so it reports the candidates — the
+            // direction this gate already leans.
+            expect(findDisallowedNodeImports([{ imports: ['node:fs'] }])).toStrictEqual(['node:fs']);
+            expect(findDisallowedNodeImports([{ imports: ['node:fs'], code: '' }])).toStrictEqual(['node:fs']);
+            expect(
+                findDisallowedNodeImports([{ imports: ['node:fs'], code: 'const a = ;' }]),
+            ).toStrictEqual(['node:fs']);
+        });
+
         await it('honours the allowlist', () => {
             expect(findDisallowedNodeImports([{ imports: ['node:fs'] }], ['node:fs'])).toStrictEqual([]);
         });
@@ -97,6 +163,55 @@ export default async () => {
         await it('finds the react/jsx-runtime the JSX default emits', () => {
             const chunks = [{ fileName: 'app.gjs.mjs', imports: ['react/jsx-runtime'] }];
             expect(findUnresolvableBareImports(chunks, { isExternal })).toStrictEqual(['react/jsx-runtime']);
+        });
+
+        await it('passes the sharp shape rolldown 1.5.0 over-reports', () => {
+            // Curlew's window bundle, 2026-12-10: sharp probes its optional
+            // platform packages lazily inside try/catch; rolldown 1.5.0 added
+            // both to `imports` although no line declares them and the code
+            // was byte-identical to the green 1.4.0 build.
+            const chunks = [
+                {
+                    fileName: 'window.gjs.mjs',
+                    imports: ['@img/sharp-libvips-dev/cplusplus', '@img/sharp-libvips-dev/include'],
+                    code: [
+                        'function probe(id) {',
+                        '    try {',
+                        '        return __require(id) ?? null;',
+                        '    } catch (err) {',
+                        '        return null;',
+                        '    }',
+                        '}',
+                        'const cxx = probe("@img/sharp-libvips-dev/cplusplus");',
+                        'const headers = probe("@img/sharp-libvips-dev/include");',
+                        'export default { cxx, headers };',
+                    ].join('\n'),
+                },
+            ];
+            expect(findUnresolvableBareImports(chunks, { isExternal })).toStrictEqual([]);
+        });
+
+        await it('still flags a candidate the emitted code really imports', () => {
+            const chunks = [
+                {
+                    fileName: 'app.gjs.mjs',
+                    imports: ['react/jsx-runtime'],
+                    code: 'import { jsx } from "react/jsx-runtime";\nexport default jsx;\n',
+                },
+            ];
+            expect(findUnresolvableBareImports(chunks, { isExternal })).toStrictEqual(['react/jsx-runtime']);
+        });
+
+        await it('counts `export … from` as a static import too', () => {
+            // Both resolve when GJS LINKS the module, before one line runs.
+            const named = [
+                { fileName: 'a.js', imports: ['some-host-module'], code: 'export { x } from "some-host-module";\n' },
+            ];
+            const all = [
+                { fileName: 'b.js', imports: ['another-host-module'], code: 'export * from "another-host-module";\n' },
+            ];
+            expect(findUnresolvableBareImports(named, { isExternal })).toStrictEqual(['some-host-module']);
+            expect(findUnresolvableBareImports(all, { isExternal })).toStrictEqual(['another-host-module']);
         });
 
         await it('ignores what the target itself declares external', () => {
@@ -161,6 +276,30 @@ export default async () => {
             expect(message).toContain('react/jsx-runtime');
             expect(message).toContain('Module not found');
             expect(message).toContain('jsxImportSource');
+        });
+
+        await it('passes the exact Curlew window-bundle shape from 2026-12-10', () => {
+            // The CI error that exposed the rolldown 1.5.0 metadata change:
+            // two `@img/sharp-libvips-dev/*` candidates, and only lazy
+            // `__require`s behind try/catch in the emitted code.
+            const chunks = [
+                {
+                    fileName: 'window.gjs.mjs',
+                    imports: ['@img/sharp-libvips-dev/cplusplus', '@img/sharp-libvips-dev/include'],
+                    code: [
+                        'try {',
+                        '    const cxx = __require("@img/sharp-libvips-dev/cplusplus");',
+                        '} catch (err) {}',
+                        'try {',
+                        '    const inc = __require("@img/sharp-libvips-dev/include");',
+                        '} catch (err) {}',
+                        'export default 1;',
+                    ].join('\n'),
+                },
+            ];
+            assertGjsBundleLoadable(chunks, 'dist/window.gjs.mjs', {
+                isExternal: createGjsExternalsPredicate([]),
+            });
         });
 
         await it('reports the node: shape FIRST — the two have different fixes', () => {
