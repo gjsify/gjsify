@@ -130,6 +130,11 @@ describe('gjsify foreach + workspace (Phase D.4)', { timeout: 60_000 }, () => {
                             mark: `node -e "require('fs').writeFileSync('${markPath}', new Date().toISOString())"`,
                             fail: `node -e "process.exit(1)"`,
                             echo: `node -e "console.log('${w.name}')"`,
+                            // core fails, utils (its dependency) and app (its dependent) would mark.
+                            partial:
+                                w.dir === 'core'
+                                    ? `node -e "process.exit(1)"`
+                                    : `node -e "require('fs').writeFileSync('${markPath}.partial', '')"`,
                             ...(killcheck ? { killcheck } : {}),
                             ...(treecheck ? { treecheck } : {}),
                         },
@@ -363,6 +368,55 @@ describe('gjsify foreach + workspace (Phase D.4)', { timeout: 60_000 }, () => {
     it('foreach surfaces non-zero exit codes', async () => {
         const r = await runCli(cliEntry, ['foreach', 'fail'], { cwd: root });
         assert.notEqual(r.status, 0, 'expected failure for `fail` script');
+    });
+
+    describe('--keep-going (#2813)', () => {
+        const marked = (n) => existsSync(join(root, 'marks', `${n}.txt.partial`));
+        const clear = () => {
+            for (const n of ['@test-utils', '@test-core', '@test-app'])
+                rmSync(join(root, 'marks', `${n}.txt.partial`), { force: true });
+        };
+
+        it('without the flag the first failure stops the run', async () => {
+            clear();
+            const r = await runCli(cliEntry, ['foreach', 'partial', '--topological'], { cwd: root });
+            assert.notEqual(r.status, 0);
+            assert.ok(marked('@test-utils'));
+            assert.ok(!marked('@test-app'), 'app must not run after core failed');
+            assert.ok(!r.stderr.includes('gjsify foreach: failed:'));
+        });
+
+        it('runs independent workspaces after a failure, skips dependents, exits non-zero', async () => {
+            clear();
+            const r = await runCli(cliEntry, ['foreach', 'partial', '--keep-going', '--topological'], { cwd: root });
+            assert.notEqual(r.status, 0);
+            assert.ok(marked('@test-utils'));
+            assert.ok(!marked('@test-app'), 'dependent of the failed workspace must be skipped');
+            assert.ok(r.stderr.includes('gjsify foreach: failed: @test/core'), r.stderr);
+            assert.ok(r.stderr.includes('@test/app (needs @test/core)'), r.stderr);
+        });
+
+        it('without --topological the dependent still runs', async () => {
+            clear();
+            const r = await runCli(cliEntry, ['foreach', 'partial', '--keep-going'], { cwd: root });
+            assert.notEqual(r.status, 0);
+            assert.ok(marked('@test-utils') && marked('@test-app'));
+            assert.ok(r.stderr.includes('gjsify foreach: failed: @test/core'), r.stderr);
+        });
+
+        it('works with --parallel', async () => {
+            clear();
+            const r = await runCli(cliEntry, ['foreach', 'partial', '--keep-going', '-tp'], { cwd: root });
+            assert.notEqual(r.status, 0);
+            assert.ok(marked('@test-utils'));
+            assert.ok(!marked('@test-app'));
+            assert.ok(r.stderr.includes('gjsify foreach: failed: @test/core'), r.stderr);
+        });
+
+        it('all green stays exit 0', async () => {
+            const r = await runCli(cliEntry, ['foreach', 'echo', '--keep-going', '-t'], { cwd: root });
+            assert.equal(r.status, 0);
+        });
     });
 
     it('foreach --shard runs a deterministic disjoint slice; union = full set', async () => {

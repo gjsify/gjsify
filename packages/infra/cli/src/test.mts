@@ -186,6 +186,7 @@ import nativescriptGettextAliasSuite from './nativescript-gettext-alias.spec.js'
 import reactNativeAliasSuite from './react-native-alias.spec.js';
 import reactNativeGateSuite from './react-native-gate.spec.js';
 import doubleDashArgsSuite from './utils/double-dash-args.spec.js';
+import foreachKeepGoingSuite from './utils/foreach-keep-going.spec.js';
 
 // ---------------------------------------------------------------------------
 // Capability-gated skips
@@ -497,6 +498,7 @@ run(
         unresolvedWorkspaceImportSuite,
         platformResolveSuite,
         doubleDashArgsSuite,
+        foreachKeepGoingSuite,
         nativescriptGettextAliasSuite,
         nativescriptLocaleSuite,
         reactNativeAliasSuite,

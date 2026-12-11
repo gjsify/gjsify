@@ -27,6 +27,7 @@ import { cliRuntimeClosure } from '../utils/cli-runtime-closure.js';
 import { prefixLines } from '../utils/prefixed-output.js';
 import { doubleDashArgs } from '../utils/double-dash-args.js';
 import { BuildCacheRunner, buildCacheEnabledByEnv } from '../utils/build-cache.js';
+import { keepGoingSummary, runKeepGoing, type KeepGoingResult } from '../utils/foreach-keep-going.js';
 // The ONE runner-selection rule, shared rather than re-derived. This file used to
 // carry its own copy; `workspace.ts` grew the bootstrap-CLI branch and the copy
 // here did not, so a `gjsify foreach` reached from a cold-tree bootstrap would
@@ -116,6 +117,7 @@ interface ForeachOptions {
     jobs?: number;
     exec?: boolean;
     cached?: boolean;
+    'keep-going'?: boolean;
 }
 
 export const foreachCommand: Command<unknown, ForeachOptions> = {
@@ -203,6 +205,12 @@ export const foreachCommand: Command<unknown, ForeachOptions> = {
                 description:
                     'Content-hash build cache (ADR 0006): skip a workspace whose inputs (src/**, package.json, tsconfig*.json, transitive workspace deps, toolchain versions) are unchanged and restore its stored outputs instead; on miss run the script and store the output dirs it modified. Script mode only. Default from GJSIFY_BUILD_CACHE=1.',
                 type: 'boolean',
+            })
+            .option('keep-going', {
+                description:
+                    'A failing workspace does not stop the run: the rest still run, except (with --topological) the workspaces that transitively depend on a failed one, which are skipped. Ends with `gjsify foreach: failed: <names>` and a skipped list, and exits non-zero if anything failed. Without it the first failure stops the run.',
+                type: 'boolean',
+                default: false,
             })
             .option('shard', {
                 description:
@@ -429,6 +437,44 @@ export const foreachCommand: Command<unknown, ForeachOptions> = {
         const prefixNames = args.parallel === true ? cliRuntimeClosure(allWorkspaces) : new Set<string>();
         const prefix = prefixNames.size > 0 ? selected.filter((ws) => prefixNames.has(ws.name)) : [];
         const sweep = prefix.length > 0 ? selected.filter((ws) => !prefixNames.has(ws.name)) : selected;
+
+        if (args['keep-going'] === true) {
+            const topo = args.topological === true || args['topological-dev'] === true;
+            const edges: ReadonlyMap<string, ReadonlySet<string>> = topo
+                ? buildDependencyGraph(selected, { includeDev: args['topological-dev'] === true }).edges
+                : new Map();
+            const jobs = args.parallel ? (args.jobs && args.jobs > 0 ? args.jobs : cpus().length) : 1;
+            const run = (prefixOutput: boolean) => async (ws: Workspace) => {
+                try {
+                    await runOne(ws, finalCmd, cmdArgs, prefixOutput, verbose, exec, cache);
+                } catch (e) {
+                    console.error(`[gjsify foreach] ${ws.name} failed: ${(e as Error).message}`);
+                    throw e;
+                }
+            };
+            const total: KeepGoingResult = { failed: [], skipped: [] };
+            const blocked = new Map<string, string>();
+            const phases = [
+                { workspaces: prefix, concurrency: 1, prefixOutput: true },
+                { workspaces: sweep, concurrency: jobs, prefixOutput: args.parallel === true },
+            ];
+            for (const phase of phases) {
+                if (phase.workspaces.length === 0) continue;
+                const r = await runKeepGoing({
+                    workspaces: phase.workspaces,
+                    edges,
+                    concurrency: phase.concurrency,
+                    run: run(phase.prefixOutput),
+                    blocked,
+                });
+                for (const f of r.failed) blocked.set(f.name, f.name);
+                for (const s of r.skipped) blocked.set(s.name, s.because);
+                total.failed.push(...r.failed);
+                total.skipped.push(...r.skipped);
+            }
+            for (const line of keepGoingSummary(total)) console.error(line);
+            return process.exit(total.failed.length > 0 ? 1 : 0);
+        }
 
         try {
             if (prefix.length > 0) {
