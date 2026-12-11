@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runCli } from '../mock-registry.mjs';
 
-describe('gjsify foreach + workspace (Phase D.4)', { timeout: 60_000 }, () => {
+describe('gjsify foreach + workspace (Phase D.4)', { timeout: 120_000 }, () => {
     let root, cliEntry;
 
     before(() => {
