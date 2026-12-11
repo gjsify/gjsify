@@ -21,7 +21,7 @@
 // the ARTIFACT, and every showcase, every downstream app (buchhaltung, bauplaner,
 // Learn6502) and CI all produce it through this one code path.
 //
-// ## The oracle is the module graph, NOT the emitted text
+// ## The oracle is the module graph, CONFIRMED in the emitted text
 //
 // The first cut grepped the output for `from "node:…"`, and CI caught it:
 // `@gjsify/process`'s own test bundle names a case `named-import hrtime (from
@@ -37,6 +37,27 @@
 // links the module, so one bad specifier kills the whole bundle. A dynamic
 // `import('node:x')` throws lazily at its call site — a real bug, but not "the artifact
 // cannot load", and not what this gate is for.
+//
+// ## 2026-12-10: rolldown 1.5.0 — the metadata stopped meaning "statically imported"
+//
+// Curlew's CI went red on docs-only PRs the day rolldown 1.5.0 published. Its
+// `chunk.imports` had begun listing specifiers a chunk only MENTIONS through a
+// `__require(…)` call: `sharp` reaches its optional platform packages
+// (`@img/sharp-libvips-dev/cplusplus`, `…/include`) lazily inside try/catch, the emitted
+// code was byte-identical to the green 1.4.0 build, and the metadata now claimed two
+// bare static imports no line of the bundle declares. The bundle loaded and the guard
+// said it could not — the false positive this file exists not to make, only this time
+// handed over by the metadata instead of a text scan. Same class as the dynamic
+// `import` line above: a guarded `__require` throws at its call site and the catch
+// swallows it, so it kills no module graph.
+//
+// The oracle is therefore TWO-STAGE. `chunk.imports` stays the cheap CANDIDATE finder,
+// engine-independent and run on every build; only a chunk it flags is parsed — acorn,
+// the same lexer `jsx-survival.ts` uses — and only a candidate the emitted `code` really
+// declares as `import` / `export … from` counts. A flagged chunk whose `code` is missing
+// or unparseable fails CLOSED: the guard cannot prove the bundle loads, so it reports
+// the candidates rather than guess. Healthy builds still never parse — ~850 ms on the
+// repo's largest chunk is spent only on a build already suspected.
 
 // ## `node:` was never the general case
 //
@@ -61,15 +82,25 @@
 // `chunk.imports` also carries the fileNames of other EMITTED chunks, un-prefixed, so the
 // emitted set is passed in and excluded by name.
 
+import * as acorn from 'acorn';
 import { locateSurvivingJsx, formatSurvivingJsx } from '@gjsify/rolldown-plugin-gjsify';
 
 /** The bundler-output fields this guard needs, from either engine. */
 export interface GuardedChunk {
     /** Emitted chunk name, for the error message. */
     fileName?: string;
-    /** External specifiers the chunk STATICALLY imports (rollup/rolldown contract). */
+    /**
+     * External specifiers the chunk's module graph names (rollup/rolldown contract).
+     * CANDIDATES for this guard: rolldown ≥ 1.5.0 also lists specifiers a chunk only
+     * reaches through a lazy `__require(…)` call, so every candidate is confirmed in
+     * `code` before it counts.
+     */
     imports?: readonly string[];
-    /** Emitted source, for the syntax check. Present on a written chunk on both engines. */
+    /**
+     * Emitted source — the confirmation oracle for flagged candidates and the input of
+     * the syntax check. Present on a written chunk on both engines; a flagged chunk
+     * without it (or with unparseable code) fails CLOSED.
+     */
     code?: string;
 }
 
@@ -85,8 +116,77 @@ export interface GuardedChunk {
 export const GJS_ALLOWED_NODE_IMPORTS: readonly string[] = [];
 
 /**
+ * The static import/export-from specifiers really declared in `code`: what GJS resolves
+ * eagerly, at module LINK time, before one line runs. `null` means acorn cannot read the
+ * text — the caller fails closed on that.
+ *
+ * Deliberately NOT collected: `import(…)` CallExpressions and every `require` flavour
+ * (`__require` is the CJS interop rolldown emits). They throw at their CALL SITE, not at
+ * link time, and a try/catch around the call makes the failure the application's own
+ * business — exactly the contract sharp's platform probes rely on.
+ *
+ * `import`/`export … from` declarations are always TOP-LEVEL in a module, so walking the
+ * program body is exhaustive. acorn's `Node` type carries an index signature rather than
+ * per-node fields, which is why the source literals are narrowed defensively, the same
+ * way `classifyJsxParseFailure` narrows `pos`.
+ */
+function staticImportSpecifiers(code: string): Set<string> | null {
+    let body: unknown;
+    try {
+        const root = acorn.parse(code, {
+            ecmaVersion: 'latest',
+            sourceType: 'module',
+            // Any project bundling its own CLI gets a shebang hoisted to byte 0.
+            allowHashBang: true,
+        });
+        body = (root as unknown as { body?: unknown }).body;
+    } catch {
+        return null;
+    }
+    if (!Array.isArray(body)) return null;
+    const declared = new Set<string>();
+    for (const statement of body as unknown[]) {
+        const node = statement as { type?: unknown; source?: { value?: unknown } | null };
+        const isDeclaration =
+            node.type === 'ImportDeclaration' ||
+            node.type === 'ExportNamedDeclaration' ||
+            node.type === 'ExportAllDeclaration';
+        if (!isDeclaration) continue;
+        const value = node.source?.value;
+        if (typeof value === 'string') declared.add(value);
+    }
+    return declared;
+}
+
+/**
+ * Stage two of the oracle: `candidates` are what `chunk.imports` claims, and since
+ * rolldown 1.5.0 that list also names specifiers the chunk only reaches through a lazy
+ * `__require(…)` call (the 2026-12-10 Curlew incident, up top). A candidate counts only
+ * when the chunk's emitted `code` really declares it as a static import — only those are
+ * resolved when GJS LINKS the module, so only those can kill the whole artifact.
+ *
+ * Fail-CLOSED on a chunk the oracle cannot read: no `code`, empty `code` or code acorn
+ * cannot parse means the guard cannot PROVE the bundle loads, so it reports the
+ * candidates instead of guessing — the direction this gate already leans, because
+ * nothing between `gjsify build` and CI otherwise executes the artifact.
+ */
+function confirmStaticImports(chunk: GuardedChunk, candidates: readonly string[], found: Set<string>): void {
+    if (candidates.length === 0) return;
+    const code = chunk.code;
+    const declared = typeof code === 'string' && code.length > 0 ? staticImportSpecifiers(code) : null;
+    if (declared === null) {
+        for (const specifier of candidates) found.add(specifier);
+        return;
+    }
+    for (const specifier of candidates) {
+        if (declared.has(specifier)) found.add(specifier);
+    }
+}
+
+/**
  * The distinct bare `node:` specifiers `chunks` statically import, minus the
- * allowlist. Sorted, so the error message and any test are stable.
+ * allowlist — candidates from `chunk.imports`, confirmed in the emitted `code`. Sorted,
+ * so the error message and any test are stable.
  */
 export function findDisallowedNodeImports(
     chunks: readonly GuardedChunk[],
@@ -94,11 +194,13 @@ export function findDisallowedNodeImports(
 ): string[] {
     const found = new Set<string>();
     for (const chunk of chunks) {
+        const candidates: string[] = [];
         for (const specifier of chunk.imports ?? []) {
             if (!specifier.startsWith('node:')) continue;
             if (allowed.includes(specifier)) continue;
-            found.add(specifier);
+            candidates.push(specifier);
         }
+        confirmStaticImports(chunk, candidates, found);
     }
     return [...found].sort();
 }
@@ -136,12 +238,14 @@ export interface GjsImportPolicy {
 
 /**
  * The distinct bare specifiers `chunks` statically import that nothing in this build
- * promised to provide. Sorted, so the error message and any test are stable.
+ * promised to provide — candidates from `chunk.imports`, confirmed in the emitted
+ * `code`. Sorted, so the error message and any test are stable.
  */
 export function findUnresolvableBareImports(chunks: readonly GuardedChunk[], policy: GjsImportPolicy = {}): string[] {
     const emitted = new Set(policy.emitted ?? []);
     const found = new Set<string>();
     for (const chunk of chunks) {
+        const candidates: string[] = [];
         for (const specifier of chunk.imports ?? []) {
             // `node:` has its own diagnosis; classifying it here too would report one
             // defect twice with two different fixes.
@@ -149,8 +253,9 @@ export function findUnresolvableBareImports(chunks: readonly GuardedChunk[], pol
             if (!isBareSpecifier(specifier)) continue;
             if (emitted.has(specifier)) continue;
             if (policy.isExternal?.(specifier)) continue;
-            found.add(specifier);
+            candidates.push(specifier);
         }
+        confirmStaticImports(chunk, candidates, found);
     }
     return [...found].sort();
 }

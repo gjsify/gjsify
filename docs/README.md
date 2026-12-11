@@ -20,6 +20,7 @@ Reference material for the root [`AGENTS.md`](../AGENTS.md). Read the AGENTS.md 
 | Document | What it covers |
 |---|---|
 | [`build-artifacts.md`](build-artifacts.md) | The git hook, bundle freshness and what an exit code proves |
+| [`gjs-bundle-guard.md`](gjs-bundle-guard.md) | Why `--app gjs` refuses an artifact the runtime cannot load |
 | [`prebuilds.md`](prebuilds.md) | Native extensions and prebuilds |
 | [`publishing.md`](publishing.md) | First-publish bootstrap, release closure and the `next` channel |
 | [`consuming-the-next-channel.md`](consuming-the-next-channel.md) | Running an app against `main` |
