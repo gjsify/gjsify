@@ -555,7 +555,9 @@ jobs:
       # image's formula index (HOMEBREW_NO_AUTO_UPDATE would freeze it at image-build
       # time) and `brew upgrade` lifts a formula the image already carries, which
       # `brew install` leaves alone. GTK 4.24.0 lost the arrow keys on macOS and 4.24.1
-      # fixed it; a frozen index is how 4.24.0 would have shipped past that fix.
+      # fixed it; a frozen index is how 4.24.0 would have shipped past that fix. Intel is the
+      # exception: it has no new bottles, so it installs from the homebrew-core commit pinned in
+      # .github/scripts/brew-install-gtk.sh (the one place; see the note there).
       - name: Install GTK4 + Adwaita + GtkSource + icons + GObject-Introspection (build-time closure source)
         run: |
           formulae=(gtk4 libadwaita gtksourceview5 adwaita-icon-theme gobject-introspection cairo pango gdk-pixbuf graphene pkg-config gstreamer glib-networking)
@@ -570,22 +572,8 @@ jobs:
             echo "removing stale $p -> $(readlink "$p" || true)"
             rm -f "$p"
           fi
-          # Only arm64 tracks latest Homebrew. Homebrew builds no darwin-x64 bottles for new
-          # formula versions, so `update`+`upgrade` there compiles the whole build closure from
-          # source (dartaotruntime, go, llvm, rust: >30 min). Intel keeps the image's index,
-          # whose formulae still have bottles. The bundle IS bottles: never a source build.
-          if [ "$(uname -m)" = arm64 ]; then
-            brew update
-            brew install --force-bottle "${formulae[@]}"
-            brew upgrade --force-bottle "${formulae[@]}"
-          else
-            brew install --force-bottle "${formulae[@]}"
-          fi
-          # --force-bottle still falls back to source when no bottle exists; fail loudly then. Only the
-          # bundle closure counts: the runner image ships source-built formulae of its own (bicep).
-          closure="$(brew deps --formula --union "${formulae[@]}"; printf "%s\n" "${formulae[@]}")"
-          src="$(brew list --formula --built-from-source | grep -Fx -f <(echo "$closure") || true)"
-          if [ -n "$src" ]; then echo "::error::built from source, the bundle must be bottles: $src"; exit 1; fi
+          # arm64 tracks latest Homebrew, Intel is frozen on a pinned homebrew-core (see the script).
+          bash .github/scripts/brew-install-gtk.sh "${formulae[@]}"
           brew list --versions gtk4 libadwaita glib pango
 
       # Node 24 runs build-gtk-runtime-darwin.mjs (node:child_process/fs) and the publish.
@@ -1602,6 +1590,11 @@ jobs:
       HOMEBREW_NO_AUTO_UPDATE: '1'
       HOMEBREW_NO_INSTALL_CLEANUP: '1'
     steps:
+      - name: Checkout repository (the released tag)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.release_tag || github.ref }}
+
       - name: Install GTK4 + GObject-Introspection (Homebrew)
         run: |
           # gtk4/libadwaita pull graphene/pango/gdk-pixbuf/cairo/glib transitively,
@@ -1610,25 +1603,11 @@ jobs:
           # gobject-introspection provides the GLib/GObject/Gio typelibs (Homebrew
           # builds them there to break the glib<->g-i circular dep) + g-ir tools.
           #
-          # Latest Homebrew, in step with the runtime bundle job above: this addon and
-          # that bundle must come from one GTK (#910), so neither may keep a frozen index.
+          # Same GTK as the runtime bundle job above per arch (#910): both install through
+          # .github/scripts/brew-install-gtk.sh (arm64 latest, Intel pinned homebrew-core).
           formulae=(gtk4 libadwaita gobject-introspection cairo pango gdk-pixbuf graphene pkg-config adwaita-icon-theme)
-          # Only arm64 tracks latest Homebrew. Homebrew builds no darwin-x64 bottles for new
-          # formula versions, so `update`+`upgrade` there compiles the whole build closure from
-          # source (dartaotruntime, go, llvm, rust: >30 min). Intel keeps the image's index,
-          # whose formulae still have bottles. The bundle IS bottles: never a source build.
-          if [ "$(uname -m)" = arm64 ]; then
-            brew update
-            brew install --force-bottle "${formulae[@]}"
-            brew upgrade --force-bottle "${formulae[@]}"
-          else
-            brew install --force-bottle "${formulae[@]}"
-          fi
-          # --force-bottle still falls back to source when no bottle exists; fail loudly then. Only the
-          # bundle closure counts: the runner image ships source-built formulae of its own (bicep).
-          closure="$(brew deps --formula --union "${formulae[@]}"; printf "%s\n" "${formulae[@]}")"
-          src="$(brew list --formula --built-from-source | grep -Fx -f <(echo "$closure") || true)"
-          if [ -n "$src" ]; then echo "::error::built from source, the bundle must be bottles: $src"; exit 1; fi
+          # arm64 tracks latest Homebrew, Intel is frozen on a pinned homebrew-core (see the script).
+          bash .github/scripts/brew-install-gtk.sh "${formulae[@]}"
           brew list --versions gtk4 libadwaita glib pango
           BREW_PREFIX="$(brew --prefix)"
           # brew symlinks each keg's lib/ — incl. girepository-1.0/*.typelib and
@@ -1655,11 +1634,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '24'
-
-      - name: Checkout repository (the released tag)
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.release.tag_name || inputs.release_tag || github.ref }}
 
       # binding.gyp's non-win branch feeds `pkg-config --cflags/--libs
       # girepository-2.0 cairo` through xcode_settings.OTHER_CFLAGS →
