@@ -41,6 +41,7 @@ import {
     QUARTZ_BRIDGE_TYPELIB,
     GTK_RUNTIME_TARGETS,
     NODE_GI_ADDON_FILENAME,
+    type GiCompanionTable,
     type GtkRuntimeTarget,
 } from './app-runtime.js';
 import { LAYOUTS } from './layout.js';
@@ -533,6 +534,157 @@ export default async () => {
                 expect(
                     resolveQuartzBridge('linux-x64' as GtkRuntimeTarget, { cwd, resolve: projectOnly(cwd) }) === null,
                 ).toBe(true);
+            } finally {
+                rmSync(cwd, { recursive: true, force: true });
+            }
+        });
+    });
+
+    await describe('declared GI companions (gjsify.ship.giCompanions)', async () => {
+        const gtkDirOf = (target: GtkRuntimeTarget) =>
+            `Ship Demo.app/Contents/Resources/native/node-gi/prebuilds/${target}/gtk`;
+        const stage = (cwd: string, target: GtkRuntimeTarget, giCompanions?: GiCompanionTable) => {
+            const nodeBin = scratch('node-bin');
+            writeFileSync(join(nodeBin, 'node'), 'the interpreter');
+            writeFileSync(join(nodeBin, 'LICENSE'), 'license');
+            try {
+                return stageAppRuntime({
+                    layout: LAYOUTS.darwin,
+                    identity: IDENTITY,
+                    target,
+                    cwd,
+                    resolve: projectOnly(cwd),
+                    interpreter: {
+                        source: 'GJSIFY_NODE_RUNTIME',
+                        nodePath: join(nodeBin, 'node'),
+                        licensePath: join(nodeBin, 'LICENSE'),
+                    },
+                    ...(giCompanions === undefined ? {} : { giCompanions }),
+                });
+            } finally {
+                rmSync(nodeBin, { recursive: true, force: true });
+            }
+        };
+        /** An app's own companion directory: `<cwd>/vendor/<target>/{typelib,library}`. */
+        const addCompanion = (cwd: string, target: GtkRuntimeTarget, { library = true, typelib = true } = {}) => {
+            if (typelib) put(cwd, `vendor/${target}/Priel-0.typelib`, 'typelib');
+            if (library) put(cwd, `vendor/${target}/libpriel-0.0.dylib`, 'dylib');
+        };
+        const declaration = (target: 'darwin-arm64' | 'darwin-x64'): GiCompanionTable => ({
+            [target]: [{ dir: `vendor/${target}`, typelib: 'Priel-0.typelib', library: 'libpriel-0.0.dylib' }],
+        });
+
+        await it('stages the bridge exactly as before when nothing is declared', () => {
+            const cwd = consumerWithNodeGi('darwin-arm64');
+            try {
+                addQuartzBridge(cwd, 'darwin-arm64');
+                const gtkDir = gtkDirOf('darwin-arm64');
+                const plain = stage(cwd, 'darwin-arm64');
+                const empty = stage(cwd, 'darwin-arm64', {});
+                // Each `stage` call makes its own interpreter directory, so compare what is staged
+                // WHERE and how (path, mode), and what is reported, not the scratch source paths.
+                const shape = (r: typeof plain) => ({
+                    files: r.files.map((f) => [f.path, f.mode]),
+                    found: r.found.filter((line) => !line.startsWith('interpreter')),
+                    missing: r.missing,
+                });
+                expect(shape(empty)).toStrictEqual(shape(plain));
+                const companions = plain.files.filter((f) => /GjsifyQuartz|gjsifyquartz/.test(f.path));
+                expect(companions.map((f) => [f.path, f.mode])).toStrictEqual([
+                    [`${gtkDir}/girepository-1.0/${QUARTZ_BRIDGE_TYPELIB}`, 0o644],
+                    [`${gtkDir}/lib/${QUARTZ_BRIDGE_LIBRARY}`, 0o755],
+                ]);
+                expect(plain.found.filter((line) => line.includes('Dock-click reopen bridge'))).toStrictEqual([
+                    'Dock-click reopen bridge from @gjsify/gtk-quartz-native-darwin-arm64',
+                ]);
+            } finally {
+                rmSync(cwd, { recursive: true, force: true });
+            }
+        });
+
+        for (const target of ['darwin-arm64', 'darwin-x64'] as const) {
+            await it(`stages a declared companion for ${target} into the closure, beside the bridge`, () => {
+                const cwd = consumerWithNodeGi(target);
+                try {
+                    addQuartzBridge(cwd, target);
+                    addCompanion(cwd, 'darwin-arm64');
+                    addCompanion(cwd, 'darwin-x64');
+                    const gtkDir = gtkDirOf(target);
+                    const staged = stage(cwd, target, {
+                        'darwin-arm64': declaration('darwin-arm64')['darwin-arm64']!,
+                        'darwin-x64': declaration('darwin-x64')['darwin-x64']!,
+                    });
+                    const typelib = staged.files.find((f) => f.path === `${gtkDir}/girepository-1.0/Priel-0.typelib`);
+                    const dylib = staged.files.find((f) => f.path === `${gtkDir}/lib/libpriel-0.0.dylib`);
+                    expect(typelib?.mode).toBe(0o644);
+                    expect(dylib?.mode).toBe(0o755);
+                    expect(dylib?.source).toStrictEqual({
+                        kind: 'file',
+                        path: join(cwd, 'vendor', target, 'libpriel-0.0.dylib'),
+                    });
+                    // Only this target's entry, and the built-in bridge is still there.
+                    expect(staged.files.filter((f) => f.path.includes('Priel-0')).length).toBe(1);
+                    expect(staged.files.some((f) => f.path.endsWith(QUARTZ_BRIDGE_LIBRARY))).toBe(true);
+                    expect(staged.missing).toStrictEqual([]);
+                } finally {
+                    rmSync(cwd, { recursive: true, force: true });
+                }
+            });
+        }
+
+        await it('does not stage an entry declared for another target', () => {
+            const cwd = consumerWithNodeGi('darwin-arm64');
+            try {
+                addCompanion(cwd, 'darwin-x64');
+                const staged = stage(cwd, 'darwin-arm64', declaration('darwin-x64'));
+                expect(staged.files.some((f) => f.path.includes('Priel-0'))).toBe(false);
+            } finally {
+                rmSync(cwd, { recursive: true, force: true });
+            }
+        });
+
+        await it('fails loudly when the declared directory is not there', () => {
+            const cwd = consumerWithNodeGi('darwin-arm64');
+            try {
+                expect(() => stage(cwd, 'darwin-arm64', declaration('darwin-arm64'))).toThrow(
+                    'giCompanions.darwin-arm64',
+                );
+            } finally {
+                rmSync(cwd, { recursive: true, force: true });
+            }
+        });
+
+        await it('fails loudly when the typelib or the library is missing from it', () => {
+            for (const absent of ['library', 'typelib'] as const) {
+                const cwd = consumerWithNodeGi('darwin-arm64');
+                try {
+                    addCompanion(cwd, 'darwin-arm64', { [absent]: false });
+                    const file = absent === 'library' ? 'libpriel-0.0.dylib' : 'Priel-0.typelib';
+                    expect(() => stage(cwd, 'darwin-arm64', declaration('darwin-arm64'))).toThrow(file);
+                } finally {
+                    rmSync(cwd, { recursive: true, force: true });
+                }
+            }
+        });
+
+        await it('refuses a key that is not a closure target, Windows included', () => {
+            const cwd = consumerWithNodeGi('darwin-arm64');
+            try {
+                const table = { 'win32-x64': [{ dir: 'x', typelib: 'A.typelib', library: 'a.dll' }] };
+                expect(() => stage(cwd, 'darwin-arm64', table as never)).toThrow('giCompanions.win32-x64');
+            } finally {
+                rmSync(cwd, { recursive: true, force: true });
+            }
+        });
+
+        await it('refuses a file name that would leave the directory', () => {
+            const cwd = consumerWithNodeGi('darwin-arm64');
+            try {
+                addCompanion(cwd, 'darwin-arm64');
+                const table = {
+                    'darwin-arm64': [{ dir: 'vendor/darwin-arm64', typelib: '../Priel-0.typelib', library: 'x.dylib' }],
+                };
+                expect(() => stage(cwd, 'darwin-arm64', table)).toThrow('giCompanions.darwin-arm64');
             } finally {
                 rmSync(cwd, { recursive: true, force: true });
             }

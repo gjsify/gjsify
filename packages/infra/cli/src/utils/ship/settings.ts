@@ -398,6 +398,7 @@ export function resolveShipSettings(input: SettingsInput): ResolvedSettings {
         iconFiles: discovered.iconFiles,
         schemaFiles: discovered.schemaFiles,
         typelibFiles: discovered.typelibFiles,
+        ...(ship.giCompanions === undefined ? {} : { giCompanions: ship.giCompanions }),
         formatFiles: discovered.formatFiles,
         localeFiles: discovered.localeFiles,
         fontFiles: discovered.fontFiles,

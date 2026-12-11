@@ -674,6 +674,22 @@ export interface ConfigDataShip extends AppMetadata {
      */
     bundledTypelibs?: string[] | ShipBundledTypelibsOptions;
     /**
+     * GI companions staged INTO the relocated GTK closure of a macOS `.app`, per target.
+     *
+     * {@link ConfigDataShip.bundledTypelibs} flattens into `lib/<name>/gi/`, which is the wrong
+     * place for a typelib whose library links against the bundled GTK: node-gi searches the
+     * closure's own `girepository-1.0/` and `lib/`, and `@loader_path` reaches GTK from there. A
+     * companion is one typelib plus its library, copied by name into those two directories.
+     * gjsify's own Dock-reopen bridge (`GjsifyQuartz`) is the built-in entry of this list; an
+     * app adds its own, e.g. a GI library built per architecture.
+     *
+     * The library must already be relocatable (`@loader_path` / `@rpath` install names) —
+     * `ship` copies, it does not rewrite. A declared entry whose directory or file is missing
+     * fails the run, like `bundledTypelibs`: an app that declares a companion cannot start
+     * without it. Only the targets of a bundled closure are keys; Windows has none yet.
+     */
+    giCompanions?: ShipGiCompanions;
+    /**
      * npm packages the bundle imports or loads an addon from but cannot contain, by NAME — e.g.
      * `["node-llama-cpp"]`.
      *
@@ -953,6 +969,22 @@ export interface ShipFormatOptions {
      * destination spelling serves all three.
      */
     extraFiles?: Record<string, string>;
+}
+
+/** One typelib and the library behind it, from one directory — see {@link ConfigDataShip.giCompanions}. */
+export interface ShipGiCompanion {
+    /** Directory holding both files, relative to the project (e.g. `…/prebuilds/darwin-arm64`). */
+    dir: string;
+    /** Typelib file name inside `dir`, e.g. `Priel-0.typelib`. */
+    typelib: string;
+    /** Library file name inside `dir`, e.g. `libpriel-0.0.dylib`. */
+    library: string;
+}
+
+/** `gjsify.ship.giCompanions`: the companions of each target, keyed `<os>-<arch>`. */
+export interface ShipGiCompanions {
+    'darwin-arm64'?: ShipGiCompanion[];
+    'darwin-x64'?: ShipGiCompanion[];
 }
 
 /**

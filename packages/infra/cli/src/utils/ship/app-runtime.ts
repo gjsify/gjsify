@@ -79,13 +79,14 @@
 // `Layout.runtimeGap` for exactly the case where the interpreter is still absent.
 
 import { existsSync, readdirSync, statSync } from 'node:fs';
-import { dirname, join, posix, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, posix, resolve, sep } from 'node:path';
 
 import { listFilesRecursive } from './discover.js';
 import { assertUsableAsHelperName, type Layout, type LayoutIdentity } from './layout.js';
 import { nodeRuntimeBinaryName } from './node-runtime.js';
 import { isExecutableAsset } from './plan.js';
 import { resolveInstalledPackage, type ResolveInstalledPackageOptions } from '../resolve-npm-package.js';
+import type { ShipGiCompanion, ShipGiCompanions } from '../../types/config-data.js';
 import type { StagedFile } from './types.js';
 
 /**
@@ -354,6 +355,85 @@ export function resolveQuartzBridge(
     return { source: companion, typelibPath, libraryPath };
 }
 
+/** `gjsify.ship.giCompanions` as `stageAppRuntime` takes it. */
+export type GiCompanionTable = ShipGiCompanions;
+
+/** A declared companion whose two files exist. */
+interface ResolvedGiCompanion {
+    dir: string;
+    typelibPath: string;
+    libraryPath: string;
+}
+
+/**
+ * The companions `gjsify.ship.giCompanions` declares for `target`, checked on disk.
+ *
+ * Throws, as `discoverTypelibs` does for `bundledTypelibs`: a declared companion that is not
+ * there would ship an app that fails at its first `gi://` import, and the Dock bridge's
+ * "report and carry on" does not apply — that one is an optional fix, this one is declared.
+ */
+export function resolveGiCompanions(
+    table: GiCompanionTable | undefined,
+    target: GtkRuntimeTarget,
+    projectDir: string,
+): ResolvedGiCompanion[] {
+    if (table === undefined) return [];
+    for (const key of Object.keys(table)) {
+        if (!isGtkRuntimeTarget(key) || key.startsWith('win32-')) {
+            throw new Error(
+                `gjsify ship: \`gjsify.ship.giCompanions.${key}\` is not a target with a staged GTK closure. ` +
+                    `Known: ${GTK_RUNTIME_TARGETS.filter((t) => t.startsWith('darwin-')).join(', ')}.`,
+            );
+        }
+    }
+    const entries: ShipGiCompanion[] = (table as Record<string, ShipGiCompanion[] | undefined>)[target] ?? [];
+    return entries.map((entry) => {
+        const where = `\`gjsify.ship.giCompanions.${target}\``;
+        for (const name of [entry.typelib, entry.library]) {
+            if (name === '' || isAbsolute(name) || basename(name) !== name || name === '..') {
+                throw new Error(
+                    `gjsify ship: ${where} names "${name}", which is not a file name inside its directory.`,
+                );
+            }
+        }
+        const dir = resolve(projectDir, entry.dir);
+        if (!existsSync(dir)) {
+            throw new Error(
+                `gjsify ship: ${where} names ${entry.dir}, which does not exist. ` +
+                    'A missing directory here means the app would ship without the typelib it promises.',
+            );
+        }
+        const typelibPath = join(dir, entry.typelib);
+        const libraryPath = join(dir, entry.library);
+        for (const file of [typelibPath, libraryPath]) {
+            if (!existsSync(file)) {
+                throw new Error(`gjsify ship: ${where} names ${entry.dir}, which holds no ${basename(file)}.`);
+            }
+        }
+        return { dir: entry.dir, typelibPath, libraryPath };
+    });
+}
+
+/** Typelib into the closure's `girepository-1.0/`, library into its native directory. */
+function stageGiCompanion(
+    files: StagedFile[],
+    gtkDir: string,
+    target: GtkRuntimeTarget,
+    typelibPath: string,
+    libraryPath: string,
+): void {
+    files.push({
+        path: posix.join(gtkDir, 'girepository-1.0', basename(typelibPath)),
+        mode: 0o644,
+        source: { kind: 'file', path: typelibPath },
+    });
+    files.push({
+        path: posix.join(gtkDir, nativeSubdirOf(target), basename(libraryPath)),
+        mode: 0o755,
+        source: { kind: 'file', path: libraryPath },
+    });
+}
+
 /** The nearest directory above `file` holding a `package.json`. */
 function packageRootOf(file: string): string | null {
     let dir = dirname(file);
@@ -540,6 +620,8 @@ export interface StageAppRuntimeInput {
     interpreter: { source: string; nodePath: string; licensePath: string } | null;
     /** See {@link ResolveRuntimeOptions.fetchedGtkRuntimeDir}. */
     fetchedGtkRuntimeDir?: string;
+    /** `gjsify.ship.giCompanions` — what the app adds to the built-in Dock-reopen bridge. */
+    giCompanions?: GiCompanionTable;
     /** Why the fetch produced nothing — named in the `missing` line, so the cause is not guessed at. */
     gtkFetchFailure?: string;
 }
@@ -592,6 +674,10 @@ export function stageAppRuntime(input: StageAppRuntimeInput): StagedAppRuntime {
         );
     }
 
+    // Resolved BEFORE the closure, so a missing declared file fails even when the closure itself
+    // is absent and reported: an app that declared a companion cannot run without it.
+    const declared = resolveGiCompanions(input.giCompanions, input.target, input.cwd);
+
     const gtk = resolveGtkRuntime(input.target, discoveryOptions(input));
     if (gtk !== null) {
         for (const rel of listFilesRecursive(gtk.dir)) {
@@ -605,26 +691,22 @@ export function stageAppRuntime(input: StageAppRuntimeInput): StagedAppRuntime {
         launcher.gtkRuntimeDir = paths.gtkDir;
         found.push(`GTK closure from ${gtk.source}`);
 
-        // The Dock-reopen bridge goes INTO the closure's own typelib and library
-        // directories (ADR 0141 § Node hosts). node-gi already puts exactly those
-        // two on GI's typelib and library search paths when the bundled GTK is the
-        // chosen one (`activateBundledGtkRuntime`, `activateGiLibraryPath`), so the
-        // launcher needs no new variable and `installDockReopen` finds the pair.
+        // GI companions go INTO the closure's own typelib and library directories
+        // (ADR 0141 § Node hosts). node-gi already puts exactly those two on GI's
+        // typelib and library search paths when the bundled GTK is the chosen one
+        // (`activateBundledGtkRuntime`, `activateGiLibraryPath`), so the launcher needs
+        // no new variable. The Dock-reopen bridge is the built-in entry; the app's
+        // `gjsify.ship.giCompanions` follow it.
         const bridge = resolveQuartzBridge(input.target, discoveryOptions(input));
         if (bridge !== null && 'unpopulated' in bridge) {
             missing.push(`Dock-click reopen bridge not carried — ${bridge.unpopulated}`);
         } else if (bridge !== null) {
-            files.push({
-                path: posix.join(paths.gtkDir, 'girepository-1.0', QUARTZ_BRIDGE_TYPELIB),
-                mode: 0o644,
-                source: { kind: 'file', path: bridge.typelibPath },
-            });
-            files.push({
-                path: posix.join(paths.gtkDir, nativeSubdirOf(input.target), QUARTZ_BRIDGE_LIBRARY),
-                mode: 0o755,
-                source: { kind: 'file', path: bridge.libraryPath },
-            });
+            stageGiCompanion(files, paths.gtkDir, input.target, bridge.typelibPath, bridge.libraryPath);
             found.push(`Dock-click reopen bridge from ${bridge.source}`);
+        }
+        for (const companion of declared) {
+            stageGiCompanion(files, paths.gtkDir, input.target, companion.typelibPath, companion.libraryPath);
+            found.push(`GI companion ${basename(companion.typelibPath)} from ${companion.dir}`);
         }
     } else {
         // The native subdirectory is `bin` on win32 and `lib` everywhere else,

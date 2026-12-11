@@ -481,6 +481,25 @@ carries `linux-x64` and `linux-arm64` prebuild directories and each package gets
 its own architecture can load. A package that stages a native file is labelled `amd64`/`arm64`,
 never `all`.
 
+`gjsify.ship.giCompanions` is the macOS-closure twin of `bundledTypelibs`: a table keyed
+`darwin-arm64` / `darwin-x64`, each a list of `{ dir, typelib, library }`. A companion is one typelib
+plus its library from one directory, staged INTO the relocated GTK closure (`girepository-1.0/` and
+`lib/`) instead of the flattened `lib/<name>/gi/`, because the library finds GTK by `@loader_path`
+from there and node-gi already searches those two directories. gjsify's own Dock-reopen bridge
+(`GjsifyQuartz`, ADR 0141) is the built-in first entry; declared entries follow it. The library must
+already be relocatable — `ship` copies, it does not rewrite. Unlike the optional bridge, a declared
+companion whose directory or file is missing fails the run, the way `bundledTypelibs` does. An app
+without the key stages exactly what it did before. Windows is not a key yet.
+
+```json
+{ "gjsify": { "ship": { "giCompanions": {
+  "darwin-arm64": [{ "dir": "../node_modules/@atoll-os/priel-darwin-arm64/prebuilds/darwin-arm64",
+                     "typelib": "Priel-0.typelib", "library": "libpriel-0.0.dylib" }],
+  "darwin-x64":   [{ "dir": "../node_modules/@atoll-os/priel-darwin-x64/prebuilds/darwin-x64",
+                     "typelib": "Priel-0.typelib", "library": "libpriel-0.0.dylib" }]
+} } } }
+```
+
 `gjsify.ship.formats.<deb|rpm|appimage>` (`bundledTypelibs`, `extraFiles`) is the same payload for ONE
 format: its files join that format's overlay, typelibs flattened into `lib/<name>/gi/`, and the shared
 launcher adds the GI paths behind `if [ -d "$prefix"/lib/<name>/gi ]`. It exists for a library built
