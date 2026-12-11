@@ -125,9 +125,9 @@ export default async () => {
             // direction this gate already leans.
             expect(findDisallowedNodeImports([{ imports: ['node:fs'] }])).toStrictEqual(['node:fs']);
             expect(findDisallowedNodeImports([{ imports: ['node:fs'], code: '' }])).toStrictEqual(['node:fs']);
-            expect(
-                findDisallowedNodeImports([{ imports: ['node:fs'], code: 'const a = ;' }]),
-            ).toStrictEqual(['node:fs']);
+            expect(findDisallowedNodeImports([{ imports: ['node:fs'], code: 'const a = ;' }])).toStrictEqual([
+                'node:fs',
+            ]);
         });
 
         await it('honours the allowlist', () => {
