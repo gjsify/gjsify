@@ -697,6 +697,13 @@ export function stageAppRuntime(input: StageAppRuntimeInput): StagedAppRuntime {
     const launcher: LauncherRuntime = {};
     const found: string[] = [];
     const missing: string[] = [];
+    // Each of these is a hard `require`/`dlopen` at first launch; the Dock bridge is the one gap
+    // an app starts without, so it goes to `missing` only.
+    const blocking: string[] = [];
+    const block = (line: string): void => {
+        missing.push(line);
+        blocking.push(line);
+    };
 
     if (input.interpreter !== null) {
         files.push({
@@ -715,7 +722,7 @@ export function stageAppRuntime(input: StageAppRuntimeInput): StagedAppRuntime {
         launcher.interpreter = paths.interpreterPath;
         found.push(`interpreter from ${input.interpreter.source}`);
     } else {
-        missing.push(
+        block(
             `no bundled interpreter — install \`@gjsify/node-runtime-${input.target}\` (or point ` +
                 '`GJSIFY_NODE_RUNTIME` at a `bin/` directory holding `node` and its `LICENSE`)',
         );
@@ -763,7 +770,7 @@ export function stageAppRuntime(input: StageAppRuntimeInput): StagedAppRuntime {
         // because it costs the reader the time to follow it first.
         const nativeSubdir = input.target.startsWith('win32-') ? 'bin' : 'lib';
         const why = input.gtkFetchFailure === undefined ? '' : ` — fetching it failed: ${input.gtkFetchFailure}`;
-        missing.push(
+        block(
             `no GTK closure${why} — point \`GJSIFY_GTK_RUNTIME\` at a bundle directory holding ` +
                 `\`${nativeSubdir}/\` and \`girepository-1.0/\`, or install \`${gtkRuntimePackageName(input.target)}\` ` +
                 'where the build can reach it',
@@ -786,7 +793,7 @@ export function stageAppRuntime(input: StageAppRuntimeInput): StagedAppRuntime {
         }
         found.push(`node-gi runtime (${js.files.length} file(s)) from ${js.source}`);
     } else {
-        missing.push(
+        block(
             `no node-gi JavaScript — install \`${NODE_GI_PACKAGE}\`; a \`--app node\` bundle keeps ` +
                 '`@gjsify/node-gi/*` external, so the staged bundle would `require` a package the artifact ' +
                 'does not carry',
@@ -799,22 +806,14 @@ export function stageAppRuntime(input: StageAppRuntimeInput): StagedAppRuntime {
         launcher.nodeGiAddon = paths.addonPath;
         found.push(`node-gi addon from ${addon.source}`);
     } else {
-        missing.push(
+        block(
             `no node-gi addon — install \`${NODE_GI_PACKAGE}\`, whose \`prebuilds/${input.target}/` +
                 `${NODE_GI_ADDON_FILENAME}\` is the binary built against that closure`,
         );
     }
 
-    return {
-        files,
-        launcher,
-        found,
-        missing,
-        blocking: missing.filter((line) => !line.startsWith(NON_BLOCKING_PREFIX)),
-    };
+    return { files, launcher, found, missing, blocking };
 }
-
-const NON_BLOCKING_PREFIX = 'Dock-click reopen bridge';
 
 function nativeSubdirOf(target: GtkRuntimeTarget): string {
     return target.startsWith('win32-') ? 'bin' : 'lib';
