@@ -1,6 +1,6 @@
 {
     "name": "@gjsify/priel-native",
-    "version": "0.64.69",
+    "version": "0.64.70",
     "description": "libpriel, JumpLink's touch-first Adwaita widget library, built as one relocatable shared library plus its typelib so `gi://Priel?version=0` can be imported without a system libpriel. Contains no JavaScript; the prebuilt library and typelib arrive through per-target optionalDependencies.",
     "type": "module",
     "files": [

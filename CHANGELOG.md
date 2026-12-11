@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.64.70](https://github.com/gjsify/gjsify/compare/v0.64.69...v0.64.70) (2026-12-11)
+
+### Features
+
+* **cli:** stage declared GI companions into the closure ([#2820](https://github.com/gjsify/gjsify/issues/2820)) ([c8a72c7](https://github.com/gjsify/gjsify/commit/c8a72c78cfb086bf9c97f9ad191f3ebf67b35c85))
+
+### Bug Fixes
+
+* **cli:** confirm imports against emitted code ([#2821](https://github.com/gjsify/gjsify/issues/2821)) ([fce2686](https://github.com/gjsify/gjsify/commit/fce26861ee6b2f172e7ab94ebf8513b926fd1093))
+
 ## [0.64.69](https://github.com/gjsify/gjsify/compare/v0.64.68...v0.64.69) (2026-12-10)
 
 ### Bug Fixes
