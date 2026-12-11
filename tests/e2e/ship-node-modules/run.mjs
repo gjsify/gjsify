@@ -22,6 +22,8 @@ import { runCliSync } from '../mock-registry.mjs';
 import { CLI_ENTRY, listPayload, scaffold } from '../ship/fixture.mjs';
 
 process.env.GJSIFY_GTK_RUNTIME_FETCH = '0';
+// These suites pack containers around a small fixture on purpose; see assertRuntimeComplete.
+process.env.GJSIFY_SHIP_ALLOW_MISSING_RUNTIME = '1';
 
 // `ship` labels the stage with the host architecture unless told otherwise, and the platform
 // filter compares against that label — so the per-platform package below is named for the host.

@@ -48,7 +48,12 @@ import { describeExit, spawnToCompletion } from '../utils/spawn.js';
 import { buildApk } from '../utils/ship/apk.js';
 import { buildDeb } from '../utils/ship/deb.js';
 import { deriveDepends, warnAboutGjsFloor, warnAboutNodeFloor } from '../utils/ship/depends.js';
-import { isGtkRuntimeTarget, stageAppRuntime, type StagedAppRuntime } from '../utils/ship/app-runtime.js';
+import {
+    assertRuntimeComplete,
+    isGtkRuntimeTarget,
+    stageAppRuntime,
+    type StagedAppRuntime,
+} from '../utils/ship/app-runtime.js';
 import { recordedNestedBundles, signedSubordinatesFor, stageSubordinates } from '../utils/ship/nested-bundles.js';
 import { resolveNodeModulesClosure, stageNodeModules } from '../utils/ship/node-modules.js';
 import { acquireGtkRuntime } from '../utils/ship/gtk-runtime-acquire.js';
@@ -907,6 +912,7 @@ async function assemble(args: ShipOptions): Promise<void> {
         optionalNamespaces,
         staged,
         overlay,
+        runtimeGaps: runtime.blocking,
     });
 
     if (args.stage) {
@@ -951,6 +957,7 @@ async function assemble(args: ShipOptions): Promise<void> {
                 mtime,
                 sign,
                 notarize,
+                runtimeGaps: runtime.blocking,
                 verbose: args.verbose,
             }),
         );
@@ -1019,7 +1026,7 @@ async function resolveCarriedRuntime(
     settings: ShipSettings,
     projectDir: string,
 ): Promise<StagedAppRuntime> {
-    const empty: StagedAppRuntime = { files: [], launcher: {}, found: [], missing: [] };
+    const empty: StagedAppRuntime = { files: [], launcher: {}, found: [], missing: [], blocking: [] };
     if (layout.os === 'linux' || settings.app !== 'node') return empty;
     const target = `${layout.os}-${settings.arch}`;
     if (!isGtkRuntimeTarget(target)) return empty;
@@ -1253,6 +1260,7 @@ async function finishFromStage(args: ShipOptions, fromStage: string): Promise<vo
                 mtime,
                 sign,
                 notarize,
+                runtimeGaps: manifest.runtimeGaps,
                 verbose: args.verbose,
             }),
         );
@@ -1281,12 +1289,19 @@ interface PackInput {
     sign: SignPlan;
     /** What this RUN can notarise with. */
     notarize: NotaryPlan;
+    /** What the stage lacks that the app needs to start — refused below, never packed around. */
+    runtimeGaps: readonly string[];
     /** Print each tool invocation a host-bound packer makes. */
     verbose: boolean;
 }
 
 async function packOne(input: PackInput): Promise<ShipArtifact> {
     const { format, settings, stageDir, outRoot, mtime } = input;
+
+    // FIRST, before anything is written: a stage may lack the runtime, an artifact that cannot
+    // start may not leave (JumpLink/curlew#597 — a .zip and .dmg without GTK at exit 0).
+    const waived = assertRuntimeComplete(input.runtimeGaps, format.id);
+    if (waived !== undefined) console.warn(`${LOG} ${waived}`);
 
     assertOverlayIsLicensed(format.id, settings.binaryName, input.overlay);
 

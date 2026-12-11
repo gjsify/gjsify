@@ -120,8 +120,13 @@ export const STAGE_MANIFEST_FILE = '.gjsify-ship-stage.json';
  * gjsify reading it. And the inverse is worse than a bad message: a reader that
  * ignored the unknown key would write an entry with no bytes, or write base64 AS
  * text, and ship a `.deb` whose changelog is a wall of ASCII at exit 0.
+ *
+ * 7 added `runtimeGaps`, REQUIRED: what the stage lacks that the app needs to start (the GTK
+ * closure, the interpreter, node-gi). The packing phase refuses on it, so a 6 stage read by a
+ * 7 reader would have no answer — and "no answer" read as "nothing missing" is the fail-open
+ * this field closes (JumpLink/curlew#597: a `.zip`/`.dmg` without GTK packed at exit 0).
  */
-export const STAGE_SCHEMA_VERSION = 6;
+export const STAGE_SCHEMA_VERSION = 7;
 
 /** What this stage was assembled FOR, in the repo-wide `${process.platform}-${process.arch}` spelling. */
 export interface StageTarget {
@@ -175,6 +180,8 @@ export interface StageManifest {
     optionalNamespaces?: string[];
     settings: PackSettings;
     staged: StageFileRecord[];
+    /** Runtime pieces the stage lacks and the app cannot start without; packing refuses on them. */
+    runtimeGaps: string[];
     overlay: Partial<Record<FormatId, StageOverlayFile[]>>;
 }
 
@@ -188,6 +195,8 @@ export interface StageManifestInput {
     /** The optional subset of {@link namespaces} — see {@link StageManifest}. */
     optionalNamespaces?: readonly string[];
     staged: readonly StagedFile[];
+    /** See {@link StageManifest.runtimeGaps}. */
+    runtimeGaps: readonly string[];
     /** Per-format overlay, as `planOverlay` produced it. */
     overlay: ReadonlyMap<FormatId, readonly StagedFile[]>;
 }
@@ -295,6 +304,7 @@ export function writeStageManifest(input: StageManifestInput): StageManifest {
             mode: file.mode,
             bytes: statSync(join(input.stageDir, file.path.split('/').join(sep))).size,
         })),
+        runtimeGaps: [...input.runtimeGaps],
         overlay,
     };
     writeFileSync(stageManifestPath(input.stageDir), `${JSON.stringify(manifest, null, 2)}\n`);
@@ -412,6 +422,9 @@ export function readStageManifest(stageDir: string): StageManifest {
                 bytes: expectInteger(file.bytes, at(`staged[${index}].bytes`)),
             };
         }),
+        runtimeGaps: expectArray(data.runtimeGaps, at('runtimeGaps')).map((entry, index) =>
+            expectString(entry, at(`runtimeGaps[${index}]`)),
+        ),
         overlay: {},
     };
 

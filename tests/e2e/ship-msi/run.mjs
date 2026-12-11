@@ -49,6 +49,8 @@ import { APP_NAME, ARCH, BINARY, installRuntimePackages, scaffoldNodeApp } from 
 
 // Hermetic: never download a GTK closure for a target this suite does not install one for.
 process.env.GJSIFY_GTK_RUNTIME_FETCH = '0';
+// These suites pack containers around a small fixture on purpose; see assertRuntimeComplete.
+process.env.GJSIFY_SHIP_ALLOW_MISSING_RUNTIME = '1';
 
 const MSI_NAME = `${BINARY}-1.2.3-1.${ARCH}.msi`;
 
