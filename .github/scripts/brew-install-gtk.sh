@@ -37,6 +37,10 @@ else
   git checkout -q -f "$INTEL_CORE_PIN"
   cd - >/dev/null
   echo "homebrew-core pinned at $(git -C "$core" rev-parse --short HEAD)"
+  # pkgconf 3.0.7's formula lists Intel bottles, but ghcr has no x86_64 macOS manifest for it
+  # (measured, PR run 48896213894: "Unexpected bottle contents"). The image's own pkgconf is a
+  # working bottle and the closure only needs *a* pkg-config, so hold it where it is.
+  if brew list --formula pkgconf >/dev/null 2>&1; then brew pin pkgconf; fi
   brew install --force-bottle "${formulae[@]}"
 fi
 
