@@ -13,6 +13,8 @@
 // up here as the {@link PackSettings} / {@link ShipSettings} pair. Read the
 // comment on {@link PackSettings} before adding a field to either.
 
+import type { ShipGiCompanions } from '../../types/config-data.js';
+
 /** One planned path and the mode the PLAN gives it. */
 export interface StagedMode {
     /** Prefix-relative path, e.g. `bin/learn6502`, `share/applications/x.desktop`. */
@@ -629,6 +631,12 @@ export interface ShipSettings extends PackSettings {
      * has nothing to depend on and must ship the files — with the launcher pointing GI at them.
      */
     typelibFiles: string[];
+    /**
+     * `gjsify.ship.giCompanions` as declared: typelib + library pairs staged into the relocated GTK
+     * closure of a macOS bundle. Paths stay project-relative; `stageAppRuntime` resolves and checks
+     * them for the target it assembles.
+     */
+    giCompanions?: ShipGiCompanions;
     /**
      * What ONLY one format carries (`gjsify.ship.formats`), resolved to absolute paths.
      * Staged into that format's overlay, not the shared payload — which is the whole point.

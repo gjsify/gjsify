@@ -1050,6 +1050,7 @@ async function resolveCarriedRuntime(
         identity: settings,
         target,
         cwd: projectDir,
+        ...(settings.giCompanions === undefined ? {} : { giCompanions: settings.giCompanions }),
         interpreter: isNodeRuntimeTarget(target) ? resolveNodeRuntime(target, { cwd: projectDir }) : null,
         ...(acquired.kind === 'fetched' ? { fetchedGtkRuntimeDir: acquired.dir } : {}),
         ...(acquired.kind === 'failed' ? { gtkFetchFailure: acquired.reason } : {}),
