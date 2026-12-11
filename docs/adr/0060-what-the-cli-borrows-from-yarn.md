@@ -92,6 +92,7 @@ Read before proposing. The CLI is further along the Yarn path than its flag list
 | Yarn 4 concept | gjsify today | evidence |
 |---|---|---|
 | `yarn workspaces foreach -pt` | `gjsify foreach <script> -ptv --include/--exclude/--no-private` | root `package.json` scripts |
+| `yarn workspaces foreach` (stop at first failure) | `gjsify foreach --keep-going` | continue past failures, skip dependents of a failed workspace, summary + exit 1 (no yarn equivalent) |
 | a committed lockfile | `gjsify-lock.json`, `lockfileVersion: 4`, `requested` + `packages` | the file |
 | `--immutable` as a CI gate | `gjsify install --immutable`, names the drifted specs | `describeLockfileDrift` |
 | content-addressed store | `$XDG_CACHE_HOME/gjsify/tarballs/v1/<algo>/<shard>/<hex>.tgz`, keyed by SRI | `install-tarball-cache.ts` header, which says it mirrors "pnpm / yarn-berry's store layout" |
