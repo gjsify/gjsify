@@ -341,7 +341,7 @@ jobs:
             echo "only=$ONLY names no root workspace; the dedicated jobs publish it"
           else
             inc=(); for p in $SWEEP; do inc+=(--include "$p"); done
-            gjsify foreach -v --topological --no-private --exclude "@girs/*" "${inc[@]}" --exec -- \
+            gjsify foreach -v --keep-going --topological --no-private --exclude "@girs/*" "${inc[@]}" --exec -- \
               gjsify publish --tolerate-republish --tolerate-untrusted-new --verify-defer \
               --verify-timeout 5 --tag latest --access public
           fi
@@ -362,7 +362,7 @@ jobs:
       # not served at the sweep's 5 s read-back. Anything still held or unserved fails the job
       # below, after the summary and the asset upload (the last step of this job).
       - name: Publish held packages and settle read-back
-        if: ${{ (github.event_name == 'release' || inputs.skip_publish == false) && inputs.verify_only != true }}
+        if: ${{ !cancelled() && (github.event_name == 'release' || inputs.skip_publish == false) && inputs.verify_only != true }}
         run: |
           export PATH="$PWD/node_modules/.bin:$PATH"
           .github/scripts/retry-held-publish.sh latest
@@ -2901,7 +2901,7 @@ jobs:
           NPM_STATUS_TOKEN: ${{ secrets.NPM_STATUS_TOKEN }}
 
       - name: Publish held packages and settle read-back
-        if: ${{ steps.decide.outputs.publish == 'true' }}
+        if: ${{ !cancelled() && steps.decide.outputs.publish == 'true' }}
         run: |
           export PATH="$PWD/node_modules/.bin:$PATH"
           .github/scripts/retry-held-publish.sh next
