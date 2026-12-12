@@ -168,7 +168,8 @@ if (has('--help') || has('-h')) {
 const write = has('--write');
 const pinsOnly = has('--pins-only');
 const dedicatedOnly = has('--dedicated-only');
-if (dedicatedOnly && (pinsOnly || !write)) fail('--dedicated-only is a rewrite mode: it needs --write and excludes --pins-only');
+if (dedicatedOnly && (pinsOnly || !write))
+    fail('--dedicated-only is a rewrite mode: it needs --write and excludes --pins-only');
 if (pinsOnly && (has('--github-output') || has('--build') || has('--source-sha'))) {
     fail('--pins-only keeps the committed version and gitHead; --github-output, --build and --source-sha do not apply');
 }

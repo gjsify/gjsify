@@ -501,7 +501,7 @@ describe('the wiring in release.yml', () => {
             assert.equal(read('packages/napi/napi').optionalDependencies['@x/napi-linux'], '1.2.4-next.7');
             assert.equal(read('packages/napi/napi').devDependencies['@x/cli'], '^0.22.0', 'a foreign range stays');
             assert.equal(read('packages/napi/napi-linux').gitHead, HEAD);
-            assert.equal(read('packages/ws/a').version, '1.2.3', 'workspace members are the sweep\'s, not this mode\'s');
+            assert.equal(read('packages/ws/a').version, '1.2.3', "workspace members are the sweep's, not this mode's");
             put('packages/napi/napi', {
                 name: '@x/napi',
                 version: '1.2.3',

@@ -244,8 +244,9 @@ if (problems.length > 0) report();
 // ---------------------------------------------------------------------------
 
 // The dedicated publish legs live in the workflow `release.yml` calls (release-prebuilds.yml).
-const releaseYml = ['release.yml', 'release-prebuilds.yml']
-    .flatMap((f) => readFileSync(join(ROOT, '.github/workflows', f), 'utf8').split('\n'));
+const releaseYml = ['release.yml', 'release-prebuilds.yml'].flatMap((f) =>
+    readFileSync(join(ROOT, '.github/workflows', f), 'utf8').split('\n'),
+);
 
 // The shape in every publish job: `… publish \` (bash) or `… publish `` (PowerShell),
 // with the package directory alone on the next line. Matrix legs interpolate

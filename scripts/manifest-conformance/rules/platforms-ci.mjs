@@ -744,7 +744,9 @@ export async function platformRows(ctx) {
     // committed", and collapsing the three into one map is what let a promise pass for
     // a delivery twice. Each is a regex sweep over an already-read file.
     const prebuildCi = await coverage(['prebuilds.yml']);
-    failures.push(...auditReleaseCoverage(nativePkgs, await coverage(['release.yml', 'release-prebuilds.yml']), prebuildCi));
+    failures.push(
+        ...auditReleaseCoverage(nativePkgs, await coverage(['release.yml', 'release-prebuilds.yml']), prebuildCi),
+    );
     // A third question over the same map: can the thing a deferral waits for arrive.
     const arrival = auditGirGapArrival(nativePkgs, prebuildCi, ctx.options?.prebuildGirGaps ?? {});
     failures.push(...arrival.failures);
