@@ -1,0 +1,2283 @@
+# The dedicated-job packages: the twelve that are NOT root-workspace members and so are never
+# reached by the `gjsify foreach` sweep (@gjsify/node-gi, @gjsify/napi + platform children, the
+# gtk/gl/node/gi-runtime-* bundles). Each needs a runner of its own OS to build its payload.
+#
+# CALLED, never triggered: `release.yml` calls this file twice — `prebuilds` (dist-tag `latest`, on a
+# release) and `next-prebuilds` (dist-tag `next`, on the nightly / `publish_next`). The jobs are one
+# text, so the two channels cannot drift apart.
+#
+# TRUSTED PUBLISHING. Every package here is registered on npmjs.com against the workflow file
+# `release.yml`. For a reusable workflow npm validates the CALLING workflow: "validation checks the
+# calling workflow's name instead of the workflow that actually contains the publish command"
+# (https://docs.npmjs.com/trusted-publishers/, Troubleshooting). `id-token: write` must be granted in
+# BOTH files, which is why each caller job below and each publishing job here carries it. No
+# registration changes. (Since 2026-09-03 npm also accepts several configs per package — a fallback
+# only, nothing relies on it.)
+#
+# `inputs` HERE are the workflow_call inputs, NOT release.yml's dispatch inputs: the caller gates on
+# `skip_publish` / `verify_only` / the plan, and passes the plan flags and the resolved ref in.
+# `needs: publish` is gone because the CALLER carries it (a called job cannot see the caller's jobs).
+name: Release prebuilds
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: 'Git ref every job checks out (the released tag, or the commit the next sweep builds).'
+        type: string
+        required: true
+      dist_tag:
+        description: 'npm dist-tag to publish under: `latest` (a release) or `next` (the prerelease channel).'
+        type: string
+        required: true
+      cli_dist_tag:
+        description: >-
+          Empty = bootstrap @gjsify/cli at the tree version (a release: `publish` put it on npm first).
+          Set (`latest`) = bootstrap the CLI published under that dist-tag, because on `next` the sweep
+          that publishes the tree-version CLI runs AFTER these jobs.
+        type: string
+        required: false
+        default: ''
+      all:
+        type: string
+        required: true
+      gtk_darwin:
+        type: string
+        required: false
+        default: 'false'
+      gtk_win32:
+        type: string
+        required: false
+        default: 'false'
+      node_gi:
+        type: string
+        required: false
+        default: 'false'
+      napi:
+        type: string
+        required: false
+        default: 'false'
+      node_runtime:
+        type: string
+        required: false
+        default: 'false'
+      gi_android:
+        type: string
+        required: false
+        default: 'false'
+
+env:
+  # Read by the publish steps as `$DIST_TAG` / `$env:DIST_TAG`, never spliced into the script text.
+  DIST_TAG: ${{ inputs.dist_tag }}
+  # Read by scripts/bootstrap-published-cli.mjs; empty keeps the tree-version behaviour.
+  GJSIFY_BOOTSTRAP_CLI_TAG: ${{ inputs.cli_dist_tag }}
+
+jobs:
+  # macOS publish legs for the batteries-included GTK runtime bundles — ONE JOB, one
+  # matrix leg per macOS arch (@gjsify/gtk-runtime-darwin-arm64 on `macos-15` — ADR 0074,
+  # @gjsify/gtk-runtime-darwin-x64 on `macos-15-intel`, the last x86_64 macOS image
+  # Actions offers).
+  #
+  # WHY A SEPARATE JOB: each package ships a HEAVY, relocated macOS GTK/GI dylib +
+  # typelib closure in its `gtk/` dir. That bundle is gitignored and can ONLY be
+  # produced on a darwin runner OF THAT ARCH (Homebrew closure ->
+  # install_name_tool/@loader_path relocation -> ad-hoc codesign, see the shared
+  # packages/node-gi/scripts/build-gtk-runtime-darwin.mjs). The ubuntu `publish` job
+  # above cannot build it, and it never tries to: `packages/node-gi/*` is NOT a root
+  # workspace (see root package.json#workspaces), so `gjsify foreach` — the
+  # enumerator behind `gjsify run npm:publish` — never touches these packages.
+  # Without this job the published tarball is only ever an empty ~18 KB shell (the
+  # arm64 package's first 0.19.0 publish was exactly that: isPresent=false, so macOS
+  # consumers silently fell back to Homebrew GTK). Here we BUILD the bundle on macOS
+  # and OIDC-publish JUST that one package WITH the populated `gtk/`, so
+  # `require('@gjsify/gtk-runtime-darwin-<arch>')` reports isPresent=true and the "no
+  # brew needed" promise is actually delivered.
+  #
+  # WHY A MATRIX RATHER THAN A SECOND JOB: the two packages share ONE builder (the
+  # relocation pass is arch-agnostic; the script derives its target from the running
+  # Node and cross-checks `--out` against the destination package's own os/cpu), so
+  # every path below derives from `matrix.arch`. Copying ~90 lines of job would have
+  # been the duplication. The Windows sibling stays its own job — its builder is
+  # genuinely different (no relocation; Windows resolves DLLs by search path).
+  #
+  # RACE SAFETY: `packages/node-gi/*` not being a workspace means the ubuntu job can
+  # never enumerate — let alone shell-publish — these packages (nothing can overwrite
+  # a real bundle with an empty one). If `packages/node-gi/*` is EVER added to the
+  # root `workspaces` list, add `--exclude '@gjsify/gtk-runtime-*'` to the
+  # `npm:publish` script's `gjsify foreach` so the ubuntu job keeps skipping them.
+  #
+  # `needs: publish` so @gjsify/cli@<release-version> is already on npm (this job
+  # installs it to drive the OIDC publish) and the publish legs are serialized.
+  publish-gtk-runtime-darwin:
+    name: Publish @gjsify/gtk-runtime-darwin-${{ matrix.arch }} (macOS bundle)
+    # `node-gi-prebuild-darwin` because the builder now DECODES one of the icons it just
+    # bundled and records the result for the gate (#996) — which needs a node-gi addon,
+    # and the one this run built is the only one reachable (a GitHub artifact belongs to
+    # the run that produced it, so node-gi.yml's upload is not). Same `if` on both jobs,
+    # so they skip and run together.
+    #
+    # THIS WIDENS THE COUPLING, deliberately: `needs` is per-JOB, and
+    # node-gi-prebuild-darwin is a two-arch MATRIX that GitHub reports failed if either
+    # leg failed — so an Intel Homebrew hiccup now also skips the arm64 bundle publish,
+    # not just the arm64 one, which is a weaker promise than the `fail-fast: false`
+    # note below makes on its own. Accepted rather than repaired by splitting the matrix
+    # into two per-arch jobs: publish-node-gi already needs the WHOLE matrix (a
+    # single-arch prebuild set must never publish), so that scenario already degrades
+    # the release, and a split would put a THIRD verbatim copy of the brew formula line
+    # on the release path — the copy that job's own header argues hardest against.
+    needs: [node-gi-prebuild-darwin]
+    # Same gate as the ubuntu npm-publish step: a real release, or a dispatch that
+    # opts INTO publishing; never in verify_only (audit) mode. On an asset-only
+    # re-upload dispatch (skip_publish=true) this whole job is skipped.
+    if: ${{ inputs.all == 'true' || inputs.gtk_darwin == 'true' }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      # NOT fail-fast: one arch's leg here must not CANCEL the other arch's publish. A
+      # failed leg leaves that ONE package at the previous version, which is recoverable
+      # by re-dispatching; cancelling both is not better. NB this covers THIS matrix
+      # only — the `needs:` note above records the case where neither leg starts.
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            # `macos-15`, NOT `macos-latest`: the bundle IS Homebrew bottles, and a bottle's
+            # `minos` is the OS its tag names — on `macos-latest` (macOS 26) all 117 images of
+            # the 0.52.0 bundle required macOS 26. ADR 0074's floor is 15.0 and the builder
+            # now refuses an image above it, so this label is what keeps the build green.
+            runner: macos-15
+          - arch: x64
+            runner: macos-15-intel
+    permissions:
+      # id-token: write = npm Trusted Publishing (OIDC). The package's Trusted
+      # Publisher is configured for THIS workflow file (release.yml), so an OIDC
+      # exchange from any job in it succeeds. contents: read is for checkout.
+      contents: read
+      id-token: write
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+    steps:
+      # `release` event auto-checks-out the tag; a `workflow_dispatch` must target
+      # the operator-specified tag so the built bundle matches what shipped. Mirrors
+      # the ubuntu publish job's checkout ref.
+      - name: Checkout repository (the released tag)
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+
+      # Build-time closure SOURCE only — these libraries are collected + relocated
+      # INTO the self-contained bundle, they are NOT a runtime dep of the tarball.
+      # Verbatim from .github/workflows/node-gi.yml -> macos-gtk-windowing-runtime
+      # (NOT the display-free macos-gtk-runtime): gtksourceview5 backs the GtkSource-5
+      # typelib and adwaita-icon-theme supplies share/icons, both of which the
+      # --windowing bundle below needs — and now asserts, so a missing formula fails
+      # the build instead of quietly shipping a bundle without Adwaita.
+      # `glib-networking` is NAMED although brew's `gstreamer` already depends on it.
+      # It supplies lib/gio/modules/libgiognutls.so — the GIO TLS backend the bundle
+      # ships as its `tls-backend` data set, without which souphttpsrc resolves and then
+      # fails on every https URL. A transitive dep is a fact about today's formula; this
+      # is the one the builder asserts.
+      # The bundle ships whatever Homebrew has TODAY: `brew update` refreshes the runner
+      # image's formula index (HOMEBREW_NO_AUTO_UPDATE would freeze it at image-build
+      # time) and `brew upgrade` lifts a formula the image already carries, which
+      # `brew install` leaves alone. GTK 4.24.0 lost the arrow keys on macOS and 4.24.1
+      # fixed it; a frozen index is how 4.24.0 would have shipped past that fix. Intel is the
+      # exception: it has no new bottles, so it installs from the homebrew-core commit pinned in
+      # .github/scripts/brew-install-gtk.sh (the one place; see the note there).
+      - name: Install GTK4 + Adwaita + GtkSource + icons + GObject-Introspection (build-time closure source)
+        run: |
+          formulae=(gtk4 libadwaita gtksourceview5 adwaita-icon-theme gobject-introspection cairo pango gdk-pixbuf graphene pkg-config gstreamer glib-networking)
+          # The runner image ships openssl@1.1 linked; openssl@3 (a gstreamer dep) then fails
+          # `brew link` on bin/openssl (run 37276615185). Unlink so the bottle links cleanly.
+          # On 2026-10-07 (run 37604359759) unlink printed '0 symlinks removed': the runner
+          # image carried an ORPHANED /opt/homebrew/bin/openssl belonging to no linked keg, so
+          # the target survived and `brew link` failed again. Remove that stale link explicitly.
+          brew unlink openssl@1.1 2>/dev/null || true
+          p="$(brew --prefix)/bin/openssl"
+          if [ -L "$p" ] || [ -e "$p" ]; then
+            echo "removing stale $p -> $(readlink "$p" || true)"
+            rm -f "$p"
+          fi
+          # arm64 tracks latest Homebrew, Intel is frozen on a pinned homebrew-core (see the script).
+          bash .github/scripts/brew-install-gtk.sh "${formulae[@]}"
+          brew list --versions gtk4 libadwaita glib pango
+
+      # Node 24 runs build-gtk-runtime-darwin.mjs (node:child_process/fs) and the publish.
+      # No `registry-url` here — setting it makes actions/setup-node inject a
+      # placeholder NODE_AUTH_TOKEN, which `gjsify publish` reads as "token auth
+      # requested" and skips OIDC (see the ubuntu publish job's note). Omitting it
+      # keeps the OIDC Trusted-Publishing path.
+      - name: Use Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      # Populate the gitignored gtk/ bundle so `files: ["gtk"]` ships it (the packer
+      # expands a plain-dir entry recursively). `--addon`/`--stage` relocate a THROWAWAY
+      # copy of the addon beside a throwaway copy of the bundle, in RUNNER_TEMP: that
+      # sibling layout is what the decode probe loads (#996), and none of it is in
+      # `files`, so nothing about it reaches the tarball.
+      #
+      # --windowing, i.e. the SUPERSET, because this is the bundle that gets PUBLISHED.
+      # Up to and including 0.27.1 this step built the display-free variant, and the
+      # tarball measurably showed it: `"windowing": false`, `"dataBytes": 0`, no
+      # `share/` at all, and — because the brew typelib dir was copied wholesale —
+      # `Adw-1.typelib` WITHOUT libadwaita, so `new Adw.Application()` died with
+      # "Failed to load shared library 'libadwaita-1.0.dylib'" and every
+      # GSettings-backed API and icon lookup silently misbehaved. The display-free
+      # variant is the CONFORMANCE bundle (its closure is exactly what the display-free
+      # conformance loads) and node-gi.yml keeps building it; a consumer installing
+      # "batteries-included GTK" wants the complete runtime.
+      # The decode probe's consumer half. NOT part of this tarball: the builder stages a
+      # relocated COPY beside a copy of the bundle, loads it there and throws both away.
+      - name: Download node-gi addon prebuild (for the decode probe)
+        uses: actions/download-artifact@v4
+        with:
+          name: node-gi-prebuild-darwin-${{ matrix.arch }}
+          path: addon
+
+      # The GNOME UI typeface the bundle ships under `share/fonts`, from the PINNED
+      # upstream checkout: neither Homebrew nor gvsbuild packages adwaita-fonts, and a
+      # build-time download would put an unpinned third-party artifact in a published
+      # tarball. TARGETED — realizing every `refs/` submodule costs ~150 GB, against
+      # ~7.5 MB for this one; `submodules:` on actions/checkout is never used here.
+      #
+      # Cached, retried, mirrored and time-boxed by the shared action, for the reason
+      # `audit-runtimes.yml` records at its own `refs/libadwaita` step: gitlab.gnome.org
+      # sits in the path of a required check AND of a release, and on 2026-09-15 it
+      # served 503 to every git request for hours. The action prefers a cache keyed on
+      # the pinned COMMIT, which cannot be stale, and reaches the network only on a miss.
+      # `timeout-minutes` stays on THIS step because GitHub does not honour it inside a
+      # composite action.
+      #
+      # Missing it is not silent: the builder warns where the cause is visible and the
+      # `fonts` windowing-data set fails the build at the verify step — which is the
+      # point, because 0.50.0 shipped with no UI font and nothing said anything. The
+      # action is the same shape — it never skips; three dead sources are a red step.
+      - name: Check out refs/adwaita-fonts (the bundle ships its faces)
+        timeout-minutes: 10
+        uses: ./.github/actions/checkout-ref-submodule
+        with:
+          path: refs/adwaita-fonts
+          mirror: https://github.com/GNOME/adwaita-fonts.git
+          reason: >-
+            The GTK runtime bundle ships these faces under `share/fonts`, and the
+            `fonts` windowing-data set fails the build without them
+
+      - name: Build the GTK runtime bundle (--windowing superset, populate gtk/)
+        run: |
+          node packages/node-gi/scripts/build-gtk-runtime-darwin.mjs \
+            --windowing \
+            --out packages/node-gi/gtk-runtime-darwin-${{ matrix.arch }}/gtk \
+            --addon "$PWD/addon/node_gi.node" \
+            --stage "$RUNNER_TEMP/decode-probe-stage"
+
+      # Gate the publish on a genuinely populated, portable, COMPLETE bundle. The build
+      # step is already the hard gate on relocation (it fails on any surviving reference
+      # into the brew prefix), on typelib/library symmetry and on license coverage; this
+      # re-asserts the properties of the ARTIFACT — with a DERIVED prefix, because
+      # `/opt/homebrew` hardcoded is vacuously absent on the Intel leg, where the prefix
+      # is /usr/local — plus the two dirs index.js's isPresent check needs, plus that the
+      # bundle's own derived target stamp matches this leg.
+      - name: Verify bundle (relocation clean + windowing data + licenses + layout)
+        env:
+          TAG: darwin-${{ matrix.arch }}
+        run: |
+          B="packages/node-gi/gtk-runtime-$TAG/gtk"
+          BREW_PREFIX="$(brew --prefix)"
+          cat "$B/manifest.json"
+          echo "--- bundle size ---"; du -sh "$B"
+          echo "--- assert NO $BREW_PREFIX refs remain in the bundle ---"
+          if otool -L "$B"/lib/*.dylib | grep -F "$BREW_PREFIX"; then
+            echo "RELOCATION FAILED: bundled dylibs still reference $BREW_PREFIX"; exit 1
+          fi
+          if [ ! -d "$B/lib" ] || [ ! -d "$B/girepository-1.0" ]; then
+            echo "BUNDLE INCOMPLETE: gtk/lib + gtk/girepository-1.0 are required (index.js isPresent)"; exit 1
+          fi
+          echo "--- assert this is the WINDOWING superset, not the display-free variant ---"
+          test -f "$B/girepository-1.0/Adw-1.typelib" || { echo "Adw-1.typelib MISSING — not the windowing bundle"; exit 1; }
+          ls "$B"/lib | grep -qi adwaita || { echo "libadwaita MISSING — Adw would fail in the constructor"; exit 1; }
+          # Each declared data set, asserted on BYTES rather than on a directory: a
+          # `test -d share/icons` is satisfied by a link to the build host's Homebrew
+          # Cellar, which is how 0.2 MiB of links once passed for a 22 MB icon theme.
+          test -s "$B/share/glib-2.0/schemas/gschemas.compiled" || { echo "gschemas.compiled MISSING/EMPTY — Gio.Settings would fail"; exit 1; }
+          ls "$B"/share/icons/*/index.theme >/dev/null 2>&1 || { echo "no icon theme with an index.theme — icon lookups would silently fail"; exit 1; }
+          test -n "$(find "$B/share/gtksourceview-5" -type f -size +0 2>/dev/null | head -1)" || { echo "share/gtksourceview-5 MISSING/EMPTY — the bundle ships the GtkSource namespace"; exit 1; }
+          echo "--- assert the third-party terms ship with the binaries ---"
+          test -s "$B/THIRD-PARTY-NOTICES.md" || { echo "THIRD-PARTY-NOTICES.md MISSING or empty"; exit 1; }
+          test -d "$B/licenses" || { echo "licenses/ MISSING — relocated LGPL binaries with no terms attached"; exit 1; }
+          # The manifest half is a SCRIPT, shared with the win32 leg, because it was
+          # twice an inline `node -e '…'` whose last line spliced `join('+')` into a
+          # single-quoted shell string — the shell closed the body there and node died
+          # with a SyntaxError before one assertion ran, failing all three v0.28.0
+          # bundle publishes while the bundles themselves were correct. Guarded against
+          # regrowth by scripts/check-workflow-inline-scripts.mjs.
+          node packages/node-gi/scripts/verify-bundle-manifest.mjs \
+            --bundle "$B" \
+            --expect-host-target darwin
+          echo "clean — bundle populated, portable, complete + license-covered"
+
+      # A Node-runnable @gjsify/cli at the release-train version drives the OIDC
+      # publish: this cold checkout carries neither `packages/infra/cli/lib/` nor any
+      # cli.gjs.mjs — both are gitignored build output, and the one tracked bundle is
+      # the affected-classifier — so the published tarball is the only Node-runnable
+      # CLI these legs have. `needs: publish` puts that version on npm. Full reasoning,
+      # with the .gitignore lines, in scripts/bootstrap-published-cli.mjs.
+      #
+      # A SCRIPT, not shell, for the reason `verify-bundle-manifest.mjs` above is one:
+      # this body was three bash copies plus a PowerShell transliteration of the same
+      # six commands, and inline shell in a workflow that never runs on a pull request
+      # is held by no check and first executes during a release. `needs: publish`
+      # fixes the ORDER; the script also survives the registry lag that outlives a
+      # correct order — incident in scripts/npm-install-published.mjs, assertions in
+      # tests/e2e/npm-install-propagation-retry/.
+      # `next` channel only (ADR 0111): the dedicated packages are not workspace members, so the
+      # sweep's rewrite never reaches them. Same derivation as the sweep (root version + this run's
+      # number), so every package of the closure lands on one version.
+      - name: Pin the next-channel version (dedicated packages)
+        if: ${{ inputs.dist_tag == 'next' }}
+        run: node scripts/next-channel-version.mjs --write --dedicated-only
+
+      - name: Prepare a Node-runnable @gjsify/cli
+        id: cli
+        run: node scripts/bootstrap-published-cli.mjs
+
+      # OIDC Trusted Publishing from release.yml — publishes ONLY this package, WITH
+      # the populated gtk/ bundle. `gjsify publish` auto-detects the GitHub OIDC env
+      # (id-token: write above, no NODE_AUTH_TOKEN) and exchanges the JWT for a
+      # short-lived per-package token. --tolerate-republish makes a manual rerun over
+      # an already-published version a no-op instead of a hard 409/403.
+      - name: Publish @gjsify/gtk-runtime-darwin-${{ matrix.arch }} (OIDC, with bundle)
+        env:
+          GJSIFY_PUBLISH_DEBUG: '1'
+        run: |
+          node "${{ steps.cli.outputs.bin }}" publish \
+            packages/node-gi/gtk-runtime-darwin-${{ matrix.arch }} \
+            --tolerate-republish --tag "$DIST_TAG" --access public
+
+  # Windows publish leg for the batteries-included GTK runtime bundle — the sibling
+  # of publish-gtk-runtime-darwin above (see that job's rationale in full). It stays
+  # a SEPARATE job rather than a third matrix leg because its builder is genuinely
+  # different, not a parameterisation: gvsbuild closure source, no relocation step,
+  # no codesign, and PowerShell throughout.
+  #
+  # WHY A SEPARATE JOB: @gjsify/gtk-runtime-win32-x64 ships a HEAVY GTK/GI DLL +
+  # typelib closure in its `gtk/` dir. That bundle is gitignored and can ONLY be
+  # produced on a windows/x64 runner (gvsbuild closure -> collect the DLL closure
+  # into gtk/bin, see the package's scripts/build-gtk-runtime.mjs). The ubuntu
+  # `publish` job cannot build it, and it never tries to: `packages/node-gi/*` is
+  # NOT a root workspace, so `gjsify foreach` (behind `gjsify run npm:publish`)
+  # never touches this package — the same race-safety the darwin job relies on.
+  # Here we BUILD the bundle on Windows and OIDC-publish JUST this one package WITH
+  # the populated `gtk/`, so `require('@gjsify/gtk-runtime-win32-x64')` reports
+  # isPresent=true and the "no gvsbuild needed" promise is actually delivered.
+  #
+  # UNLIKE macOS: there is NO relocation/codesign step (Windows resolves DLLs by
+  # search path at LoadLibrary time), and NO addon build (the tarball ships only
+  # gtk/{bin,girepository-1.0,manifest.json}; the addon prebuild is node-gi's own
+  # concern in node-gi.yml).
+  #
+  # `needs: publish` so @gjsify/cli@<release-version> is already on npm and the two
+  # publish legs are serialized.
+  publish-gtk-runtime-win32-x64:
+    name: Publish @gjsify/gtk-runtime-win32-x64 (Windows bundle)
+    # `node-gi-prebuild-win32-x64` for the decode probe — see the darwin sibling.
+    needs: [node-gi-prebuild-win32-x64]
+    if: ${{ inputs.all == 'true' || inputs.gtk_win32 == 'true' }}
+    # windows-2022, for the reasons node-gi.yml's windows-gtk-windowing-runtime
+    # records: libvpx's configure has no VS 18 target, so the gvsbuild GStreamer
+    # chain cannot build on windows-latest — and the GTK half of this prefix is a
+    # VS 2022 release zip anyway, so one toolset per bundle is the better shape.
+    runs-on: windows-2022
+    # Was 30. gvsbuild builds GStreamer's dependency chain from source on a cache
+    # miss, which does not fit in half an hour; a hit skips straight past it.
+    timeout-minutes: 180
+    permissions:
+      # id-token: write = npm Trusted Publishing (OIDC), configured for this
+      # workflow file (release.yml). contents: read is for checkout.
+      contents: read
+      id-token: write
+    env:
+      GVSBUILD_VERSION: '2026.6.0'
+      GTK_PREFIX: 'C:\gtk-build\gtk\x64\release'
+    steps:
+      - name: Checkout repository (the released tag)
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+
+      # Node 24 runs build-gtk-runtime.mjs + the publish. No `registry-url` (it would
+      # inject a placeholder NODE_AUTH_TOKEN and defeat OIDC — see the ubuntu job).
+      - name: Use Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      # Build-time closure SOURCE only — the DLLs are collected INTO the bundle, they
+      # are NOT a runtime dep of the tarball.
+      # CACHED, which it was not before. Downloading the GTK zip each time was cheap;
+      # BUILDING GStreamer from source is not, and without a cache every release would
+      # pay it again. Key covers the gvsbuild version, so a bump rebuilds once.
+      - name: Cache the gvsbuild GTK4 + GStreamer prefix
+        id: cache-gtk
+        uses: actions/cache@v4
+        with:
+          path: C:\gtk-build\gtk\x64\release
+          key: gvsbuild-gtk4-gst-soup-vorbis-mf-gi-${{ env.GVSBUILD_VERSION }}-x64-v5
+
+      - name: Download + extract gvsbuild GTK4 (build-time closure source)
+        if: steps.cache-gtk.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = "https://github.com/wingtk/gvsbuild/releases/download/$env:GVSBUILD_VERSION/GTK4_Gvsbuild_${env:GVSBUILD_VERSION}_x64.zip"
+          Write-Host "Downloading $url"
+          curl.exe -L --fail --retry 3 -o gtk4.zip $url
+          New-Item -ItemType Directory -Force -Path $env:GTK_PREFIX | Out-Null
+          tar.exe -xf gtk4.zip -C $env:GTK_PREFIX
+          Remove-Item gtk4.zip
+
+      # Populate the gitignored gtk/ bundle so `files: ["gtk"]` ships it. No addon
+      # relocation on Windows — `--addon` here is read by the decode probe alone
+      # (Windows resolves DLLs by search path, so there is nothing to rewrite).
+      #
+      # --windowing, i.e. the SUPERSET, because this is the bundle that gets PUBLISHED —
+      # the same correction the darwin leg above documents. Up to and including 0.27.1
+      # this step built the display-free variant, and the tarball showed it:
+      # `"windowing": false`, `"dataBytes": 0`, no gdk-pixbuf loaders, no GSettings
+      # schemas, no icon themes, and `GtkSource-5.typelib` WITHOUT a gtksourceview DLL.
+      # gvsbuild's single prefix already carries everything the superset needs, so this
+      # costs only bundle size (~36 MiB, dominated by the ANGLE GL DLLs) — and nothing
+      # depends on these packages, they are installed on purpose.
+      # GSTREAMER, BUILT FROM SOURCE INTO THE SAME PREFIX.
+      #
+      # There is no prebuilt Windows GStreamer we can lift. The gvsbuild release
+      # publishes exactly two assets — GTK3_Gvsbuild and GTK4_Gvsbuild — and neither
+      # carries any of it: measured on the published @gjsify/gtk-runtime-win32-x64
+      # tarball, all 40 typelibs present and not one of them GStreamer's, which is why
+      # `new AudioContext()` threw `Failed to require Gst 1.0` on a machine whose GTK
+      # worked perfectly. gstreamer.freedesktop.org ships an installer .exe for x64,
+      # but it dropped the separate devel package, so whether it carries typelibs at
+      # all is unverified — and an installer is the wrong thing to extract in CI.
+      #
+      # gvsbuild DOES define gstreamer/orc/gst-plugins-base/-good with
+      # `-Dintrospection=enabled`, so building them is the path where the typelibs are
+      # guaranteed and the ABI matches everything already in this prefix.
+      #
+      # IT WILL REBUILD DEPENDENCIES. The extracted zip carries no gvsbuild build
+      # markers, so gvsbuild considers glib/gobject-introspection unbuilt and makes
+      # them again from source. That is the cost of not having a prebuilt binary, and
+      # it is why the cache key covers the GStreamer projects too and the timeout is
+      # generous — on a cache hit this whole step is skipped.
+      - name: Build GStreamer with gvsbuild (into the GTK prefix)
+        if: steps.cache-gtk.outputs.cache-hit != 'true'
+        shell: pwsh
+        timeout-minutes: 150
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install --upgrade pipx
+          python -m pipx ensurepath
+          python -m pipx install "gvsbuild==$env:GVSBUILD_VERSION"
+          # THE VS VERSION IS DERIVED, NOT ASSUMED. gvsbuild targets VS 17 by default
+          # and windows-latest now ships 18, so it found the toolchain, SKIPPED it
+          # ("Doesn't match target Visual Studio version of 17") and failed with
+          # "Unable to find applicable Visual Studio". Hardcoding 18 would break the
+          # same way at the next bump; vswhere already knows the answer.
+          # `--vs-ver` takes gvsbuild's OWN names (vs2022, vs2026), not the major
+          # version: 18 was rejected with "Choose from: vs2013 … vs2026". The obvious
+          # derivation does not work either — `catalog_productLineVersion` returned
+          # "18" on this image, not "2026", so it is the major here too and `vs18` was
+          # rejected in turn.
+          #
+          # So the map is EXPLICIT, and an unknown major is a hard error rather than a
+          # guess. gvsbuild enumerates the legal names itself; a wrong guess here would
+          # only reproduce the same failure with a different number.
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsMajor = (& $vswhere -latest -property installationVersion).Split('.')[0]
+          $vsVer = switch ($vsMajor) {
+            '17' { 'vs2022' }
+            '18' { 'vs2026' }
+            default { throw "unmapped Visual Studio major '$vsMajor' — add it here (gvsbuild spells these vs2022 / vs2026)" }
+          }
+          Write-Host "Visual Studio $vsMajor -> gvsbuild --vs-ver $vsVer"
+          # Same prefix the zip was extracted into, so one tree carries GTK + Gst and
+          # the bundle builder's single closure walk sees both.
+          # `--skip libvpx`, and it is the audio-path rule applied to the BUILD
+          # rather than only to the payload. gst-plugins-good declares exactly one
+          # dependency beyond -base, and it is libvpx: VP8/VP9, i.e. video, which
+          # gst-plugins.mjs already excludes from what ships. We were spending 15+
+          # minutes compiling a codec whose output is thrown away.
+          #
+          # It also never once succeeded. On windows-latest its configure has no
+          # `x86_64-win64-vs18` target; on windows-2022 it gets further and dies
+          # moving `x64/vpxmd.lib`. GStreamer's meson features default to `auto`, so
+          # an absent libvpx simply disables the vpx plugin — which is the state we
+          # want anyway. -good is still built, for the parsers, the sinks and the
+          # decoders the audio path genuinely needs: wavparse, alaw, mulaw,
+          # autodetect, directsound. NOT flac and mpg123, which this line used to
+          # name: those elements link libFLAC and libmpg123, gvsbuild defines a
+          # project for neither library, so -good builds green without them and the
+          # bundle declares both formats as gaps instead (#1626). That sentence is no
+          # longer only a comment: each gap carries `upstream: {catalogue, library}` in
+          # the bundle manifest, and the `gvsbuild-catalogue` conformance rule holds it
+          # against a committed snapshot of gvsbuild's project list pinned to
+          # GVSBUILD_VERSION. Bump the pin without re-reading the snapshot and that rule
+          # reds on every PR; the day upstream adds the project, it reds naming the
+          # format to close (ADR 0056 § 6).
+          # `--enable-gi` IS THE WHOLE POINT and defaults to FALSE. gvsbuild's
+          # gstreamer projects gate introspection on it — without it they pass
+          # `-Dintrospection=disabled`, so the build succeeds and produces no
+          # .gir/.typelib at all. Measured: a complete 16-minute GStreamer build
+          # whose prefix contained zero Gst typelibs. The assertion below is what
+          # caught it, at the prefix, instead of three jobs later as "no element
+          # decodebin" — typelibs are the only reason we build this from source
+          # rather than lifting a binary.
+          # TWO INVOCATIONS, AND THE ORDER IS THE POINT. gst-plugins-good's `soup`
+          # feature is meson `auto` and its ext/soup/meson.build calls `subdir_done()`
+          # with a MESSAGE, not an error, when neither libsoup2 nor libsoup3 is found —
+          # so building -good against a prefix without libsoup produces a complete,
+          # green build with no gstsoup.dll in it, which is exactly the silent gap
+          # gst-plugins.mjs § soup was measured on. gst-plugins-good does not DECLARE
+          # libsoup3 as a gvsbuild dependency, so nothing orders the two for us.
+          # `glib-networking` is named although libsoup3 already depends on it: it is
+          # the GIO TLS backend the bundle ships as its `tls-backend` data set, and on
+          # Windows the soup plugin LINKS libsoup (ext/soup/meson.build takes the
+          # `host_system == 'windows'` branch instead of the dlopen loader), so an
+          # https URL would still fail on the missing module alone.
+          # `libvorbis` rides in the same invocation for the same reason, one format
+          # over. gst-plugins-base's `vorbis` feature is meson `auto` and -base does
+          # not DECLARE libvorbis as a gvsbuild dependency either, so a prefix without
+          # it builds green with no gstvorbis.dll — which is how win32 came to ship an
+          # `ogg` demuxer with nothing behind it to decode the Vorbis stream inside
+          # the container (#1626). gvsbuild HAS the project; nothing had asked for it.
+          #
+          # A NON-ZERO gvsbuild EXIT HAS TO STOP THIS STEP, AND IT DID NOT.
+          # `$ErrorActionPreference = 'Stop'` governs PowerShell errors, not the exit
+          # code of a native command, and the pwsh shell tests `$LASTEXITCODE` only for
+          # the LAST line of the script. Measured on run 34502880383: the first
+          # invocation printed `Error: libvorbis build failed`, the second succeeded,
+          # the step went GREEN, and the missing plugin surfaced three steps later at
+          # the named assertion — the only reason it was seen at all. Every invocation
+          # is checked now, and the message says WHICH one.
+          #
+          # AN `auto` FEATURE WHOSE ABSENCE WE CANNOT AFFORD IS NOT AN `auto` FEATURE.
+          # `vorbis` in -base and `soup` in -good both fail the same way when their
+          # library is missing: a meson `message()`, a `subdir_done()`, and a green
+          # build with the plugin simply not in it. Pinned to `enabled` they `error()`
+          # AT the project that needs the library, naming it, instead of leaving the
+          # assertion below as the only reader. Carried by gvsbuild's own
+          # `--extra-opts <project>:<opt>`, so neither is a patch to a build system we
+          # do not own.
+          #
+          # `libvorbis:-DCMAKE_POLICY_VERSION_MINIMUM=3.5` is a THIRD-PARTY TOOLCHAIN
+          # MISMATCH, and it is why naming the project was not enough. libvorbis 1.3.7
+          # opens with `cmake_minimum_required(VERSION 2.8.12)`, gvsbuild fetches CMake
+          # 4.3.3, and CMake 4 removed compatibility below 3.5 — so the project
+          # gvsbuild defines cannot configure with the CMake gvsbuild ships. libogg is
+          # untouched by it because its own CMakeLists asks for 3.6, which is exactly
+          # why ogg was in the payload and vorbis was not. The flag is CMake's own
+          # documented escape hatch, aimed at the one project that needs it, and it
+          # retires when gvsbuild's libvorbis or the upstream CMakeLists moves (#1626).
+          #
+          # `gst-plugins-bad` IS HERE FOR ONE PLUGIN: `mediafoundation`, whose `mfmp3dec`
+          # wraps the MP3 decoder Windows ships. It is the only MP3 route this catalogue
+          # has — no libmpg123 project, and gvsbuild's ffmpeg is built without mp3
+          # (ADR 0056 § 7). It links only OS import libraries (mf, mfplat, mfreadwrite,
+          # mfuuid, strmiids, ole32) plus GStreamer's own, so it adds no library and no
+          # licence to the payload. `--auto-features=disabled` keeps the other ~100 bad
+          # plugins out of the build and out of the dumpbin closure (d3d11 interop
+          # included — an audio decoder does not need it), and `enabled` makes a missing
+          # Windows SDK header a configure error instead of a green build without the
+          # file. The three `--skip`s are bad's declared gvsbuild dependencies that only
+          # WebRTC plugins use, which the same flag has already switched off.
+          gvsbuild build --configuration release --vs-ver $vsVer --enable-gi --build-dir C:\gtk-build --extra-opts 'libvorbis:-DCMAKE_POLICY_VERSION_MINIMUM=3.5' glib-networking libsoup3 libvorbis
+          if ($LASTEXITCODE -ne 0) { throw "gvsbuild: the glib-networking/libsoup3/libvorbis invocation exited $LASTEXITCODE" }
+          gvsbuild build --configuration release --vs-ver $vsVer --enable-gi --skip libvpx --skip libnice --skip libsrtp2 --skip webrtc-audio-processing --build-dir C:\gtk-build --extra-opts 'gst-plugins-base:-Dvorbis=enabled' --extra-opts 'gst-plugins-good:-Dsoup=enabled' --extra-opts 'gst-plugins-bad:--auto-features=disabled;-Dmediafoundation=enabled' gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad
+          if ($LASTEXITCODE -ne 0) { throw "gvsbuild: the GStreamer invocation exited $LASTEXITCODE" }
+
+      - name: Assert GStreamer landed in the prefix (typelibs + plugins)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # The two the bundle asserts, and the plugin dir the elements come from.
+          # Fail HERE rather than three jobs later with "no element decodebin".
+          foreach ($t in @('Gst-1.0.typelib', 'GstApp-1.0.typelib')) {
+            $p = "$env:GTK_PREFIX\lib\girepository-1.0\$t"
+            if (-not (Test-Path $p)) { Write-Host "MISSING $p"; exit 1 }
+          }
+          $plugins = Get-ChildItem "$env:GTK_PREFIX\lib\gstreamer-1.0" -Filter *.dll -ErrorAction SilentlyContinue
+          if (-not $plugins) { Write-Host "no GStreamer plugins in the prefix"; exit 1 }
+          Write-Host "GStreamer: $($plugins.Count) plugin DLL(s) in the prefix"
+          # NAMED, not counted, and it stays even though the step above pinned both
+          # features to `enabled`. Those two changes answer DIFFERENT questions: meson
+          # now refuses to CONFIGURE without the library, this asks whether the plugin
+          # reached the prefix — a build that configures and a file that is there are
+          # not the same claim, and a count of 80-odd plugins cannot tell which one is
+          # missing either way. Same reason gst-elements.test.mjs names its elements.
+          # `gstsoup.dll` is the https half; the GIO module beside it is what makes
+          # that work at all. `gstvorbis.dll` is a format the bundle CLAIMS to decode,
+          # so its absence must stop the build here rather than reach the payload gate
+          # as a declaration nothing backs. It has fired once already, on the run that
+          # measured the CMake mismatch (#1626).
+          foreach ($named in @(
+            @{ leaf = 'gstsoup.dll'; why = 'gst-plugins-good was built without libsoup in the prefix' },
+            @{ leaf = 'gstvorbis.dll'; why = 'gst-plugins-base was built without libvorbis in the prefix' },
+            @{ leaf = 'gstmediafoundation.dll'; why = 'gst-plugins-bad was not built, or built without the Windows SDK Media Foundation headers/libs' },
+            @{ leaf = 'gsticydemux.dll'; why = 'gst-plugins-good lost icydemux, the demuxer every Icecast stream needs' },
+            @{ leaf = 'gstid3demux.dll'; why = 'gst-plugins-good lost id3demux, which every ID3-tagged MP3 file needs' }
+          )) {
+            $p = Join-Path $env:GTK_PREFIX "lib\gstreamer-1.0\$($named.leaf)"
+            if (-not (Test-Path $p)) { Write-Host "MISSING $p — $($named.why)"; exit 1 }
+          }
+          $gioModules = Get-ChildItem "$env:GTK_PREFIX\lib\gio\modules" -Filter *.dll -ErrorAction SilentlyContinue
+          if (-not $gioModules) { Write-Host "no GIO module in the prefix — glib-networking did not build"; exit 1 }
+          Write-Host "GIO modules: $($gioModules.Count) DLL(s) (the TLS backend)"
+
+      # The decode probe's consumer half (#996). NOT part of this tarball.
+      - name: Download node-gi addon prebuild (for the decode probe)
+        uses: actions/download-artifact@v4
+        with:
+          name: node-gi-prebuild-win32-x64
+          path: addon
+
+      # The GNOME UI typeface the bundle ships under `share/fonts`, from the PINNED
+      # upstream checkout: neither Homebrew nor gvsbuild packages adwaita-fonts, and a
+      # build-time download would put an unpinned third-party artifact in a published
+      # tarball. TARGETED — realizing every `refs/` submodule costs ~150 GB, against
+      # ~7.5 MB for this one; `submodules:` on actions/checkout is never used here.
+      #
+      # Cached, retried, mirrored and time-boxed by the shared action, for the reason
+      # `audit-runtimes.yml` records at its own `refs/libadwaita` step: gitlab.gnome.org
+      # sits in the path of a required check AND of a release, and on 2026-09-15 it
+      # served 503 to every git request for hours. The action prefers a cache keyed on
+      # the pinned COMMIT, which cannot be stale, and reaches the network only on a miss.
+      # `timeout-minutes` stays on THIS step because GitHub does not honour it inside a
+      # composite action.
+      #
+      # Missing it is not silent: the builder warns where the cause is visible and the
+      # `fonts` windowing-data set fails the build at the verify step — which is the
+      # point, because 0.50.0 shipped with no UI font and nothing said anything. The
+      # action is the same shape — it never skips; three dead sources are a red step.
+      - name: Check out refs/adwaita-fonts (the bundle ships its faces)
+        timeout-minutes: 10
+        uses: ./.github/actions/checkout-ref-submodule
+        with:
+          path: refs/adwaita-fonts
+          mirror: https://github.com/GNOME/adwaita-fonts.git
+          reason: >-
+            The GTK runtime bundle ships these faces under `share/fonts`, and the
+            `fonts` windowing-data set fails the build without them
+
+      - name: Build the GTK runtime bundle (--windowing superset, populate gtk/)
+        shell: pwsh
+        run: |
+          node packages/node-gi/scripts/build-gtk-runtime-win32.mjs `
+            --windowing `
+            --out packages/node-gi/gtk-runtime-win32-x64/gtk `
+            --prefix $env:GTK_PREFIX `
+            --addon (Join-Path $PWD 'addon\node_gi.node')
+
+      # Gate the publish on the properties of the ARTIFACT. The build step already hard-
+      # fails on typelib/library symmetry and license coverage; this asserts what a
+      # consumer will find in the tarball.
+      - name: Verify bundle (windowing data + licenses + layout present)
+        shell: pwsh
+        run: |
+          $B = "packages/node-gi/gtk-runtime-win32-x64/gtk"
+          Get-Content "$B/manifest.json"
+          Write-Host "--- bundle size ---"
+          "{0:N1} MiB" -f ((Get-ChildItem $B -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
+          if (-not (Test-Path "$B/bin") -or -not (Test-Path "$B/girepository-1.0")) {
+            Write-Host "BUNDLE INCOMPLETE: gtk/bin + gtk/girepository-1.0 are required (index.js isPresent)"
+            exit 1
+          }
+          Write-Host "--- assert this is the WINDOWING superset, not the display-free variant ---"
+          foreach ($p in @("girepository-1.0/Adw-1.typelib", "bin/adwaita-1-0.dll", "girepository-1.0/GtkSource-5.typelib", "bin/gtksourceview-5-0.dll", "lib/gdk-pixbuf-2.0/2.10.0/loaders.cache")) {
+            if (-not (Test-Path "$B/$p")) { Write-Host "$p MISSING - not the windowing bundle"; exit 1 }
+          }
+          # The data sets, asserted on BYTES: a directory that exists and is empty is the
+          # same missing signal as an absent one (and is what shipped in 0.27.1).
+          foreach ($t in @("share/glib-2.0/schemas", "share/icons", "share/gtksourceview-5")) {
+            if (-not (Get-ChildItem "$B/$t" -Recurse -File -ErrorAction SilentlyContinue | Where-Object Length -gt 0 | Select-Object -First 1)) {
+              Write-Host "$t holds no non-empty file - declared runtime data is missing"; exit 1
+            }
+          }
+          if (-not (Get-ChildItem "$B/share/icons" -Filter index.theme -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1)) {
+            Write-Host "no icon theme with an index.theme - icon lookups would silently fail"; exit 1
+          }
+          Write-Host "--- assert the third-party terms ship with the binaries ---"
+          if (-not (Test-Path "$B/THIRD-PARTY-NOTICES.md")) { Write-Host "THIRD-PARTY-NOTICES.md MISSING"; exit 1 }
+          if (-not (Test-Path "$B/licenses")) { Write-Host "licenses/ MISSING - LGPL DLLs with no terms attached"; exit 1 }
+          # Same shared script as the darwin leg — see the comment there for why the
+          # manifest half stopped being an inline `node -e`. No --expect-host-target:
+          # win32-x64 is the only Windows bundle, so there is no arch to cross-check.
+          node packages/node-gi/scripts/verify-bundle-manifest.mjs --bundle $B
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Write-Host "bundle populated, complete + license-covered"
+
+      # Same shared bootstrap as publish-gtk-runtime-darwin — see the note there for
+      # why it is a script and what the retry inside it is for.
+      # `next` channel only (ADR 0111): the dedicated packages are not workspace members, so the
+      # sweep's rewrite never reaches them. Same derivation as the sweep (root version + this run's
+      # number), so every package of the closure lands on one version.
+      - name: Pin the next-channel version (dedicated packages)
+        if: ${{ inputs.dist_tag == 'next' }}
+        run: node scripts/next-channel-version.mjs --write --dedicated-only
+
+      - name: Prepare a Node-runnable @gjsify/cli
+        id: cli
+        shell: pwsh
+        run: node scripts/bootstrap-published-cli.mjs
+
+      # OIDC Trusted Publishing from release.yml — publishes ONLY this package, WITH
+      # the populated gtk/ bundle. --tolerate-republish makes a manual rerun over an
+      # already-published version a no-op instead of a hard 409/403.
+      - name: Publish @gjsify/gtk-runtime-win32-x64 (OIDC, with bundle)
+        shell: pwsh
+        env:
+          GJSIFY_PUBLISH_DEBUG: '1'
+          CLI_BIN: ${{ steps.cli.outputs.bin }}
+        run: |
+          node "$env:CLI_BIN" publish `
+            packages/node-gi/gtk-runtime-win32-x64 `
+            --tolerate-republish --tag "$env:DIST_TAG" --access public
+
+      # The OPTIONAL OpenGL for driverless hosts (#1097), published beside the bundle it
+      # serves. Its own package because it is ~22 MB a consumer opts into; node-gi finds it
+      # by name and never depends on it. Payload: the pinned, sha256-checked Mesa.
+      - name: Build @gjsify/gl-runtime-win32-x64 (pinned Mesa + licences)
+        shell: pwsh
+        working-directory: packages/node-gi/gl-runtime-win32-x64
+        run: node scripts/build-gl-runtime.mjs
+
+      - name: Publish @gjsify/gl-runtime-win32-x64 (OIDC)
+        shell: pwsh
+        env:
+          GJSIFY_PUBLISH_DEBUG: '1'
+          CLI_BIN: ${{ steps.cli.outputs.bin }}
+        run: |
+          node "$env:CLI_BIN" publish `
+            packages/node-gi/gl-runtime-win32-x64 `
+            --tolerate-republish --tag "$env:DIST_TAG" --access public
+
+  # arm64 sibling of publish-gtk-runtime-win32-x64 (ADR 0089). Same builder
+  # (packages/node-gi/scripts/build-gtk-runtime-win32.mjs, shared with x64 — only
+  # --prefix and the MSVC toolset differ), same verify/publish shape. The ONE real
+  # difference: there is no upstream arm64 ZIP to download, so the prefix is BUILT
+  # in this job by the same composite action node-gi.yml's `windows-arm64` leg
+  # already uses (.github/actions/gvsbuild-arm64-prefix, pinned by the fork's
+  # commit SHA, cached) — a tag-scoped release run rarely hits that cache, so this
+  # job may pay the ~1.5h cold build (the cost of shipping arm64 before upstream
+  # gvsbuild does).
+  #
+  # No @gjsify/gl-runtime-win32-arm64: the optional Mesa OpenGL package (#1097) is
+  # x64-only today (status/open-todos/windows.md § win32-arm64 lists webgl/gamepad
+  # as still open on this architecture) — nothing here claims otherwise.
+  publish-gtk-runtime-win32-arm64:
+    name: Publish @gjsify/gtk-runtime-win32-arm64 (Windows/ARM bundle)
+    needs: [node-gi-prebuild-win32-arm64]
+    if: ${{ inputs.all == 'true' || inputs.gtk_win32 == 'true' }}
+    runs-on: windows-11-arm
+    timeout-minutes: 240
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      GTK_PREFIX: 'C:\gtk-build\gtk\ARM64\release'
+    steps:
+      - name: Checkout repository (the released tag)
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Use Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Build or restore the arm64 GTK4 prefix
+        uses: ./.github/actions/gvsbuild-arm64-prefix
+
+      - name: Put GTK on PATH (for the bundle-data tools)
+        shell: pwsh
+        run: '"$env:GTK_PREFIX\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8'
+
+      # The decode probe's consumer half — the win32-arm64 addon prebuild from node-gi.yml's
+      # `windows-arm64` leg, staged into node-gi-prebuild-win32-arm64 above.
+      - name: Download node-gi addon prebuild (for the decode probe)
+        uses: actions/download-artifact@v4
+        with:
+          name: node-gi-prebuild-win32-arm64
+          path: addon
+
+      # Same pinned submodule the x64 leg uses — neither gvsbuild nor Homebrew
+      # packages the GNOME UI typeface.
+      - name: Check out refs/adwaita-fonts (the bundle ships its faces)
+        timeout-minutes: 10
+        uses: ./.github/actions/checkout-ref-submodule
+        with:
+          path: refs/adwaita-fonts
+          mirror: https://github.com/GNOME/adwaita-fonts.git
+          reason: >-
+            The GTK runtime bundle ships these faces under `share/fonts`, and the
+            `fonts` windowing-data set fails the build without them
+
+      - name: Build the GTK runtime bundle (--windowing superset, populate gtk/)
+        shell: pwsh
+        run: |
+          node packages/node-gi/scripts/build-gtk-runtime-win32.mjs `
+            --windowing `
+            --out packages/node-gi/gtk-runtime-win32-arm64/gtk `
+            --prefix $env:GTK_PREFIX `
+            --addon (Join-Path $PWD 'addon\node_gi.node')
+
+      # Same gate as the x64 leg — see that job's step for the per-line rationale.
+      - name: Verify bundle (windowing data + licenses + layout present)
+        shell: pwsh
+        run: |
+          $B = "packages/node-gi/gtk-runtime-win32-arm64/gtk"
+          Get-Content "$B/manifest.json"
+          Write-Host "--- bundle size ---"
+          "{0:N1} MiB" -f ((Get-ChildItem $B -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)
+          if (-not (Test-Path "$B/bin") -or -not (Test-Path "$B/girepository-1.0")) {
+            Write-Host "BUNDLE INCOMPLETE: gtk/bin + gtk/girepository-1.0 are required (index.js isPresent)"
+            exit 1
+          }
+          Write-Host "--- assert this is the WINDOWING superset, not the display-free variant ---"
+          foreach ($p in @("girepository-1.0/Adw-1.typelib", "bin/adwaita-1-0.dll", "girepository-1.0/GtkSource-5.typelib", "bin/gtksourceview-5-0.dll", "lib/gdk-pixbuf-2.0/2.10.0/loaders.cache")) {
+            if (-not (Test-Path "$B/$p")) { Write-Host "$p MISSING - not the windowing bundle"; exit 1 }
+          }
+          foreach ($t in @("share/glib-2.0/schemas", "share/icons", "share/gtksourceview-5")) {
+            if (-not (Get-ChildItem "$B/$t" -Recurse -File -ErrorAction SilentlyContinue | Where-Object Length -gt 0 | Select-Object -First 1)) {
+              Write-Host "$t holds no non-empty file - declared runtime data is missing"; exit 1
+            }
+          }
+          if (-not (Get-ChildItem "$B/share/icons" -Filter index.theme -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1)) {
+            Write-Host "no icon theme with an index.theme - icon lookups would silently fail"; exit 1
+          }
+          Write-Host "--- assert the third-party terms ship with the binaries ---"
+          if (-not (Test-Path "$B/THIRD-PARTY-NOTICES.md")) { Write-Host "THIRD-PARTY-NOTICES.md MISSING"; exit 1 }
+          if (-not (Test-Path "$B/licenses")) { Write-Host "licenses/ MISSING - LGPL DLLs with no terms attached"; exit 1 }
+          node packages/node-gi/scripts/verify-bundle-manifest.mjs --bundle $B
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Write-Host "bundle populated, complete + license-covered"
+
+      # `next` channel only (ADR 0111): the dedicated packages are not workspace members, so the
+      # sweep's rewrite never reaches them. Same derivation as the sweep (root version + this run's
+      # number), so every package of the closure lands on one version.
+      - name: Pin the next-channel version (dedicated packages)
+        if: ${{ inputs.dist_tag == 'next' }}
+        run: node scripts/next-channel-version.mjs --write --dedicated-only
+
+      - name: Prepare a Node-runnable @gjsify/cli
+        id: cli
+        shell: pwsh
+        run: node scripts/bootstrap-published-cli.mjs
+
+      - name: Publish @gjsify/gtk-runtime-win32-arm64 (OIDC, with bundle)
+        shell: pwsh
+        env:
+          GJSIFY_PUBLISH_DEBUG: '1'
+          CLI_BIN: ${{ steps.cli.outputs.bin }}
+        run: |
+          node "$env:CLI_BIN" publish `
+            packages/node-gi/gtk-runtime-win32-arm64 `
+            --tolerate-republish --tag "$env:DIST_TAG" --access public
+
+  # @gjsify/node-gi is the Node GI reverse bridge. Like the gtk-runtime packages it
+  # lives under packages/node-gi/** and is NOT a root workspace, so the ubuntu
+  # `publish` job's `gjsify foreach ... publish` never covers it — it was left at
+  # 0.13.0 on npm while the release train moved on, and 0.13.0 lacks the
+  # ./system, ./gettext, ./cairo subpath exports that every 0.20.0 `--app node`
+  # bundle imports (→ ERR_PACKAGE_PATH_NOT_EXPORTED on any external consumer). This
+  # dedicated OIDC job publishes it in lockstep with each release, mirroring
+  # publish-gtk-runtime-*. Trusted Publishing for @gjsify/node-gi must be configured
+  # once for this repo + release.yml (a maintainer runs `gjsify trust`, exactly like
+  # the gtk-runtime bootstrap) — OIDC cannot self-bootstrap its own trust.
+  #
+  # Build the node-gi prebuilds so the published tarball SHIPS them. node-gi's
+  # `files` includes `prebuilds`, `index.js` prefers a prebuild, and Deno (which runs
+  # NO install script) can only load a prebuild — but nothing staged one, so 0.20/0.21
+  # shipped none: node/bun consumers had to `node-gyp rebuild` at install time and a
+  # `gjsify install` consumer (which does not run the `install` script) or Deno got no
+  # binary at all.
+  #
+  # ONE LEG PER DECLARED TARGET — the list is `gjsify.platforms` and is deliberately
+  # NOT restated here; the staging assertion in publish-node-gi reads it from the
+  # manifest, and `platforms-ci`'s release-coverage check holds this workflow to it.
+  # 0.26.0 shipped a tarball with `prebuilds/linux-*` only, because only the two linux
+  # legs were ever wired up, and `npx @gjsify/cli showcase … --runtime node` died on
+  # Windows and macOS with "native addon not found for node on win32-x64" — a promised
+  # platform that `audit-runtimes --check` reported as GREEN, because node-gi.yml
+  # genuinely BUILDS win32-x64 and darwin-arm64 on every node-gi PR. "Built in CI" was
+  # never the same claim as "published to consumers".
+  #
+  # It then happened a SECOND time, which is why the check now exists: #921 added
+  # `darwin-x64` to `gjsify.platforms` and a matrix leg to node-gi.yml's `macos` job,
+  # and no release leg. `audit-runtimes --check` stayed green for the same reason as
+  # before (it compares the declaration against the UNION of all four workflows, and
+  # node-gi.yml covered it), while the staging assertion below — which derives its list
+  # from the manifest — would have failed the whole publish at release time, taking
+  # @gjsify/node-gi out of that release entirely. The gap closed by adding the leg; the
+  # CLASS closed by `platforms-ci` asking the release workflow ALONE whether it produces
+  # every declared target whose artifact this repo never commits.
+  #
+  # WHY THE WIN32/DARWIN LEGS ARE REBUILT HERE rather than reused from node-gi.yml: a
+  # GitHub artifact belongs to the workflow RUN that produced it and cannot be
+  # downloaded from another workflow's run, so node-gi.yml's uploads (whose own comment
+  # says it stages them "so a release can ship prebuilds/win32-x64/") are unreachable
+  # from this workflow. Each leg is derived from that workflow's proven recipe, minus
+  # its conformance gates — node-gi.yml runs those on every packages/node-gi/** push
+  # and PR, so re-running them at release time would only re-prove a commit that is
+  # already green.
+  #
+  # SHAPE — mirrors napi-prebuild-{linux,darwin-arm64} -> publish-napi below: every leg
+  # builds on a NATIVE runner (no QEMU, no cross), stages via the package's own
+  # scripts/stage-prebuild.mjs (never a hand-written cp — the target dir comes from
+  # `${process.platform}-${process.arch}`), LOAD-TESTS the staged artifact through the
+  # prebuild path, and uploads ONLY its own triple directory. publish-node-gi then
+  # downloads each artifact into its own explicit destination. A leg that fails fails
+  # publish-node-gi with it (it is in `needs:`, and the job carries no `always()`), so
+  # a platform can never be silently dropped from a release — the failure mode that
+  # produced this gap in the first place.
+  node-gi-prebuild-linux:
+    name: Build @gjsify/node-gi linux-${{ matrix.arch }} prebuild
+    if: ${{ inputs.all == 'true' || inputs.node_gi == 'true' }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    container:
+      image: fedora:44
+    steps:
+      - name: Install toolchain + GObject-Introspection dev headers
+        run: |
+          dnf install -y --setopt=install_weak_deps=False --disablerepo=fedora-cisco-openh264 \
+            git gcc-c++ make python3 pkgconf-pkg-config tar xz \
+            glib2-devel gobject-introspection-devel cairo-devel
+      - name: Use official Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Checkout repository (the released tag)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      # `npm install --foreground-scripts` runs node-gi's `install` (node-gyp rebuild)
+      # → build/Release/node_gi.node; stage-prebuild copies it to prebuilds/linux-<arch>
+      # (process.arch = x64 | arm64 on the native runner).
+      - name: Build + stage the linux-${{ matrix.arch }} prebuild
+        working-directory: packages/node-gi/node-gi
+        run: |
+          npm install --no-audit --no-fund --foreground-scripts
+          node scripts/stage-prebuild.mjs
+          ls -la prebuilds/*/node_gi.node
+      # Load-test the staged artifact through the PREBUILD path (index.js prefers
+      # prebuilds/<target>/ over build/Release/), not the build/ path npm install just
+      # exercised: a prebuild never loaded in CI is a prebuild nobody tested, and the
+      # two paths differ in exactly the way that breaks — stage-prebuild copying the
+      # wrong file, or copying it to a directory name the resolver does not probe.
+      # Same step node-gi.yml runs after its own staging.
+      - name: Verify the staged prebuild loads (Node)
+        working-directory: packages/node-gi/node-gi
+        run: node --test test/smoke.test.mjs
+        env:
+          NODE_GI_NATIVE: prebuild
+      # Upload ONLY this leg's own triple directory, so publish-node-gi can download
+      # each artifact into an explicit destination (the napi shape) instead of
+      # flattening a wildcard. The triple then appears LITERALLY in both workflows,
+      # which is what the `platforms-ci` release-staging check reads.
+      - name: Upload the prebuild artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: node-gi-prebuild-linux-${{ matrix.arch }}
+          path: packages/node-gi/node-gi/prebuilds/linux-${{ matrix.arch }}
+          if-no-files-found: error
+
+  # win32-x64 leg. Derived from node-gi.yml's `windows` job (Windows build +
+  # conformance), whose comments record why each step exists; the conformance subset
+  # is dropped here (that job gates it on every node-gi PR), the staging + load test
+  # are not.
+  #
+  # NO gvsbuild CACHE, unlike node-gi.yml: Actions cache entries are scoped to the ref
+  # that wrote them plus the default branch, and this workflow runs on a TAG. A restore
+  # would be a coin flip, and a release that silently depends on a warm cache is worse
+  # than one that always spends the ~1 min download. publish-gtk-runtime-win32-x64
+  # above downloads unconditionally for the same reason.
+  node-gi-prebuild-win32-x64:
+    name: Build @gjsify/node-gi win32-x64 prebuild
+    if: ${{ inputs.all == 'true' || inputs.node_gi == 'true' || inputs.gtk_win32 == 'true' }}
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      GVSBUILD_VERSION: '2026.6.0'
+      # Extract to gvsbuild's canonical build prefix so its .pc files' baked
+      # absolute `prefix=` is correct with no relocation needed.
+      GTK_PREFIX: 'C:\gtk-build\gtk\x64\release'
+    steps:
+      - name: Checkout repository (the released tag)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      # Node 24 builds the addon (node-gyp) and runs the load test — the same version
+      # node-gi.yml's Windows and macOS legs pin.
+      - name: Use Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Download + extract gvsbuild GTK4 (MSVC-ABI, girepository-2.0)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = "https://github.com/wingtk/gvsbuild/releases/download/$env:GVSBUILD_VERSION/GTK4_Gvsbuild_${env:GVSBUILD_VERSION}_x64.zip"
+          Write-Host "Downloading $url"
+          curl.exe -L --fail --retry 3 -o gtk4.zip $url
+          New-Item -ItemType Directory -Force -Path $env:GTK_PREFIX | Out-Null
+          # tar.exe (bsdtar) extracts zip; the zip holds the CONTENTS of release\
+          # (bin/ lib/ include/ share/ …) at its root.
+          tar.exe -xf gtk4.zip -C $env:GTK_PREFIX
+          Remove-Item gtk4.zip
+
+      - name: Put GTK on PATH + set GI/PKG env
+        shell: pwsh
+        run: |
+          # GTK bin/ carries the DLLs the addon links (glib/gobject/gio/girepository/
+          # cairo/ffi/intl) AND pkgconf.exe + pkg-config.exe (gvsbuild bundles them).
+          # PATH is also the DLL search path at load time, so the same line is what
+          # lets the staged prebuild load in the smoke test below.
+          "$env:GTK_PREFIX\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          "PKG_CONFIG_PATH=$env:GTK_PREFIX\lib\pkgconfig" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          # The typelib DIRECTORY is historically named girepository-1.0 even for
+          # the girepository-2.0 API.
+          "GI_TYPELIB_PATH=$env:GTK_PREFIX\lib\girepository-1.0" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "GSETTINGS_SCHEMA_DIR=$env:GTK_PREFIX\share\glib-2.0\schemas" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      # gvsbuild's libffi meson build ships ffi.lib + the DLL but NOT ffi.h/
+      # ffitarget.h (its meson.build has `install: true` on the library() but no
+      # install_headers()), yet GLib's girffi.h — which gvsbuild DOES install — does
+      # `#include <ffi.h>`, so the addon won't compile (C1083). Supply the two headers
+      # from vcpkg's libffi (preinstalled vcpkg; MSVC-native x64 headers). libffi's
+      # public ABI (ffi_type/ffi_cif/ffi_closure) is frozen across 3.x, so the vcpkg
+      # header + gvsbuild's 3.5.2 ffi.lib are compatible.
+      - name: Supply libffi headers (gvsbuild omits ffi.h)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install libffi:x64-windows
+          $inc = "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows\include"
+          Copy-Item "$inc\ffi.h","$inc\ffitarget.h" -Destination "$env:GTK_PREFIX\include" -Force
+          Write-Host "ffi.h -> $env:GTK_PREFIX\include (from vcpkg libffi)"
+
+      # A HARD gate, unlike node-gi.yml's advisory diagnostics: if girepository-2.0 is
+      # unresolvable the node-gyp run below fails several minutes later inside cl.exe
+      # with a C1083 that names a header, not the missing .pc. `--exists` signals via
+      # exit code, not stdout — a bare `if (pkg-config ...)` tests stdout and
+      # false-reports MISSING.
+      - name: Verify pkg-config sees girepository-2.0 + cairo
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Write-Host "pkg-config: $((Get-Command pkg-config).Source)"
+          pkg-config --define-prefix --exists girepository-2.0 cairo
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "girepository-2.0 / cairo not resolvable — the addon build cannot succeed"
+            exit 1
+          }
+          Write-Host "girepository-2.0: $(pkg-config --define-prefix --modversion girepository-2.0)"
+          Write-Host "--- helper: include_dirs ---"
+          node packages/node-gi/node-gi/scripts/win-gi-gyp-flags.mjs --includes
+          Write-Host "--- helper: libraries ---"
+          node packages/node-gi/node-gi/scripts/win-gi-gyp-flags.mjs --libs
+
+      # `npm install --foreground-scripts` runs node-gi's `install` (node-gyp rebuild)
+      # → build/Release/node_gi.node via binding.gyp's OS=="win" branch (the helper
+      # above feeds cl.exe include dirs + link.exe .lib paths); stage-prebuild then
+      # copies it to prebuilds/win32-x64 (`${process.platform}-${process.arch}` on this
+      # runner).
+      - name: Build + stage the win32-x64 prebuild
+        working-directory: packages/node-gi/node-gi
+        run: |
+          npm install --no-audit --no-fund --foreground-scripts
+          node scripts/stage-prebuild.mjs
+
+      - name: Verify the staged prebuild loads (Node)
+        working-directory: packages/node-gi/node-gi
+        run: node --test test/smoke.test.mjs
+        env:
+          NODE_GI_NATIVE: prebuild
+
+      - name: Upload the prebuild artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: node-gi-prebuild-win32-x64
+          path: packages/node-gi/node-gi/prebuilds/win32-x64
+          if-no-files-found: error
+
+  # win32-arm64 leg (ADR 0089). Derived from node-gi.yml's `windows-arm64` job, minus its
+  # conformance gates. There is no arm64 ZIP to download, so the prefix is built from the
+  # gjsify/gvsbuild fork by the composite action; a tag-scoped run rarely hits the cache
+  # (see the x64 leg), so a release may pay the ~1.5 h cold build — the cost of shipping
+  # arm64 until upstream gvsbuild publishes it.
+  node-gi-prebuild-win32-arm64:
+    name: Build @gjsify/node-gi win32-arm64 prebuild
+    if: ${{ inputs.all == 'true' || inputs.node_gi == 'true' }}
+    runs-on: windows-11-arm
+    timeout-minutes: 240
+    env:
+      GTK_PREFIX: 'C:\gtk-build\gtk\ARM64\release'
+    steps:
+      - name: Checkout repository (the released tag)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Use Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Build or restore the arm64 GTK4 prefix
+        uses: ./.github/actions/gvsbuild-arm64-prefix
+
+      - name: Put GTK on PATH + set GI/PKG env
+        shell: pwsh
+        run: |
+          "$env:GTK_PREFIX\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          "PKG_CONFIG_PATH=$env:GTK_PREFIX\lib\pkgconfig" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "GI_TYPELIB_PATH=$env:GTK_PREFIX\lib\girepository-1.0" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "GSETTINGS_SCHEMA_DIR=$env:GTK_PREFIX\share\glib-2.0\schemas" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Build + stage the win32-arm64 prebuild
+        shell: pwsh
+        working-directory: packages/node-gi/node-gi
+        run: |
+          $ErrorActionPreference = 'Stop'
+          pkg-config --define-prefix --exists girepository-2.0 cairo
+          if ($LASTEXITCODE -ne 0) { Write-Host "girepository-2.0 / cairo not resolvable"; exit 1 }
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -property installationPath
+          $vcvars = "$vsPath\VC\Auxiliary\Build\vcvarsarm64.bat"
+          if (-not (Test-Path $vcvars)) { throw "vcvarsarm64.bat not found at $vcvars" }
+          cmd /c "`"$vcvars`" >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') { Set-Item -Path "env:$($Matches[1])" -Value $Matches[2] }
+          }
+          $env:npm_config_arch = 'arm64'
+          npm install --no-audit --no-fund --foreground-scripts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/stage-prebuild.mjs
+
+      - name: Verify the staged prebuild loads (Node)
+        working-directory: packages/node-gi/node-gi
+        run: node --test test/smoke.test.mjs
+        env:
+          NODE_GI_NATIVE: prebuild
+
+      - name: Upload the prebuild artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: node-gi-prebuild-win32-arm64
+          path: packages/node-gi/node-gi/prebuilds/win32-arm64
+          if-no-files-found: error
+
+  # darwin legs. Same gap, same shape: `gjsify.platforms` promises both darwin arches,
+  # node-gi.yml's `macos` job builds + load-tests + uploads each, and release.yml never
+  # picked them up — so every macOS `--runtime node` consumer of a published tarball hit
+  # the identical "native addon not found" as Windows. Derived from that job, minus its
+  # Node/Bun/Deno conformance legs (gated there on every node-gi PR).
+  #
+  # A MATRIX, unlike the win32 leg beside it and like `node-gi-prebuild-linux` above —
+  # and the reason is the same one node-gi.yml's `macos` job states for its own matrix:
+  # nothing in these steps is arch-conditional. `brew --prefix` answers /opt/homebrew on
+  # Apple silicon and /usr/local on Intel, and `scripts/stage-prebuild.mjs` names its
+  # directory from `${process.platform}-${process.arch}` on the running machine, so the
+  # second leg differs from the first in its `runs-on` and in nothing else. The
+  # alternative — a second job — would be a THIRD copy of the brew formula line, the
+  # PKG_CONFIG/GI_TYPELIB/DYLD env block and the pkg-config gate, on the one path where
+  # a drifted copy is unrecoverable; the formula list is deliberately verbatim (below),
+  # which is exactly the kind of value copies get wrong. `fail-fast: false` keeps an
+  # Intel failure from cancelling the arm64 leg, and publish-node-gi needs the whole
+  # matrix, so neither can be silently dropped either way.
+  #
+  # `macos-15-intel` is the x64 image node-gi.yml's own `macos` matrix uses, and the one
+  # `archFromRunner` in the `platforms-ci` rule reads as darwin-x64. It is also the LAST
+  # x86_64 image Actions will offer (through August 2027), so this promise has a horizon
+  # — recorded in that rule, where the parser that has to keep believing it lives.
+  #
+  # The brew line is kept VERBATIM rather than trimmed to the addon's actual link
+  # closure (girepository-2.0 + cairo, per binding.gyp). Trimming would probably work
+  # and would save minutes on a scarce macOS runner — but a release-blocking job is the
+  # wrong place to discover that a trimmed formula list dropped a transitive, and a
+  # release happens far less often than node-gi.yml proves this exact list green.
+  node-gi-prebuild-darwin:
+    name: Build @gjsify/node-gi darwin-${{ matrix.arch }} prebuild
+    if: ${{ inputs.all == 'true' || inputs.node_gi == 'true' || inputs.gtk_darwin == 'true' }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-latest
+          - arch: x64
+            runner: macos-15-intel
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+    steps:
+      - name: Checkout repository (the released tag)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Install GTK4 + GObject-Introspection (Homebrew)
+        run: |
+          # gtk4/libadwaita pull graphene/pango/gdk-pixbuf/cairo/glib transitively,
+          # but name them so a slimmer future job (core subset only) still resolves.
+          # glib provides libgirepository-2.0 + girepository-2.0.pc (the merged API);
+          # gobject-introspection provides the GLib/GObject/Gio typelibs (Homebrew
+          # builds them there to break the glib<->g-i circular dep) + g-ir tools.
+          #
+          # Same GTK as the runtime bundle job above per arch (#910): both install through
+          # .github/scripts/brew-install-gtk.sh (arm64 latest, Intel pinned homebrew-core).
+          formulae=(gtk4 libadwaita gobject-introspection cairo pango gdk-pixbuf graphene pkg-config adwaita-icon-theme)
+          # arm64 tracks latest Homebrew, Intel is frozen on a pinned homebrew-core (see the script).
+          bash .github/scripts/brew-install-gtk.sh "${formulae[@]}"
+          brew list --versions gtk4 libadwaita glib pango
+          BREW_PREFIX="$(brew --prefix)"
+          # brew symlinks each keg's lib/ — incl. girepository-1.0/*.typelib and
+          # pkgconfig/*.pc — into $BREW_PREFIX/lib, so one dir covers every formula.
+          # (The typelib DIRECTORY is historically named girepository-1.0 even for
+          # the girepository-2.0 API.) DYLD_FALLBACK_LIBRARY_PATH lets the addon's
+          # g_module_open() find the Homebrew dylibs a typelib names by leaf soname.
+          {
+            echo "BREW_PREFIX=$BREW_PREFIX"
+            echo "PKG_CONFIG_PATH=$BREW_PREFIX/lib/pkgconfig:$BREW_PREFIX/share/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+            echo "GI_TYPELIB_PATH=$BREW_PREFIX/lib/girepository-1.0${GI_TYPELIB_PATH:+:$GI_TYPELIB_PATH}"
+            echo "DYLD_FALLBACK_LIBRARY_PATH=$BREW_PREFIX/lib:/usr/lib${DYLD_FALLBACK_LIBRARY_PATH:+:$DYLD_FALLBACK_LIBRARY_PATH}"
+          } >> "$GITHUB_ENV"
+
+      - name: Verify pkg-config sees girepository-2.0 + cairo
+        run: |
+          set -eu
+          echo "pkg-config: $(command -v pkg-config) ($(pkg-config --version))"
+          pkg-config --exists girepository-2.0 cairo
+          echo "girepository-2.0: $(pkg-config --modversion girepository-2.0)"
+          echo "cairo: $(pkg-config --modversion cairo)"
+
+      - name: Use Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      # binding.gyp's non-win branch feeds `pkg-config --cflags/--libs
+      # girepository-2.0 cairo` through xcode_settings.OTHER_CFLAGS →
+      # darwin-<arch> build/Release/node_gi.node; stage-prebuild copies it to
+      # prebuilds/darwin-<arch>, named from the RUNNING machine rather than from
+      # `matrix.arch`, so a leg cannot stage a binary into a directory naming a
+      # different machine (the mistake the emulated linux legs shipped for weeks).
+      - name: Build + stage the darwin-${{ matrix.arch }} prebuild
+        working-directory: packages/node-gi/node-gi
+        run: |
+          npm install --no-audit --no-fund --foreground-scripts
+          node scripts/stage-prebuild.mjs
+          ls -la prebuilds/*/node_gi.node
+
+      - name: Verify the staged prebuild loads (Node)
+        working-directory: packages/node-gi/node-gi
+        run: node --test test/smoke.test.mjs
+        env:
+          NODE_GI_NATIVE: prebuild
+
+      - name: Upload the prebuild artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: node-gi-prebuild-darwin-${{ matrix.arch }}
+          path: packages/node-gi/node-gi/prebuilds/darwin-${{ matrix.arch }}
+          if-no-files-found: error
+
+  publish-node-gi:
+    name: Publish @gjsify/node-gi (Node GI reverse bridge)
+    # EVERY prebuild leg is a hard dependency. There is no `always()` and no
+    # `continue-on-error` anywhere in this chain on purpose: if one platform's build
+    # breaks, this job is SKIPPED and nothing is published, rather than publishing a
+    # tarball that is quietly missing that platform. A partial publish is the exact
+    # shape of the defect this wiring exists to close — 0.26.0 went out believing it
+    # shipped four targets and shipped two.
+    needs:
+      - node-gi-prebuild-linux
+      - node-gi-prebuild-win32-x64
+      - node-gi-prebuild-win32-arm64
+      - node-gi-prebuild-darwin
+    if: ${{ inputs.all == 'true' || inputs.node_gi == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      # id-token: write = npm Trusted Publishing (OIDC), configured for this workflow
+      # file (release.yml). contents: read is for checkout.
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout repository (the released tag)
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+
+      # ONE download per artifact, each into its OWN explicit destination — the
+      # shape `publish-napi` below uses, and the only one that works.
+      #
+      # It was a single `pattern: node-gi-prebuild-*` + `merge-multiple: true`
+      # into `prebuilds/`, and that stages NOTHING usable: `upload-artifact` with
+      # a directory `path` uploads the directory's CONTENTS, so each artifact is
+      # a bare `node_gi.node`, and merging four of those into one directory just
+      # overwrites the same file three times. Measured on the v0.26.1 publish —
+      # all four build legs succeeded, all four artifacts downloaded, and the
+      # staging assertion below then found not one `prebuilds/<target>/node_gi.node`.
+      #
+      # The per-artifact form puts the file where the target directory needs it
+      # without depending on any merge semantics. `napi` has been doing it this
+      # way for both of its platforms all along; node-gi is the one that drifted.
+      - name: Download + stage the linux-x64 prebuild
+        uses: actions/download-artifact@v4
+        with:
+          name: node-gi-prebuild-linux-x64
+          path: packages/node-gi/node-gi/prebuilds/linux-x64
+      - name: Download + stage the linux-arm64 prebuild
+        uses: actions/download-artifact@v4
+        with:
+          name: node-gi-prebuild-linux-arm64
+          path: packages/node-gi/node-gi/prebuilds/linux-arm64
+      - name: Download + stage the darwin-arm64 prebuild
+        uses: actions/download-artifact@v4
+        with:
+          name: node-gi-prebuild-darwin-arm64
+          path: packages/node-gi/node-gi/prebuilds/darwin-arm64
+      - name: Download + stage the darwin-x64 prebuild
+        uses: actions/download-artifact@v4
+        with:
+          name: node-gi-prebuild-darwin-x64
+          path: packages/node-gi/node-gi/prebuilds/darwin-x64
+      - name: Download + stage the win32-x64 prebuild
+        uses: actions/download-artifact@v4
+        with:
+          name: node-gi-prebuild-win32-x64
+          path: packages/node-gi/node-gi/prebuilds/win32-x64
+      - name: Download + stage the win32-arm64 prebuild
+        uses: actions/download-artifact@v4
+        with:
+          name: node-gi-prebuild-win32-arm64
+          path: packages/node-gi/node-gi/prebuilds/win32-arm64
+
+      # DERIVED from the package's own `gjsify.platforms`, never a list written here.
+      # The old form was `ls prebuilds/*/node_gi.node`, which passes as soon as ANY
+      # single target is present — so it was green for the whole time two of the four
+      # declared platforms were missing. A check that cannot fail on the defect it
+      # guards is worse than no check, because it reads as coverage.
+      #
+      # This is the last line of defence before the tarball is built: `audit-runtimes
+      # --check` holds "a declared target is produced by a CI job", and node-gi.yml
+      # genuinely produces all four — the invariant never asks whether the RELEASE
+      # ships them, which is exactly the gap that shipped.
+      - name: Confirm every declared platform is staged
+        run: |
+          set -euo pipefail
+          cd packages/node-gi/node-gi
+          missing=0
+          for target in $(node -p "require('./package.json').gjsify.platforms.join('\n')"); do
+            if [ -f "prebuilds/$target/node_gi.node" ]; then
+              echo "  ok      $target"
+            else
+              echo "::error::@gjsify/node-gi declares $target in gjsify.platforms but prebuilds/$target/node_gi.node was not staged — the tarball would ship a platform that cannot load"
+              missing=1
+            fi
+          done
+          if [ "$missing" != "0" ]; then exit 1; fi
+          echo "every declared platform staged:"
+          ls -la prebuilds/*/node_gi.node
+
+      # No `registry-url` (it would inject a placeholder NODE_AUTH_TOKEN and defeat
+      # OIDC — see the ubuntu `publish` job's rationale).
+      - name: Use Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      # Same shared bootstrap as publish-gtk-runtime-darwin — see the note there for
+      # why it is a script and what the retry inside it is for.
+      # `next` channel only (ADR 0111): the dedicated packages are not workspace members, so the
+      # sweep's rewrite never reaches them. Same derivation as the sweep (root version + this run's
+      # number), so every package of the closure lands on one version.
+      - name: Pin the next-channel version (dedicated packages)
+        if: ${{ inputs.dist_tag == 'next' }}
+        run: node scripts/next-channel-version.mjs --write --dedicated-only
+
+      - name: Prepare a Node-runnable @gjsify/cli
+        id: cli
+        run: node scripts/bootstrap-published-cli.mjs
+
+      # OIDC Trusted Publishing from release.yml — publishes ONLY node-gi, at whatever
+      # version its package.json carries at the released tag (the release-it bumper
+      # aligns it to the train version). --tolerate-republish makes a manual rerun
+      # over an already-published version a no-op instead of a hard 409/403.
+      - name: Publish @gjsify/node-gi (OIDC)
+        env:
+          GJSIFY_PUBLISH_DEBUG: '1'
+          CLI_BIN: ${{ steps.cli.outputs.bin }}
+        run: |
+          node "$CLI_BIN" publish packages/node-gi/node-gi \
+            --tolerate-republish --tag "$DIST_TAG" --access public
+
+  # The cross-platform probe is dispatched from HERE, gated on `publish-node-gi`,
+  # and not from a step at the end of the `publish` job where it used to live.
+  #
+  # THE INCIDENT, measured to the second on v0.30.0: `@gjsify/cli@0.30.0` hit npm
+  # at 22:13:49, the probe was dispatched at 22:13:53 — four seconds later — and
+  # failed at 22:14:34 with `No version of @gjsify/node-gi satisfies 0.30.0`.
+  # `@gjsify/node-gi@0.30.0` was not published until 22:21:44, EIGHT MINUTES
+  # after the probe had already given its verdict. Identical shape at 0.29.0
+  # (published 16:51:04, probe dispatched 16:43:18), and six consecutive red runs
+  # across two releases.
+  #
+  # The old placement was right about `@gjsify/cli` and wrong about everything
+  # else the probe measures: `publish-node-gi` needs three prebuild legs ON TOP
+  # of `publish`, so from inside `publish` the node-gi tarball the probe resolves
+  # — and the per-platform prebuild it asserts on — cannot exist yet. A probe
+  # that runs before the thing it measures does not report a gap, it reports its
+  # own scheduling.
+  #
+  # WHY DISPATCHED AT ALL, rather than triggered by `release: published` on that
+  # workflow — kept from the original placement, both halves learned on the
+  # v0.26.1 cut and neither changed by the move:
+  #
+  #   1. It never fires. The release record is created by `release-cut.yml` using
+  #      GITHUB_TOKEN, and GitHub deliberately does not let a token-driven event
+  #      start further workflow runs (the same wall #895 hit). A trigger that
+  #      cannot fire is worse than none: it reads as coverage.
+  #   2. Even if it fired, it would be too EARLY — the release record exists
+  #      before anything is published, so the probe would measure the PREVIOUS
+  #      version while the new release looked checked. That is the same class of
+  #      error this job's own placement was making, one step further out.
+  #
+  # Skipped, not failed, when `publish-node-gi` is skipped: if a prebuild leg
+  # broke there is nothing to measure, and the weekly cron still covers the
+  # probe. Best-effort is preserved — a failed dispatch must not fail a publish
+  # that already succeeded.
+  dispatch-cross-platform-probe:
+    name: Dispatch the cross-platform probe
+    needs: [publish-node-gi]
+    if: ${{ inputs.dist_tag == 'latest' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # THE READER BELOW IS A REPO SCRIPT, so this job needs the repo. It did not
+      # have it, and `node scripts/report-probe-outcome.mjs` died with
+      # `Cannot find module …/scripts/report-probe-outcome.mjs` on v0.48.0 — a job
+      # whose own header says "a failed dispatch must not fail a publish that
+      # already succeeded", failed by the step that reports on the dispatch. The
+      # dispatch itself had succeeded.
+      #
+      # Only ever visible here: `release.yml` runs on `release` and
+      # `workflow_dispatch`, so no PR could have exercised it.
+      # The SAME ref the publish jobs use, so the reporter is the one that shipped
+      # rather than whatever main holds by the time the probe runs. No credentials:
+      # this job reads one file and pushes nothing.
+      - name: Checkout the release ref (the outcome reader is a repo script)
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Dispatch the cross-platform probe (measures what was just published)
+        id: dispatch-probe
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          node --input-type=module -e '
+            const { GITHUB_TOKEN, REPO } = process.env;
+            const url = `https://api.github.com/repos/${REPO}/actions/workflows/cli-cross-platform.yml/dispatches`;
+            const res = await fetch(url, {
+                method: "POST",
+                headers: {
+                    authorization: `Bearer ${GITHUB_TOKEN}`,
+                    accept: "application/vnd.github+json",
+                    "x-github-api-version": "2022-11-28",
+                    "content-type": "application/json",
+                },
+                body: JSON.stringify({ ref: "main", inputs: { cli_version: "latest" } }),
+            });
+            if (!res.ok) {
+                console.error(`dispatch failed: ${res.status} ${res.statusText} — ${(await res.text()).slice(0, 300)}`);
+                process.exit(1);
+            }
+            console.log("dispatched cli-cross-platform.yml against the freshly published latest");
+          '
+      - name: 'Probe outcome: Dispatch the cross-platform probe'
+        if: always()
+        env:
+          PROBE_LABEL: 'Dispatch the cross-platform probe (measures what was just published)'
+          PROBE_OUTCOME: ${{ steps.dispatch-probe.outcome }}
+        run: node scripts/report-probe-outcome.mjs
+
+  # ---------------------------------------------------------------------------
+  # @gjsify/napi — the N-API host for GJS (native `.node` addons IN GJS), the
+  # forward mirror of @gjsify/node-gi. Same structural situation as node-gi and
+  # the two gtk-runtime packages: `packages/napi/**` is deliberately NOT a root
+  # workspace member (see root package.json#workspaces + the affected-classifier
+  # IGNORE list), so `gjsify foreach` — the enumerator behind the ubuntu
+  # `publish` job's `gjsify run npm:publish` — never sees it. Unlike node-gi,
+  # which was at least published once and then went stale, @gjsify/napi had NO
+  # publish path at all: the package did not exist on npm, while AGENTS.md and
+  # the website documented `gjsify install @gjsify/napi` as the user-facing flow
+  # for transparent `.node` loading. These three jobs are that path.
+  #
+  # SHAPE (mirrors node-gi-prebuild-linux -> publish-node-gi, one leg per
+  # platform): build the meson shim on a native runner per platform, upload the
+  # staged prebuild dir as an artifact, then publish ONE tarball carrying BOTH
+  # prebuild triples. napi.yml already builds + gates the exact same shim on
+  # every push/PR that touches packages/napi/** (Fedora 44 gates + conformance,
+  # macOS build + load/value-model/tsfn gates), so these release jobs only
+  # rebuild + stage — they do not re-run the gates.
+  #
+  # WHY NOT `merge-multiple: true` LIKE node-gi: node-gi's two artifacts are
+  # disjoint triples under one gitignored `prebuilds/` dir, so flattening them is
+  # safe. Here `prebuilds/linux-x64/` is COMMITTED, so the macOS runner's
+  # checkout also carries a (possibly stale) copy of it — a merged download could
+  # non-deterministically overwrite the freshly built linux .so with the
+  # committed one. Each leg therefore uploads only its OWN triple dir and
+  # publish-napi downloads each into its own explicit destination.
+  #
+  # RACE SAFETY: identical to publish-node-gi — `packages/napi/**` not being a
+  # workspace means the ubuntu `publish` job can never enumerate, let alone
+  # publish, this package, so the two legs can never write the same version. If
+  # `packages/napi/*` is EVER added to the root `workspaces` list, add
+  # `--exclude '@gjsify/napi'` to the `npm:publish` script's `gjsify foreach` so
+  # the ubuntu job keeps skipping it.
+  napi-prebuild-linux:
+    name: Build @gjsify/napi linux-${{ matrix.arch }} prebuild
+    if: ${{ inputs.all == 'true' || inputs.napi == 'true' }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    # Static `include:` — `scripts/audit-runtimes.mjs --check` reads the pairs.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    container:
+      # The baked image, which carries the whole set this job used to install
+      # for itself (meson/Vala/C++ + the mozjs-140 + gjs-devel headers the shim
+      # links, ADR 0011's intrinsic mozjs-major pin). It is x64-only work, so
+      # unlike its node-gi sibling there is no arm64 leg to strand.
+      #
+      # This job is ON THE RELEASE PATH, which is the whole reason the switch is
+      # worth making: during the v0.26.0 sweep the `dnf install` it used to run
+      # took 41 minutes against a 22-second norm, and a Docker Hub pull timeout
+      # independently failed `napi` — neither had anything to do with the code,
+      # and either one strands a publish. `scripts/check-ci-image-packages.mjs`
+      # holds the image to what the jobs on it install.
+      # The baked image is linux/amd64 only (build-ci-image.yml), so the arm64
+      # leg runs the bare base image and installs the same toolchain below.
+      image: ${{ matrix.arch == 'x64' && 'ghcr.io/gjsify/ci-fedora:44' || 'fedora:44' }}
+    steps:
+      - name: Install the toolchain (arm64 — no baked image)
+        if: ${{ matrix.arch == 'arm64' }}
+        run: >
+          dnf install -y --setopt=install_weak_deps=False --disablerepo=fedora-cisco-openh264
+          git tar xz findutils libatomic curl unzip
+          gjs gjs-devel mozjs140-devel glib2-devel gobject-introspection gobject-introspection-devel
+          meson vala gcc gcc-c++ make pkgconf pkgconf-pkg-config ninja-build python3
+
+      # Same shape as napi.yml's `consumer` job: name the toolchain the build
+      # below silently assumes, so a wrong or drifted image says so here rather
+      # than as a confusing meson failure. Costs a second on the release path.
+      - name: Verify the baked toolchain
+        run: |
+          gjs --version
+          echo "mozjs-140: $(pkg-config --modversion mozjs-140)"
+          echo "gjs-1.0:   $(pkg-config --modversion gjs-1.0)"
+          echo "valac:     $(valac --version)"
+
+      # `.docker/ci-fedora.Dockerfile` bakes NO nodejs/npm, deliberately and in
+      # those words — every job on that image brings its own via setup-node. The
+      # staging step below runs `node scripts/stage-prebuild.mjs`, so without
+      # this the leg dies with `node: command not found` (exit 127) AFTER a
+      # fully successful meson build. That is exactly how v0.31.0 shipped: 60
+      # packages and `@gjsify/node-gi` went out, `@gjsify/napi` did not, because
+      # this step was copied from napi.yml without the setup-node that precedes
+      # it there (napi.yml's three container jobs all carry one).
+      #
+      # Version matches `publish-napi` below rather than napi.yml's '24' — same
+      # image, same workflow, and the Dockerfile's `libatomic` note is written
+      # for setup-node >= 26.
+      - name: Setup Node.js (the baked image ships none)
+        uses: actions/setup-node@v6
+        with:
+          node-version: '26.x'
+
+      - name: Checkout repository (the released tag)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      # Verbatim from napi.yml's "Build the @gjsify/napi shim (meson) + stage
+      # prebuild" step: meson builds libgjsifynapi.so + GjsifyNapi-1.0.{gir,typelib}
+      # and stages them into the committed prebuild dir. The freshly built triple
+      # overwrites whatever the checkout carried, so the tarball always ships a
+      # binary built from the released source.
+      #
+      # Since ADR 0017 that directory belongs to the PER-TARGET package
+      # (`packages/napi/napi-linux-x64/`), not to the bridge: `@gjsify/napi` no
+      # longer lists `prebuilds` in `files`, so staging into it would pack
+      # nothing and every consumer would get a bridge with no binary.
+      #
+      # The staging goes through `scripts/stage-prebuild.mjs` like every other
+      # site in the repo, rather than a hand-written `mkdir -p` + `cp` naming
+      # each artifact. Two properties come with it that the `cp` list did not
+      # have: the destination is DERIVED from the package's own
+      # `gjsify.platforms` (a wrong target is an error, not a directory nobody
+      # declared), and artifacts are matched by EXTENSION, so renaming a library
+      # in meson.build cannot ship a stale or partial set. It also runs
+      # `check-prebuild-loader-path.mjs` on what it staged. These two legs were
+      # the last pair outside that rule — `tests/e2e/prebuild-change-gate` now
+      # scans this workflow too, so the exemption cannot come back.
+      - name: Build the @gjsify/napi shim (meson) + stage prebuild
+        working-directory: packages/napi/napi
+        run: |
+          meson setup build .
+          meson compile -C build
+          node ../../../scripts/stage-prebuild.mjs .
+
+      # THE gate this leg was missing. It used to end at `cp` + upload, and its
+      # consumer `publish-napi` checks the four files with `test -f` — existence,
+      # never loadability. Since `packages/napi/napi-linux-x64/prebuilds/` stopped
+      # being committed, `prebuild-artifacts`' env-free dlopen no longer covers it
+      # either, and napi.yml's own gates load out of `build/`, not out of the
+      # prebuild path. So NOTHING proved the bytes a release publishes can be
+      # opened — on either target.
+      #
+      # Calling a function is the trigger, not a formality: this namespace has no
+      # GObject class, so resolving `imports.gi.GjsifyNapi` proves only that the
+      # typelib was FOUND. `is_available()` is what makes GI dlopen the library
+      # the typelib records (and it is side-effect free, unlike `init()`).
+      - name: Load-test the linux-${{ matrix.arch }} prebuild this leg will ship
+        working-directory: packages/napi/napi-linux-${{ matrix.arch }}/prebuilds/linux-${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          echo "shipping: $(ls -1)"
+          GI_TYPELIB_PATH="$PWD" LD_LIBRARY_PATH="$PWD" gjs -c \
+            "const N = imports.gi.GjsifyNapi;
+             if (typeof N.is_available !== 'function') {
+               throw new Error('GjsifyNapi.is_available did not resolve to a function');
+             }
+             N.is_available();
+             print('GjsifyNapi loaded from the staged prebuild');" < /dev/null
+
+      - name: Upload the linux-${{ matrix.arch }} prebuild artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: napi-prebuild-linux-${{ matrix.arch }}
+          path: packages/napi/napi-linux-${{ matrix.arch }}/prebuilds/linux-${{ matrix.arch }}
+          if-no-files-found: error
+
+  # macOS arm64 leg. Homebrew ships the SAME gjs 1.88.x <-> spidermonkey
+  # (mozjs-140) pairing the Fedora job pins, so no source build is needed; meson
+  # branches to ld64's -exported_symbols_list and the .dylib leaf (see
+  # meson.build). Verbatim from napi.yml's `macos` job, minus the node-gyp gates
+  # (napi.yml runs those on every push/PR that is not docs-only).
+  napi-prebuild-darwin-arm64:
+    name: Build @gjsify/napi darwin-arm64 prebuild
+    if: ${{ inputs.all == 'true' || inputs.napi == 'true' }}
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+    steps:
+      - name: Install GJS + SpiderMonkey (mozjs-140) + GI toolchain (Homebrew)
+        run: |
+          # `gjs` pulls `spidermonkey` (mozjs-140) + glib/gobject/gio/cairo
+          # transitively; name gobject-introspection (g-ir-compiler), vala, meson,
+          # ninja and pkgconf explicitly so the shim's build deps all resolve.
+          brew install gjs gobject-introspection vala meson ninja pkgconf
+          BREW_PREFIX="$(brew --prefix)"
+          # `gjs` is not keg-only, so brew symlinks ITS lib/pkgconfig (gjs-1.0.pc +
+          # the glib/gobject/gio .pc that gjs-1.0.pc Requires) into
+          # $BREW_PREFIX/lib/pkgconfig.
+          #
+          # SPIDERMONKEY IS NO LONGER IN THAT DIRECTORY — same drift, same repair
+          # as napi.yml's macOS leg, which is the PR gate this release leg ships
+          # the artifact of. Homebrew moved gjs's SpiderMonkey dependency to the
+          # VERSIONED formula `spidermonkey@140`, and a versioned formula is
+          # keg-only: `mozjs-140.pc` stays in the cellar, so `meson setup` dies
+          # with "Package 'mozjs-140', required by 'gjs-1.0', not found"
+          # (measured 2026-10-30, run 41021634537). Both spellings are appended
+          # because the unversioned formula may come back as the resolved
+          # dependency; the directory's existence is the test.
+          SPIDERMONKEY_PC=''
+          for formula in spidermonkey@140 spidermonkey; do
+            prefix="$(brew --prefix "$formula" 2>/dev/null || true)"
+            if [ -n "$prefix" ] && [ -d "$prefix/lib/pkgconfig" ]; then
+              SPIDERMONKEY_PC="$SPIDERMONKEY_PC:$prefix/lib/pkgconfig"
+            fi
+          done
+          echo "PKG_CONFIG_PATH=$BREW_PREFIX/lib/pkgconfig:$BREW_PREFIX/share/pkgconfig$SPIDERMONKEY_PC${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" >> "$GITHUB_ENV"
+
+      - name: Verify toolchain (gjs / mozjs-140 / gjs-1.0 / valac)
+        run: |
+          set -eu
+          gjs --version
+          # `--exists` BEFORE the echoes: a `$(pkg-config --modversion …)` that
+          # prints nothing is a passing step, which is how the keg-only
+          # `spidermonkey@140` drift reached `meson setup` instead of being named
+          # here, one step after the install that caused it.
+          pkg-config --exists mozjs-140 gjs-1.0
+          echo "PKG_CONFIG_PATH=${PKG_CONFIG_PATH:-}"
+          echo "mozjs-140: $(pkg-config --modversion mozjs-140)"
+          echo "gjs-1.0:   $(pkg-config --modversion gjs-1.0)"
+          echo "valac:     $(valac --version)"
+
+      - name: Checkout repository (the released tag)
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+
+      # ADR 0074: the shim this leg ships targets the declared macOS floor, not this
+      # runner's macOS (unset, it recorded `minos 26.0` from `macos-latest`).
+      - name: Target the declared macOS floor
+        uses: ./.github/actions/darwin-deployment-target
+
+      # Staged into the per-target package, same as the linux leg above and for
+      # the same reason (ADR 0017). This target is the one `gjsify.platforms`
+      # declares and `gjsify.platformsUncommitted` exempts — built and shipped by
+      # a release, never committed to the repository — so
+      # `packages/napi/napi-darwin-arm64/` exists in the tree carrying that
+      # exemption and no `prebuilds/`, and this is the step that fills it.
+      - name: Build the @gjsify/napi shim (meson) + stage darwin-arm64 prebuild
+        working-directory: packages/napi/napi
+        run: |
+          meson setup build .
+          meson compile -C build
+          node ../../../scripts/stage-prebuild.mjs .
+
+      # Same gate, same reason as the linux leg above — and this target needs it
+      # more, not less: `gjsify.platformsUncommitted` exempts darwin-arm64 from
+      # ever being committed, so this job's output is the ONLY copy that exists
+      # and the release is its first and last chance to be opened by anything.
+      #
+      # DYLD_LIBRARY_PATH (not LD_LIBRARY_PATH) is what lets dlopen resolve the
+      # bare leaf the typelib records — dyld has no notion of "next to the
+      # typelib". This mirrors what the CLI exports via buildNativeEnv() on
+      # darwin, so a pass here is a pass for a real `gjsify` run.
+      - name: Load-test the darwin-arm64 prebuild this leg will ship
+        working-directory: packages/napi/napi-darwin-arm64/prebuilds/darwin-arm64
+        run: |
+          set -euo pipefail
+          echo "shipping: $(ls -1)"
+          GI_TYPELIB_PATH="$PWD" DYLD_LIBRARY_PATH="$PWD" gjs -c \
+            "const N = imports.gi.GjsifyNapi;
+             if (typeof N.is_available !== 'function') {
+               throw new Error('GjsifyNapi.is_available did not resolve to a function');
+             }
+             N.is_available();
+             print('GjsifyNapi loaded from the staged prebuild');" < /dev/null
+
+      - name: Upload the darwin-arm64 prebuild artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: napi-prebuild-darwin-arm64
+          path: packages/napi/napi-darwin-arm64/prebuilds/darwin-arm64
+          if-no-files-found: error
+
+  # WHY THIS JOB BUILDS lib/ (unlike publish-node-gi): node-gi ships committed
+  # hand-written JS, so its publish job only stages prebuilds. @gjsify/napi's
+  # published entry points (`main`/`types` -> lib/esm/index.js,
+  # lib/types/index.d.ts) are BUILD ARTIFACTS that are not committed, so this job
+  # runs the package's own `build` script (build:gjsify + build:types) before
+  # packing. That needs the workspace's @girs/* + @types/node + @gjsify/tsc on
+  # disk (napi's tsconfig `types` array names them), which is exactly what the
+  # ubuntu `publish` job's `gjsify install --immutable` recipe provides — so this
+  # job runs on the SAME ci-fedora image with the SAME Node-free install, then
+  # publishes with the workspace's own `gjsify` (the version being released).
+  publish-napi:
+    name: Publish @gjsify/napi (N-API host for GJS)
+    needs: [napi-prebuild-linux, napi-prebuild-darwin-arm64]
+    if: ${{ inputs.all == 'true' || inputs.napi == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      # id-token: write = npm Trusted Publishing (OIDC), configured for this
+      # workflow file (release.yml). contents: read is for checkout; packages:
+      # read pulls the prebuilt ci-fedora image from ghcr (same as `publish`).
+      contents: read
+      id-token: write
+      packages: read
+    container:
+      # Same image the ubuntu `publish` job builds + publishes on — it carries
+      # gjs (+ libsoup3, which the committed cli.gjs.mjs eager-imports via
+      # gi://Soup), so `gjsify install --immutable` and the workspace `gjsify`
+      # bin run with no manual dnf step.
+      image: ghcr.io/gjsify/ci-fedora:44
+    steps:
+      - name: Checkout repository (the released tag)
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+
+      # Stage each prebuild triple into ITS OWN per-target package before the
+      # pack (ADR 0017). `@gjsify/napi` no longer lists `prebuilds` in `files`,
+      # so a triple staged into the bridge would pack nothing at all — silently,
+      # because a `files` entry that is gone cannot warn about a directory that
+      # is present. Each platform package lists exactly `["prebuilds"]`, so the
+      # directory IS the tarball.
+      # Downloaded first so a missing artifact fails before the multi-minute
+      # workspace install below.
+      - name: Download the linux-x64 prebuild
+        uses: actions/download-artifact@v4
+        with:
+          name: napi-prebuild-linux-x64
+          path: packages/napi/napi-linux-x64/prebuilds/linux-x64
+
+      - name: Download the linux-arm64 prebuild
+        uses: actions/download-artifact@v4
+        with:
+          name: napi-prebuild-linux-arm64
+          path: packages/napi/napi-linux-arm64/prebuilds/linux-arm64
+
+      - name: Download the darwin-arm64 prebuild
+        uses: actions/download-artifact@v4
+        with:
+          name: napi-prebuild-darwin-arm64
+          path: packages/napi/napi-darwin-arm64/prebuilds/darwin-arm64
+
+      - name: Confirm all prebuilds are staged
+        run: |
+          set -eu
+          ls -la packages/napi/napi-linux-x64/prebuilds/linux-x64 \
+                 packages/napi/napi-linux-arm64/prebuilds/linux-arm64 \
+                 packages/napi/napi-darwin-arm64/prebuilds/darwin-arm64
+          test -f packages/napi/napi-linux-x64/prebuilds/linux-x64/libgjsifynapi.so
+          test -f packages/napi/napi-linux-x64/prebuilds/linux-x64/GjsifyNapi-1.0.typelib
+          test -f packages/napi/napi-linux-arm64/prebuilds/linux-arm64/libgjsifynapi.so
+          test -f packages/napi/napi-linux-arm64/prebuilds/linux-arm64/GjsifyNapi-1.0.typelib
+          test -f packages/napi/napi-darwin-arm64/prebuilds/darwin-arm64/libgjsifynapi.dylib
+          test -f packages/napi/napi-darwin-arm64/prebuilds/darwin-arm64/GjsifyNapi-1.0.typelib
+
+      # No `registry-url` (it would inject a placeholder NODE_AUTH_TOKEN and
+      # defeat OIDC — see the ubuntu `publish` job's rationale).
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '26.x'
+
+      # Node-free install via the PUBLISHED gjsify (ADR 0002) — verbatim from
+      # the ubuntu `publish` job. Provides @girs/{gjs,glib-2.0,gobject-2.0},
+      # @types/node and @gjsify/tsc for the type emit below, plus the workspace
+      # `gjsify` bin used for the build + publish.
+      #
+      # `GJSIFY_BOOTSTRAP` is load-bearing here rather than a convenience: this
+      # job's tree is cold by design, so `resolve-gjsify.mjs` — which the next
+      # step goes through — finds no usable `node_modules/.bin` shim and no
+      # built bundle, and this is its last rung.
+      #
+      # `XDG_CACHE_HOME` is load-bearing TOO, and this job was the only one
+      # omitting it. It puts the cached bundle INSIDE the workspace, which is
+      # what `main.yml`/`napi.yml`/`deploy-docs.yml` all do. Without it the
+      # bundle lands in `~/.cache/gjsify/bootstrap/`, in NO workspace's
+      # node_modules chain, and the PUBLISHED bundle — which is what runs
+      # `build:infra` here, being fixed code no PR on this branch can change —
+      # resolves `@gjsify/utils/native-library` by walking up from ITS OWN
+      # location and finds nothing. MEASURED, same bundle, same cold tree:
+      # resolved from `$PWD/.gjsify-cache`, `not found in any node_modules
+      # directory` from `~/.cache` — with `@gjsify/utils` FULLY BUILT either
+      # way, so this is the anchor, not the emit. That killed the v0.53.0 train:
+      # `build:infra` died at its first bundler clause, `@gjsify/napi` and its
+      # two platform packages never reached npm, and the failure read as a
+      # missing bundler rather than a misplaced bundle. The `utilsCore()` half
+      # of the same defect is fixed in the CLI for every FUTURE release; this
+      # line is what unblocks THIS one.
+      - name: Install dependencies (gjsify install --immutable)
+        env:
+          # Authenticated fetch of the bootstrap: unauthenticated release downloads are shed first in a GitHub incident.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          B=$(XDG_CACHE_HOME="$PWD/.gjsify-cache" gjs -m install.mjs --fetch-only)
+          gjs -m "$B" install --immutable
+          echo "GJSIFY_BOOTSTRAP=$B" >> "$GITHUB_ENV"
+
+      # `build` = build:gjsify (rolldown --library -> lib/esm) + build:types
+      # (gjsify tsc -> lib/types). packages/napi/napi is not a workspace, so it is
+      # driven with `gjsify run` from inside the package dir rather than through
+      # `gjsify workspace`/`foreach`.
+      # Under GJS the ONLY bundler engine is @gjsify/rolldown-native — whose JS
+      # facade `lib/` is a build output, not tracked. `gjsify install` does not
+      # produce it, so without this the next step dies with "no usable bundler
+      # engine under GJS". This is the same bootstrap the root `build:infra`
+      # runs; it is mtime-skipped, so it costs nothing when the facade is
+      # already there.
+      #
+      # This job's tree is COLD by design (checkout + install, no build), which
+      # is what broke the v0.24.1 release: the bootstrap used to require the
+      # CLI's Node entry — itself a build output — and exited 1 telling the
+      # caller to build it, so @gjsify/napi was the one package that missed the
+      # train. The script now runs `build:infra` itself when the entry is
+      # absent, so no caller has to know the ordering.
+      # THE THIRD COLD-TREE BOOTSTRAP, and the one the `runtime` input does NOT
+      # reach — deliberately. It is Node-only by construction, not by oversight:
+      # under GJS the only bundler engine is `@gjsify/rolldown-native`, whose JS
+      # facade is what THIS step builds, so a GJS arm here would have to bundle
+      # its own bundler. Named here because an uncommented exception is how the
+      # `runtime` input becomes a lie one level down.
+      # `next` channel only (ADR 0111): the dedicated packages are not workspace members, so the
+      # sweep's rewrite never reaches them. Same derivation as the sweep (root version + this run's
+      # number), so every package of the closure lands on one version.
+      - name: Pin the next-channel version (dedicated packages)
+        if: ${{ inputs.dist_tag == 'next' }}
+        run: node scripts/next-channel-version.mjs --write --dedicated-only
+
+      - name: Bootstrap the native bundler facade
+        run: node scripts/bootstrap-native-facades.mjs
+
+      - name: Build @gjsify/napi lib/ (esm + types)
+        working-directory: packages/napi/napi
+        run: PATH="$GITHUB_WORKSPACE/node_modules/.bin:$PATH" gjsify run build
+
+      # A silent no-op emit would otherwise publish a tarball whose `main`/`types`
+      # point at files that do not exist (tsc skips emit when it finds a stale
+      # tsconfig.tsbuildinfo, and the packer only fails on a types path that is
+      # present-but-unpacked). Assert the two published entry points exist.
+      - name: Verify the built lib/ is complete
+        run: |
+          set -eu
+          test -f packages/napi/napi/lib/esm/index.js
+          test -f packages/napi/napi/lib/types/index.d.ts
+          ls -la packages/napi/napi/lib/esm packages/napi/napi/lib/types
+
+      # OIDC Trusted Publishing from release.yml — publishes the @gjsify/napi
+      # SET, at whatever version each package.json carries at the released tag
+      # (the release-it bumper's `packages/*/*/package.json` glob covers all
+      # three, so they track the train together — and they MUST, because the
+      # bridge pins its siblings by literal version, not by `workspace:`).
+      # Driven by the workspace's own `gjsify` (the version being released)
+      # rather than an npm-installed CLI, because the install above already put
+      # it on disk. --tolerate-republish makes a manual rerun over an
+      # already-published version a no-op instead of a hard 409/403.
+      #
+      # WHY THREE COMMANDS AND NOT `gjsify foreach`: `packages/napi/*` is
+      # deliberately not in the root `workspaces` list (own CI, own carve-outs),
+      # so the `npm:publish` sweep never sees any of them. Before ADR 0017 that
+      # cost one explicit publish; now the artifacts live in per-target packages
+      # and each is its own npm name, so each needs its own. They are listed
+      # rather than globbed on purpose — a new napi target is a new published
+      # name and a new Trusted-Publisher bootstrap, which is a decision, not a
+      # thing to pick up silently from a directory listing.
+      #
+      # PLATFORM PACKAGES FIRST: the bridge declares them as
+      # `optionalDependencies`, and an optional dependency that does not resolve
+      # is skipped in silence. Publishing the bridge first would leave a window
+      # in which an install succeeds and produces a bridge with no binary.
+      - name: Publish the @gjsify/napi platform packages (OIDC)
+        env:
+          GJSIFY_PUBLISH_DEBUG: '1'
+        run: |
+          set -eu
+          for pkg in napi-linux-x64 napi-linux-arm64 napi-darwin-arm64; do
+            PATH="$PWD/node_modules/.bin:$PATH" gjsify publish "packages/napi/$pkg" \
+              --tolerate-republish --tag "$DIST_TAG" --access public
+          done
+
+      - name: Publish @gjsify/napi (OIDC)
+        env:
+          GJSIFY_PUBLISH_DEBUG: '1'
+        run: |
+          PATH="$PWD/node_modules/.bin:$PATH" gjsify publish packages/napi/napi \
+            --tolerate-republish --tag "$DIST_TAG" --access public
+
+  # ---------------------------------------------------------------------------
+  # @gjsify/node-runtime-{darwin-arm64,darwin-x64,win32-x64} — the bundled Node
+  # interpreters a `gjsify ship` artifact carries on macOS and Windows, where no
+  # system Node can be assumed. Linux gets no package: a `.deb`/`.rpm` declares a
+  # dependency on the distribution's Node instead.
+  #
+  # SAME STRUCTURAL SITUATION as node-gi, napi and the gtk-runtime bundles:
+  # `packages/node-runtime/**` is deliberately NOT a root workspace member, so
+  # `gjsify foreach` — the enumerator behind the ubuntu `publish` job's
+  # `gjsify run npm:publish` — never sees it, and the two can never write the
+  # same version. That is what structurally prevents the 0.19.0 incident, where
+  # the workspace sweep overwrote a real bundle with an empty shell. If
+  # `packages/node-runtime/*` is EVER added to the root `workspaces` list, add
+  # `--exclude '@gjsify/node-runtime-*'` to the `npm:publish` script's
+  # `gjsify foreach` so the ubuntu job keeps skipping it.
+  #
+  # ONE UBUNTU JOB FOR ALL THREE, and this is where the design departs from
+  # publish-gtk-runtime-*: those need a macOS and a Windows runner because their
+  # payload is BUILT from an OS-specific closure. Ours is a DOWNLOAD that is
+  # digest-checked against the release's own SHASUMS256.txt, so it is verifiable
+  # anywhere and nothing in the fetcher reads `process.platform`. A matrix leg per
+  # target, on the cheapest runner, with no cross-OS coupling to strand a leg.
+  #
+  # `fail-fast: false` for the reason the darwin bundle matrix records: one
+  # target's failure must not CANCEL another's publish. A failed leg leaves that
+  # one package at its previous version, which a re-dispatch recovers;
+  # cancelling the others is not better.
+  #
+  # `needs: publish` so `@gjsify/cli@<release-version>` is already on npm for the
+  # Node-runnable CLI below.
+  publish-node-runtime:
+    name: Publish @gjsify/node-runtime-${{ matrix.target }} (bundled Node)
+    # Same gate as every other publish job: a real release, or a dispatch that
+    # opts INTO publishing; never in verify_only (audit) mode.
+    if: ${{ inputs.all == 'true' || inputs.node_runtime == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [darwin-arm64, darwin-x64, win32-x64, win32-arm64]
+    permissions:
+      # id-token: write = npm Trusted Publishing (OIDC). Each package's Trusted
+      # Publisher is configured for THIS workflow file (release.yml), so an OIDC
+      # exchange from any job in it succeeds. contents: read is for checkout.
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout repository (the released tag)
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+
+      # Node 24 runs the fetcher (node:crypto/fs + global fetch) and the publish.
+      # No `registry-url` — it makes actions/setup-node inject a placeholder
+      # NODE_AUTH_TOKEN, which `gjsify publish` reads as "token auth requested"
+      # and then skips OIDC (see the ubuntu publish job's note).
+      - name: Use Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      # Populate the gitignored bin/ payload so `files: ["bin"]` ships it. The
+      # fetcher verifies the archive against the release's own SHASUMS256.txt
+      # before it extracts anything, and refuses a LICENSE whose byte length is
+      # neither of the two the release publishes.
+      - name: Fetch the Node interpreter + its LICENSE
+        run: |
+          node packages/node-runtime/scripts/fetch-node-runtime.mjs \
+            --target ${{ matrix.target }} \
+            --out packages/node-runtime/node-runtime-${{ matrix.target }}/bin
+
+      # Gate the publish on the ARTIFACT, a step later — which is a different
+      # question from what the fetcher already asserted while writing: this is
+      # what catches a skipped step, a stale tree, or a leg whose `--out` pointed
+      # at the sibling package. A SCRIPT, not an inline `node -e`: three v0.28.0
+      # bundle publishes died on a quote spliced into a single-quoted shell
+      # string while the bundles themselves were fine.
+      #
+      # ⚠️ The licence assertion inside it is the one that matters. The bare
+      # https://nodejs.org/dist/<v>/win-x64/ path carries NO LICENSE, and taking
+      # that convenient route would ship someone else's binary with no terms
+      # attached and nothing to notice — the same class as the
+      # `test -s "$B/THIRD-PARTY-NOTICES.md"` line in publish-gtk-runtime-darwin.
+      - name: Verify the payload (binary, licence, manifest)
+        run: |
+          node packages/node-runtime/scripts/verify-node-runtime.mjs \
+            --package packages/node-runtime/node-runtime-${{ matrix.target }}
+          echo "--- what will be published ---"
+          ls -la packages/node-runtime/node-runtime-${{ matrix.target }}/bin
+          cat packages/node-runtime/node-runtime-${{ matrix.target }}/bin/manifest.json
+
+      # Same shared bootstrap as publish-gtk-runtime-darwin — see the note there for
+      # why it is a script and what the retry inside it is for.
+      # `next` channel only (ADR 0111): the dedicated packages are not workspace members, so the
+      # sweep's rewrite never reaches them. Same derivation as the sweep (root version + this run's
+      # number), so every package of the closure lands on one version.
+      - name: Pin the next-channel version (dedicated packages)
+        if: ${{ inputs.dist_tag == 'next' }}
+        run: node scripts/next-channel-version.mjs --write --dedicated-only
+
+      - name: Prepare a Node-runnable @gjsify/cli
+        id: cli
+        run: node scripts/bootstrap-published-cli.mjs
+
+      # OIDC Trusted Publishing from release.yml — publishes ONLY this package,
+      # WITH the populated bin/. `--tolerate-republish` makes a manual rerun over
+      # an already-published version a no-op instead of a hard 409/403.
+      #
+      # ⚠️ FIRST RELEASE ONLY: these three npm names must be bootstrapped by hand
+      # before the release that ships them (`gjsify onboard`, then `gjsify trust`
+      # targeting release.yml) — OIDC cannot self-bootstrap its own trust, and an
+      # unbootstrapped name 404s on the exchange. That bootstrap is DONE for all three.
+      # `scripts/check-shipped-runtime-packages.mjs` is what holds it — it asks the
+      # registry whether each name resolves, and fails when one does not.
+      #
+      # NOTHING HOLDS THIS COMMENT, and the previous version of it claimed otherwise.
+      # The check reads `release.yml` only to harvest `gjsify publish <dir>` arguments;
+      # its disclosure scan is `DOC_ROOTS` (docs/ + website/), which workflows are not
+      # in. It also asks only whether a packument EXISTS, never which version or when —
+      # so a date or a version written here is exactly the shape it cannot hold. Say
+      # what the check asserts, and keep the unheld half out.
+      #
+      # ⚠️ `--tolerate-untrusted-new` IS DELIBERATELY ABSENT, and adding it to
+      # silence a red leg would be the bug. That flag exists for the SERIALIZED
+      # `gjsify foreach publish` sweep in `npm:publish`, where an unbootstrapped name
+      # USED to abort every later package (the v0.4.20 incident, 2026-05-21:
+      # `@gjsify/tls-native` unbootstrapped, 60+ packages stuck at 0.4.19). It no
+      # longer does — that is what the flag bought — and what it costs there is
+      # #1713: the sweep skips the name and publishes its dependents behind it.
+      # Nothing of that applies here. This is a three-leg matrix with `fail-fast: false`; no job
+      # `needs:` it except `verify-release-closure`, which runs on `!cancelled()`. So a
+      # failed leg publishes nothing, cancels nothing, and leaves that one package at
+      # its previous version — loudly.
+      #
+      # With the flag, an unbootstrapped name would exit 0 having published NOTHING,
+      # and the release would go out green while `gjsify ship` on macOS and Windows
+      # still had no interpreter to stage and the docs still told authors to depend on
+      # it. A missing bootstrap is exactly the thing this job must not be able to
+      # report as done. Bootstrap the name; do not tolerate its absence.
+      - name: Publish @gjsify/node-runtime-${{ matrix.target }} (OIDC, with payload)
+        env:
+          GJSIFY_PUBLISH_DEBUG: '1'
+        run: |
+          node "${{ steps.cli.outputs.bin }}" publish \
+            packages/node-runtime/node-runtime-${{ matrix.target }} \
+            --tolerate-republish --tag "$DIST_TAG" --access public
+
+  # @gjsify/gi-runtime-android's AAR: libnode_gi.so cross-built per ABI plus the GLib /
+  # GObject-Introspection closure it links, for arm64-v8a and x86_64 (#2179) — and, from the
+  # SAME job, its add-ons @gjsify/gi-runtime-android-gtk (ADR 0117 stage 1b) and
+  # @gjsify/gi-runtime-android-tls (stage 2: OpenSSL + the GIO TLS module). One job because
+  # npm's Trusted Publisher binds a package to ONE workflow filename, not to a job, and
+  # because the pair is built from one sysroot pin and released in lockstep: the add-on's
+  # payload is computed AGAINST the core's closure, so it needs the core's libnode_gi.so
+  # anyway. The core publishes first; the add-on pins it by exact version.
+  #
+  # WHY THE GI STACK IS DOWNLOADED, NOT BUILT: g-ir-scanner has to RUN a dumper compiled
+  # for the target, which needs an Android emulator or device. So the prefix is built by
+  # hand, rarely, and released in gjsify/android-sysroot; this job fetches it and the
+  # published NativeScript runtime AAR, both pinned by sha256 in the package's
+  # build-inputs.json, and cross-builds the rest with nothing but the NDK. Same split as
+  # NativeScript's own V8 (NativeScript/v8-buildscripts releases).
+  #
+  # RACE SAFETY: same as publish-gtk-runtime-darwin — `packages/node-gi/*` is not a root
+  # workspace, so the ubuntu sweep never enumerates this package.
+  publish-gi-runtime-android:
+    name: Publish @gjsify/gi-runtime-android + gtk/tls add-ons (Android AAR)
+    if: ${{ inputs.all == 'true' || inputs.gi_android == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PKG: packages/node-gi/gi-runtime-android
+      PKG_GTK: packages/node-gi/gi-runtime-android-gtk
+      PKG_TLS: packages/node-gi/gi-runtime-android-tls
+    steps:
+      - name: Checkout repository (the released tag)
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Use Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      # The pinned revision, not whatever NDK the runner image carries: the AAR's bytes
+      # depend on the compiler.
+      - name: Install the pinned Android NDK
+        run: |
+          ndk=$(jq -r .ndk "$PKG/build-inputs.json")
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" > /dev/null
+          {
+            echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ndk"
+            echo "INPUTS=$RUNNER_TEMP/gi-runtime-android-inputs"
+            echo "ADDON_OUT=$RUNNER_TEMP/node-gi-android"
+          } >> "$GITHUB_ENV"
+
+      - name: Fetch the GI prefix and the NativeScript runtime (sha256-pinned)
+        run: node "$PKG/scripts/fetch-build-inputs.mjs" --out "$INPUTS"
+
+      # Only node-addon-api's headers: `--ignore-scripts` skips node-gi's `install`, a
+      # node-gyp build for THIS host that would need the host's GTK.
+      - name: Install node-gi's build dependencies
+        working-directory: packages/node-gi/node-gi
+        run: npm install --no-audit --no-fund --ignore-scripts
+
+      - name: Cross-build libnode_gi.so per ABI
+        run: |
+          for abi in arm64-v8a x86_64; do
+            node packages/node-gi/node-gi/scripts/build-android.mjs --abi "$abi" \
+              --ndk "$ANDROID_NDK_HOME" --gi-sysroot "$INPUTS/sysroot" \
+              --napi-lib "$INPUTS/nativescript" --out "$ADDON_OUT/$abi"
+          done
+
+      - name: Build the AAR
+        run: |
+          node "$PKG/scripts/build-gi-runtime-android.mjs" --ndk "$ANDROID_NDK_HOME" \
+            --gi-sysroot "$INPUTS/sysroot" --node-gi-lib "$ADDON_OUT" \
+            --license-corpus "$INPUTS/sysroot/share/licenses"
+          ls -la "$PKG/platforms" "$PKG/platforms/android"
+          jq '{abis, typelibs}' "$PKG/platforms/android/gi-runtime.json"
+
+      - name: Build the add-on AAR (GTK 4 / libadwaita, minus the core's closure)
+        run: |
+          node "$PKG_GTK/scripts/build-gi-runtime-android-gtk.mjs" --ndk "$ANDROID_NDK_HOME" \
+            --gi-sysroot "$INPUTS/sysroot" --node-gi-lib "$ADDON_OUT" \
+            --license-corpus "$INPUTS/sysroot/share/licenses"
+          ls -la "$PKG_GTK/platforms/android"
+          jq '{abis, typelibs}' "$PKG_GTK/platforms/android/gi-runtime-gtk.json"
+
+      - name: Build the TLS add-on AAR (OpenSSL + libgioopenssl, minus the core's closure)
+        run: |
+          node "$PKG_TLS/scripts/build-gi-runtime-android-tls.mjs" --ndk "$ANDROID_NDK_HOME" \
+            --gi-sysroot "$INPUTS/sysroot" --node-gi-lib "$ADDON_OUT" \
+            --license-corpus "$INPUTS/sysroot/share/licenses"
+          ls -la "$PKG_TLS/platforms/android"
+          jq '{abis, libraries}' "$PKG_TLS/platforms/android/gi-runtime-tls.json"
+
+      # `next` channel only (ADR 0111): the dedicated packages are not workspace members, so the
+      # sweep's rewrite never reaches them. Same derivation as the sweep (root version + this run's
+      # number), so every package of the closure lands on one version.
+      - name: Pin the next-channel version (dedicated packages)
+        if: ${{ inputs.dist_tag == 'next' }}
+        run: node scripts/next-channel-version.mjs --write --dedicated-only
+
+      - name: Prepare a Node-runnable @gjsify/cli
+        id: cli
+        run: node scripts/bootstrap-published-cli.mjs
+
+      - name: Publish @gjsify/gi-runtime-android (OIDC, with payload)
+        env:
+          GJSIFY_PUBLISH_DEBUG: '1'
+        run: |
+          node "${{ steps.cli.outputs.bin }}" publish "$PKG" \
+            --tolerate-republish --tag "$DIST_TAG" --access public
+
+      # After the core: the add-on's exact dependency on it must resolve the moment the
+      # add-on is visible.
+      - name: Publish @gjsify/gi-runtime-android-gtk (OIDC, with payload)
+        env:
+          GJSIFY_PUBLISH_DEBUG: '1'
+        run: |
+          node "${{ steps.cli.outputs.bin }}" publish "$PKG_GTK" \
+            --tolerate-republish --tag "$DIST_TAG" --access public
+
+      - name: Publish @gjsify/gi-runtime-android-tls (OIDC, with payload)
+        env:
+          GJSIFY_PUBLISH_DEBUG: '1'
+        run: |
+          node "${{ steps.cli.outputs.bin }}" publish "$PKG_TLS" \
+            --tolerate-republish --tag "$DIST_TAG" --access public

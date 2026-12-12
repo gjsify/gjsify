@@ -29,7 +29,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -351,30 +352,30 @@ describe('the wiring in release.yml', () => {
         }
     });
 
-    it('publish-next runs the decision, and every publishing step waits for its verdict', () => {
+    it('decide-next runs the decision, and every publishing step of publish-next waits for its verdict', () => {
         const body = NEXT();
         assert.ok(
-            body.some((l) => /node scripts\/decide-next-publish\.mjs/.test(l)),
-            'the job must invoke the decision this suite tests',
+            jobBody('decide-next').some((l) => /node scripts\/decide-next-publish\.mjs/.test(l)),
+            'the decision job must invoke the decision this suite tests',
         );
         assert.ok(
-            body.some((l) => /^ {6}actions: read$/.test(l)),
+            jobBody('decide-next').some((l) => /^ {6}actions: read$/.test(l)),
             'the run-record queries need `actions: read` on GITHUB_TOKEN',
         );
         const publishStep = body.findIndex((l) => /gjsify run npm:publish:next/.test(l));
         assert.ok(publishStep >= 0, 'the sweep step must exist');
         const guards = body.filter((l) => /^ {8}if: /.test(l));
         assert.ok(
-            guards.every((l) => /steps\.decide\.outputs\.publish == 'true'|always\(\)/.test(l)),
+            guards.every((l) => /needs\.decide-next\.outputs\.publish == 'true'|always\(\)/.test(l)),
             'every gated step keys on the verdict (or is an always() reporter)',
         );
     });
 
     it('the verdict is published on an explicit `true`, never on an unset output', async () => {
-        const body = NEXT().join('\n');
+        const body = NEXT().join('\n') + jobBody('next-prebuilds').join('\n');
         assert.match(
             body,
-            /steps\.decide\.outputs\.publish == 'true'/,
+            /needs\.decide-next\.outputs\.publish == 'true'/,
             'a crashed decision leaves the output empty, which must not read as permission',
         );
     });
@@ -446,6 +447,71 @@ describe('the wiring in release.yml', () => {
             });
             assert.notEqual(r.status, 0, `--pins-only ${extra[0]} must fail`);
             assert.match(r.stderr, /--pins-only keeps the committed version/);
+        }
+    });
+
+    it('the dedicated packages publish BEFORE the sweep moves `next`, and a red leg keeps the sweep from running', () => {
+        const sweepNeeds = jobBody('publish-next').find((l) => /^ {4}needs:/.test(l));
+        assert.match(sweepNeeds, /next-prebuilds/, 'the sweep that moves `next` must wait for the dedicated legs');
+        const pre = jobBody('next-prebuilds').join('\n');
+        assert.match(pre, /uses: \.\/\.github\/workflows\/release-prebuilds\.yml/);
+        assert.match(pre, /dist_tag: next/);
+        assert.match(pre, /cli_dist_tag: latest/, 'the next-version CLI does not exist until the sweep');
+        assert.match(pre, /id-token: write/, 'npm needs OIDC granted in the caller too');
+        assert.match(pre, /needs\.decide-next\.outputs\.publish == 'true'/);
+    });
+
+    it('the release path calls the same file under `latest`, after `publish`, with the plan flags', () => {
+        const body = jobBody('prebuilds').join('\n');
+        assert.match(body, /needs: publish/);
+        assert.match(body, /dist_tag: latest/);
+        assert.doesNotMatch(body, /cli_dist_tag/);
+        assert.match(body, /needs\.publish\.outputs\.napi/);
+        const called = readFileSync(join(MONOREPO_ROOT, '.github', 'workflows', 'release-prebuilds.yml'), 'utf8');
+        assert.doesNotMatch(called, /--tag latest/, 'the tag is an input, never a literal');
+        assert.match(called, /inputs\.dist_tag == 'latest'/, 'the cross-platform probe must stay release-only');
+    });
+
+    it('`--dedicated-only` rewrites the non-workspace packages and the literal pins between them', () => {
+        const NCV = join(MONOREPO_ROOT, 'scripts', 'next-channel-version.mjs');
+        const tmp = mkdtempSync(join(tmpdir(), 'ncv-dedicated-'));
+        try {
+            const put = (dir, manifest) => {
+                mkdirSync(join(tmp, dir), { recursive: true });
+                writeFileSync(join(tmp, dir, 'package.json'), `${JSON.stringify(manifest, null, 4)}\n`);
+            };
+            put('.', { name: 'root', version: '1.2.3', private: true, workspaces: ['packages/ws/*'] });
+            put('packages/ws/a', { name: '@x/a', version: '1.2.3' });
+            put('packages/napi/napi', {
+                name: '@x/napi',
+                version: '1.2.3',
+                devDependencies: { '@x/cli': '^0.22.0' },
+                optionalDependencies: { '@x/napi-linux': '1.2.3' },
+            });
+            put('packages/napi/napi-linux', { name: '@x/napi-linux', version: '1.2.3' });
+            const run = (...args) =>
+                spawnSync(process.execPath, [NCV, ...args, '--build', '7', '--source-sha', HEAD], {
+                    cwd: tmp,
+                    encoding: 'utf8',
+                });
+            const r = run('--write', '--dedicated-only');
+            assert.equal(r.status, 0, r.stderr);
+            const read = (d) => JSON.parse(readFileSync(join(tmp, d, 'package.json'), 'utf8'));
+            assert.equal(read('packages/napi/napi').version, '1.2.4-next.7');
+            assert.equal(read('packages/napi/napi').optionalDependencies['@x/napi-linux'], '1.2.4-next.7');
+            assert.equal(read('packages/napi/napi').devDependencies['@x/cli'], '^0.22.0', 'a foreign range stays');
+            assert.equal(read('packages/napi/napi-linux').gitHead, HEAD);
+            assert.equal(read('packages/ws/a').version, '1.2.3', 'workspace members are the sweep\'s, not this mode\'s');
+            put('packages/napi/napi', {
+                name: '@x/napi',
+                version: '1.2.3',
+                optionalDependencies: { '@x/napi-linux': '9.9.9' },
+            });
+            const bad = run('--check');
+            assert.notEqual(bad.status, 0, 'a literal pin on another version must fail --check');
+            assert.match(bad.stderr, /neither 1\.2\.3 \(rewritten\) nor/);
+        } finally {
+            rmSync(tmp, { recursive: true, force: true });
         }
     });
 

@@ -56,6 +56,17 @@
  *     --source-sha <sha> commit the sweep is built from; written as `gitHead`
  *     --github-output    append `version=…` + `base=…` to $GITHUB_OUTPUT
  *   node scripts/next-channel-version.mjs --write --pins-only   # the `latest` sweep's rewrite
+ *   node scripts/next-channel-version.mjs --write --dedicated-only   # the dedicated packages' rewrite
+ *
+ * `--dedicated-only` IS THE OTHER HALF OF THE CHANNEL (ADR 0111, amended). The twelve packages
+ * that publish from their own job (`@gjsify/node-gi`, `@gjsify/napi` + its platform children, the
+ * `gtk`/`gl`/`node`/`gi-runtime-*` bundles) are not workspace members, so the sweep rewrite never
+ * reaches them; `release-prebuilds.yml` runs this once per job checkout instead. Same version
+ * and `gitHead` as the sweep (same root version, same run number, same $GITHUB_SHA), plus the
+ * one thing the sweep has no analogue for: their intra-family pins are LITERAL versions
+ * (`@gjsify/napi` -> its three platform children, `gi-runtime-android-gtk|tls` -> `gi-runtime-android`),
+ * which are rewritten from the root's committed version to the channel version. A literal pin
+ * on any other version is refused, as is every `--check` finding. `--check` always grades both halves.
  *
  * `--pins-only` IS THE SAME SPEC REWRITE FOR THE STABLE SWEEP (ADR 0145), and nothing
  * else: versions and `gitHead` stay as committed. A caret on `latest` let
@@ -98,6 +109,7 @@ const KNOWN_ARGS = [
     '--build',
     '--source-sha',
     '--pins-only',
+    '--dedicated-only',
     '--help',
     '-h',
 ];
@@ -155,6 +167,8 @@ if (has('--help') || has('-h')) {
 
 const write = has('--write');
 const pinsOnly = has('--pins-only');
+const dedicatedOnly = has('--dedicated-only');
+if (dedicatedOnly && (pinsOnly || !write)) fail('--dedicated-only is a rewrite mode: it needs --write and excludes --pins-only');
 if (pinsOnly && (has('--github-output') || has('--build') || has('--source-sha'))) {
     fail('--pins-only keeps the committed version and gitHead; --github-output, --build and --source-sha do not apply');
 }
@@ -213,7 +227,7 @@ function indentOf(source) {
  * The twelve dedicated-job packages (`@gjsify/node-gi`, `@gjsify/napi` and their
  * platform children, the `gtk`/`gl`/`node`/`gi-runtime-*` bundles) are absent for free:
  * they are not workspace members at all, which is why `release-only-plan.mjs` has to
- * plan them separately. They stay on `latest` — see the ADR.
+ * plan them separately. They are rewritten by `--dedicated-only` — see the ADR amendment.
  */
 function sweepPackages(ctx) {
     return ctx.packages.filter((p) => !p.private && !p.name.startsWith('@girs/'));
@@ -279,6 +293,62 @@ function plan(root, version) {
     return { ctx, sweep, published, failures, edits, edgeCount };
 }
 
+/** The packages that publish from a job of their own: discovered, not workspace members, not private. */
+function dedicatedPackages(root) {
+    const ctx = createContext({ root, discoveryRoots: ['packages'] });
+    const inWorkspace = new Set(ctx.packages.map((p) => p.dir));
+    return ctx.allPackages.filter((p) => !inWorkspace.has(p.dir) && !p.private && typeof p.name === 'string');
+}
+
+/**
+ * Literal pins between dedicated packages. `base` is the version they carry on main, `version`
+ * the channel version; a pin on either is fine (before / after the rewrite), anything else would
+ * survive the rewrite pointing at a version that never existed.
+ */
+function dedicatedPlan(root, version, base) {
+    const pkgs = dedicatedPackages(root);
+    const names = new Set(pkgs.map((p) => p.name));
+    const failures = [];
+    const edits = [];
+    for (const pkg of pkgs) {
+        const pins = [];
+        for (const block of DEP_BLOCKS) {
+            const deps = pkg.manifest[block];
+            if (!deps || typeof deps !== 'object') continue;
+            for (const [name, range] of Object.entries(deps)) {
+                if (!names.has(name) || typeof range !== 'string') continue;
+                if (range === base) pins.push({ block, name });
+                else if (range !== version) {
+                    failures.push(
+                        `${pkg.name} (${block}) pins the dedicated sibling ${name} as ${JSON.stringify(range)}, ` +
+                            `which is neither ${base} (rewritten) nor ${version}. It would survive the rewrite pointing ` +
+                            'at a version the channel never publishes.',
+                    );
+                }
+            }
+        }
+        edits.push({ name: pkg.name, dir: pkg.dir, pins, from: pkg.manifest.version });
+    }
+    return { pkgs, failures, edits };
+}
+
+function applyDedicated(version, edits, sourceSha) {
+    let pinsWritten = 0;
+    for (const target of edits) {
+        const path = join(target.dir, 'package.json');
+        const source = readFileSync(path, 'utf8');
+        const manifest = JSON.parse(source);
+        manifest.version = version;
+        if (sourceSha) manifest.gitHead = sourceSha;
+        for (const pin of target.pins) {
+            manifest[pin.block][pin.name] = version;
+            pinsWritten += 1;
+        }
+        writeFileSync(path, `${JSON.stringify(manifest, null, indentOf(source))}\n`);
+    }
+    return pinsWritten;
+}
+
 function applyEdits(root, version, edits, sourceSha, pinsOnly) {
     // The root manifest first: it is what `release-train` grades a committed rewrite
     // against, and what `nextChannelVersion` derived the base from.
@@ -316,8 +386,33 @@ const sourceSha = pinsOnly ? undefined : sourceShaArg();
 const report = { base: rootManifest.version, version, build: String(build) };
 if (sourceSha) report.sourceSha = sourceSha;
 
-if (has('--check') || write) {
+if (dedicatedOnly) {
+    if (!sourceSha) {
+        fail('--dedicated-only needs `--source-sha <sha>` or $GITHUB_SHA, for the same reason --write does.');
+    }
+    const first = dedicatedPlan(root, version, rootManifest.version);
+    if (first.failures.length > 0) {
+        process.stderr.write(`next-channel-version: ${first.failures.length} finding(s) in the dedicated packages.\n`);
+        for (const f of first.failures) process.stderr.write(`  - ${f}\n`);
+        process.exit(1);
+    }
+    if (first.pkgs.length === 0) fail('found no dedicated package — a rewrite of nothing must not read as success.');
+    report.dedicatedPackages = first.pkgs.length;
+    report.dedicatedPins = applyDedicated(version, first.edits, sourceSha);
+    const after = dedicatedPlan(root, version, rootManifest.version);
+    const stale = after.pkgs.filter((p) => p.manifest.version !== version);
+    const left = after.edits.reduce((n, e) => n + e.pins.length, 0);
+    if (after.failures.length > 0 || stale.length > 0 || left > 0) {
+        fail(`the dedicated rewrite did not land (${stale.length} stale version(s), ${left} unrewritten pin(s)).`);
+    }
+} else if (has('--check') || write) {
     const { sweep, failures, edits, edgeCount } = plan(root, version);
+    if (!pinsOnly) {
+        const d = dedicatedPlan(root, version, rootManifest.version);
+        failures.push(...d.failures);
+        report.dedicatedPackages = d.pkgs.length;
+        report.dedicatedPins = d.edits.reduce((n, e) => n + e.pins.length, 0);
+    }
     report.packages = sweep.length;
     report.workspaceEdges = edgeCount;
     report.specRewrites = edits.reduce((n, e) => n + e.specEdits.length, 0);
@@ -376,6 +471,11 @@ if (has('--github-output')) {
 
 if (json) {
     process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+} else if (dedicatedOnly) {
+    process.stdout.write(
+        `next-channel-version: rewrote ${report.dedicatedPackages} dedicated manifest(s) to ${version} and ` +
+            `${report.dedicatedPins} literal pin(s). This checkout must NOT be committed.\n`,
+    );
 } else if (write && pinsOnly) {
     process.stdout.write(
         `next-channel-version: rewrote ${report.specsRewritten} workspace spec(s) to \`workspace:*\` across ` +
@@ -391,7 +491,8 @@ if (json) {
 } else if (has('--check')) {
     process.stdout.write(
         `next-channel-version: ${version} — ${report.packages} package(s), ${report.workspaceEdges} ` +
-            `workspace edge(s), ${report.specRewrites} to pin exactly. Rewritable.\n`,
+            `workspace edge(s), ${report.specRewrites} to pin exactly; ${report.dedicatedPackages} dedicated ` +
+            `package(s), ${report.dedicatedPins} literal pin(s). Rewritable.\n`,
     );
 } else {
     process.stdout.write(`${version}\n`);

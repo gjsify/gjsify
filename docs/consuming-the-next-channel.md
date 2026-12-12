@@ -75,10 +75,10 @@ satisfy both and either fail or install two copies.
 |**right after a stable release, `next` is briefly BEHIND `latest`.** `0.63.1-next.99` sorts below
 the `0.63.1` the release just cut. The next nightly publishes `0.63.2-next.N` and the channel is
 ahead again, so the window is up to a day. This is expected, not a broken publish.
-|**the native prebuilds are NOT on the channel**: `@gjsify/napi*`, `@gjsify/node-gi*`,
-`@gjsify/gtk-runtime-*`, `@gjsify/node-runtime-*`, `@gjsify/gi-runtime-*` (12 packages). They need
-macOS and Windows runners and ship as GitHub release assets, so they stay on `latest` and a
-main-only fix inside them still waits for a release cut.
+|**the native prebuilds are on the channel too**: `@gjsify/napi*`, `@gjsify/node-gi*`,
+`@gjsify/gtk-runtime-*`, `@gjsify/node-runtime-*`, `@gjsify/gi-runtime-*` are published at the same
+`-next.N` version, BEFORE `@gjsify/cli@next` moves (ADR 0111, amendment). A night where one of their
+macOS/Windows legs fails publishes nothing to `next`: the channel stays on the previous build.
 |**`next` is for development, not for shipping.** A `next` version is a point on `main`: it has
 passed main's CI and nothing else — no release notes, no release assets, no cross-OS suite matrix.
 Ship from `latest`.
