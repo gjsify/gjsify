@@ -979,7 +979,7 @@ test('the vendored corpus records where each text came from, and to which gvsbui
     // And the set is the gap itself, not a list that drifted away from it.
     assert.deepEqual(directories, WIN32_UNDOCUMENTED_BY_PREFIX, WIN32_UNDOCUMENTED_WHY);
 
-    const workflows = ['release.yml', 'node-gi.yml'].map((name) =>
+    const workflows = ['release-prebuilds.yml', 'node-gi.yml'].map((name) =>
         readFileSync(fileURLToPath(new URL(`../../../../.github/workflows/${name}`, import.meta.url)), 'utf8'),
     );
     for (const [i, yaml] of workflows.entries()) {
@@ -1003,7 +1003,7 @@ test('the vendored corpus records where each text came from, and to which gvsbui
     // keeps restoring the prefix built from the old one.
     const githubDir = fileURLToPath(new URL('../../../../.github/', import.meta.url));
     const forkFiles = [
-        ...['release.yml', 'node-gi.yml'].map((n) => join(githubDir, 'workflows', n)),
+        ...['release-prebuilds.yml', 'node-gi.yml'].map((n) => join(githubDir, 'workflows', n)),
         ...readdirSync(join(githubDir, 'actions'), { withFileTypes: true })
             .filter((e) => e.isDirectory())
             .map((e) => join(githubDir, 'actions', e.name, 'action.yml')),

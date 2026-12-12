@@ -168,7 +168,7 @@ export function splitSteps(lines) {
 export async function parseCiPlatforms(
     root,
     nativePkgs,
-    workflowFiles = ['prebuilds.yml', 'napi.yml', 'node-gi.yml', 'release.yml'],
+    workflowFiles = ['prebuilds.yml', 'napi.yml', 'node-gi.yml', 'release.yml', 'release-prebuilds.yml'],
 ) {
     const byPackage = new Map();
     // A step identifies its package either by npm name or by the workspace
@@ -744,7 +744,9 @@ export async function platformRows(ctx) {
     // committed", and collapsing the three into one map is what let a promise pass for
     // a delivery twice. Each is a regex sweep over an already-read file.
     const prebuildCi = await coverage(['prebuilds.yml']);
-    failures.push(...auditReleaseCoverage(nativePkgs, await coverage(['release.yml']), prebuildCi));
+    failures.push(
+        ...auditReleaseCoverage(nativePkgs, await coverage(['release.yml', 'release-prebuilds.yml']), prebuildCi),
+    );
     // A third question over the same map: can the thing a deferral waits for arrive.
     const arrival = auditGirGapArrival(nativePkgs, prebuildCi, ctx.options?.prebuildGirGaps ?? {});
     failures.push(...arrival.failures);

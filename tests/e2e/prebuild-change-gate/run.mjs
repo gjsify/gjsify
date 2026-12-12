@@ -38,7 +38,7 @@ const muslScript = fileURLToPath(new URL('../../../.github/prebuild-toolchain/mu
 // recoverable — its output is published before anything reads it, and its
 // darwin-arm64 target is never committed (`gjsify.platformsUncommitted`), so those
 // bytes have no second copy to compare against.
-const releaseWorkflow = fileURLToPath(new URL('../../../.github/workflows/release.yml', import.meta.url));
+const releaseWorkflow = fileURLToPath(new URL('../../../.github/workflows/release-prebuilds.yml', import.meta.url));
 // The two scripts `commit-prebuilds` runs, in the hand-staging scan set below
 // because moving shell out of the YAML must not move it out from under the ban.
 const syncAndStage = fileURLToPath(new URL('../../../.github/prebuild-toolchain/sync-and-stage.sh', import.meta.url));

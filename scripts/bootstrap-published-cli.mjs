@@ -72,17 +72,27 @@ async function main() {
 
     const versionFrom = resolve(ROOT, flag('--version-from', join('packages', 'infra', 'cli', 'package.json')));
     let version = flag('--version', undefined);
+    let byTag = false;
     if (!version) {
         // The version is read from the TREE, not from a dist-tag: these jobs publish a
         // sibling of the package they are installing, and `latest` can still point at
         // the previous release while this one is mid-sweep. Reading the checked-out tag
         // is what makes the CLI and the payload the same release.
-        try {
-            version = JSON.parse(readFileSync(versionFrom, 'utf8')).version;
-        } catch (error) {
-            fail(`cannot read a version from ${versionFrom}: ${error.message}`);
+        // The `next` channel publishes these legs BEFORE its sweep, so the tree-version CLI
+        // does not exist on npm yet (ADR 0111). It names a dist-tag instead — `latest`, the
+        // last released CLI, which only has to know how to `publish` a directory.
+        const tag = process.env.GJSIFY_BOOTSTRAP_CLI_TAG;
+        if (tag) {
+            version = tag;
+            byTag = true;
+        } else {
+            try {
+                version = JSON.parse(readFileSync(versionFrom, 'utf8')).version;
+            } catch (error) {
+                fail(`cannot read a version from ${versionFrom}: ${error.message}`);
+            }
+            if (!version) fail(`${versionFrom} has no "version" field`);
         }
-        if (!version) fail(`${versionFrom} has no "version" field`);
     }
 
     const dir = resolve(flag('--dir', join(process.env.RUNNER_TEMP || tmpdir(), 'gjsify-node-cli')));
@@ -125,7 +135,7 @@ async function main() {
     if (probe.status !== 0) fail(`${bin} --version exited ${probe.status} — the installed CLI does not run`);
 
     const printed = (probe.stdout ?? '').trim();
-    if (printed && !printed.includes(version)) {
+    if (!byTag && printed && !printed.includes(version)) {
         // A resolved version other than the one asked for means npm satisfied the spec
         // from somewhere else (a cached tarball, a stale lock, a `--prefix` surprise).
         // The publish that follows would then run a DIFFERENT release's CLI against this

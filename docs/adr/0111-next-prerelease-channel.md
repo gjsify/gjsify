@@ -8,6 +8,8 @@
   `scripts/decide-next-publish.mjs` (the three skip guards);
   [docs/publishing.md](../publishing.md); consumer guidance in
   [docs/consuming-the-next-channel.md](../consuming-the-next-channel.md)
+- Amended 2026-12-12: decision 7 and the 12-package exclusion in Consequences — the dedicated-job
+  packages now ride the channel (`release-prebuilds.yml`, see "Amendment" below)
 - Extended by: ADR [0145](0145-latest-publishes-exact-intra-repo-pins.md) — decision 4's spec
   rewrite now also runs for `latest` (`--pins-only`)
 
@@ -78,10 +80,10 @@ code, and is unmistakably not a release.
    `gjsify trust` defaults to `release.yml`). A `next.yml` would need all ~218 packages re-trusted
    by hand before its first publish could succeed. `concurrency` is workflow-level too, so only a
    trigger in this file can be ordered against a release sweep.
-7. **npm only.** No GitHub release, no tag, no release asset, no `@gjsify/napi` /
-   `@gjsify/node-gi` / `*-runtime-*` prebuild (12 packages, dedicated jobs on macOS and Windows
-   runners, not workspace members). Those stay on `latest`; the `publish-next` job therefore holds
-   narrower permissions than `publish` — `contents: read`, no `actions: write`.
+7. **npm only.** No GitHub release, no tag, no release asset. ~~No `@gjsify/napi` /
+   `@gjsify/node-gi` / `*-runtime-*` prebuild~~ — superseded, see "Amendment": the 12 dedicated-job
+   packages are published to `next` too. The sweep job still holds narrower permissions than
+   `publish` — `contents: read`, no `actions: write`.
 
 ## Consequences
 
@@ -102,11 +104,52 @@ code, and is unmistakably not a release.
   immutable version; only the dist-tag moves.
 - `release-it --preRelease=next` by hand would mint a colliding preid. Use the channel or cut a
   stable release; a hand-rolled `next` prerelease is now a name collision.
-- The 12 prebuild packages are a real exclusion, not an oversight: an app on `next` that needs a
-  main-only fix inside `@gjsify/node-gi` still waits for a release cut.
+- ~~The 12 prebuild packages are a real exclusion~~ — no longer; see "Amendment".
 - A red `publish-next` means the channel is stale. It is not a release gate and blocks nothing.
 - Runner cost is now ONE ~35 min 218-package sweep a day, not one per merge, and the nights nothing
-  landed cost nothing at all — the freshness guard skips before the install.
+  landed cost nothing at all — the freshness guard skips before the install. The dedicated legs
+  (Amendment) add to a night that publishes; they cost nothing on a night that skips.
+
+## Amendment (2026-12-12): the dedicated-job packages ride the channel
+
+A `next` closure without them was incomplete: `@gjsify/cli@next` fetches the gtk/node runtime of the
+exact version it is, and an app on `next` that needs a main-only fix inside `@gjsify/node-gi` waited
+for a release cut. So a night that publishes now publishes all of it.
+
+- **One text, two callers.** The 17 dedicated jobs moved verbatim into `release-prebuilds.yml`
+  (`workflow_call`). `release.yml` calls it as `prebuilds` (`latest`, `needs: publish`, same gate, ref
+  and plan flags as before) and as `next-prebuilds` (`next`, all legs). Inputs: `ref`, `dist_tag`,
+  `cli_dist_tag`, the plan flags. The tag is `$DIST_TAG`, never a literal.
+- **Trusted Publishing is unchanged.** For a reusable workflow npm validates the CALLING workflow:
+  "validation checks the calling workflow's name instead of the workflow that actually contains the
+  publish command" (<https://docs.npmjs.com/trusted-publishers/>, Troubleshooting), i.e. `release.yml`.
+  `id-token: write` must be granted in both files and is. No package is re-registered. If this ever
+  proves wrong: since 2026-09-03 npm accepts several trusted-publisher configs per package — a
+  fallback, nothing relies on it.
+- **Order is the atomicity.** `decide-next` → `next-prebuilds` → `publish-next` (the sweep). The sweep
+  is the only thing that moves `next` on `@gjsify/cli`, and it `needs` the dedicated legs, so `next`
+  never names a CLI whose runtimes are missing. Chosen over moving the dist-tag last because that
+  needs `npm dist-tag add`, which Trusted Publishing OIDC is not known to cover (a token). Cost: a
+  red leg leaves orphan `-next.N` runtimes, inert since no dist-tag points at them; the channel stays
+  on yesterday's build and the night is retried by `gh run rerun` (same version,
+  `--tolerate-republish`).
+- **The legs cannot install the next-version CLI** (it is published by the sweep, after them), so
+  with `cli_dist_tag: latest` `bootstrap-published-cli.mjs` installs `@gjsify/cli@latest` — the last
+  release only has to know how to `publish` a directory.
+- **Version rewrite.** The packages are not workspace members, so `next-channel-version.mjs
+  --dedicated-only` rewrites them per leg checkout: same version and `gitHead` as the sweep (same root
+  version, run number, `$GITHUB_SHA`), plus the literal pins between them (`napi` → its three
+  platform children, `gi-runtime-android-gtk|tls` → `gi-runtime-android`). `--check` grades both
+  halves on every PR through `audit-runtimes.yml`.
+- **Not touched:** the release asset half, the cross-platform probe (release only) and the
+  `verify-release-closure` job; its `needs` is now `[publish, prebuilds]`.
+- **Runner cost (ESTIMATE).** Summed job durations of the dedicated jobs in the complete runs
+  48251697045 and 47578568568 (`main` dispatches, 2026-12-05/09, `gh api .../jobs`): ~6,200–6,800
+  job-seconds, i.e. ~105–115 runner-minutes per publishing night, of which ~35 are macOS
+  (~2,100 s) and ~27 Windows. Wall clock is bounded by the longest chain, a macOS GTK bundle after its
+  prebuild (~15–20 min), and the sweep (~35 min) now starts after it. No `release`-event run of the
+  v0.64.x cuts was available to read (v0.64.68 ran as a dispatch and its two macOS GTK legs failed,
+  so it is not a basis); the figure is a measurement of the same jobs, not of a `next` run.
 
 ## Alternatives rejected
 

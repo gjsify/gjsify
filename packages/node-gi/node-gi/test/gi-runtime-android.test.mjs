@@ -1114,10 +1114,10 @@ describe('add-on manifest filename: the build, the package API and the workflow 
         assert.equal(join(gtkDir, 'platforms', 'android', named[1]), manifestPath);
     });
 
-    it('release.yml reads that file after building the add-on, and the core file after the core', async () => {
+    it('release-prebuilds.yml reads that file after building the add-on, and the core file after the core', async () => {
         const { manifestPath } = await import('../../gi-runtime-android-gtk/index.js');
         const core = await import('../../gi-runtime-android/index.js');
-        const yml = read('../../../../.github/workflows/release.yml');
+        const yml = read('../../../../.github/workflows/release-prebuilds.yml');
         assert.ok(yml.includes(`"$PKG_GTK/platforms/android/${basename(manifestPath)}"`));
         assert.ok(yml.includes(`"$PKG/platforms/android/${basename(core.manifestPath)}"`));
     });
