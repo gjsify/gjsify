@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.64.71](https://github.com/gjsify/gjsify/compare/v0.64.70...v0.64.71) (2026-12-12)
+
+### Features
+
+* **site:** play audio files from blog Markdown ([#2825](https://github.com/gjsify/gjsify/issues/2825)) ([e2a3ac8](https://github.com/gjsify/gjsify/commit/e2a3ac81b251560220309dd400462863610693f0))
+
+### Bug Fixes
+
+* **release:** keep publishing past a failure ([#2822](https://github.com/gjsify/gjsify/issues/2822)) ([8e91414](https://github.com/gjsify/gjsify/commit/8e914149217275f97b8ca7cab7cec95a6b4fcaba))
+* **ship:** refuse an artifact without GTK ([#2823](https://github.com/gjsify/gjsify/issues/2823)) ([c7a6d0e](https://github.com/gjsify/gjsify/commit/c7a6d0eca764fe1356853813a8129ba47c972063)), closes [#597](https://github.com/gjsify/gjsify/issues/597)
+
+### Continuous Integration
+
+* **node-gi:** pin Intel Homebrew for bottles ([#2824](https://github.com/gjsify/gjsify/issues/2824)) ([8c988a1](https://github.com/gjsify/gjsify/commit/8c988a19a4bd2fb05bdbf268f1c602748a6f3010))
+
+### Maintenance
+
+* update native prebuilds [skip ci] ([b3c1bf2](https://github.com/gjsify/gjsify/commit/b3c1bf2361ffa6e4be7db2cd6adbb7f5996ed2e8))
+
 ## [0.64.70](https://github.com/gjsify/gjsify/compare/v0.64.69...v0.64.70) (2026-12-11)
 
 ### Features
