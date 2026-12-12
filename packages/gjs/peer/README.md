@@ -80,3 +80,19 @@ only while a pairing is open, and then may send nothing but `pair`). Frames are 
 channel per device pair: when both dial, the connection dialled by the lower device id survives.
 Requests are not replayed. The package carries its own small RFC 6455 framing because
 `@gjsify/ws` (libsoup) can neither serve TLS nor present a client certificate.
+
+## Discovery
+
+```typescript
+const beacon = new BeaconService({ identity, app, devices, port: () => listeningPort });
+const book = new CandidateBook(devices);
+beacon.on('discovered', (device, address) => book.seen(device.id, address));
+await beacon.start();            // UDP 47616: broadcast + IPv6 all-nodes, every 5 s
+devices.addAddress(id, 'vpn.example:47000');   // manual candidate, always kept
+book.candidates(id);             // last good, fresh sightings, manual
+```
+
+The beacon is `{ v, port, ts, nonce, sig }` with an Ed25519 signature over those fields and the app
+id. It carries no device id: only a device that already paired can tell who sent it. Beacons older
+than 30 s, repeated nonces, unknown and revoked senders are ignored and never answered. Call
+`beacon.announce()` on a network change.

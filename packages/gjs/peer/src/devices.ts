@@ -150,6 +150,19 @@ export class DeviceList {
         if (address !== undefined) device.addresses = [address, ...device.addresses.filter((a) => a !== address)];
     }
 
+    /** Add a manual address (`host:port`: an IP, a host name, a VPN address). Kept as a candidate until removed. */
+    addAddress(id: string, address: string): Device {
+        const device = this.#require(id);
+        if (!device.addresses.includes(address)) device.addresses.push(address);
+        return structuredClone(device);
+    }
+
+    removeAddress(id: string, address: string): Device {
+        const device = this.#require(id);
+        device.addresses = device.addresses.filter((a) => a !== address);
+        return structuredClone(device);
+    }
+
     /** Keep the entry, mark it revoked and tell listeners (the channel closes). Idempotent. */
     revoke(id: string, now = Date.now()): Device {
         const device = this.#require(id);

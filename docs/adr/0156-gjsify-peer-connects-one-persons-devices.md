@@ -88,6 +88,12 @@ any open channel. The app persists the list (one JSON file, `0600`); the package
   the rest. **No device id in the clear** — a stable id in every LAN packet would be a tracker. A
   receiver verifies against each paired key (a handful, cheap), drops a `ts` older than 30 s and
   a repeated nonce. Unknown senders are ignored, not answered.
+- The signature covers `"gjsify-peer beacon 1" | app | port | ts | nonce`: the app id is signed but
+  not sent, so a device of another app cannot verify it and the packet names neither app nor
+  device. A nonce is cached only after its signature verified, for twice the window, so unsigned
+  junk cannot flush real ones. Destinations: the limited broadcast and each interface's directed
+  broadcast, and `ff02::1%<iface>` for each interface with a link-local IPv6 address. The sender
+  never answers a beacon; the receiver just learns `host:port` as a candidate (`CandidateBook`).
 - **Manual addresses** (from the QR code, or typed: an IP, a host name, a VPN address) are always
   candidates; this covers WireGuard and Tailscale without anything special.
 - **mDNS/DNS-SD** via Avahi over D-Bus comes later as one more candidate source (own issue).
@@ -97,11 +103,17 @@ any open channel. The app persists the list (one JSON file, `0600`); the package
 - **WebSocket over mutual TLS**, path `/gjsify-peer/1/<app id>`. The listener requests a client
   certificate; after the handshake both sides look the peer fingerprint up in the device list and
   close on a miss. Every node that can listen, listens; both sides may dial.
-- The WebSocket framing is **owned by `@gjsify/peer`** (`src/websocket.ts`, RFC 6455 text messages
-  plus ping/pong/close, over a `@gjsify/tls` socket): `@gjsify/ws` rides on libsoup, which can
-  neither serve TLS nor present a client certificate. Pairing uses two more frames on a connection
-  that is still unpaired: `{t:"pair", name, mac1}` and the answer `{t:"paired", name, mac2}` (or
-  `{t:"err", e}`); a dialler absent from the device list is admitted only while a pairing is open.
+- The WebSocket framing is **owned by `@gjsify/peer`** for now (`src/websocket.ts`, `src/frames.ts`:
+  RFC 6455 text messages plus ping/pong/close, over a `@gjsify/tls` socket). This duplicates what
+  `@gjsify/ws` does, and is justified only by a gap: `@gjsify/ws` rides on libsoup, whose server is
+  plain text and whose client cannot present a certificate, while this channel *is* mutual TLS with
+  pinned certificates, so there is no way to reuse it. Dropping the check, or using TLS-less `ws`,
+  is not an option. The duplicate is small (no extensions, no sub-protocols, text only) and is
+  tracked in gjsify/gjsify#2838 ("feat(ws): TLS server and client certificates"); when that lands
+  the peer channel moves onto `@gjsify/ws` and the two files go, with `channel.spec.ts` as the
+  acceptance suite. Pairing uses two more frames on a connection that is still unpaired:
+  `{t:"pair", name, mac1}` and the answer `{t:"paired", name, mac2}` (or `{t:"err", e}`); a dialler
+  absent from the device list is admitted only while a pairing is open.
 - **Frames**, one JSON object per text message, at most 1 MiB:
   `{t:"req", id, m, p}` · `{t:"res", id, r}` · `{t:"err", id, e:{code, message}}` ·
   `{t:"evt", topic, d}` · `{t:"ping", n}` / `{t:"pong", n}`. Request ids multiplex any number of
