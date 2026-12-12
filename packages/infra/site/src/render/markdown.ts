@@ -75,6 +75,29 @@ type Block =
     | BlockquoteBlock
     | ImageBlock;
 
+/** Image syntax pointing at one of these plays as audio: Markdown has no syntax of its own for it. */
+const AUDIO = /\.(mp3|ogg|oga|opus|m4a|wav|flac)$/i;
+
+function isAudio(src: string): boolean {
+    return AUDIO.test(src.split(/[?#]/, 1)[0]!);
+}
+
+/** `src` and `alt` raw, `titleAttr` already escaped. */
+function media(src: string, alt: string, titleAttr: string): string {
+    if (isAudio(src)) {
+        const label = alt ? ` aria-label="${esc(alt)}"` : '';
+        return `<audio controls preload="none" src="${esc(src)}"${label}${titleAttr}></audio>`;
+    }
+    return `<img src="${esc(src)}" alt="${esc(alt)}" loading="lazy"${titleAttr}>`;
+}
+
+function figure(src: string, alt: string, title: string | undefined): string {
+    const titleAttr = title ? ` title="${esc(title)}"` : '';
+    const caption = title ? `<figcaption>${esc(title)}</figcaption>` : '';
+    const cls = isAudio(src) ? ' class="audio"' : '';
+    return `<figure${cls}>${media(src, alt, titleAttr)}${caption}</figure>`;
+}
+
 const HEADING = /^(#{1,3})\s+(.*)$/;
 const ORDERED = /^\d+\.\s+(.*)$/;
 const UNORDERED = /^[-*]\s+(.*)$/;
@@ -285,7 +308,7 @@ function renderInline(text: string, options: MarkdownOptions = {}): string {
                 .replace(/&quot;/g, '"')
                 .replace(/&#39;/g, "'");
             const titleAttr = title ? ` title="${esc(title.replace(/&quot;/g, '"'))}"` : '';
-            return `<img src="${esc(resolvedSrc)}" alt="${esc(altUnesc)}" loading="lazy"${titleAttr}>`;
+            return media(resolvedSrc, altUnesc, titleAttr);
         },
     );
     html = html.replace(
@@ -307,7 +330,7 @@ function renderInline(text: string, options: MarkdownOptions = {}): string {
                 .replace(/&quot;/g, '"')
                 .replace(/&#39;/g, "'");
             const titleAttr = title ? ` title="${esc(title.replace(/&#39;/g, "'"))}"` : '';
-            return `<img src="${esc(resolvedSrc)}" alt="${esc(altUnesc)}" loading="lazy"${titleAttr}>`;
+            return media(resolvedSrc, altUnesc, titleAttr);
         },
     );
     html = html.replace(/\[([^\]]+)\]\(([^)\s]+?)(?:\s+"([^"]*)")?\)/g, (_match, label: string, url: string) => {
@@ -379,13 +402,7 @@ function renderBlock(block: Block, options: MarkdownOptions = {}): string {
                 if (options.resolveUrl) {
                     src = options.resolveUrl(src);
                 }
-                const alt = imgOnlyMatch[1] || '';
-                const title = imgOnlyMatch[3];
-                const titleAttr = title ? ` title="${esc(title)}"` : '';
-                if (title) {
-                    return `<figure><img src="${esc(src)}" alt="${esc(alt)}" loading="lazy"${titleAttr}><figcaption>${esc(title)}</figcaption></figure>`;
-                }
-                return `<figure><img src="${esc(src)}" alt="${esc(alt)}" loading="lazy"${titleAttr}></figure>`;
+                return figure(src, imgOnlyMatch[1] || '', imgOnlyMatch[3]);
             }
             return `<p>${renderInline(block.text, options)}</p>`;
         case 'list': {
@@ -418,14 +435,10 @@ function renderBlock(block: Block, options: MarkdownOptions = {}): string {
             return `<blockquote>${inner}</blockquote>`;
         }
         case 'image': {
-            const titleAttr = block.title ? ` title="${esc(block.title)}"` : '';
-            if (block.title && block.isFigure) {
-                return `<figure><img src="${esc(block.src)}" alt="${esc(block.alt)}" loading="lazy"${titleAttr}><figcaption>${esc(block.title)}</figcaption></figure>`;
-            }
             if (block.isFigure) {
-                return `<figure><img src="${esc(block.src)}" alt="${esc(block.alt)}" loading="lazy"${titleAttr}></figure>`;
+                return figure(block.src, block.alt, block.title);
             }
-            return `<img src="${esc(block.src)}" alt="${esc(block.alt)}" loading="lazy"${titleAttr}>`;
+            return media(block.src, block.alt, block.title ? ` title="${esc(block.title)}"` : '');
         }
     }
 }
