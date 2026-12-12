@@ -27,3 +27,34 @@ me.privateKey;   // PKCS#8 PEM: pass as TLS `key`
 ```
 
 The certificate is valid for 100 years. Expiry means nothing for a pinned key; rotation is re-pairing.
+
+## Pairing
+
+One device opens a `PairingSession` and shows `session.uri` as a QR code; the other scans it.
+
+```typescript
+const session = new PairingSession({ app: 'org.example.app', deviceId: me.deviceId, fingerprint: me.fingerprint, name: 'Laptop', addresses: ['192.168.1.5:47000'] });
+session.uri; // gjsify-peer:1?app=…&id=…&fp=…&s=…&n=…&a=…
+
+// Scanner
+const scanned = parsePairingUri(text);
+const request = createPairRequest(scanned, myFingerprint, 'Phone'); // { name, mac1 }
+
+// Shower, with the fingerprint seen in the TLS handshake, never one the scanner claims
+const outcome = session.accept(observedScannerFingerprint, request);
+if (outcome.ok) verifyPairReply(scanned, myFingerprint, outcome.reply); // scanner checks mac2
+```
+
+The secret is 128 bits, valid five minutes, burned by three wrong MACs, and never sent. Pairing grants
+no right.
+
+## Device list
+
+```typescript
+const devices = new DeviceList();
+devices.add({ id, name, fingerprint, publicKey });  // rights: []
+devices.setRights(id, ['whatever the app means']);   // opaque strings
+devices.authorize(observedFingerprint);              // { ok } | { ok: false, reason: 'unknown' | 'revoked' }
+devices.revoke(id);                                  // keeps the entry
+writeFileSync(path, JSON.stringify(devices), { mode: 0o600 });
+```

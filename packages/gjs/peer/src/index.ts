@@ -15,3 +15,30 @@ export {
     signWithIdentity,
 } from './identity.js';
 export type { DeviceIdentity } from './identity.js';
+export { DeviceList } from './devices.js';
+export type { Authorization, Device, DeviceListFile, NewDevice } from './devices.js';
+export {
+    PAIRING_MAX_ATTEMPTS,
+    PAIRING_TTL_MS,
+    PAIRING_URI_SCHEME,
+    PAIRING_VERSION,
+    PairingError,
+    PairingSession,
+    createPairRequest,
+    formatPairingUri,
+    generatePairingSecret,
+    macEquals,
+    pairMac1,
+    pairMac2,
+    parsePairingUri,
+    verifyPairReply,
+} from './pairing.js';
+export type {
+    PairReply,
+    PairRequest,
+    PairingOutcome,
+    PairingPayload,
+    PairingRefusal,
+    PairingSessionOptions,
+    PairingState,
+} from './pairing.js';

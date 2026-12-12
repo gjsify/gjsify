@@ -67,6 +67,7 @@ gjsify-peer:1?app=<app id>&id=<device id>&fp=<cert fp hex>&s=<secret b64url>&n=<
 - Scanner sends `pair` with its name and `mac1 = HMAC-SHA256(s, "gjsify-peer pair 1" ‖ app ‖
   fp_shower ‖ fp_scanner)`; the shower checks it against the fingerprint it *observed*, answers
   with `mac2` over `"… pair 2"` and its name; the scanner checks `mac2`. Constant-time compare.
+  `mac2 = HMAC-SHA256(s, "gjsify-peer pair 2" ‖ app ‖ fp_shower ‖ fp_scanner ‖ shower name)`.
   A man in the middle would need the secret to forge either MAC, and a relayed handshake changes a
   fingerprint the MAC covers.
 - Both sides add the other to their **device list**. Pairing grants **no right**; the person sets
