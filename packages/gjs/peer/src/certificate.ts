@@ -95,3 +95,23 @@ export function certificateFingerprint(der: Uint8Array): string {
 export function normalizeFingerprint(fingerprint: string): string {
     return fingerprint.replaceAll(':', '').toLowerCase();
 }
+
+/** SubjectPublicKeyInfo prefix of an Ed25519 key: SEQUENCE { SEQUENCE { OID 1.3.101.112 }, BIT STRING }. */
+const ED25519_SPKI_PREFIX = [0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00];
+
+/** Raw Ed25519 public key of a certificate DER, or `undefined` when it carries another key type. */
+export function ed25519KeyOfCertificate(der: Uint8Array): Uint8Array | undefined {
+    const end = der.length - ED25519_SPKI_PREFIX.length - 32;
+    for (let i = 0; i <= end; i++) {
+        let match = true;
+        for (let j = 0; j < ED25519_SPKI_PREFIX.length; j++) {
+            if (der[i + j] !== ED25519_SPKI_PREFIX[j]) {
+                match = false;
+                break;
+            }
+        }
+        if (match)
+            return new Uint8Array(der.subarray(i + ED25519_SPKI_PREFIX.length, i + ED25519_SPKI_PREFIX.length + 32));
+    }
+    return undefined;
+}

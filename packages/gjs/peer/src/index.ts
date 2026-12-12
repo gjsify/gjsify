@@ -42,3 +42,9 @@ export type {
     PairingSessionOptions,
     PairingState,
 } from './pairing.js';
+export { Channel, RpcError, DEFAULT_DEAD_AFTER_MS, DEFAULT_HEARTBEAT_MS } from './channel.js';
+export type { ChannelOptions, Frame, RequestContext, RequestHandler } from './channel.js';
+export { PeerEndpoint, PeerError, channelPath } from './endpoint.js';
+export type { PeerEndpointOptions } from './endpoint.js';
+export { MAX_MESSAGE_BYTES } from './frames.js';
+export { ed25519KeyOfCertificate } from './certificate.js';
