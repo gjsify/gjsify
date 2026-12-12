@@ -245,15 +245,25 @@ export const DEFAULT_VERIFY_BUDGET_MS = 600_000;
  * 10 s per MiB past 32 MiB (that package: ~945 s). Only the PATIENT default grows —
  * an explicit short budget (the sweep's `--verify-timeout 5`) is a caller's decision.
  * An upload npm accepted but never recorded still ends in `not-published`.
+ *
+ * That rule alone was too short for the next large upload. v0.64.71, run
+ * 48960213134: `@gjsify/gtk-runtime-darwin-x64` PUT 50.8 MB, got a 202 at 11:33:31Z,
+ * and its 770 s window ended at 11:46:21Z; `time["0.64.71"]` says 11:46:50Z — a lag
+ * of ~800 s on a SMALLER payload than the 69.7 MB one that lagged ~620 s. Two points
+ * do not make the lag a function of size, so a large payload starts from a floor of
+ * 1200 s (~1.5x the largest lag measured on one) and still grows by 10 s per MiB:
+ * ~1370 s for that package, ~1550 s for the ARM64 bundle. The jobs that upload
+ * these packages carry a `timeout-minutes` that fits the longer window.
  */
 const LARGE_PAYLOAD_BYTES = 32 * 1024 * 1024;
+const LARGE_PAYLOAD_BUDGET_MS = 1_200_000;
 const EXTRA_BUDGET_PER_MIB_MS = 10_000;
 
 /** The read-back budget for a payload: `configuredMs`, longer if it is the default and the upload is large. */
 export function budgetForPayload(configuredMs: number, payloadBytes: number): number {
     if (configuredMs < DEFAULT_VERIFY_BUDGET_MS || payloadBytes <= LARGE_PAYLOAD_BYTES) return configuredMs;
     const extraMiB = (payloadBytes - LARGE_PAYLOAD_BYTES) / (1024 * 1024);
-    return configuredMs + Math.ceil(extraMiB) * EXTRA_BUDGET_PER_MIB_MS;
+    return Math.max(configuredMs, LARGE_PAYLOAD_BUDGET_MS) + Math.ceil(extraMiB) * EXTRA_BUDGET_PER_MIB_MS;
 }
 
 /**

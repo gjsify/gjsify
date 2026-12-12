@@ -676,6 +676,12 @@ export default async () => {
         await it('grows the default for the 69.7 MB ARM64 bundle past the 600 s that failed', () => {
             expect(budgetForPayload(DEFAULT_VERIFY_BUDGET_MS, 69_700_000)).toBeGreaterThan(620_000);
         });
+        await it('outlasts the ~800 s lag of the 50.8 MB macOS x64 bundle that 770 s missed', () => {
+            expect(budgetForPayload(DEFAULT_VERIFY_BUDGET_MS, 50_784_907)).toBeGreaterThan(800_000 * 1.5);
+        });
+        await it('grows a larger explicit budget past the large-payload floor', () => {
+            expect(budgetForPayload(1_800_000, 50_784_907)).toBe(1_800_000 + 17 * 10_000);
+        });
         await it('leaves an explicit short budget alone', () => {
             expect(budgetForPayload(5_000, 69_700_000)).toBe(5_000);
         });
