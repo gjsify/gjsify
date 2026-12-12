@@ -10,8 +10,9 @@
 # INTEL_CORE_PIN is the newest homebrew-core commit at which the whole GTK closure still had an
 # Intel bottle, downloadable: ea4f16ce44 (2026-08-25, pkgconf 3.0.6). Newer pkgconf commits list
 # Intel bottles in the formula that ghcr never received (3.0.7 has no x86_64 macOS manifest,
-# PR run 48896213894), so the pin sits on the last pkgconf whose bottle really exists. Old bottles stay downloadable from ghcr. Every workflow that
-# installs GTK for darwin-x64 calls this script, so addon and runtime bundle share one GTK.
+# PR run 48896213894), so the pin sits on the last pkgconf whose bottle really exists. Old
+# bottles stay downloadable from ghcr. Every workflow that installs GTK for darwin-x64 calls
+# this script, so addon and runtime bundle share one GTK.
 # Bump the pin only after checking that every formula of the closure still lists a sonoma/sequoia
 # bottle at the new commit.
 set -euo pipefail
