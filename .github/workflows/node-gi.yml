@@ -1090,6 +1090,9 @@ jobs:
       HOMEBREW_NO_AUTO_UPDATE: '1'
       HOMEBREW_NO_INSTALL_CLEANUP: '1'
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
       - name: Install GTK4 + GObject-Introspection (Homebrew)
         run: |
           # gtk4/libadwaita pull graphene/pango/gdk-pixbuf/cairo/glib transitively,
@@ -1098,25 +1101,12 @@ jobs:
           # gobject-introspection provides the GLib/GObject/Gio typelibs (Homebrew
           # builds them there to break the glib<->g-i circular dep) + g-ir tools.
           #
-          # Latest Homebrew, in step with release.yml: this addon and the runtime bundle
-          # must come from one GTK, and a frozen index here would drift from the release.
+          # Same GTK as release.yml per arch: this addon and the runtime bundle must come
+          # from one GTK. arm64 = latest Homebrew, Intel = the pinned homebrew-core that
+          # .github/scripts/brew-install-gtk.sh holds (Homebrew builds no new Intel bottles).
           formulae=(gtk4 libadwaita gobject-introspection cairo pango gdk-pixbuf graphene pkg-config adwaita-icon-theme)
-          # Only arm64 tracks latest Homebrew. Homebrew builds no darwin-x64 bottles for new
-          # formula versions, so `update`+`upgrade` there compiles the whole build closure from
-          # source (dartaotruntime, go, llvm, rust: >30 min). Intel keeps the image's index,
-          # whose formulae still have bottles. The bundle IS bottles: never a source build.
-          if [ "$(uname -m)" = arm64 ]; then
-            brew update
-            brew install --force-bottle "${formulae[@]}"
-            brew upgrade --force-bottle "${formulae[@]}"
-          else
-            brew install --force-bottle "${formulae[@]}"
-          fi
-          # --force-bottle still falls back to source when no bottle exists; fail loudly then. Only the
-          # bundle closure counts: the runner image ships source-built formulae of its own (bicep).
-          closure="$(brew deps --formula --union "${formulae[@]}"; printf "%s\n" "${formulae[@]}")"
-          src="$(brew list --formula --built-from-source | grep -Fx -f <(echo "$closure") || true)"
-          if [ -n "$src" ]; then echo "::error::built from source, the bundle must be bottles: $src"; exit 1; fi
+          # arm64 tracks latest Homebrew, Intel is frozen on a pinned homebrew-core (see the script).
+          bash .github/scripts/brew-install-gtk.sh "${formulae[@]}"
           brew list --versions gtk4 libadwaita glib pango
           BREW_PREFIX="$(brew --prefix)"
           # brew symlinks each keg's lib/ — incl. girepository-1.0/*.typelib and
@@ -1163,9 +1153,6 @@ jobs:
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-
-      - name: Checkout
-        uses: actions/checkout@v4
 
       - name: Verify runtimes
         run: |
@@ -1537,8 +1524,11 @@ jobs:
     steps:
       # Build-time closure SOURCE only — these libraries are collected + relocated
       # into a self-contained bundle, they are NOT what the conformance job runs on.
-      # Latest Homebrew, like release.yml's bundle job, so this conformance run sees the
-      # GTK a release would ship rather than the runner image's frozen index.
+      # Same GTK a release would ship, per arch (latest Homebrew on arm64, the pinned
+      # homebrew-core on Intel: .github/scripts/brew-install-gtk.sh), not the image's index.
+      - name: Checkout
+        uses: actions/checkout@v4
+
       - name: Install GTK4 + GObject-Introspection (Homebrew, build-time closure source)
         run: |
           # The runner image ships openssl@1.1 linked; openssl@3 (a gobject-introspection
@@ -1552,31 +1542,14 @@ jobs:
             rm -f "$p"
           fi
           formulae=(gtk4 libadwaita gobject-introspection cairo pango gdk-pixbuf graphene pkg-config)
-          # Only arm64 tracks latest Homebrew. Homebrew builds no darwin-x64 bottles for new
-          # formula versions, so `update`+`upgrade` there compiles the whole build closure from
-          # source (dartaotruntime, go, llvm, rust: >30 min). Intel keeps the image's index,
-          # whose formulae still have bottles. The bundle IS bottles: never a source build.
-          if [ "$(uname -m)" = arm64 ]; then
-            brew update
-            brew install --force-bottle "${formulae[@]}"
-            brew upgrade --force-bottle "${formulae[@]}"
-          else
-            brew install --force-bottle "${formulae[@]}"
-          fi
-          # --force-bottle still falls back to source when no bottle exists; fail loudly then. Only the
-          # bundle closure counts: the runner image ships source-built formulae of its own (bicep).
-          closure="$(brew deps --formula --union "${formulae[@]}"; printf "%s\n" "${formulae[@]}")"
-          src="$(brew list --formula --built-from-source | grep -Fx -f <(echo "$closure") || true)"
-          if [ -n "$src" ]; then echo "::error::built from source, the bundle must be bottles: $src"; exit 1; fi
+          # arm64 tracks latest Homebrew, Intel is frozen on a pinned homebrew-core (see the script).
+          bash .github/scripts/brew-install-gtk.sh "${formulae[@]}"
           brew list --versions gtk4 libadwaita glib pango
 
       - name: Use Node.js 24
         uses: actions/setup-node@v4
         with:
           node-version: '24'
-
-      - name: Checkout
-        uses: actions/checkout@v4
 
       # Consume the darwin-<arch> addon prebuild the `macos` job staged + uploaded.
       - name: Download node-gi addon prebuild (from the macos job)
@@ -1875,6 +1848,9 @@ jobs:
       # ships as its `tls-backend` data set, without which souphttpsrc resolves and then
       # fails on every https URL. A transitive dep is a fact about today's formula; this
       # is the one the builder asserts.
+      - name: Checkout
+        uses: actions/checkout@v4
+
       - name: Install GTK4 + Adwaita + GtkSource + icons + GObject-Introspection (build-time closure source)
         run: |
           # The runner image ships openssl@1.1 linked; openssl@3 (a gstreamer dep) then fails
@@ -1888,15 +1864,13 @@ jobs:
             echo "removing stale $p -> $(readlink "$p" || true)"
             rm -f "$p"
           fi
-          brew install gtk4 libadwaita gtksourceview5 adwaita-icon-theme gobject-introspection cairo pango gdk-pixbuf graphene pkg-config gstreamer glib-networking
+          formulae=(gtk4 libadwaita gtksourceview5 adwaita-icon-theme gobject-introspection cairo pango gdk-pixbuf graphene pkg-config gstreamer glib-networking)
+          bash .github/scripts/brew-install-gtk.sh "${formulae[@]}"
 
       - name: Use Node.js 24
         uses: actions/setup-node@v4
         with:
           node-version: '24'
-
-      - name: Checkout
-        uses: actions/checkout@v4
 
       - name: Download node-gi addon prebuild (from the macos job)
         uses: actions/download-artifact@v4
