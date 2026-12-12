@@ -97,6 +97,11 @@ any open channel. The app persists the list (one JSON file, `0600`); the package
 - **WebSocket over mutual TLS**, path `/gjsify-peer/1/<app id>`. The listener requests a client
   certificate; after the handshake both sides look the peer fingerprint up in the device list and
   close on a miss. Every node that can listen, listens; both sides may dial.
+- The WebSocket framing is **owned by `@gjsify/peer`** (`src/websocket.ts`, RFC 6455 text messages
+  plus ping/pong/close, over a `@gjsify/tls` socket): `@gjsify/ws` rides on libsoup, which can
+  neither serve TLS nor present a client certificate. Pairing uses two more frames on a connection
+  that is still unpaired: `{t:"pair", name, mac1}` and the answer `{t:"paired", name, mac2}` (or
+  `{t:"err", e}`); a dialler absent from the device list is admitted only while a pairing is open.
 - **Frames**, one JSON object per text message, at most 1 MiB:
   `{t:"req", id, m, p}` · `{t:"res", id, r}` · `{t:"err", id, e:{code, message}}` ·
   `{t:"evt", topic, d}` · `{t:"ping", n}` / `{t:"pong", n}`. Request ids multiplex any number of

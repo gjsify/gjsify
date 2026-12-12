@@ -58,3 +58,25 @@ devices.authorize(observedFingerprint);              // { ok } | { ok: false, re
 devices.revoke(id);                                  // keeps the entry
 writeFileSync(path, JSON.stringify(devices), { mode: 0o600 });
 ```
+
+## Channel
+
+```typescript
+const endpoint = new PeerEndpoint({ identity, app: 'org.example.app', name: 'Laptop', devices,
+    pairing: () => session,                       // an open PairingSession, if any
+    handler: async (method, params, { device }) => { /* the app checks rights */ } });
+const port = await endpoint.listen(0, '0.0.0.0');
+
+await endpoint.pair(parsePairingUri(scanned));    // scanner: dials, pins `fp`, proves the secret
+const channel = await endpoint.connect(host, port);
+await channel.request('method', params);          // multiplexed by id; rejects with RpcError
+channel.publish('topic', data);  channel.on('event', (topic, data) => {});
+```
+
+WebSocket path `/gjsify-peer/1/<app>` over mutual TLS. A dialler whose certificate fingerprint is
+not in the device list, or is revoked, is dropped before the first frame (unknown ones are admitted
+only while a pairing is open, and then may send nothing but `pair`). Frames are JSON text, at most
+1 MiB. A ping every 15 s; 45 s of silence closes the channel (`heartbeatMs`, `deadAfterMs`). One
+channel per device pair: when both dial, the connection dialled by the lower device id survives.
+Requests are not replayed. The package carries its own small RFC 6455 framing because
+`@gjsify/ws` (libsoup) can neither serve TLS nor present a client certificate.
