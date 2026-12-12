@@ -44,6 +44,39 @@ export default async () => {
             expect(renderMarkdown('**bold** and `code`')).toBe('<p><strong>bold</strong> and <code>code</code></p>');
         });
 
+        await it('renders a standalone image as a figure, captioned by its title', async () => {
+            expect(renderMarkdown('![A robot](robot.webp "Under the door")')).toBe(
+                '<figure><img src="robot.webp" alt="A robot" loading="lazy" title="Under the door"><figcaption>Under the door</figcaption></figure>',
+            );
+        });
+
+        await it('plays image syntax pointing at an audio file, in a captioned figure', async () => {
+            expect(renderMarkdown('![Lifted up](clips/41.mp3 "He wants down")')).toBe(
+                '<figure class="audio"><audio controls preload="none" src="clips/41.mp3" aria-label="Lifted up" title="He wants down"></audio><figcaption>He wants down</figcaption></figure>',
+            );
+            expect(renderMarkdown('![](41.OGG)')).toBe(
+                '<figure class="audio"><audio controls preload="none" src="41.OGG"></audio></figure>',
+            );
+        });
+
+        await it('tells audio by the path alone, ignoring a query or hash', async () => {
+            expect(renderMarkdown('![Clip](https://example.org/a.opus?v=2)')).toContain('<audio controls');
+            expect(renderMarkdown('![Clip](https://example.org/a.png?x=.mp3)')).toContain('<img src=');
+        });
+
+        await it('plays an audio file inline, without a figure', async () => {
+            expect(renderMarkdown('Listen: ![Clip](a.m4a) now')).toBe(
+                '<p>Listen: <audio controls preload="none" src="a.m4a" aria-label="Clip"></audio> now</p>',
+            );
+        });
+
+        await it('resolves and escapes an audio source like an image source', async () => {
+            const html = renderMarkdown('![Say "hi" <now>](a.wav "<b>")', { resolveUrl: (url) => `/blog/2026/${url}` });
+            expect(html).toBe(
+                '<figure class="audio"><audio controls preload="none" src="/blog/2026/a.wav" aria-label="Say &quot;hi&quot; &lt;now&gt;" title="&lt;b&gt;"></audio><figcaption>&lt;b&gt;</figcaption></figure>',
+            );
+        });
+
         await it('escapes HTML in the source, never renders it', async () => {
             expect(renderMarkdown('<script>alert(1)</script>')).toBe('<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>');
         });

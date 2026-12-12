@@ -1765,6 +1765,11 @@ app-support {
   border-radius: var(--radius);
 }
 
+.post-body audio {
+  display: block;
+  width: 100%;
+}
+
 .post-body pre {
   overflow-x: auto;
   padding: 1rem;
