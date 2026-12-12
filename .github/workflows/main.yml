@@ -3078,6 +3078,10 @@ jobs:
       STAGE_DIR: incoming/stage
       ARTIFACTS: artifacts
       STAGED_COUNT: ${{ needs.ship-stage.outputs.staged-count-darwin }}
+      # The demo is staged without a runtime on purpose (no gi namespaces, no
+      # interpreter): this job proves hdiutil and the handoff, not the closure.
+      # Without the waiver the pack phase refuses the stage (JumpLink/curlew#597).
+      GJSIFY_SHIP_ALLOW_MISSING_RUNTIME: '1'
     steps:
       # THERE IS DELIBERATELY NO `actions/checkout` IN THIS JOB EITHER, and the
       # argument is `ship-pack-linux`'s, one OS over: a pack phase standing in a

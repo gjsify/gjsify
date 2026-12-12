@@ -29,7 +29,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
+    ALLOW_MISSING_RUNTIME_ENV,
     appRuntimePaths,
+    assertRuntimeComplete,
     gtkRuntimePackageName,
     resolveNodeGiPackage,
     isGtkRuntimeTarget,
@@ -905,6 +907,92 @@ export default async () => {
                 expect(line).toContain('GJSIFY_GTK_RUNTIME');
             } finally {
                 rmSync(cwd, { recursive: true, force: true });
+            }
+        });
+    });
+
+    // The refusal that sits where an ARTIFACT is written (JumpLink/curlew#597): a stage may
+    // lack the runtime, an artifact that cannot start may not leave.
+    await describe('what keeps an artifact from starting', async () => {
+        await it('stageAppRuntime marks the four pieces blocking and leaves the Dock bridge a warning', async () => {
+            const cwd = scratch('blocking');
+            try {
+                const staged = stageAppRuntime({
+                    layout: LAYOUTS.darwin,
+                    identity: IDENTITY,
+                    target: 'darwin-arm64',
+                    cwd,
+                    env: {},
+                    interpreter: null,
+                    gtkFetchFailure: 'No version of @gjsify/gtk-runtime-darwin-arm64 satisfies 0.64.70',
+                });
+                expect(staged.blocking.some((line) => line.includes('no bundled interpreter'))).toBe(true);
+                const gtk = staged.blocking.find((line) => line.includes('no GTK closure')) ?? '';
+                expect(gtk).toContain('No version of @gjsify/gtk-runtime-darwin-arm64 satisfies 0.64.70');
+                expect(gtk).toContain('GJSIFY_GTK_RUNTIME');
+                // Every blocking line is also a `missing` line, so `--stage` keeps printing it.
+                for (const line of staged.blocking) expect(staged.missing.includes(line)).toBe(true);
+            } finally {
+                rmSync(cwd, { recursive: true, force: true });
+            }
+        });
+
+        await it('a closure that was found leaves nothing GTK-shaped blocking', async () => {
+            const cwd = scratch('blocking-found');
+            const pkg = scratch('blocking-found-pkg');
+            writeClosure(join(pkg, 'gtk'));
+            try {
+                const staged = stageAppRuntime({
+                    layout: LAYOUTS.darwin,
+                    identity: IDENTITY,
+                    target: 'darwin-arm64',
+                    cwd,
+                    env: {},
+                    interpreter: null,
+                    fetchedGtkRuntimeDir: pkg,
+                });
+                expect(staged.blocking.some((line) => line.includes('GTK closure'))).toBe(false);
+            } finally {
+                rmSync(cwd, { recursive: true, force: true });
+                rmSync(pkg, { recursive: true, force: true });
+            }
+        });
+
+        await it('assertRuntimeComplete refuses, naming the format, every gap and the way out', () => {
+            const gaps = [
+                'no GTK closure — fetching it failed: No version of @gjsify/gtk-runtime-darwin-arm64 satisfies 0.64.70 — point `GJSIFY_GTK_RUNTIME` at a bundle directory',
+                'no bundled interpreter — install `@gjsify/node-runtime-darwin-arm64`',
+            ];
+            let message = '';
+            try {
+                assertRuntimeComplete(gaps, 'macos-app-zip', {});
+            } catch (error) {
+                message = (error as Error).message;
+            }
+            expect(message).toContain('macos-app-zip');
+            for (const gap of gaps) expect(message).toContain(gap);
+            expect(message).toContain('GJSIFY_GTK_RUNTIME');
+            expect(message).toContain(ALLOW_MISSING_RUNTIME_ENV);
+        });
+
+        await it('assertRuntimeComplete is silent for a stage that is complete', () => {
+            expect(assertRuntimeComplete([], 'macos-app-zip', {})).toBe(undefined);
+        });
+
+        await it('the escape hatch waives the refusal into a warning that still names the gap', () => {
+            const gaps = ['no GTK closure — fetching it failed: offline'];
+            const warning = assertRuntimeComplete(gaps, 'macos-app-zip', { [ALLOW_MISSING_RUNTIME_ENV]: '1' });
+            expect(warning).toContain('no GTK closure');
+            expect(warning).toContain(ALLOW_MISSING_RUNTIME_ENV);
+            // Only an explicit 1 waives it: an empty or `0` value is not consent.
+            for (const value of ['', '0', 'false']) {
+                let refused = false;
+                try {
+                    assertRuntimeComplete(gaps, 'macos-app-zip', { [ALLOW_MISSING_RUNTIME_ENV]: value });
+                } catch {
+                    refused = true;
+                }
+                expect(refused).toBe(true);
             }
         });
     });

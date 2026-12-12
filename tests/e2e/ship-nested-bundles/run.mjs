@@ -32,6 +32,8 @@ import { CLI_ENTRY, NODE_BUNDLE, scaffold } from '../ship/fixture.mjs';
 import { signedMachO } from '../macho.mjs';
 
 process.env.GJSIFY_GTK_RUNTIME_FETCH = '0';
+// These suites pack containers around a small fixture on purpose; see assertRuntimeComplete.
+process.env.GJSIFY_SHIP_ALLOW_MISSING_RUNTIME = '1';
 
 const APP_NAME = 'Ship Demo';
 const HAS_CODESIGN = hasCommand('codesign');

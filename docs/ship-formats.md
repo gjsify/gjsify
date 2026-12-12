@@ -699,6 +699,17 @@ artifacts of a Linux build without GTK: they started only where Homebrew had GTK
 `GJSIFY_GTK_RUNTIME_FETCH=0` turns the fetch off for an offline build or a hermetic suite, and the
 "no GTK closure" line names that as the reason.
 
+**A stage may lack the runtime; an artifact may not leave without it.** `--stage` only warns about
+what the stage does not carry (the interpreter, the GTK closure, node-gi's JavaScript and addon),
+because a stage is a build intermediate. Packing refuses (`assertRuntimeComplete`, first thing in
+`packOne`), on the one-process path and on `--from-stage` alike — the gaps travel in the stage
+manifest as `runtimeGaps` (schema 7). All four are blocking: each is a hard `require`/`dlopen` at
+first launch. Only the Dock-reopen bridge stays a warning. Incident: JumpLink/curlew#597, a
+`.zip` and `.dmg` without GTK packed at exit 0 after the closure's fetch failed, and only the
+app-start smoke test on a clean Mac caught it. The way out is `GJSIFY_GTK_RUNTIME` / publishing the
+runtime; a suite that packs a runtime-less fixture on purpose sets `GJSIFY_SHIP_ALLOW_MISSING_RUNTIME=1`,
+which turns the refusal into a warning.
+
 The interpreter's FILENAME comes from `nodeRuntimeBinaryName(target)` on win32 — the same function
 that decided the source file's name — so `node.exe` stays `node.exe` across the copy. A stage that
 renamed it would be a launcher execing a file nothing wrote, and nothing else in the pipeline

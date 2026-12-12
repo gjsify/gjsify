@@ -72,6 +72,8 @@ import { signedMachO, TEXT_BODY_OFFSET } from '../macho.mjs';
 
 // Hermetic: never download a GTK closure for a target this suite does not install one for.
 process.env.GJSIFY_GTK_RUNTIME_FETCH = '0';
+// These suites pack containers around a small fixture on purpose; see assertRuntimeComplete.
+process.env.GJSIFY_SHIP_ALLOW_MISSING_RUNTIME = '1';
 
 const APP_NAME = 'Ship Demo';
 const BINARY = 'ship-demo';

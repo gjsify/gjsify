@@ -603,6 +603,53 @@ export interface StagedAppRuntime {
     found: string[];
     /** One line per piece that was not, naming the package to install. */
     missing: string[];
+    /**
+     * The subset of {@link missing} that keeps an ARTIFACT from starting: the interpreter, the
+     * GTK closure, node-gi's JavaScript and its addon. Each one is a hard `require`/`dlopen` at
+     * first launch, so the app dies with a loader error on a clean machine. The Dock-reopen
+     * bridge is not in here — without it the app starts and only loses reopen-on-click.
+     * `--stage` prints all of `missing`; packing refuses on these ({@link assertRuntimeComplete}).
+     */
+    blocking: string[];
+}
+
+/**
+ * The one escape hatch: `GJSIFY_SHIP_ALLOW_MISSING_RUNTIME=1` packs an artifact whose stage lacks
+ * part of the runtime, as a warning. For suites that pack a container on purpose with a small
+ * fixture — never a release (JumpLink/curlew#597: a `.zip` and `.dmg` without GTK went out at
+ * exit 0). Only the exact value `1` counts.
+ */
+export const ALLOW_MISSING_RUNTIME_ENV = 'GJSIFY_SHIP_ALLOW_MISSING_RUNTIME';
+
+/**
+ * Refuse to write an artifact from a stage that lacks what the app needs to start.
+ *
+ * A stage is a build intermediate and may be incomplete; an artifact may not leave that way, so
+ * this runs where the artifact is about to be written, on both the one-process path and
+ * `--from-stage` (which reads the gaps from the stage manifest). Returns a warning when the
+ * escape hatch waived the refusal, `undefined` when nothing is missing.
+ */
+export function assertRuntimeComplete(
+    gaps: readonly string[],
+    formatId: string,
+    env: Record<string, string | undefined> = process.env,
+): string | undefined {
+    if (gaps.length === 0) return undefined;
+    if (env[ALLOW_MISSING_RUNTIME_ENV] === '1') {
+        return (
+            `packing ${formatId} although the stage lacks part of its runtime (${ALLOW_MISSING_RUNTIME_ENV}=1): ` +
+            gaps.join('; ')
+        );
+    }
+    throw new Error(
+        `gjsify ship: refusing to pack ${formatId} — the stage lacks what the app needs to start, so the ` +
+            `artifact would die at first launch on a machine without it:\n` +
+            gaps.map((gap) => `  - ${gap}`).join('\n') +
+            '\nProvide the runtime and re-run the `--stage` phase: point `GJSIFY_GTK_RUNTIME` (and ' +
+            '`GJSIFY_NODE_RUNTIME`) at a local copy, or publish the missing `@gjsify/*-runtime-<target>` ' +
+            `package at this CLI's version. A deliberate runtime-less container (a test fixture) sets ` +
+            `${ALLOW_MISSING_RUNTIME_ENV}=1.`,
+    );
 }
 
 export interface StageAppRuntimeInput {
@@ -650,6 +697,13 @@ export function stageAppRuntime(input: StageAppRuntimeInput): StagedAppRuntime {
     const launcher: LauncherRuntime = {};
     const found: string[] = [];
     const missing: string[] = [];
+    // Each of these is a hard `require`/`dlopen` at first launch; the Dock bridge is the one gap
+    // an app starts without, so it goes to `missing` only.
+    const blocking: string[] = [];
+    const block = (line: string): void => {
+        missing.push(line);
+        blocking.push(line);
+    };
 
     if (input.interpreter !== null) {
         files.push({
@@ -668,7 +722,7 @@ export function stageAppRuntime(input: StageAppRuntimeInput): StagedAppRuntime {
         launcher.interpreter = paths.interpreterPath;
         found.push(`interpreter from ${input.interpreter.source}`);
     } else {
-        missing.push(
+        block(
             `no bundled interpreter — install \`@gjsify/node-runtime-${input.target}\` (or point ` +
                 '`GJSIFY_NODE_RUNTIME` at a `bin/` directory holding `node` and its `LICENSE`)',
         );
@@ -716,7 +770,7 @@ export function stageAppRuntime(input: StageAppRuntimeInput): StagedAppRuntime {
         // because it costs the reader the time to follow it first.
         const nativeSubdir = input.target.startsWith('win32-') ? 'bin' : 'lib';
         const why = input.gtkFetchFailure === undefined ? '' : ` — fetching it failed: ${input.gtkFetchFailure}`;
-        missing.push(
+        block(
             `no GTK closure${why} — point \`GJSIFY_GTK_RUNTIME\` at a bundle directory holding ` +
                 `\`${nativeSubdir}/\` and \`girepository-1.0/\`, or install \`${gtkRuntimePackageName(input.target)}\` ` +
                 'where the build can reach it',
@@ -739,7 +793,7 @@ export function stageAppRuntime(input: StageAppRuntimeInput): StagedAppRuntime {
         }
         found.push(`node-gi runtime (${js.files.length} file(s)) from ${js.source}`);
     } else {
-        missing.push(
+        block(
             `no node-gi JavaScript — install \`${NODE_GI_PACKAGE}\`; a \`--app node\` bundle keeps ` +
                 '`@gjsify/node-gi/*` external, so the staged bundle would `require` a package the artifact ' +
                 'does not carry',
@@ -752,13 +806,13 @@ export function stageAppRuntime(input: StageAppRuntimeInput): StagedAppRuntime {
         launcher.nodeGiAddon = paths.addonPath;
         found.push(`node-gi addon from ${addon.source}`);
     } else {
-        missing.push(
+        block(
             `no node-gi addon — install \`${NODE_GI_PACKAGE}\`, whose \`prebuilds/${input.target}/` +
                 `${NODE_GI_ADDON_FILENAME}\` is the binary built against that closure`,
         );
     }
 
-    return { files, launcher, found, missing };
+    return { files, launcher, found, missing, blocking };
 }
 
 function nativeSubdirOf(target: GtkRuntimeTarget): string {

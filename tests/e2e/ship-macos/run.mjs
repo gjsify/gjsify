@@ -82,6 +82,8 @@ import {
 
 // Hermetic: never download a GTK closure for a target this suite does not install one for.
 process.env.GJSIFY_GTK_RUNTIME_FETCH = '0';
+// These suites pack containers around a small fixture on purpose; see assertRuntimeComplete.
+process.env.GJSIFY_SHIP_ALLOW_MISSING_RUNTIME = '1';
 
 /** The display name the shared scaffold declares — and therefore the bundle's own directory. */
 const APP_NAME = 'Ship Demo';
@@ -358,6 +360,34 @@ describe('CLI ship macOS bundle E2E', { timeout: 10 * 60 * 1000 }, () => {
         const names = execFileSync('unzip', ['-Z1', zip], { encoding: 'utf-8' }).trim().split('\n');
         assert.ok(names.length > 0);
         for (const name of names) assert.ok(name.startsWith(`${APP_NAME}.app/`), `${name} escapes the bundle`);
+    });
+
+    // ── a stage without its runtime never becomes an artifact ─────────────
+
+    it('RED: refuses to pack without the GTK closure, directly and from a stage (curlew#597)', () => {
+        // This suite waives the refusal for its small fixture; here it is NOT waived.
+        const strict = { ...process.env };
+        delete strict.GJSIFY_SHIP_ALLOW_MISSING_RUNTIME;
+        const dir = scaffoldNodeApp(join(tmpDir, 'no-runtime'));
+
+        const direct = shipExpectingFailure(['ship', 'darwin', '--skip-build', '--arch', ARCH], dir, strict);
+        assert.match(direct, /refusing to pack/);
+        assert.match(direct, /no GTK closure/);
+        assert.match(direct, /GJSIFY_GTK_RUNTIME/);
+        assert.ok(!existsSync(join(dir, 'ship', 'out', ZIP_NAME)), 'a zip without GTK was written');
+
+        // Staging alone still warns and succeeds; the refusal is at the artifact.
+        runCliSync(CLI_ENTRY, ['ship', 'darwin', '--skip-build', '--arch', ARCH, '--stage', '--out', 'strict-stage'], {
+            cwd: dir,
+            env: strict,
+        });
+        const fromStage = shipExpectingFailure(
+            ['ship', '--from-stage', join(dir, 'strict-stage', 'stage'), '--expect-target', `darwin-${ARCH}`],
+            dir,
+            strict,
+        );
+        assert.match(fromStage, /refusing to pack/);
+        assert.match(fromStage, /no GTK closure/);
     });
 
     // ── determinism ───────────────────────────────────────────────────────
