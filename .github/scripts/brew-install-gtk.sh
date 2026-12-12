@@ -45,4 +45,13 @@ fi
 # bundle closure counts: the runner image ships source-built formulae of its own (bicep).
 closure="$(brew deps --formula --union "${formulae[@]}"; printf "%s\n" "${formulae[@]}")"
 src="$(brew list --formula --built-from-source | grep -Fx -f <(echo "$closure") || true)"
+if [ -n "$src" ] && [ "$(uname -m)" != arm64 ]; then
+  # The image's index has no Intel bottles, so the image itself built some closure formulae from
+  # source (pcre2 10.48, PR run 48905010015) and the pinned older version never replaced them.
+  # Reinstall those from the pinned tap's bottles; a real source build still fails below.
+  echo "replacing source-built image formulae with pinned bottles: $src"
+  # shellcheck disable=SC2086
+  brew reinstall --force-bottle $src
+  src="$(brew list --formula --built-from-source | grep -Fx -f <(echo "$closure") || true)"
+fi
 if [ -n "$src" ]; then echo "::error::built from source, the bundle must be bottles: $src"; exit 1; fi
