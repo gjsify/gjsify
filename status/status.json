@@ -425,6 +425,12 @@
       "status": "full",
       "note": "performance (now, timeOrigin, mark/measure, getEntries/ByName/ByType, clearMarks/clearMeasures, toJSON), monitorEventLoopDelay, PerformanceObserver, eventLoopUtilization, timerify."
     },
+    "@gjsify/peer": {
+      "status": "partial",
+      "note": "Connect one person's devices (ADR 0156), headless: pinned Ed25519/X25519 identity with a self-signed X.509 certificate, device id and certificate fingerprint, key file written 0600.",
+      "working": "Identity, certificate builder and key file; accepted by `X509Certificate`, `Gio.TlsCertificate` and a mutual-TLS handshake through `@gjsify/tls`.",
+      "missing": "Pairing, device list, the framed channel over mutual TLS, discovery beacon and path race (ADR 0156 steps 2-5)."
+    },
     "@gjsify/process": {
       "status": "full",
       "note": "EventEmitter-based, env (CRUD, enumerate, coerce; dotenv-validated Proxy traps), cwd/chdir, platform, arch, pid/ppid, version/versions, argv, hrtime/hrtime.bigint (named import preserves `.bigint`), memoryUsage, nextTick (batched GLib-idle delivery keeps GTK input responsive), exit/kill, config, execArgv, cpuUsage, signal handler registration, stdout/stderr write methods, emitWarning; stdin/stdout/stderr as ProcessReadStream/ProcessWriteStream (isTTY, setRawMode, columns/rows via `@gjsify/terminal-native` or env/GLib fallback); SIGWINCH \u2192 stdout/stderr 'resize'. Child end of `fork`: with `NODE_CHANNEL_FD` set at start-up, `process.send`/`connected`/`disconnect`/`channel` and the `'message'`/`'disconnect'` events, over the shared `@gjsify/ipc-channel/node-channel` end (`'json'` only; held by a `'message'` or `'disconnect'` listener, as on Node)."

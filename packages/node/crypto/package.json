@@ -10,6 +10,10 @@
             "types": "./lib/types/index.d.ts",
             "default": "./lib/esm/index.js"
         },
+        "./asn1": {
+            "types": "./lib/types/asn1.d.ts",
+            "default": "./lib/esm/asn1.js"
+        },
         "./nativescript": {
             "types": "./lib/types/nativescript.d.ts",
             "default": "./lib/esm/nativescript.js"

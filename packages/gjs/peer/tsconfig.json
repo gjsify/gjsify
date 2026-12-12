@@ -1,0 +1,26 @@
+{
+    "compilerOptions": {
+        "outDir": "lib",
+        "declarationDir": "lib/types",
+        "rootDir": "src",
+        "target": "ESNext",
+        "module": "ESNext",
+        "moduleResolution": "bundler",
+        "declaration": true,
+        "emitDeclarationOnly": true,
+        "composite": true,
+        "skipLibCheck": true,
+        "noUnusedLocals": true,
+        "noUnusedParameters": true,
+        "types": [
+            "node"
+        ],
+        "strict": true
+    },
+    "include": [
+        "src"
+    ],
+    "exclude": [
+        "src/test.mts"
+    ]
+}

@@ -43,7 +43,8 @@ native-through-the-polyfills (it only imports `node:*` and `@gjsify/*`), `browse
   variable. An app may keep the file's content in `@gjsify/secret-store` instead (ADR 0152).
 - The certificate is **X.509 v3, Ed25519, self-signed**, subject `CN=<device id>`, valid 100 years
   (expiry is meaningless for a pinned key; rotation is re-pairing). `@gjsify/peer` builds it with
-  the DER encoder in `@gjsify/crypto` — a missing *certificate builder* is the one gap this
+  the DER encoder in `@gjsify/crypto` (exported as `@gjsify/crypto/asn1`, extended with SET, BOOLEAN,
+  UTF8String, dotted OID, Time and explicit context tags) — a missing *certificate builder* is the one gap this
   package closes itself, as an internal module, since `node:crypto` has no public API for it.
 - **Fingerprint** = SHA-256 over the certificate DER (`X509Certificate.fingerprint256`). The
   **device id** = the first 16 bytes of SHA-256 over the raw Ed25519 public key, base32, lower

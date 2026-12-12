@@ -8,7 +8,7 @@ import { Buffer } from 'node:buffer';
 /**
  * Strip PEM armor (header/footer lines), base64-decode the body to DER bytes.
  */
-function pemToDer(pem: string): { type: string; der: Uint8Array } {
+export function pemToDer(pem: string): { type: string; der: Uint8Array } {
     const lines = pem.trim().split(/\r?\n/);
 
     // Find header line
@@ -45,6 +45,11 @@ const ASN1_OCTET_STRING = 0x04;
 const ASN1_NULL = 0x05;
 const ASN1_OID = 0x06;
 const ASN1_SEQUENCE = 0x30;
+const ASN1_SET = 0x31;
+const ASN1_BOOLEAN = 0x01;
+const ASN1_UTF8_STRING = 0x0c;
+const ASN1_UTC_TIME = 0x17;
+const ASN1_GENERALIZED_TIME = 0x18;
 
 interface DerValue {
     tag: number;
@@ -336,7 +341,7 @@ function encodeLength(length: number): Uint8Array {
 /**
  * Encode a TLV (tag-length-value).
  */
-function encodeTlv(tag: number, data: Uint8Array): Uint8Array {
+export function encodeTlv(tag: number, data: Uint8Array): Uint8Array {
     const len = encodeLength(data.length);
     const result = new Uint8Array(1 + len.length + data.length);
     result[0] = tag;
@@ -369,21 +374,25 @@ export function bigintToAsn1Integer(value: bigint): Uint8Array {
  * Encode an ASN.1 SEQUENCE from its children.
  */
 export function encodeSequence(children: Uint8Array[]): Uint8Array {
+    return encodeTlv(ASN1_SEQUENCE, concat(children));
+}
+
+function concat(parts: Uint8Array[]): Uint8Array {
     let totalLen = 0;
-    for (const child of children) totalLen += child.length;
+    for (const part of parts) totalLen += part.length;
     const data = new Uint8Array(totalLen);
     let offset = 0;
-    for (const child of children) {
-        data.set(child, offset);
-        offset += child.length;
+    for (const part of parts) {
+        data.set(part, offset);
+        offset += part.length;
     }
-    return encodeTlv(ASN1_SEQUENCE, data);
+    return data;
 }
 
 /**
  * Encode an ASN.1 BIT STRING (with 0 unused bits).
  */
-function encodeBitString(data: Uint8Array): Uint8Array {
+export function encodeBitString(data: Uint8Array): Uint8Array {
     const inner = new Uint8Array(1 + data.length);
     inner[0] = 0; // 0 unused bits
     inner.set(data, 1);
@@ -393,22 +402,75 @@ function encodeBitString(data: Uint8Array): Uint8Array {
 /**
  * Encode an ASN.1 OCTET STRING.
  */
-function encodeOctetString(data: Uint8Array): Uint8Array {
+export function encodeOctetString(data: Uint8Array): Uint8Array {
     return encodeTlv(ASN1_OCTET_STRING, data);
 }
 
 /**
  * Encode an ASN.1 OID.
  */
-function encodeOid(oidBytes: Uint8Array): Uint8Array {
+export function encodeOid(oidBytes: Uint8Array): Uint8Array {
     return encodeTlv(ASN1_OID, oidBytes);
 }
 
 /**
  * Encode ASN.1 NULL.
  */
-function encodeNull(): Uint8Array {
+export function encodeNull(): Uint8Array {
     return new Uint8Array([ASN1_NULL, 0]);
+}
+
+/** Encode an ASN.1 SET OF from its (already DER-sorted) children. */
+export function encodeSet(children: Uint8Array[]): Uint8Array {
+    return encodeTlv(ASN1_SET, concat(children));
+}
+
+/** Encode an ASN.1 BOOLEAN. */
+export function encodeBoolean(value: boolean): Uint8Array {
+    return encodeTlv(ASN1_BOOLEAN, new Uint8Array([value ? 0xff : 0x00]));
+}
+
+/** Encode an ASN.1 UTF8String. */
+export function encodeUtf8String(value: string): Uint8Array {
+    return encodeTlv(ASN1_UTF8_STRING, new TextEncoder().encode(value));
+}
+
+/** Encode a dotted OID string (`"1.3.101.112"`) as an ASN.1 OBJECT IDENTIFIER. */
+export function encodeOidString(dotted: string): Uint8Array {
+    const arcs = dotted.split('.').map(Number);
+    if (arcs.length < 2 || arcs.some((a) => !Number.isSafeInteger(a) || a < 0)) {
+        throw new Error(`Invalid OID: ${dotted}`);
+    }
+    const bytes: number[] = [arcs[0] * 40 + arcs[1]];
+    for (const arc of arcs.slice(2)) {
+        const chunk = [arc & 0x7f];
+        for (let v = Math.floor(arc / 128); v > 0; v = Math.floor(v / 128)) chunk.unshift((v & 0x7f) | 0x80);
+        bytes.push(...chunk);
+    }
+    return encodeOid(new Uint8Array(bytes));
+}
+
+/**
+ * Encode a Date as RFC 5280 `Time`: UTCTime up to 2049, GeneralizedTime from 2050.
+ */
+export function encodeTime(date: Date): Uint8Array {
+    const pad = (n: number, w = 2) => String(n).padStart(w, '0');
+    const year = date.getUTCFullYear();
+    const rest =
+        pad(date.getUTCMonth() + 1) +
+        pad(date.getUTCDate()) +
+        pad(date.getUTCHours()) +
+        pad(date.getUTCMinutes()) +
+        pad(date.getUTCSeconds()) +
+        'Z';
+    const general = year >= 2050;
+    const text = (general ? pad(year, 4) : pad(year % 100)) + rest;
+    return encodeTlv(general ? ASN1_GENERALIZED_TIME : ASN1_UTC_TIME, new TextEncoder().encode(text));
+}
+
+/** Wrap `content` in a constructed, context-specific `[tag]` (EXPLICIT tagging). */
+export function encodeContextExplicit(tag: number, content: Uint8Array): Uint8Array {
+    return encodeTlv(0xa0 | tag, content);
 }
 
 /**
