@@ -8,14 +8,15 @@
 # bottles only, so `--force-bottle` fell back to source and hit the 30 min timeout.
 #
 # INTEL_CORE_PIN is the newest homebrew-core commit at which the whole GTK closure still had an
-# Intel bottle: the parent of 8f730a43cb (2026-09-05), where pkgconf lost its last one. It yields
-# gtk4 4.22.4 and libadwaita 1.9.3. Old bottles stay downloadable from ghcr. Every workflow that
+# Intel bottle, downloadable: ea4f16ce44 (2026-08-25, pkgconf 3.0.6). Newer pkgconf commits list
+# Intel bottles in the formula that ghcr never received (3.0.7 has no x86_64 macOS manifest,
+# PR run 48896213894), so the pin sits on the last pkgconf whose bottle really exists. Old bottles stay downloadable from ghcr. Every workflow that
 # installs GTK for darwin-x64 calls this script, so addon and runtime bundle share one GTK.
 # Bump the pin only after checking that every formula of the closure still lists a sonoma/sequoia
 # bottle at the new commit.
 set -euo pipefail
 
-INTEL_CORE_PIN=3c64c6d10933758e4dc10d2b06a62c15b822b6de
+INTEL_CORE_PIN=ea4f16ce44a0c4e6c62ab24cee53f71d55a52ff1
 
 formulae=("$@")
 [ "${#formulae[@]}" -gt 0 ] || { echo "usage: $0 <formula>..." >&2; exit 2; }
@@ -37,10 +38,6 @@ else
   git checkout -q -f "$INTEL_CORE_PIN"
   cd - >/dev/null
   echo "homebrew-core pinned at $(git -C "$core" rev-parse --short HEAD)"
-  # pkgconf 3.0.7's formula lists Intel bottles, but ghcr has no x86_64 macOS manifest for it
-  # (measured, PR run 48896213894: "Unexpected bottle contents"). The image's own pkgconf is a
-  # working bottle and the closure only needs *a* pkg-config, so hold it where it is.
-  if brew list --formula pkgconf >/dev/null 2>&1; then brew pin pkgconf; fi
   brew install --force-bottle "${formulae[@]}"
 fi
 
