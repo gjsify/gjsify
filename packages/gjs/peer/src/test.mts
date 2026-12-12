@@ -7,5 +7,23 @@ import pairingSuite from './pairing.spec.js';
 import devicesSuite from './devices.spec.js';
 import framesSuite from './frames.spec.js';
 import channelSuite from './channel.spec.js';
+import beaconSuite from './beacon.spec.js';
+import beaconProcessSuite, { CHILD_ENV } from './beacon.gjs.spec.js';
+import { beaconChild } from './beacon-child.js';
 
-run({ identitySuite, tlsSuite, gnutlsSuite, pairingSuite, devicesSuite, framesSuite, channelSuite });
+const child = process.env[CHILD_ENV];
+if (child) {
+    await beaconChild(child);
+} else {
+    run({
+        identitySuite,
+        tlsSuite,
+        gnutlsSuite,
+        pairingSuite,
+        devicesSuite,
+        framesSuite,
+        channelSuite,
+        beaconSuite,
+        beaconProcessSuite,
+    });
+}

@@ -40,6 +40,7 @@
     "dependencies": {
         "@gjsify/buffer": "workspace:^",
         "@gjsify/crypto": "workspace:^",
+        "@gjsify/dgram": "workspace:^",
         "@gjsify/events": "workspace:^",
         "@gjsify/fs": "workspace:^",
         "@gjsify/net": "workspace:^",

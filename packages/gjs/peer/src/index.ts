@@ -48,3 +48,17 @@ export { PeerEndpoint, PeerError, channelPath } from './endpoint.js';
 export type { PeerEndpointOptions } from './endpoint.js';
 export { MAX_MESSAGE_BYTES } from './frames.js';
 export { ed25519KeyOfCertificate } from './certificate.js';
+export {
+    BEACON_INTERVAL_MS,
+    BEACON_PORT,
+    BEACON_WINDOW_MS,
+    BeaconService,
+    IPV6_ALL_NODES,
+    NonceCache,
+    allNodesTargets,
+    broadcastTargets,
+    encodeBeacon,
+    verifyBeacon,
+} from './beacon.js';
+export type { BeaconOptions, VerifiedBeacon } from './beacon.js';
+export { CandidateBook, SIGHTING_TTL_MS } from './candidates.js';
