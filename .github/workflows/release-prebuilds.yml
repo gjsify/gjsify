@@ -131,7 +131,9 @@ jobs:
     # re-upload dispatch (skip_publish=true) this whole job is skipped.
     if: ${{ inputs.all == 'true' || inputs.gtk_darwin == 'true' }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    # The bundle is ~50 MB, so `gjsify publish` reads back for up to ~23 min after
+    # the PUT (see `budgetForPayload`), and the PUT comes ~7 min into the job.
+    timeout-minutes: 45
     strategy:
       # NOT fail-fast: one arch's leg here must not CANCEL the other arch's publish. A
       # failed leg leaves that ONE package at the previous version, which is recoverable
@@ -2042,7 +2044,8 @@ jobs:
     # opts INTO publishing; never in verify_only (audit) mode.
     if: ${{ inputs.all == 'true' || inputs.node_runtime == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # A ~40 MB tarball: the read-back after the PUT may take ~23 min (`budgetForPayload`).
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
