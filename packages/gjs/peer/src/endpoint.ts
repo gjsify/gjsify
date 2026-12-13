@@ -12,6 +12,15 @@ import type { DeviceIdentity } from './identity.js';
 import { createPairRequest, verifyPairReply } from './pairing.js';
 import type { PairingPayload, PairingSession } from './pairing.js';
 import { WsConnection } from './websocket.js';
+import { DEFAULT_STAGGER_MS, orderCandidates, raceCandidates, splitAddress } from './race.js';
+import type { PathResult } from './race.js';
+
+interface Handshake {
+    conn: WsConnection;
+    device: Device;
+    fingerprint: string;
+    address: string;
+}
 
 const PAIR_TIMEOUT_MS = 10_000;
 const CLOSE_POLICY = 1008;
@@ -113,6 +122,37 @@ export class PeerEndpoint extends EventEmitter {
 
     /** Dial a paired device. Rejects when its certificate is not in the device list (or is revoked). */
     async connect(host: string, port: number, expectedDeviceId?: string): Promise<Channel> {
+        return this.#commit(await this.#handshake(host, port, expectedDeviceId));
+    }
+
+    /**
+     * Reach one paired device through several candidate addresses (`host:port`): RFC 8305 order
+     * (first = last good, then IPv6/IPv4 alternating), one attempt every `staggerMs` (250) or at
+     * once when the previous one failed. The first to finish TLS and the device-list check wins;
+     * the others are closed. `paths` carries the handshake time of every attempt that finished.
+     */
+    async connectDevice(
+        deviceId: string,
+        candidates: string[],
+        staggerMs = DEFAULT_STAGGER_MS,
+    ): Promise<{ channel: Channel; address: string; paths: PathResult[] }> {
+        const paths: PathResult[] = [];
+        const { winner, candidate } = await raceCandidates(
+            orderCandidates(candidates),
+            async (address) => {
+                const started = Date.now();
+                const { host, port } = splitAddress(address);
+                const attempt = await this.#handshake(host, port, deviceId);
+                paths.push({ address, ms: Date.now() - started });
+                return attempt;
+            },
+            (attempt) => attempt.conn.terminate(),
+            staggerMs,
+        );
+        return { channel: this.#commit(winner), address: candidate, paths };
+    }
+
+    async #handshake(host: string, port: number, expectedDeviceId?: string): Promise<Handshake> {
         const socket = this.#dial(host, port);
         const cert = peerCertificate(await this.#secure(socket));
         if (!cert) throw this.#drop(socket, new PeerError('no-certificate', 'peer presented no certificate'));
@@ -126,9 +166,13 @@ export class PeerEndpoint extends EventEmitter {
             throw this.#drop(socket, new PeerError('fingerprint-mismatch', 'peer is not the device asked for'));
         }
         const conn = await WsConnection.connect(socket, `${host}:${port}`, channelPath(this.#options.app));
-        const channel = this.#open(conn, auth.device, true, cert.fingerprint);
-        this.#options.devices.touch(auth.device.id, Date.now(), `${host}:${port}`);
-        return this.#channels.get(auth.device.id) ?? channel;
+        return { conn, device: auth.device, fingerprint: cert.fingerprint, address: `${host}:${port}` };
+    }
+
+    #commit(h: Handshake): Channel {
+        const channel = this.#open(h.conn, h.device, true, h.fingerprint);
+        this.#options.devices.touch(h.device.id, Date.now(), h.address);
+        return this.#channels.get(h.device.id) ?? channel;
     }
 
     /**

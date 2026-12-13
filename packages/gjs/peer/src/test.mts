@@ -9,6 +9,7 @@ import framesSuite from './frames.spec.js';
 import channelSuite from './channel.spec.js';
 import beaconSuite from './beacon.spec.js';
 import beaconProcessSuite, { CHILD_ENV } from './beacon.gjs.spec.js';
+import raceSuite from './race.spec.js';
 import { beaconChild } from './beacon-child.js';
 
 const child = process.env[CHILD_ENV];
@@ -25,5 +26,6 @@ if (child) {
         channelSuite,
         beaconSuite,
         beaconProcessSuite,
+        raceSuite,
     });
 }
