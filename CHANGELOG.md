@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.64.72](https://github.com/gjsify/gjsify/compare/v0.64.71...v0.64.72) (2026-12-13)
+
+### Features
+
+* **peer:** add device identity and certificate ([#2832](https://github.com/gjsify/gjsify/issues/2832)) ([fecf7cb](https://github.com/gjsify/gjsify/commit/fecf7cbdf87ca47b030ddede001e15ab908e0d73))
+* **peer:** add mutual-TLS channel ([#2837](https://github.com/gjsify/gjsify/issues/2837)) ([2983128](https://github.com/gjsify/gjsify/commit/2983128bb2ec6ae3eae5f3c3eeb3bdd6f1d13c8a))
+* **peer:** add pairing and device list ([#2836](https://github.com/gjsify/gjsify/issues/2836)) ([54ea12b](https://github.com/gjsify/gjsify/commit/54ea12bf7fcfa076cdec24c9093b30ffcfae7ab2))
+* **peer:** add path race and reconnect ([#2841](https://github.com/gjsify/gjsify/issues/2841)) ([80d0a29](https://github.com/gjsify/gjsify/commit/80d0a299c44b36713c20cacd1ce7340f8bc39f3b))
+* **peer:** add signed UDP beacon ([#2839](https://github.com/gjsify/gjsify/issues/2839)) ([1919006](https://github.com/gjsify/gjsify/commit/191900670042697ba5d4eb8d85db267882f33597)), closes [#2838](https://github.com/gjsify/gjsify/issues/2838)
+
+### Bug Fixes
+
+* **publish:** wait longer for large tarballs ([#2835](https://github.com/gjsify/gjsify/issues/2835)) ([a0a5a07](https://github.com/gjsify/gjsify/commit/a0a5a0788e96f7400d681ed477c462655d0cf3b1))
+
+### Documentation
+
+* **adr:** add 0156 @gjsify/peer ([#2828](https://github.com/gjsify/gjsify/issues/2828)) ([b709188](https://github.com/gjsify/gjsify/commit/b70918888c01cdb58cbb9c946520246372cc61be))
+
+### Continuous Integration
+
+* **release:** publish dedicated packages to next ([#2826](https://github.com/gjsify/gjsify/issues/2826)) ([b46616e](https://github.com/gjsify/gjsify/commit/b46616e0a92c7adf3ba8c04ab08a74a1e4bc6f1b))
+
+### Maintenance
+
+* **status:** @gjsify/peer is on npm ([#2840](https://github.com/gjsify/gjsify/issues/2840)) ([08fa460](https://github.com/gjsify/gjsify/commit/08fa460d59e73bc8a8c9e97155f20c99ca70b016))
+
 ## [0.64.71](https://github.com/gjsify/gjsify/compare/v0.64.70...v0.64.71) (2026-12-12)
 
 ### Features
