@@ -130,6 +130,13 @@ an RTT per path. On `Gio.NetworkMonitor::network-changed` (or the Node equivalen
 heartbeat) the race runs again; a faster path replaces the current one without losing in-flight
 requests only if the app retries them — requests are not replayed by the package.
 
+Implemented as `PeerEndpoint.connectDevice` (race: first candidate stays first, the rest alternate
+IPv6/IPv4; a failed attempt starts the next at once) and `PeerLink` (one channel per device: on
+close, dead heartbeat or `network-changed` it races again, backoff 1 s doubling to 60 s with up to
+25 % jitter). Deviation: the RTT kept per path is the handshake time of each attempt that finished,
+plus the channel's ping RTT afterwards; a faster path does not replace a healthy channel, a network
+change drops it and races again.
+
 ### 7. Internet, later
 
 A WebRTC DataChannel (`@gjsify/webrtc`) with STUN and an optional own TURN server is the last

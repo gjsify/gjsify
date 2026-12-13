@@ -62,3 +62,8 @@ export {
 } from './beacon.js';
 export type { BeaconOptions, VerifiedBeacon } from './beacon.js';
 export { CandidateBook, SIGHTING_TTL_MS } from './candidates.js';
+export { DEFAULT_STAGGER_MS, orderCandidates, raceCandidates, splitAddress } from './race.js';
+export type { PathResult } from './race.js';
+export { PeerLink } from './link.js';
+export type { PeerLinkOptions } from './link.js';
+export { watchNetwork } from './network.js';

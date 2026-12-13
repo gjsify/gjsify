@@ -96,3 +96,12 @@ The beacon is `{ v, port, ts, nonce, sig }` with an Ed25519 signature over those
 id. It carries no device id: only a device that already paired can tell who sent it. Beacons older
 than 30 s, repeated nonces, unknown and revoked senders are ignored and never answered. Call
 `beacon.announce()` on a network change.
+
+## Path race and reconnect
+
+```typescript
+const link = new PeerLink(endpoint, deviceId, { candidates: () => book.candidates(deviceId) });
+link.on('channel', (channel, address, paths) => {});   // paths: handshake ms per attempt
+link.on('retry', (delayMs, error) => {});
+await link.start();    // races at 250 ms stagger; re-races on close or Gio network-changed
+```
