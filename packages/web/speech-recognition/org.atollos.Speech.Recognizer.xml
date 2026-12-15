@@ -4,13 +4,13 @@
 <!--
  SPDX-License-Identifier: Apache-2.0
 
- Copied unchanged below this note from atoll-os/atoll (atoll/speech/org.atoll.Speech.Recognizer.xml).
+ Copied unchanged below this note from atoll-os/atoll (atoll/speech/org.atollos.Speech.Recognizer.xml).
  The interface is owned there; change it there first.
 -->
 
 <node>
   <!--
-    org.atoll.Speech.Recognizer:
+    org.atollos.Speech.Recognizer:
     @short_description: A common interface for speech-to-text providers.
 
     The counterpart of org.freedesktop.Speech.Provider (libspiel's interface for
@@ -20,14 +20,14 @@
     is ever broadcast on the bus.
 
     For discoverability, the service's well-known name **must** end with
-    `Speech.Recognizer`, for example `org.atoll.Speech.Recognizer`. The object
+    `Speech.Recognizer`, for example `org.atollos.Speech.Recognizer`. The object
     path is `/` followed by the name with dots as slashes, as with Spiel's
-    providers: `/org/atoll/Speech/Recognizer`.
+    providers: `/org/atollos/Speech/Recognizer`.
 
     Recognition is on the device. A provider never sends audio or text to a
     network service.
   -->
-  <interface name="org.atoll.Speech.Recognizer">
+  <interface name="org.atollos.Speech.Recognizer">
   <!--
     Recognize:
     @audio_fd: File descriptor to read audio from: raw PCM, signed 16-bit

@@ -15,7 +15,7 @@ against cloud services, and that stays true. It also rules out something it did 
 recognizer that another process on the same machine already runs, with models the user
 installed once for every app.
 
-`org.atoll.Speech.Recognizer` (from [atoll-os/atoll](https://github.com/atoll-os/atoll)) is such an
+`org.atollos.Speech.Recognizer` (from [atoll-os/atoll](https://github.com/atoll-os/atoll)) is such an
 interface. It is the recognition counterpart of libspiel's `org.freedesktop.Speech.Provider`: a
 provider is a session-bus service, one `Recognize` call is one recognition, and audio and results
 travel over file descriptors the caller passes, so nothing the user says is broadcast on the bus.

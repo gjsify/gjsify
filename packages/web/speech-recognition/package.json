@@ -1,7 +1,7 @@
 {
     "name": "@gjsify/speech-recognition",
     "version": "0.64.72",
-    "description": "Web Speech recognition API (SpeechRecognition and its event and result classes) for GJS, running fully on the device: a speech-recognition provider on the session bus (org.atoll.Speech.Recognizer) when one has the language, otherwise a streaming zipformer on sherpa-onnx, fed by @gjsify/media-capture and endpointed by @gjsify/vad, plus transcribe() for finished recordings on an offline Parakeet model. Models are fetched on first use, never bundled.",
+    "description": "Web Speech recognition API (SpeechRecognition and its event and result classes) for GJS, running fully on the device: a speech-recognition provider on the session bus (org.atollos.Speech.Recognizer) when one has the language, otherwise a streaming zipformer on sherpa-onnx, fed by @gjsify/media-capture and endpointed by @gjsify/vad, plus transcribe() for finished recordings on an offline Parakeet model. Models are fetched on first use, never bundled.",
     "type": "module",
     "module": "lib/esm/index.js",
     "types": "lib/types/index.d.ts",
@@ -19,7 +19,7 @@
     "files": [
         "lib",
         "globals.mjs",
-        "org.atoll.Speech.Recognizer.xml"
+        "org.atollos.Speech.Recognizer.xml"
     ],
     "sideEffects": [
         "./lib/esm/register.js",
@@ -78,7 +78,7 @@
             "win32": "none"
         },
         "osNotes": {
-            "linux": "Uses a speech-recognition provider on the session bus (interface org.atoll.Speech.Recognizer, on-device) when one has a model for the language, with no further requirements. Otherwise needs the @gjsify/sherpa-native prebuild (linux-x64 only today) and a cached German model; without either, SpeechRecognition.available() answers 'unavailable' and start() fires error service-not-allowed.",
+            "linux": "Uses a speech-recognition provider on the session bus (interface org.atollos.Speech.Recognizer, on-device) when one has a model for the language, with no further requirements. Otherwise needs the @gjsify/sherpa-native prebuild (linux-x64 only today) and a cached German model; without either, SpeechRecognition.available() answers 'unavailable' and start() fires error service-not-allowed.",
             "darwin": "@gjsify/sherpa-native is not built for macOS yet, so there is no engine. available() answers 'unavailable'.",
             "win32": "@gjsify/sherpa-native is not built for Windows yet, so there is no engine. available() answers 'unavailable'."
         },
