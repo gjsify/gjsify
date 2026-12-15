@@ -103,7 +103,8 @@ export class BlobReceiver {
                 meta: p.meta,
             });
             if (!decision.accept) throw new RpcError('refused', decision.why);
-            if ((size as number) > decision.maxBytes) throw new RpcError('too-large', `exceeds ${decision.maxBytes} bytes`);
+            if ((size as number) > decision.maxBytes)
+                throw new RpcError('too-large', `exceeds ${decision.maxBytes} bytes`);
             mkdirSync(decision.dir, { recursive: true, mode: 0o700 });
         } catch (error) {
             this.#slots--;

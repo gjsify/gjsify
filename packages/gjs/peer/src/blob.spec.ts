@@ -147,9 +147,9 @@ export default async () => {
             const data = Buffer.from('payload');
             await sender.request('blob.offer', { tid: id, name: 'x', size: data.length });
             await sender.request('blob.chunk', { tid: id, seq: 0, data: data.toString('base64') });
-            expect((await failure(sender.request('blob.done', { tid: id, sha256: sha(Buffer.from('other')) }))).code).toBe(
-                'hash-mismatch',
-            );
+            expect(
+                (await failure(sender.request('blob.done', { tid: id, sha256: sha(Buffer.from('other')) }))).code,
+            ).toBe('hash-mismatch');
             expect(existsSync(join(dir, id))).toBe(false);
             await close();
         });
@@ -192,9 +192,9 @@ export default async () => {
             expect((await failure(sender.request('blob.offer', { tid: three, name: 'x', size: 1 }))).code).toBe(
                 'too-many',
             );
-            expect(
-                (await failure(sender.request('blob.chunk', { tid: one, seq: 1, data: 'AA==' }))).code,
-            ).toBe('bad-sequence');
+            expect((await failure(sender.request('blob.chunk', { tid: one, seq: 1, data: 'AA==' }))).code).toBe(
+                'bad-sequence',
+            );
             await close();
         });
 
