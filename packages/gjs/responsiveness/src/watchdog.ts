@@ -1,4 +1,4 @@
-// The policy half of ADR 0149: spans, the stall record, counters. The lag source
+// The policy half of ADR 0159: spans, the stall record, counters. The lag source
 // is `startLagMonitor` in @gjsify/utils; a JS watchdog only runs again once the
 // blocking code has returned, so it names the innermost open SPAN, never the
 // function — that is the profiler's job (`gjs --profile`, GJS_ENABLE_PROFILER=1).

@@ -1,4 +1,4 @@
-// The assertion half of ADR 0149 § 9. Its own subpath (`@gjsify/responsiveness/scenario`)
+// The assertion half of ADR 0159 § 9. Its own subpath (`@gjsify/responsiveness/scenario`)
 // so the root entry stays headless: @gjsify/unit reaches @girs/gjs.
 
 import { expect, it } from '@gjsify/unit';

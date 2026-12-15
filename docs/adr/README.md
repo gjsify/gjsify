@@ -177,6 +177,7 @@ the TODO records the *what's left*.
 | [0156](0156-gjsify-peer-connects-one-persons-devices.md) | `@gjsify/peer` connects one person's devices: Ed25519 self-signed identities, QR pairing with a MAC over both fingerprints, a signed beacon, a framed channel over mutual TLS, a path race | Accepted |
 | [0157](0157-speech-recognition-may-use-a-local-provider-on-the-session-bus.md) | `SpeechRecognition` may use a local on-device provider on the session bus (`org.atollos.Speech.Recognizer`) when it covers the language; amends ADR 0127 decision 3; `processLocally` stays true | Accepted |
 | [0158](0158-gjsify-peer-moves-blobs-between-devices.md) | `@gjsify/peer` moves blobs between devices: `sendBlob` / `onBlobOffer` / `onBlobDone` on the channel, 256 KiB chunks, SHA-256, caps, the receiver decides | Accepted |
+| [0159](0159-a-main-loop-stall-is-measured-where-it-happens.md) | A main-loop stall is measured where it happens, and an app's responsiveness budget is a test | Accepted |
 
 Source review: [docs/reports/2026-07-01-architecture-review.md](../reports/2026-07-01-architecture-review.md)
 (condensed findings + prioritized backlog).

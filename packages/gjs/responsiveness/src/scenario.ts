@@ -1,4 +1,4 @@
-// A scenario is an @gjsify/unit test with a budget (ADR 0149 § 9).
+// A scenario is an @gjsify/unit test with a budget (ADR 0159 § 9).
 
 import {
     armStallWatchdog,

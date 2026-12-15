@@ -1,7 +1,7 @@
 # @gjsify/responsiveness
 
 Measure main-loop stalls in a GJS app and turn "it freezes when I open a folder" into a number, a
-span name and a test. Design: [ADR 0149](../../../docs/adr/0149-a-main-loop-stall-is-measured-where-it-happens.md).
+span name and a test. Design: [ADR 0159](../../../docs/adr/0159-a-main-loop-stall-is-measured-where-it-happens.md).
 
 GJS runs JavaScript on the GTK main thread. A synchronous slice over ~16 ms drops a frame; over
 50 ms a person feels it.
