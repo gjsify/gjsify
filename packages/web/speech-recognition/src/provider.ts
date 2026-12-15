@@ -252,23 +252,40 @@ export async function findProvider(lang: string, bus?: Gio.DBusConnection): Prom
     return null;
 }
 
-/** A connected pair of unix stream sockets. Gio has no `socketpair()`; a listener on an abstract address makes one. */
-let pairCounter = 0;
-function socketPair(): [Gio.Socket, Gio.Socket] {
+/**
+ * A connected pair of unix stream sockets. Gio has no `socketpair()`; a listener on an abstract
+ * address makes one. Any process in the network namespace can connect to an abstract address, so
+ * the name is unguessable and an accepted end that is not our own process is refused: it would
+ * otherwise receive the audio or the transcript.
+ */
+export function socketPair(): [Gio.Socket, Gio.Socket] {
     const { UNIX } = Gio.SocketFamily;
     const address = Gio.UnixSocketAddress.new_with_type(
         // GJS marshals the `char[]` path from a string (measured); the generated typing says number[].
-        `gjsify-speech-${GLib.get_monotonic_time()}-${pairCounter++}` as unknown as number[],
+        `gjsify-speech-${GLib.uuid_string_random()}` as unknown as number[],
         Gio.UnixSocketAddressType.ABSTRACT,
     );
-    const listener = Gio.Socket.new(UNIX, Gio.SocketType.STREAM, Gio.SocketProtocol.DEFAULT);
-    listener.bind(address, true);
-    listener.listen();
-    const client = Gio.Socket.new(UNIX, Gio.SocketType.STREAM, Gio.SocketProtocol.DEFAULT);
-    client.connect(address, null);
-    const server = listener.accept(null);
-    listener.close();
-    return [client, server];
+    const newSocket = () => Gio.Socket.new(UNIX, Gio.SocketType.STREAM, Gio.SocketProtocol.DEFAULT);
+    const listener = newSocket();
+    const ends: Gio.Socket[] = [];
+    try {
+        listener.bind(address, false);
+        listener.listen();
+        const client = newSocket();
+        ends.push(client);
+        client.connect(address, null);
+        const server = listener.accept(null);
+        ends.push(server);
+        if (server.get_credentials().get_unix_pid() !== new Gio.Credentials().get_unix_pid()) {
+            throw new Error('Another process connected to the speech socket');
+        }
+        return [client, server];
+    } catch (error) {
+        for (const end of ends) end.close();
+        throw error;
+    } finally {
+        listener.close();
+    }
 }
 
 export interface ProviderRecognitionOptions {

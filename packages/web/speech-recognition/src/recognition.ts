@@ -473,6 +473,9 @@ export class SpeechRecognition extends EventTarget {
         }
 
         source.stop();
+        // Done reading: close both ends before waiting for the pump. A provider that stops reading
+        // audio without closing its end would otherwise leave the pump's write pending for ever.
+        remote.abort();
         await pump;
         if (!this.#aborted && !failed && finals.length === 0) {
             this.dispatchEvent(new SpeechRecognitionErrorEvent('error', { error: 'no-speech', message: '' }));

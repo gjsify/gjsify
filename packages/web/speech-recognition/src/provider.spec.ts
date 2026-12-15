@@ -1,6 +1,6 @@
 // The D-Bus provider engine (ADR 0157): discovery, language matching, the result-line grammar, and
 // one end-to-end recognition against a FAKE provider exported on a private bus. The bus is a
-// `Gio.TestDBus` daemon of its own, so nothing here touches the user's session bus or microphone.
+// `dbus-daemon` of its own, so nothing here touches the user's session bus or microphone.
 // The end-to-end cases skip — loudly — on a host without `dbus-daemon` (CI runners have it).
 
 import Gio from 'gi://Gio?version=2.0';
@@ -19,6 +19,7 @@ import {
     objectPathFor,
     parseModels,
     parseResultLine,
+    socketPair,
     type ProviderModel,
 } from './provider.js';
 import { SpeechRecognition, type PcmReader } from './recognition.js';
@@ -213,6 +214,25 @@ export default async () => {
         });
     });
 
+    await describe('provider socket pair', async () => {
+        await it('connects two ends of this process that carry bytes both ways', async () => {
+            const [ours, theirs] = socketPair();
+            try {
+                const self = new Gio.Credentials().get_unix_pid();
+                expect(ours.get_credentials().get_unix_pid()).toBe(self);
+                expect(theirs.get_credentials().get_unix_pid()).toBe(self);
+                expect(ours.send(new TextEncoder().encode('ab'), null)).toBe(2);
+                const got = theirs.receive_bytes(8, -1, null);
+                expect(new TextDecoder().decode(got.toArray())).toBe('ab');
+                theirs.close();
+                expect(ours.receive_bytes(8, -1, null).get_size()).toBe(0);
+            } finally {
+                ours.close();
+                theirs.close();
+            }
+        });
+    });
+
     await describe('provider discovery on a private bus', async () => {
         await it('lists only names ending in Speech.Recognizer and reads their models', async () => {
             await withBus(async (address) => {
@@ -314,6 +334,31 @@ export default async () => {
                     const session = record(recognition);
                     recognition.start();
                     await session.ended;
+                    expect(session.errors.length).toBe(0);
+                    expect(transcript(session.results[0])).toBe('hallo welt');
+                } finally {
+                    await provider.close();
+                }
+            });
+        });
+
+        await it('ends when the provider closes its results but stops reading the audio', async () => {
+            await withBus(async (address) => {
+                const provider = await exportFakeProvider(await connect(address), { models: [DE], stallAudio: true });
+                _setSessionBus(await connect(address));
+                try {
+                    // a microphone: never runs dry, so the unread audio fills the socket's buffer
+                    const recognition = new SpeechRecognition({ source: () => toneSource(Infinity) });
+                    recognition.lang = 'de';
+                    const session = record(recognition);
+                    recognition.start();
+                    const outcome = await Promise.race([
+                        session.ended.then(() => 'ended'),
+                        new Promise<string>((resolve) =>
+                            GLib.timeout_add(GLib.PRIORITY_DEFAULT, 5000, () => (resolve('hung'), false)),
+                        ),
+                    ]);
+                    expect(outcome).toBe('ended');
                     expect(session.errors.length).toBe(0);
                     expect(transcript(session.results[0])).toBe('hallo welt');
                 } finally {

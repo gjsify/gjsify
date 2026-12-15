@@ -36,6 +36,12 @@ export interface FakeProviderConfig {
     finalText?: string;
     /** Lines written before the answer to the audio, verbatim: for malformed or unknown ones. */
     extraLines?: string[];
+    /**
+     * After the first chunk, stop reading the audio but keep its descriptor open, then answer and
+     * close the results: a provider that hangs up on the results only. The audio end is closed by
+     * `close()`.
+     */
+    stallAudio?: boolean;
 }
 
 export interface FakeProviderCall {
@@ -105,9 +111,24 @@ function writeText(output: Gio.OutputStream, text: string): Promise<void> {
 export async function exportFakeProvider(bus: Gio.DBusConnection, config: FakeProviderConfig): Promise<FakeProvider> {
     const busName = config.busName ?? 'org.gjsify.test.Speech.Recognizer';
     const calls: FakeProviderCall[] = [];
+    const stalled: Gio.InputStream[] = [];
     const iface = Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0];
 
     const serve = async (call: FakeProviderCall, audio: Gio.InputStream, results: Gio.OutputStream) => {
+        if (config.stallAudio) {
+            try {
+                call.audioBytes += await readChunk(audio);
+                stalled.push(audio);
+                // long enough for the client to fill the socket's buffer with audio nobody reads
+                await new Promise((resolve) =>
+                    GLib.timeout_add(GLib.PRIORITY_DEFAULT, 300, () => (resolve(null), false)),
+                );
+                await writeText(results, `${JSON.stringify({ final: config.finalText ?? 'hallo welt' })}\n`);
+            } finally {
+                results.close(null);
+            }
+            return;
+        }
         try {
             for (const line of config.extraLines ?? []) await writeText(results, `${line}\n`);
             for (;;) {
@@ -180,6 +201,7 @@ export async function exportFakeProvider(bus: Gio.DBusConnection, config: FakePr
         busName,
         calls,
         async close() {
+            for (const audio of stalled.splice(0)) audio.close(null);
             bus.unregister_object(registered);
             await busCall(bus, 'ReleaseName', new GLib.Variant('(s)', [busName]));
         },
