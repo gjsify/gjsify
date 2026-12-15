@@ -142,15 +142,15 @@ const transcript = (event: SpeechRecognitionEvent, index = 0) => event.results.i
 export default async () => {
     await describe('provider names and object paths', async () => {
         await it('accepts a well-known name that ends in Speech.Recognizer', async () => {
-            expect(isProviderName('org.atoll.Speech.Recognizer')).toBe(true);
+            expect(isProviderName('org.atollos.Speech.Recognizer')).toBe(true);
             expect(isProviderName('org.example.MySpeech.Recognizer')).toBe(true);
             expect(isProviderName('org.freedesktop.Speech.Provider')).toBe(false);
-            expect(isProviderName('org.atoll.Speech.Recognizer.Extra')).toBe(false);
+            expect(isProviderName('org.atollos.Speech.Recognizer.Extra')).toBe(false);
             expect(isProviderName(':1.42')).toBe(false);
         });
 
         await it('derives the object path with dots as slashes', async () => {
-            expect(objectPathFor('org.atoll.Speech.Recognizer')).toBe('/org/atoll/Speech/Recognizer');
+            expect(objectPathFor('org.atollos.Speech.Recognizer')).toBe('/org/atollos/Speech/Recognizer');
         });
     });
 

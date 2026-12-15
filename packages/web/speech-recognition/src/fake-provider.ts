@@ -1,4 +1,4 @@
-// A scripted `org.atoll.Speech.Recognizer` provider, exported on a bus you give it.
+// A scripted `org.atollos.Speech.Recognizer` provider, exported on a bus you give it.
 //
 // EXPORTED for the same reason `createFakeRecognizerEngine` is: the spec needs a provider that
 // is really on a bus, reading real descriptors, and so does an app testing its own handling.

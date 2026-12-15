@@ -1,6 +1,6 @@
 // A D-Bus speech-recognition provider as the second engine (ADR 0157).
 //
-// The interface is `org.atoll.Speech.Recognizer` (`org.atoll.Speech.Recognizer.xml`, copied from
+// The interface is `org.atollos.Speech.Recognizer` (`org.atollos.Speech.Recognizer.xml`, copied from
 // atoll-os/atoll): a provider is a session-bus service whose well-known name ends in
 // `Speech.Recognizer`; one `Recognize` call is one recognition; audio goes in over a file
 // descriptor and JSON lines come back over another, so nothing the user says touches the bus.
@@ -12,7 +12,7 @@ import GLib from 'gi://GLib?version=2.0';
 
 import type { SpeechRecognitionErrorCode } from './events.js';
 
-export const PROVIDER_INTERFACE = 'org.atoll.Speech.Recognizer';
+export const PROVIDER_INTERFACE = 'org.atollos.Speech.Recognizer';
 export const PROVIDER_NAME_SUFFIX = 'Speech.Recognizer';
 
 /** Models bit field of the interface. */
