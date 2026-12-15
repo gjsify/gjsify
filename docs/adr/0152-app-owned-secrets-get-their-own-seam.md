@@ -295,6 +295,14 @@ device, because that is where the two decisions above are actually load-bearing:
    error names a key or a value.
    Done: (1) and (2) on both Android targets, (4) on the emulator. Still open: the IMAP login (3),
    (4) on the S9, `system-accounts` (5), the iOS and libsecret drivers; so this ADR stays Proposed.
+   *Desktop drivers, macOS and Windows (2026-12-10):* the `keychain` and `wincred` drivers ship as
+   the subpaths `@gjsify/secret-store/keychain` and `/wincred`, plus `/desktop`, one entry that
+   installs `libsecret`, `keychain` or `wincred` for the running OS. They sit on the C GObject library
+   `@gjsify/secret-store-native` (`GjsifySecret`: Security.framework generic passwords, wincred
+   `CRED_TYPE_GENERIC`, async through GTask), no own crypto. The driver-contract vectors run against
+   the real login keychain (macOS runner, GJS) and the real Credential Manager (Windows runner, Node
+   through node-gi) in `prebuilds.yml`; Windows adds the 2560-byte refusal. The Android and iOS
+   statuses are unchanged and the ADR stays Proposed.
 6. Move curlew to the package, delete `SecretStore`/`SecretFiles`, then build the Android account form.
 
 ## Open
@@ -309,4 +317,4 @@ device, because that is where the two decisions above are actually load-bearing:
   API 36 x86_64 emulator, median of 15 writes right after a `clear()`: 2 ms keeping the key, 4 ms
   generating a new one. The saving is not worth a key outliving its account. The key is per
   namespace, so clearing one cannot strand another; `dropKeyOnClear: false` keeps it.
-- macOS and Windows drivers: same shape, separate ADRs, no date.
+- macOS and Windows drivers: **built (2026-12-10)**, see the Implementation amendment; they needed no ADR of their own.

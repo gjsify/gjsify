@@ -1,0 +1,72 @@
+// The driver-contract vectors, host-neutral: the same checks the libsecret
+// driver passes (libsecret.gjs.spec.ts), run against the OS store through an
+// adapter { get, set, del, keys, clear } of promises. Plain JS: meson runs it
+// before any TypeScript is built.
+//
+// Secrets are test strings. A test-only namespace, removed before and after.
+
+function assert(condition, message) {
+    if (!condition) throw new Error(`assertion failed: ${message}`);
+}
+
+export async function runContract(makeStore, { windows }) {
+    const run = `gjsify-secret-test-${Date.now()}`;
+    const a = makeStore(`${run}-a`);
+    const b = makeStore(`${run}-b`);
+    try {
+        await a.clear();
+        await b.clear();
+
+        // round trip, missing -> null
+        assert((await a.get('absent')) === null, 'a missing key reads null');
+        await a.set('imap', 'hunter2');
+        assert((await a.get('imap')) === 'hunter2', 'round trip');
+
+        // replace
+        await a.set('imap', 'second');
+        assert((await a.get('imap')) === 'second', 'set replaces');
+        assert((await a.keys()).length === 1, 'replace leaves one item');
+
+        // keys, without values
+        await a.set('smtp', 'x');
+        const keys = (await a.keys()).sort();
+        assert(JSON.stringify(keys) === JSON.stringify(['imap', 'smtp']), `keys: ${JSON.stringify(keys)}`);
+
+        // namespace isolation
+        assert((await b.get('imap')) === null, 'another namespace does not see the key');
+        assert((await b.keys()).length === 0, 'another namespace lists nothing');
+        await b.set('imap', 'other');
+        assert((await a.get('imap')) === 'second', 'a write in b does not touch a');
+
+        // non-ASCII secret and key
+        await a.set('schlüssel-ü-日本', 'pässwörd-🔑-日本語');
+        assert((await a.get('schlüssel-ü-日本')) === 'pässwörd-🔑-日本語', 'non-ASCII round trip');
+        assert((await a.keys()).includes('schlüssel-ü-日本'), 'non-ASCII key is listed');
+
+        // delete is idempotent
+        await a.del('smtp');
+        await a.del('smtp');
+        assert((await a.get('smtp')) === null, 'deleted key reads null');
+
+        // oversize (Windows blob limit)
+        if (windows) {
+            let message = null;
+            try {
+                await a.set('big', 'x'.repeat(2561));
+            } catch (error) {
+                message = String(error.message ?? error);
+            }
+            assert(message !== null, 'an oversize secret is refused');
+            assert(!message.includes('xxxxxxxx'), 'the error never carries the secret');
+            assert((await a.get('big')) === null, 'a refused write stores nothing');
+        }
+
+        // clear removes everything of one namespace, and only that
+        await a.clear();
+        assert((await a.keys()).length === 0, 'clear empties the namespace');
+        assert((await b.get('imap')) === 'other', 'clear leaves other namespaces alone');
+    } finally {
+        await a.clear().catch(() => {});
+        await b.clear().catch(() => {});
+    }
+}
