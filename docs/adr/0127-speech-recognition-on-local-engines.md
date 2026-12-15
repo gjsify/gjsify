@@ -5,7 +5,9 @@
 - Deciders: Pascal Garber
 - Amended by [ADR 0132](0132-ai-capabilities-share-one-shape.md) § 4 and § 5 (remote engines,
   one model store) and by [ADR 0136](0136-machine-fit-checks-memory-and-finds-local-servers.md)
-  (a static memory check in `machine-fit`, extracted before step 5).
+  (a static memory check in `machine-fit`, extracted before step 5) and by
+  [ADR 0157](0157-speech-recognition-may-use-a-local-provider-on-the-session-bus.md) (a local
+  provider on the session bus is an allowed engine; decisions 3 and 4).
 - Related: [ADR 0121](0121-speech-synthesis-on-gjs-via-libspiel.md) (the other half of Web
   Speech, and where the backend-precedence shape comes from),
   [ADR 0123](0123-node-sqlite-runs-on-libsqlite3-through-a-vala-bridge.md) (the thin Vala bridge

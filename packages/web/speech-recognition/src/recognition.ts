@@ -44,6 +44,13 @@ import {
 } from './models.js';
 import { createStreamingPipeline } from './pipeline.js';
 import {
+    findProvider,
+    startRecognition,
+    toPcmBytes,
+    type ProviderMatch,
+    type ProviderRecognition,
+} from './provider.js';
+import {
     namedError,
     SpeechRecognitionAlternative,
     type SpeechRecognitionPhrase,
@@ -62,7 +69,11 @@ export interface PcmReader {
 
 /** Replace the parts of a session that touch hardware or a model. Tests, and apps with their own audio. */
 export interface SpeechRecognitionInit {
-    /** The engine for `model`. Default: sherpa-onnx on the cached files. */
+    /**
+     * The engine for `model`. Default: a speech-recognition provider on the session bus when one has
+     * a model for the language (ADR 0157), otherwise sherpa-onnx on the cached files. Setting it
+     * skips the provider lookup.
+     */
     engine?: (model: RecognitionModelEntry) => RecognizerEngine;
     /** The detector, or `null` for none. Default: Silero when its model is cached. */
     vad?: () => VoiceActivityDetector | null;
@@ -119,6 +130,7 @@ export class SpeechRecognition extends EventTarget {
     #stopRequested = false;
     #aborted = false;
     #source: PcmReader | null = null;
+    #abortProvider: (() => void) | null = null;
 
     constructor(init: SpeechRecognitionInit = {}) {
         super();
@@ -183,6 +195,7 @@ export class SpeechRecognition extends EventTarget {
         this.#stopRequested = true;
         this.#aborted = true;
         this.#source?.stop();
+        this.#abortProvider?.();
     }
 
     #emit(type: string): void {
@@ -205,6 +218,10 @@ export class SpeechRecognition extends EventTarget {
         phrases: number;
         track: boolean;
     }): Promise<void> {
+        if (this.#init.engine === undefined) {
+            const match = await findProvider(opts.lang);
+            if (match !== null) return this.#runProvider(opts, match);
+        }
         const model = modelFor(opts.lang, opts.quality);
         if (model === undefined) {
             return this.#fail(
@@ -294,6 +311,176 @@ export class SpeechRecognition extends EventTarget {
             this.#active = false;
             this.#emit('end');
         }
+    }
+
+    /** One session on a provider (ADR 0157): it endpoints and decides turns, so there is no engine, VAD or model here. */
+    async #runProvider(
+        opts: { lang: string; continuous: boolean; interim: boolean; phrases: number; track: boolean },
+        match: ProviderMatch,
+    ): Promise<void> {
+        if (opts.phrases > 0) {
+            return this.#fail(
+                'phrases-not-supported',
+                `Provider '${match.provider.name}' cannot be biased with phrases`,
+            );
+        }
+        if (opts.track) {
+            return this.#fail(
+                'audio-capture',
+                'start(track) is not supported yet — call start() for the default microphone',
+            );
+        }
+        let remote: ProviderRecognition;
+        try {
+            remote = await startRecognition(match, opts.lang, { interim: opts.interim, continuous: opts.continuous });
+        } catch (error) {
+            return this.#fail(
+                'service-not-allowed',
+                `The recognition provider '${match.provider.name}' refused the call: ${error instanceof Error ? error.message : error}`,
+            );
+        }
+        if (this.#stopRequested) {
+            remote.abort();
+            this.#active = false;
+            this.#emit('end');
+            return;
+        }
+        let source: PcmReader;
+        try {
+            source =
+                this.#init.source?.() ?? (openPcmSource({ sampleRate: SAMPLE_RATE, format: 'S16LE' }) as PcmReader);
+            source.start?.();
+        } catch (error) {
+            remote.abort();
+            return this.#fail('audio-capture', error instanceof Error ? error.message : String(error));
+        }
+        this.#source = source;
+        this.#abortProvider = () => remote.abort();
+        if (this.#stopRequested) source.stop();
+
+        this.#emit('start');
+        try {
+            await this.#providerSession(opts, remote, source);
+        } catch (error) {
+            this.dispatchEvent(
+                new SpeechRecognitionErrorEvent('error', {
+                    error: 'audio-capture',
+                    message: error instanceof Error ? error.message : String(error),
+                }),
+            );
+        } finally {
+            this.#source = null;
+            this.#abortProvider = null;
+            source.stop();
+            remote.abort();
+            this.#active = false;
+            this.#emit('end');
+        }
+    }
+
+    async #providerSession(
+        opts: { continuous: boolean; interim: boolean },
+        remote: ProviderRecognition,
+        source: PcmReader,
+    ): Promise<void> {
+        const rate = source.sampleRate ?? SAMPLE_RATE;
+        const finals: SpeechRecognitionResult[] = [];
+        let audioStarted = false;
+        let inSound = false;
+        let failed = false;
+        let samples = 0;
+        let utteranceStart = 0;
+        const list = (interim?: SpeechRecognitionResult) =>
+            new SpeechRecognitionResultList(interim ? [...finals, interim] : finals);
+        const spaced = (text: string) => (finals.length > 0 ? ` ${text}` : text);
+
+        // Audio goes out while results come in; the provider closing its end of the results (or
+        // refusing more audio) is what ends the capture.
+        const pump = (async () => {
+            try {
+                for (;;) {
+                    const chunk = await source.read();
+                    if (chunk === null || this.#aborted) break;
+                    if (!audioStarted) {
+                        audioStarted = true;
+                        this.#emit('audiostart');
+                    }
+                    const pcm = toPcmBytes(chunk);
+                    samples += pcm.byteLength / 2;
+                    await remote.write(pcm);
+                }
+            } catch {
+                // The provider stopped listening (first final in non-continuous mode, or it is gone);
+                // its result stream says which.
+            } finally {
+                remote.endAudio();
+            }
+        })();
+
+        for await (const message of remote.messages()) {
+            if (this.#aborted) break;
+            if (message.kind === 'error') {
+                if (message.code === 'no-speech' && inSound) this.#emit('nomatch');
+                this.dispatchEvent(new SpeechRecognitionErrorEvent('error', { error: message.code, message: '' }));
+                failed = true;
+                break;
+            }
+            const text = message.text.trim();
+            if (message.kind === 'interim') {
+                if (!opts.interim || text === '') continue;
+                if (!inSound) {
+                    inSound = true;
+                    this.#emit('soundstart');
+                    this.#emit('speechstart');
+                }
+                const interim = new SpeechRecognitionResult({
+                    alternatives: [new SpeechRecognitionAlternative(spaced(text), 0)],
+                    isFinal: false,
+                    speechStartTime: utteranceStart / rate,
+                    speechEndTime: samples / rate,
+                });
+                this.dispatchEvent(
+                    new SpeechRecognitionEvent('result', { resultIndex: finals.length, results: list(interim) }),
+                );
+                continue;
+            }
+            if (!inSound) {
+                inSound = true;
+                this.#emit('soundstart');
+                this.#emit('speechstart');
+            }
+            inSound = false;
+            this.#emit('speechend');
+            this.#emit('soundend');
+            const startTime = utteranceStart / rate;
+            utteranceStart = samples;
+            if (text === '') {
+                this.#emit('nomatch');
+            } else {
+                finals.push(
+                    new SpeechRecognitionResult({
+                        alternatives: [new SpeechRecognitionAlternative(spaced(text), 0)],
+                        isFinal: true,
+                        speechStartTime: startTime,
+                        speechEndTime: samples / rate,
+                    }),
+                );
+                this.dispatchEvent(
+                    new SpeechRecognitionEvent('result', { resultIndex: finals.length - 1, results: list() }),
+                );
+            }
+            if (!opts.continuous) break;
+        }
+
+        source.stop();
+        // Done reading: close both ends before waiting for the pump. A provider that stops reading
+        // audio without closing its end would otherwise leave the pump's write pending for ever.
+        remote.abort();
+        await pump;
+        if (!this.#aborted && !failed && finals.length === 0) {
+            this.dispatchEvent(new SpeechRecognitionErrorEvent('error', { error: 'no-speech', message: '' }));
+        }
+        if (audioStarted) this.#emit('audioend');
     }
 
     #openVad(): VoiceActivityDetector | null {

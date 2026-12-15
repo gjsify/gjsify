@@ -57,3 +57,16 @@ export type { FakeOfflineEngine } from './fake-offline-engine.js';
 
 export { TRANSCRIBE_SAMPLE_RATE, transcribe } from './transcribe.js';
 export type { TranscribeFile, TranscribeOptions, TranscribeSource, Transcription } from './transcribe.js';
+
+export {
+    discoverProviders,
+    findProvider,
+    isProviderName,
+    matchModel,
+    objectPathFor,
+    parseResultLine,
+    PROVIDER_INTERFACE,
+} from './provider.js';
+export type { ProviderInfo, ProviderMatch, ProviderMessage, ProviderModel } from './provider.js';
+export { exportFakeProvider } from './fake-provider.js';
+export type { FakeProvider, FakeProviderCall, FakeProviderConfig } from './fake-provider.js';

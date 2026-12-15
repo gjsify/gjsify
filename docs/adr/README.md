@@ -175,6 +175,7 @@ the TODO records the *what's left*.
 | [0154](0154-a-host-can-deny-its-own-window-to-the-devtools-bridge.md) | A host can deny its own window to the devtools bridge (`GJSIFY_DEVTOOLS_DENY`), so an agent it started cannot approve its own requests | Accepted |
 | [0155](0155-priel-reaches-every-platform-through-the-port.md) | Priel reaches Android, iOS and the web as re-created widgets in the port, measured against real libpriel; real GTK on Android is a switch made by criteria, Wasm GObject an option | Accepted |
 | [0156](0156-gjsify-peer-connects-one-persons-devices.md) | `@gjsify/peer` connects one person's devices: Ed25519 self-signed identities, QR pairing with a MAC over both fingerprints, a signed beacon, a framed channel over mutual TLS, a path race | Accepted |
+| [0157](0157-speech-recognition-may-use-a-local-provider-on-the-session-bus.md) | `SpeechRecognition` may use a local on-device provider on the session bus (`org.atoll.Speech.Recognizer`) when it covers the language; amends ADR 0127 decision 3; `processLocally` stays true | Accepted |
 
 Source review: [docs/reports/2026-07-01-architecture-review.md](../reports/2026-07-01-architecture-review.md)
 (condensed findings + prioritized backlog).
