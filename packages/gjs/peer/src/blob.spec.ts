@@ -4,8 +4,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DeviceList, PairingSession, PeerEndpoint, RpcError, generateIdentity, parsePairingUri } from './index.js';
-import type { BlobResult, Channel } from './index.js';
+import { DeviceList, PairingSession, PeerEndpoint, generateIdentity, parsePairingUri } from './index.js';
+import type { BlobResult, Channel, RpcError } from './index.js';
 
 const APP = 'org.example.blob';
 const sha = (data: Uint8Array) => createHash('sha256').update(data).digest('hex');

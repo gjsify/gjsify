@@ -74,7 +74,7 @@ export class BlobReceiver {
 
     /** Drop every transfer, e.g. when the channel closes. */
     abortAll(error: string): void {
-        for (const transfer of [...this.#active.values()]) this.#abort(transfer, error);
+        for (const transfer of this.#active.values()) this.#abort(transfer, error);
     }
 
     async #offer(p: Record<string, unknown>): Promise<unknown> {
