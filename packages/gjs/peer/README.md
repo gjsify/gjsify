@@ -81,6 +81,22 @@ channel per device pair: when both dial, the connection dialled by the lower dev
 Requests are not replayed. The package carries its own small RFC 6455 framing because
 `@gjsify/ws` (libsoup) can neither serve TLS nor present a client certificate.
 
+## Blobs
+
+```typescript
+// Receiver: the app decides per offer; unset, every offer is refused.
+channel.onBlobOffer(async ({ tid, name, size, mime, meta }) =>
+    allowed ? { accept: true, dir: '/path/inbox', maxBytes: 64 * 1024 * 1024 } : { accept: false, why: 'no right' });
+channel.onBlobDone((r) => ('path' in r ? store(r.path) : log(r.error)));   // file is <dir>/<tid>, mode 0600
+
+// Sender: a path, bytes, or an AsyncIterable (then give `size`). Resolves after the hash matched.
+await channel.sendBlob({ name: 'shot.png', mime: 'image/png' }, '/tmp/shot.png', { signal, onProgress });
+```
+
+256 KiB chunks, at most 4 in flight, SHA-256 over the whole blob, caps checked on the offer and on
+every chunk, 2 incoming transfers per channel, 60 s idle drop. The package never picks a directory,
+never opens a file and holds no rights. `blob.*` request methods are reserved. Design: ADR 0158.
+
 ## Discovery
 
 ```typescript

@@ -7,6 +7,7 @@ import pairingSuite from './pairing.spec.js';
 import devicesSuite from './devices.spec.js';
 import framesSuite from './frames.spec.js';
 import channelSuite from './channel.spec.js';
+import blobSuite from './blob.spec.js';
 import beaconSuite from './beacon.spec.js';
 import beaconProcessSuite, { CHILD_ENV } from './beacon.gjs.spec.js';
 import raceSuite from './race.spec.js';
@@ -24,6 +25,7 @@ if (child) {
         devicesSuite,
         framesSuite,
         channelSuite,
+        blobSuite,
         beaconSuite,
         beaconProcessSuite,
         raceSuite,

@@ -1,5 +1,7 @@
 import { Buffer } from 'node:buffer';
 import { EventEmitter } from 'node:events';
+import { BlobReceiver, sendBlob } from './blob.js';
+import type { BlobDoneHandler, BlobOfferHandler, BlobSource, SendBlobOptions } from './blob.js';
 import { MAX_MESSAGE_BYTES } from './frames.js';
 import type { Device } from './devices.js';
 import type { WsConnection } from './websocket.js';
@@ -56,6 +58,7 @@ export class Channel extends EventEmitter {
     readonly #options: ChannelOptions;
     readonly #pending = new Map<number, Pending>();
     readonly #pings = new Map<number, number>();
+    readonly #blobs = new BlobReceiver();
     readonly #timer: ReturnType<typeof setInterval>;
     #nextId = 1;
     #nextPing = 1;
@@ -118,6 +121,25 @@ export class Channel extends EventEmitter {
                 reject(error as Error);
             }
         });
+    }
+
+    /** Stream a blob to the other device (ADR 0158); resolves once it confirmed the hash. */
+    sendBlob(
+        offer: { name: string; mime?: string; meta?: unknown; size?: number },
+        source: BlobSource,
+        options?: SendBlobOptions,
+    ): Promise<{ tid: string }> {
+        return sendBlob(this, offer, source, options);
+    }
+
+    /** The app decides per offer. Unset, every offer is refused. */
+    onBlobOffer(handler: BlobOfferHandler): void {
+        this.#blobs.offerHandler = handler;
+    }
+
+    /** Called once per received blob: stored at `path`, or dropped with `error`. */
+    onBlobDone(handler: BlobDoneHandler): void {
+        this.#blobs.doneHandler = handler;
     }
 
     /** Publish an event to the other device. */
@@ -196,8 +218,12 @@ export class Channel extends EventEmitter {
 
     async #answer(frame: Extract<Frame, { t: 'req' }>): Promise<void> {
         try {
-            if (!this.handler) throw new RpcError('no-handler', 'no request handler');
-            const r = await this.handler(frame.m, frame.p, { device: this.device, channel: this });
+            let r: unknown;
+            if (frame.m.startsWith('blob.')) r = await this.#blobs.handle(frame.m, frame.p);
+            else {
+                if (!this.handler) throw new RpcError('no-handler', 'no request handler');
+                r = await this.handler(frame.m, frame.p, { device: this.device, channel: this });
+            }
             if (!this.#closed) this.#send({ t: 'res', id: frame.id, r });
         } catch (error) {
             if (this.#closed) return;
@@ -218,6 +244,7 @@ export class Channel extends EventEmitter {
             pending.reject(new RpcError('closed', `channel closed: ${reason}`));
         }
         this.#pending.clear();
+        this.#blobs.abortAll('closed');
         this.emit('close', reason);
     }
 }
