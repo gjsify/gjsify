@@ -213,6 +213,67 @@ export default async () => {
             await b.endpoint.close();
         });
 
+        await it('two links dialling each other settle on one channel and stay there', async () => {
+            const { a, b } = await pair();
+            const bPort = b.port;
+            const linkA = new PeerLink(a.endpoint, b.identity.deviceId, {
+                candidates: () => [`127.0.0.1:${bPort}`],
+                baseDelayMs: 20,
+                staggerMs: 10,
+                watch: async () => () => undefined,
+            });
+            const linkB = new PeerLink(b.endpoint, a.identity.deviceId, {
+                candidates: () => [`127.0.0.1:${a.port}`],
+                baseDelayMs: 20,
+                staggerMs: 10,
+                watch: async () => () => undefined,
+            });
+            const opened = { a: 0, b: 0 };
+            a.endpoint.on('channel', () => opened.a++);
+            b.endpoint.on('channel', () => opened.b++);
+            await Promise.all([linkA.start(), linkB.start()]);
+            await until(() => linkA.channel !== undefined && linkB.channel !== undefined);
+            await tick(300);
+            const settled = { ...opened };
+            await tick(700);
+            // No new channel once settled: the old loop opened one every retry.
+            expect(opened.a).toBe(settled.a);
+            expect(opened.b).toBe(settled.b);
+            expect(linkA.channel?.isOpen).toBe(true);
+            expect(linkB.channel?.isOpen).toBe(true);
+            expect(a.endpoint.channels.length).toBe(1);
+            expect(b.endpoint.channels.length).toBe(1);
+            linkA.stop();
+            linkB.stop();
+            await a.endpoint.close();
+            await b.endpoint.close();
+        });
+
+        await it('a losing path never replaces the winner on the far side', async () => {
+            const { a, b } = await pair();
+            // Two paths to one listener, both fast: the loser used to finish its upgrade too and
+            // displace the winner on the far side, so the link redialled forever.
+            const link = new PeerLink(b.endpoint, a.identity.deviceId, {
+                candidates: () => [`127.0.0.1:${a.port}`, `[::ffff:127.0.0.1]:${a.port}`],
+                baseDelayMs: 20,
+                staggerMs: 0,
+                watch: async () => () => undefined,
+            });
+            const up: Channel[] = [];
+            link.on('channel', (c: Channel) => up.push(c));
+            let accepted = 0;
+            a.endpoint.on('channel', () => accepted++);
+            await link.start();
+            await until(() => up.length === 1);
+            await tick(500);
+            expect(up.length).toBe(1);
+            expect(accepted).toBe(1);
+            expect(link.channel?.isOpen).toBe(true);
+            link.stop();
+            await a.endpoint.close();
+            await b.endpoint.close();
+        });
+
         await it('the link races again when the far side closes the channel', async () => {
             const { a, b } = await pair();
             const link = new PeerLink(b.endpoint, a.identity.deviceId, {
