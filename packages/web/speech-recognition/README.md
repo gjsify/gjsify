@@ -79,6 +79,10 @@ The VAD (300 ms of silence) is the primary finalizer, so a final result lands ro
 
 An app that owns its audio loop uses `openStreamingPipeline({ lang, endOfTurnMs })` (or `createStreamingPipeline({ engine, vad })`; `installStreamingPipeline()` fetches the model and the VAD model): `accept(Float32Array)` answers `{ text, endpoint, endpointSource, speechStart }`, a detector endpoint carries the FINAL text (the pipeline pads one decode step itself, so the caller feeds no silence), and `finish()` does the same at the end of audio. `@gjsify/media-capture`'s `PcmSource.readSamples()` yields the `Float32Array` chunks it takes.
 
+## A provider on the session bus
+
+If a service on the session bus implements `org.atoll.Speech.Recognizer` (a well-known name ending in `Speech.Recognizer`; the XML ships as `org.atoll.Speech.Recognizer.xml`, owned by [atoll-os/atoll](https://github.com/atoll-os/atoll)) and its `Models` property covers `lang` (exact tag first, then the same language), `SpeechRecognition` sends the microphone PCM (S16LE, 16 kHz) to it over a file descriptor and turns its JSON result lines into the usual events. The provider endpoints itself, so no VAD, model download or sherpa prebuild is involved, and `available()`/`install()` report such a language as available. Without a provider, or with `engine` set in the init, the sherpa path above runs unchanged. The provider recognises on the device ([ADR 0157](../../../docs/adr/0157-speech-recognition-may-use-a-local-provider-on-the-session-bus.md)); `processLocally` stays `true`. `exportFakeProvider(bus, config)` exports a scripted provider for tests.
+
 ## Latency budget and engine candidates
 
 [Lotsman](https://github.com/JumpLink/lotsman) needs a spoken conversation mode with **500 ms from end of speech to text**. Its measurements on an i9-10900K / RX 6600 (2026-10-28 to 30), as recorded in ADR 0127:
@@ -99,7 +103,7 @@ This package ships the **streaming zipformer** row: it is the only candidate tha
 
 ## Tests
 
-No test plays or records sound. The session logic runs on a fake engine and a fake VAD; the GStreamer path reads `audiotestsrc`/`filesrc` into a `fakesink`-style reader. The real-engine suite skips unless the prebuild and the cached model are there, and no CI job downloads a model. Accuracy is asserted as "the final contains these words", never an exact string.
+No test plays or records sound. The session logic runs on a fake engine and a fake VAD; the GStreamer path reads `audiotestsrc`/`filesrc` into a `fakesink`-style reader. `provider.spec.ts` starts a private `dbus-daemon` and exports a fake provider on it (it logs `SKIP:` where `dbus-daemon` is missing). The real-engine suite skips unless the prebuild and the cached model are there, and no CI job downloads a model. Accuracy is asserted as "the final contains these words", never an exact string.
 
 | Variable | Effect |
 |---|---|

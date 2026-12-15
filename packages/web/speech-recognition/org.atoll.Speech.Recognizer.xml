@@ -1,0 +1,102 @@
+<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
+"http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+
+<!--
+ SPDX-License-Identifier: Apache-2.0
+
+ Copied unchanged below this note from atoll-os/atoll (atoll/speech/org.atoll.Speech.Recognizer.xml).
+ The interface is owned there; change it there first.
+-->
+
+<node>
+  <!--
+    org.atoll.Speech.Recognizer:
+    @short_description: A common interface for speech-to-text providers.
+
+    The counterpart of org.freedesktop.Speech.Provider (libspiel's interface for
+    text-to-speech providers) for recognition, and shaped like it: a provider is a
+    D-Bus service on the session bus, one method call is one recognition, audio and
+    results travel over file descriptors the caller passes, so nothing the user says
+    is ever broadcast on the bus.
+
+    For discoverability, the service's well-known name **must** end with
+    `Speech.Recognizer`, for example `org.atoll.Speech.Recognizer`. The object
+    path is `/` followed by the name with dots as slashes, as with Spiel's
+    providers: `/org/atoll/Speech/Recognizer`.
+
+    Recognition is on the device. A provider never sends audio or text to a
+    network service.
+  -->
+  <interface name="org.atoll.Speech.Recognizer">
+  <!--
+    Recognize:
+    @audio_fd: File descriptor to read audio from: raw PCM, signed 16-bit
+      little-endian, mono, 16000 Hz, until end of file.
+    @result_fd: File descriptor to write results to (see below).
+    @model_id: The model to recognise with, one of the identifiers in Models,
+      or an empty string for the provider's choice for @language.
+    @language: The language spoken, a BCP 47 tag ("de", "en-US"). Empty: the
+      model's first language.
+    @options: Optional settings. Unknown keys are ignored.
+      "interim" (b, default true): also write interim results.
+      "continuous" (b, default true): keep recognising after a final result;
+        false: stop after the first final result and close @result_fd.
+
+    The method returns as soon as the provider has accepted the request; the
+    recognition then runs until @audio_fd reaches end of file (the caller
+    stops listening by closing its end), until the first final result when
+    "continuous" is false, or until the caller closes its end of @result_fd
+    (abort). The provider closes @result_fd when it is done.
+
+    Results are UTF-8 lines, each one JSON object with one of these members:
+      {"interim": "text so far"}     replaces the previous interim text
+      {"final": "text"}             a finished phrase; the interim text is gone
+      {"error": "code"}             the recognition ended; the codes are the Web
+                                    Speech API's: "no-speech", "audio-capture",
+                                    "language-not-supported", "aborted"
+    A final result carries the phrase only, without separating whitespace.
+
+    Errors that keep the recognition from starting (an unknown model, a
+    language no model covers) are D-Bus errors of this call instead.
+
+    Providers should be capable of running more than one recognition
+    concurrently.
+  -->
+    <method name="Recognize">
+      <annotation name="org.gtk.GDBus.C.UnixFD" value="true" />
+      <arg direction="in" type="h" name="audio_fd" />
+      <arg direction="in" type="h" name="result_fd" />
+      <arg direction="in" type="s" name="model_id" />
+      <arg direction="in" type="s" name="language" />
+      <arg direction="in" type="a{sv}" name="options" />
+    </method>
+
+    <!--
+    Models:
+
+    The models installed for this provider, in the order the provider prefers
+    them. Each model is a structure with these members:
+    <ul>
+      <li>A human readable name</li>
+      <li>A unique identifier</li>
+      <li>A model features bit field (MODEL_FEATURE below)</li>
+      <li>The languages the model recognises, as BCP 47 tags</li>
+    </ul>
+    The property changes when models are installed or removed.
+  -->
+    <property name="Models" type="a(sstas)" access="read" />
+
+    <!--
+    Name:
+
+    A localizable, human readable, name for this provider.
+  -->
+    <property name="Name" type="s" access="read" />
+  </interface>
+
+  <!--
+    MODEL_FEATURE flags:
+      0x1 INTERIM: the model produces interim results while the speaker talks.
+      0x2 PUNCTUATION: final results carry punctuation and capitals.
+  -->
+</node>

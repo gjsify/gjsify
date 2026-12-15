@@ -21,6 +21,7 @@ import {
     type RecognitionModelKind,
     type RecognitionQuality,
 } from './model-manifest.js';
+import { findProvider } from './provider.js';
 import { syntaxError } from './results.js';
 
 export type SpeechRecognitionAvailability = ModelAvailability;
@@ -99,9 +100,17 @@ export async function available(options: SpeechRecognitionOptions): Promise<Spee
     for (const tag of langs) validateLanguageTag(tag);
     if (langs.length === 0) return 'unavailable';
     const quality = options.quality ?? 'command';
-    return langs
-        .map((lang) => statusFor(lang, quality, options.kind ?? 'streaming'))
-        .reduce((worst, next) => (WORSENESS[next] > WORSENESS[worst] ? next : worst), 'available' as ModelAvailability);
+    const kind = options.kind ?? 'streaming';
+    const statuses: ModelAvailability[] = [];
+    for (const lang of langs) {
+        // A provider on the session bus has its own models: nothing to download (ADR 0157).
+        const viaProvider = kind === 'streaming' && (await findProvider(lang)) !== null;
+        statuses.push(viaProvider ? 'available' : statusFor(lang, quality, kind));
+    }
+    return statuses.reduce(
+        (worst, next) => (WORSENESS[next] > WORSENESS[worst] ? next : worst),
+        'available' as ModelAvailability,
+    );
 }
 
 /** `SpeechRecognition.install()`: fetch what `available()` would call `downloadable`. */
@@ -111,12 +120,20 @@ export async function install(options: SpeechRecognitionInstallOptions): Promise
     for (const tag of langs) validateLanguageTag(tag);
     if (langs.length === 0) return false;
     const quality = options.quality ?? 'command';
-    const entries = langs.map((lang) => modelFor(lang, quality, options.kind ?? 'streaming'));
-    if (entries.some((entry) => entry === undefined) || !hasRecognitionBackend()) return false;
+    const kind = options.kind ?? 'streaming';
+    const entries: RecognitionModelEntry[] = [];
+    for (const lang of langs) {
+        // Covered by a provider on the session bus: nothing to fetch for this language (ADR 0157).
+        if (kind === 'streaming' && (await findProvider(lang)) !== null) continue;
+        const entry = modelFor(lang, quality, kind);
+        if (entry === undefined) return false;
+        entries.push(entry);
+    }
+    if (entries.length > 0 && !hasRecognitionBackend()) return false;
 
     const { onProgress } = options;
     try {
-        for (const entry of new Set(entries as RecognitionModelEntry[])) {
+        for (const entry of new Set(entries)) {
             await store.install(entry.id, {
                 signal: options.signal,
                 fetch: options.fetchImpl,
