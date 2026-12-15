@@ -15,6 +15,14 @@ import { WsConnection } from './websocket.js';
 import { DEFAULT_STAGGER_MS, orderCandidates, raceCandidates, splitAddress } from './race.js';
 import type { PathResult } from './race.js';
 
+/** A TLS path whose certificate is a paired device's, not yet upgraded to a channel. */
+interface SecuredPath {
+    socket: TLSSocket;
+    device: Device;
+    fingerprint: string;
+    address: string;
+}
+
 interface Handshake {
     conn: WsConnection;
     device: Device;
@@ -122,7 +130,7 @@ export class PeerEndpoint extends EventEmitter {
 
     /** Dial a paired device. Rejects when its certificate is not in the device list (or is revoked). */
     async connect(host: string, port: number, expectedDeviceId?: string): Promise<Channel> {
-        return this.#commit(await this.#handshake(host, port, expectedDeviceId));
+        return this.#commit(await this.#upgrade(await this.#secureDevice(host, port, expectedDeviceId)));
     }
 
     /**
@@ -142,17 +150,19 @@ export class PeerEndpoint extends EventEmitter {
             async (address) => {
                 const started = Date.now();
                 const { host, port } = splitAddress(address);
-                const attempt = await this.#handshake(host, port, deviceId);
+                const attempt = await this.#secureDevice(host, port, deviceId);
                 paths.push({ address, ms: Date.now() - started });
                 return attempt;
             },
-            (attempt) => attempt.conn.terminate(),
+            // Only TLS is raced: a losing path is dropped before its upgrade, so the far side
+            // never opens it as a channel that would displace the winner there.
+            (attempt) => attempt.socket.destroy(),
             staggerMs,
         );
-        return { channel: this.#commit(winner), address: candidate, paths };
+        return { channel: this.#commit(await this.#upgrade(winner)), address: candidate, paths };
     }
 
-    async #handshake(host: string, port: number, expectedDeviceId?: string): Promise<Handshake> {
+    async #secureDevice(host: string, port: number, expectedDeviceId?: string): Promise<SecuredPath> {
         const socket = this.#dial(host, port);
         const cert = peerCertificate(await this.#secure(socket));
         if (!cert) throw this.#drop(socket, new PeerError('no-certificate', 'peer presented no certificate'));
@@ -165,8 +175,12 @@ export class PeerEndpoint extends EventEmitter {
         if (expectedDeviceId !== undefined && auth.device.id !== expectedDeviceId) {
             throw this.#drop(socket, new PeerError('fingerprint-mismatch', 'peer is not the device asked for'));
         }
-        const conn = await WsConnection.connect(socket, `${host}:${port}`, channelPath(this.#options.app));
-        return { conn, device: auth.device, fingerprint: cert.fingerprint, address: `${host}:${port}` };
+        return { socket, device: auth.device, fingerprint: cert.fingerprint, address: `${host}:${port}` };
+    }
+
+    async #upgrade(path: SecuredPath): Promise<Handshake> {
+        const conn = await WsConnection.connect(path.socket, path.address, channelPath(this.#options.app));
+        return { conn, device: path.device, fingerprint: path.fingerprint, address: path.address };
     }
 
     #commit(h: Handshake): Channel {
