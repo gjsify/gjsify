@@ -44,6 +44,16 @@ export type {
 } from './pairing.js';
 export { Channel, RpcError, DEFAULT_DEAD_AFTER_MS, DEFAULT_HEARTBEAT_MS } from './channel.js';
 export type { ChannelOptions, Frame, RequestContext, RequestHandler } from './channel.js';
+export { BLOB_CHUNK_BYTES, BLOB_IDLE_MS, BLOB_MAX_IN_FLIGHT, BLOB_MAX_INCOMING } from './blob.js';
+export type {
+    BlobDecision,
+    BlobDoneHandler,
+    BlobOffer,
+    BlobOfferHandler,
+    BlobResult,
+    BlobSource,
+    SendBlobOptions,
+} from './blob.js';
 export { PeerEndpoint, PeerError, channelPath } from './endpoint.js';
 export type { PeerEndpointOptions } from './endpoint.js';
 export { MAX_MESSAGE_BYTES } from './frames.js';
