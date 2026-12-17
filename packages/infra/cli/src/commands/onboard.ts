@@ -34,7 +34,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { DEFAULT_REGISTRY, redactUrls, whoami, type NpmrcConfig } from '@gjsify/npm-registry';
-import { filterWorkspaces, type Workspace } from '@gjsify/workspace';
+import { buildDependencyGraph, filterWorkspaces, topologicalSort, type Workspace } from '@gjsify/workspace';
 import type { Command } from '../types/index.js';
 import { hasAnyCredential, loadNpmrc } from '../utils/load-npmrc.js';
 import { OtpProvider } from '../utils/npm-otp.js';
@@ -529,7 +529,10 @@ export const onboardCommand: Command<unknown, OnboardOptions> = {
         // must not ask the registry about a package this loop created moments
         // ago — target before dependent is the order, and the order is kept here.
         const publishedHere = new Set<string>();
-        for (let i = 0; i < plans.length; i++) {
+        // Dependency order over `dependencies` + `optionalDependencies` (#2436): a
+        // target is on npm before the bridge that points at it, a required dependency
+        // before its dependent — `gjsify publish` refuses the reverse.
+        for (const i of publishOrder(plans.map((p) => p.ws))) {
             const p = plans[i];
             if (p.action === 'skip') {
                 indexed[i] = { name: p.ws.name, result: 'already-done' };
@@ -624,6 +627,14 @@ export const onboardCommand: Command<unknown, OnboardOptions> = {
         finish(results, plans, { asJson, dryRun, failed, root, sources, discovered: all.length });
     },
 };
+
+/** Indices into `workspaces`, dependencies before dependents; input order breaks ties. */
+export function publishOrder(workspaces: readonly Workspace[]): number[] {
+    const rank = new Map(topologicalSort(buildDependencyGraph(workspaces)).map((ws, n) => [ws.name, n]));
+    return workspaces
+        .map((_, i) => i)
+        .sort((a, b) => rank.get(workspaces[a].name)! - rank.get(workspaces[b].name)! || a - b);
+}
 
 /** Print the summary + exit with the right code. */
 function finish(
