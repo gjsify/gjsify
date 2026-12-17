@@ -3,9 +3,37 @@
 
 import { describe, expect, it } from '@gjsify/unit';
 import type { PublishOutcome } from './publish.js';
-import { describePublishFailure } from './onboard.js';
+import type { Workspace } from '@gjsify/workspace';
+import { describePublishFailure, publishOrder } from './onboard.js';
+
+const ws = (name: string, manifest: Workspace['manifest'] = {}): Workspace => ({
+    location: `/x/${name}`,
+    relativeLocation: name,
+    name,
+    version: '1.0.0',
+    manifest: { name, version: '1.0.0', ...manifest },
+    private: false,
+});
 
 export default async () => {
+    await describe('publishOrder', async () => {
+        await it('puts a required dependency and optional targets before their dependent', async () => {
+            const list = [
+                ws('@a/bridge', {
+                    dependencies: { '@a/speak': '^1.0.0' },
+                    optionalDependencies: { '@a/bridge-linux': '^1.0.0' },
+                }),
+                ws('@a/speak', { dependencies: { '@a/native': '^1.0.0' } }),
+                ws('@a/native'),
+                ws('@a/bridge-linux'),
+            ];
+            const names = publishOrder(list).map((i) => list[i].name);
+            expect(names.indexOf('@a/native')).toBeLessThan(names.indexOf('@a/speak'));
+            expect(names.indexOf('@a/speak')).toBeLessThan(names.indexOf('@a/bridge'));
+            expect(names.indexOf('@a/bridge-linux')).toBeLessThan(names.indexOf('@a/bridge'));
+        });
+    });
+
     await describe('describePublishFailure', async () => {
         await it('names the OIDC error for oidc-failed', async () => {
             const pub: PublishOutcome = {
