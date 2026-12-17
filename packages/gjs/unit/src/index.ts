@@ -2110,9 +2110,7 @@ export const run = async (namespaces: Namespaces, options?: RunOptions | number)
                 const exitCode = exitCodeFor(countTestsFailed + countFailuresOutsideTests, suiteBodyThrew);
                 try {
                     const process = globalThis.process || (await import('node:process'));
-                    // GJS prints synchronously, and its process stub's `write` never calls back,
-                    // so waiting would hang the exit there.
-                    if (!gjsMainloop) await flushed([process.stdout, process.stderr]);
+                    await flushed([process.stdout, process.stderr]);
                     process.exit(exitCode);
                 } catch (_e) {
                     /* process unavailable */
