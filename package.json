@@ -17,6 +17,7 @@
         "test:integration:gjs": "gjsify foreach test:gjs -tv --include \"@gjsify/integration-*\"",
         "test:e2e": "node scripts/e2e-run.mjs",
         "test:e2e:unit-it-failing": "node --test tests/e2e/unit-it-failing/run.mjs",
+        "test:e2e:unit-tla-gi-import": "node --test tests/e2e/unit-tla-gi-import/run.mjs",
         "test:e2e:build-cache": "node --test tests/e2e/build-cache/run.mjs",
         "test:e2e:deterministic-library-build": "node --test tests/e2e/deterministic-library-build/run.mjs",
         "test:e2e:bootstrap-cold-tree": "node --test tests/e2e/bootstrap-cold-tree/run.mjs",
