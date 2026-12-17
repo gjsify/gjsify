@@ -35,12 +35,24 @@ export class ProcessWriteStream extends EventEmitter {
         }
     }
 
-    write(data: string | Uint8Array): boolean {
+    write(
+        data: string | Uint8Array,
+        encodingOrCallback?: unknown,
+        maybeCallback?: (error?: Error | null) => void,
+    ): boolean {
+        // Node's `write(chunk[, encoding][, callback])`: the callback fires once the chunk is
+        // handled. The write is synchronous here, so it fires on the next microtask; dropping it
+        // left `flushed([process.stdout])` (@gjsify/unit) pending forever on GJS.
+        const callback = typeof encodingOrCallback === 'function' ? encodingOrCallback : maybeCallback;
+        const done = (): boolean => {
+            if (typeof callback === 'function') queueMicrotask(() => callback(null));
+            return true;
+        };
         if (this._outGio) {
             try {
                 const bytes = typeof data === 'string' ? _encoder.encode(data) : data;
                 this._outGio.write_all(bytes, null);
-                return true;
+                return done();
             } catch {
                 /* fall through to console fallback */
             }
@@ -52,7 +64,7 @@ export class ProcessWriteStream extends EventEmitter {
         } else {
             console.log(data);
         }
-        return true;
+        return done();
     }
 
     get isTTY(): boolean {
