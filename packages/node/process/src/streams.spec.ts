@@ -10,7 +10,7 @@
 // instead of opening a real Gio.UnixInputStream (which only exists on GJS).
 
 import { describe, it, expect } from '@gjsify/unit';
-import { ProcessReadStream } from './streams.js';
+import { ProcessReadStream, ProcessWriteStream } from './streams.js';
 
 // TestableProcessReadStream — captures resume/pause calls + synthetic data
 
@@ -55,6 +55,24 @@ class TestableProcessReadStream extends ProcessReadStream {
 // Tests
 
 export default async () => {
+    await describe('ProcessWriteStream: write callback (Node: write(chunk[, encoding][, callback]))', async () => {
+        await it('calls back when the callback is the second argument', async () => {
+            const stream = new ProcessWriteStream(1);
+            let called: unknown = 'not called';
+            expect(stream.write('', (e: unknown) => (called = e))).toBe(true);
+            await Promise.resolve();
+            expect(called).toBe(null);
+        });
+
+        await it('calls back when an encoding precedes the callback', async () => {
+            const stream = new ProcessWriteStream(1);
+            let called = false;
+            stream.write('', 'utf8', () => (called = true));
+            await Promise.resolve();
+            expect(called).toBe(true);
+        });
+    });
+
     await describe('ProcessReadStream: auto-resume on data listener', async () => {
         await it('attaching on("data") calls resume() automatically', async () => {
             const stream = new TestableProcessReadStream();

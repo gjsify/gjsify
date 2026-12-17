@@ -162,6 +162,7 @@
         "tests/e2e/unit-axis-declaration/run.mjs": 11372,
         "tests/e2e/unit-fail-attribution/run.mjs": 9191,
         "tests/e2e/unit-it-failing/run.mjs": 3719,
+        "tests/e2e/unit-tla-gi-import/run.mjs": 3500,
         "tests/e2e/unresolved-workspace-import/run.mjs": 4169,
         "tests/e2e/upgrade/run.mjs": 15247,
         "tests/e2e/vite-plugin-gjsify/run.mjs": 198608,

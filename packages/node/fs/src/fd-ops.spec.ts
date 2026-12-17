@@ -307,9 +307,9 @@ export default async () => {
             // anything — but it cannot be asserted the same way. Measured on
             // node v24.19.0: a throw out of the callback of `exists`, `stat` or
             // `access` reaches the host as `uncaughtException`, while `mkdtemp`
-            // is the one entry point whose does NOT escape at all. K-19 needs no
-            // absorber because Node swallows its throw; this one does, or the
-            // runner charges the escape to the test that armed it.
+            // did not escape on Node <= 26.13 (26.15 raises it too, so K-19 arms
+            // an absorber as well). Without one the runner charges the escape to
+            // the test that armed it.
             //
             // A listener the spec installs itself is exactly the signal
             // `@gjsify/unit` reads as "this escape is deliberate" — it

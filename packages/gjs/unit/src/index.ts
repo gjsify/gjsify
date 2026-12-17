@@ -6,7 +6,7 @@ import nodeAssert from 'node:assert';
 import type { AssertPredicate } from 'node:assert';
 import { runtimeName, runtimeVersion } from '@gjsify/runtime';
 import { hostOs } from '@gjsify/utils/core';
-import { quitMainLoop } from '@gjsify/utils/main-loop';
+import { holdMainLoop, quitMainLoop } from '@gjsify/utils/main-loop';
 import { canRealizeGl, canRealizeSurface, type DisplayEnv } from './capabilities.js';
 import { createHeartbeat, type Heartbeat } from './heartbeat.js';
 
@@ -75,8 +75,30 @@ interface _CountedError {
 // on Node too, so keying on presence sends node-gi consumers down the GJS path, where the quit is
 // queued as a promise continuation that never drains under the blocking loop — the process hangs
 // forever. Gate on `process.versions.gjs`, the same signal `getRuntime()` uses.
-const mainloop: GLib.MainLoop | undefined =
+const gjsMainloop: GLib.MainLoop | undefined =
     typeof runtimeGlobals().process?.versions?.gjs === 'string' ? runtimeGlobals().imports?.mainloop : undefined;
+
+/**
+ * The loop `run()` may BLOCK on, or `undefined` when it must not nest one.
+ *
+ * Asked at `run()` time, not at module load, because the answer depends on WHERE `run()` is
+ * called. GJS resolves a `gi://` import asynchronously: `await import('gi://Gtk?version=4.0')` at
+ * the top level resumes the entry module from a dispatched source, so `main_depth()` is 1 and every
+ * later job — including the continuation that ends the run — is drained only when that dispatch
+ * returns. A nested `mainloop.run()` started there never sees its own `quit()` (a promise
+ * continuation) and blocks forever. Measured on gjs 1.90.2 with no gjsify involved: after the
+ * `await import('gi://…')`, `Promise.resolve().then(() => loop.quit()); loop.run()` hangs, while
+ * the same code after `await Promise.resolve()` (depth 0) returns. A `gi://…&optional` import
+ * (ADR 0087) emits exactly that top-level await, so any entry using it would hang.
+ *
+ * At depth > 0 the run is parked on the main-loop hook instead ({@link holdMainLoop}) and ends
+ * through `process.exit()`, the same exit path as the other runtimes.
+ */
+const blockingLoop = (): GLib.MainLoop | undefined => {
+    if (!gjsMainloop) return undefined;
+    const depth = runtimeGlobals().imports?.gi?.GLib?.main_depth?.();
+    return depth === undefined || depth === 0 ? gjsMainloop : undefined;
+};
 
 /**
  * ASSERTIONS executed — `expect()`, `assert()` and friends each add one.
@@ -1987,6 +2009,10 @@ const printRuntime = async () => {
 export const run = async (namespaces: Namespaces, options?: RunOptions | number) => {
     applyEnvOverrides();
     installUncaughtHooks();
+    const mainloop = blockingLoop();
+    // GJS, but nesting a loop here would hang (see `blockingLoop`): park on the hook and let the
+    // final step exit through `process.exit()`, as Node does.
+    if (gjsMainloop && !mainloop) holdMainLoop();
     runStartTime = now();
     skipReasons = new Map();
     countTestsXfail = 0;
