@@ -77,7 +77,11 @@ export const GJS_PROCESS_STUB =
     'versions:{gjs:(v=>`${Math.floor(v/1e4)}.${Math.floor(v%1e4/100)}.${v%100}`)(Number(_s.version))},config:{},' +
     'cwd(){return _G.get_current_dir()||"/"},' +
     'exit(c){_s.exit(c??0)},' +
-    'stderr:{write(s){globalThis.printerr(s)}},stdout:{write(s){globalThis.print(s)}},stdin:null,' +
+    // Node's `write(chunk[, encoding][, callback])` calls back once the chunk is handled; the
+    // print is synchronous, so that is the next microtask. Dropping it left
+    // `@gjsify/unit`'s `flushed([process.stdout])` pending forever.
+    'stderr:{write(s,e,c){globalThis.printerr(s);const f=typeof e==="function"?e:c;if(typeof f==="function")Promise.resolve().then(()=>f(null));return true}},' +
+    'stdout:{write(s,e,c){globalThis.print(s);const f=typeof e==="function"?e:c;if(typeof f==="function")Promise.resolve().then(()=>f(null));return true}},stdin:null,' +
     'exitCode:undefined,' +
     'nextTick(fn,...a){Promise.resolve().then(()=>fn(...a))},' +
     'hrtime:_h,' +

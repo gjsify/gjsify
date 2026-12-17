@@ -16,6 +16,7 @@ import implicitGlobalAssignSuite from './plugins/implicit-global-assign.spec.js'
 import entryWrapperSuite from './utils/entry-wrapper.spec.js';
 import zipPathSuite from './utils/zip-path.spec.js';
 import autoGlobalsSuite from './utils/auto-globals.spec.js';
+import processStubSuite from './plugins/process-stub.spec.js';
 import textLoaderSuite from './plugins/text-loader.spec.js';
 import selfGlobalSuite from './utils/self-global.spec.js';
 import workerUrlSuite from './plugins/worker-url.spec.js';
@@ -35,6 +36,7 @@ run({
     gschemaSuite,
     implicitGlobalAssignSuite,
     nativescriptExternalSuite,
+    processStubSuite,
     nativescriptGiSelectionSuite,
     rnRouteManifestSuite,
     selfGlobalSuite,
