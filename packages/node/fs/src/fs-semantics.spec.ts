@@ -2749,14 +2749,33 @@ export default async () => {
                 // exception as `err` — the success call has to sit OUTSIDE the try.
                 // The GJS leg prints an "Unhandled promise rejection" warning for the
                 // throw below; that is the point of the test, not noise to silence.
+                //
+                // Node <= 26.13 swallowed that throw; 26.15 raises it as
+                // `uncaughtException` like every other callback entry point. A listener the
+                // spec installs itself is how `@gjsify/unit` tells a deliberate escape (a
+                // non-gating warning) from a real one, so K-19 arms one, as `exists` does in
+                // fd-ops.spec.ts.
+                const absorbed: string[] = [];
+                const absorb = (err: unknown) => {
+                    absorbed.push(String((err as Error)?.message ?? err));
+                };
+                process.on('uncaughtException', absorb);
+                process.on('unhandledRejection', absorb);
                 let calls = 0;
-                await new Promise<void>((resolve) => {
-                    mkdtemp(join(dir, 't-'), () => {
-                        calls++;
-                        setTimeout(resolve, 20);
-                        throw new Error('from the callback');
+                try {
+                    await new Promise<void>((resolve) => {
+                        mkdtemp(join(dir, 't-'), () => {
+                            calls++;
+                            setTimeout(resolve, 20);
+                            throw new Error('from the callback');
+                        });
                     });
-                });
+                    // The absorber must not hide anything else escaping beside the throw.
+                    expect(absorbed.every((m) => m === 'from the callback')).toBe(true);
+                } finally {
+                    process.removeListener('uncaughtException', absorb);
+                    process.removeListener('unhandledRejection', absorb);
+                }
                 expect(calls).toBe(1);
             } finally {
                 drop(dir);
