@@ -93,6 +93,26 @@ no pthread beyond what glib pulls. The build type is `plain` (no `-g`): see
 `docs/prebuilds.md` for why a debug map would make otherwise identical
 builds differ byte for byte.
 
+## The GIR is the contract, and it is typed from
+
+This package's `build/GjsifyUsb-1.0.gir` is what the JavaScript side is
+typed from: `@gjsify/webusb` generates its TypeScript declarations from it
+with [ts-for-gir](https://github.com/gjsify/ts-for-gir), so the tuple return
+types GI produces (`[GBytes | null, number]`) are checked by the compiler
+rather than guessed at.
+
+**After a change to the C API, regenerate those declarations:**
+
+```sh
+gjsify workspace @gjsify/webusb-native run build:meson   # a current GIR
+gjsify workspace @gjsify/webusb run build:gir-types      # the declarations
+gjsify workspace @gjsify/webusb run build:types          # ship them
+```
+
+The generated file lives in `@gjsify/webusb` (`src/ts/gjsifyusb-1.0.d.ts`)
+and is checked in — it is not built here, because this package contains no
+JavaScript.
+
 ## Testing
 
 ```sh

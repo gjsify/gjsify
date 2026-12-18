@@ -15,8 +15,10 @@
 // test can say what the native library WOULD have seen.
 
 import { describe, expect, it } from '@gjsify/unit';
+import type GLib from '@girs/glib-2.0';
 
 import { endpointAddress, NativeUsbTransport } from './backend.js';
+import type { GjsifyUsbApi } from './backend.js';
 
 /** One call the fake namespace received. */
 interface RecordedCall {
@@ -24,8 +26,28 @@ interface RecordedCall {
     readonly args: readonly unknown[];
 }
 
-/** The shape the typelib exposes, recorded. */
-class FakeNamespace {
+/**
+ * A `GBytes`, as the typelib hands it over.
+ *
+ * The real one is a GLib boxed type; the fake carries only what
+ * `bytesToDataView` uses — `toArray()` — because that is the accessor the
+ * backend calls. The type is the generated `GLib.Bytes`, so a change in the
+ * typelib's shape breaks here rather than at run time.
+ */
+function fakeBytes(data: Uint8Array): GLib.Bytes {
+    return { toArray: () => data } as unknown as GLib.Bytes;
+}
+
+/**
+ * The shape the typelib exposes, recorded.
+ *
+ * The fake implements the GENERATED `GjsifyUsbApi`, so its signatures — and
+ * above all its TUPLE return types — are checked against the GIR by the
+ * compiler. A mock that returned `{ bytes, transferred }` where the GIR says
+ * `[GLib.Bytes | null, number]` would not compile, which is the point: the
+ * mock cannot drift away from the real marshalling.
+ */
+class FakeNamespace implements GjsifyUsbApi {
     readonly calls: RecordedCall[] = [];
 
     /** The bytes the fake `bulk` hands back for a read. */
@@ -43,11 +65,13 @@ class FakeNamespace {
         this.#record('close', fd);
         return 0;
     }
-    claim_interface(fd: number, interfaceNumber: number): void {
+    claim_interface(fd: number, interfaceNumber: number): number {
         this.#record('claim_interface', fd, interfaceNumber);
+        return 0;
     }
-    release_interface(fd: number, interfaceNumber: number): void {
+    release_interface(fd: number, interfaceNumber: number): number {
         this.#record('release_interface', fd, interfaceNumber);
+        return 0;
     }
     control(
         fd: number,
@@ -58,7 +82,7 @@ class FakeNamespace {
         outData: Uint8Array | null,
         inLength: number,
         timeoutMs: number,
-    ): { bytes: { get_data(): Uint8Array; get_size(): number } | null; transferred: number } {
+    ): [GLib.Bytes | null, number] {
         this.#record(
             'control',
             fd,
@@ -70,7 +94,11 @@ class FakeNamespace {
             inLength,
             timeoutMs,
         );
-        return { bytes: null, transferred: outData?.length ?? 0 };
+        // A transfer that reads nothing answers with no bytes; one that
+        // reads something answers with them. The typelib's tuple carries
+        // the bytes FIRST and the transferred count second.
+        const bytes = inLength > 0 ? fakeBytes(this.bulkBytes) : null;
+        return [bytes, outData?.length ?? 0];
     }
     bulk(
         fd: number,
@@ -78,16 +106,10 @@ class FakeNamespace {
         outData: Uint8Array | null,
         inLength: number,
         timeoutMs: number,
-    ): { bytes: { get_data(): Uint8Array; get_size(): number } | null; transferred: number } {
+    ): [GLib.Bytes | null, number] {
         this.#record('bulk', fd, endpoint, outData, inLength, timeoutMs);
-        const bytes =
-            inLength > 0
-                ? {
-                      get_data: () => this.bulkBytes,
-                      get_size: () => this.bulkBytes.length,
-                  }
-                : null;
-        return { bytes, transferred: outData?.length ?? 0 };
+        const bytes = inLength > 0 ? fakeBytes(this.bulkBytes) : null;
+        return [bytes, outData?.length ?? 0];
     }
     control_abort(
         fd: number,
@@ -96,15 +118,17 @@ class FakeNamespace {
         value: number,
         index: number,
         inLength: number,
-    ): { status: number; actualLength: number } {
+    ): [number, number, number] {
         this.#record('control_abort', fd, requestType, request, value, index, inLength);
-        return { status: 0, actualLength: inLength };
+        return [0, 0, inLength];
     }
-    reset(fd: number): void {
+    reset(fd: number): number {
         this.#record('reset', fd);
+        return 0;
     }
-    clear_halt(fd: number, endpoint: number): void {
+    clear_halt(fd: number, endpoint: number): number {
         this.#record('clear_halt', fd, endpoint);
+        return 0;
     }
 }
 
@@ -244,6 +268,101 @@ export default async () => {
             const namespace = new FakeNamespace();
             const transport = new NativeUsbTransport(namespace, 1, 7);
             expect(typeof transport.controlTransferInAbort).toBe('function');
+        });
+    });
+
+    await describe('the native return values', async () => {
+        // The bug this whole file's shape is about: GJS returns a TUPLE for
+        // a function with a return value plus `(out)` parameters, not an
+        // object with named properties. The hand-written namespace
+        // interface claimed `{ bytes, transferred }`, so the backend read
+        // `result.bytes` — `undefined` — and handed that to
+        // `bytesToDataView`, which then called `get_data()` on it:
+        //
+        //   TypeError: can't access property "get_data", <value> is undefined
+        //
+        // The ioctl had already run; the failure was in the marshalling
+        // afterwards. The fix is only real if the BYTES reach the caller.
+
+        await it('reads the bytes out of the tuple a bulk transfer returns', async () => {
+            const namespace = new FakeNamespace();
+            namespace.bulkBytes = new Uint8Array([0xde, 0xad, 0xbe, 0xef]);
+            const transport = new NativeUsbTransport(namespace, 1, 7);
+            transport.open();
+
+            const result = transport.transfer({
+                kind: 'in',
+                endpoint: 1,
+                length: 4,
+                timeout: 100,
+            });
+
+            // The transfer comes back as a union of the read and the write
+            // shape; a read carries the bytes.
+            expect('data' in result).toBe(true);
+            if (!('data' in result)) throw new Error('expected a read transfer');
+            expect(result.data.byteLength).toBe(4);
+            expect(Array.from(new Uint8Array(result.data.buffer))).toStrictEqual([
+                0xde, 0xad, 0xbe, 0xef,
+            ]);
+        });
+
+        await it('reads the bytes out of the tuple a control transfer returns', async () => {
+            const namespace = new FakeNamespace();
+            const transport = new NativeUsbTransport(namespace, 1, 7);
+            transport.open();
+
+            // A control IN transfer answers with bytes: the fake hands back
+            // the bulk bytes through the same tuple shape.
+            const result = transport.controlTransferIn({
+                requestType: 0x80,
+                request: 0,
+                value: 0,
+                index: 0,
+                length: 2,
+                timeout: 100,
+            });
+
+            expect(result.data).toBeDefined();
+            expect(result.data.byteLength).toBe(2);
+        });
+
+        await it('reads the transferred count out of the tuple an OUT transfer returns', async () => {
+            const namespace = new FakeNamespace();
+            const transport = new NativeUsbTransport(namespace, 1, 7);
+            transport.open();
+
+            const result = transport.controlTransferOut({
+                requestType: 0x40,
+                request: 0,
+                value: 0,
+                index: 0,
+                length: 4,
+                data: new DataView(new Uint8Array([1, 2, 3, 4]).buffer),
+                timeout: 100,
+            });
+
+            expect(result.bytesWritten).toBe(4);
+        });
+
+        await it('reads the status and the length out of the tuple an abort returns', async () => {
+            const namespace = new FakeNamespace();
+            const transport = new NativeUsbTransport(namespace, 1, 7);
+            transport.open();
+
+            const result = transport.controlTransferInAbort({
+                requestType: 0x82,
+                request: 0,
+                value: 0,
+                index: 0,
+                length: 0x7000,
+                timeout: 100,
+            });
+
+            // The tuple is [the C return value, the status, the actual
+            // length] — three numbers, in that order.
+            expect(result.status).toBe(0);
+            expect(result.actualLength).toBe(0x7000);
         });
     });
 };

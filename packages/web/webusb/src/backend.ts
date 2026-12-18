@@ -22,52 +22,52 @@ import type {
     TransportTransfer,
     UsbTransport,
 } from './transport.js';
+import type { GjsifyUsbNamespace as GjsifyUsbNamespaceType } from './ts/index.js';
 
 /**
- * The shape of the typelib's namespace, as the native package exports it.
+ * The typelib's namespace, AS THE GENERATED TYPES DECLARE IT.
  *
- * THE ARGUMENT COUNTS ARE THE GI BINDING'S, not the C function's. The
- * typelib collapses the length of an `(array length=…)` parameter into the
- * array itself, and turns an `(out)` parameter into a RETURN VALUE. So
- * `gjsify_usb_control(fd, request_type, request, value, index, out_data,
- * out_length, in_length, timeout_ms, transferred, error)` reaches JavaScript
- * as `control(fd, request_type, request, value, index, out_data, in_length,
- * timeout_ms)`, and `bulk` as `bulk(fd, endpoint, out_data, in_length,
- * timeout_ms)`.
+ * The declarations come from `src/ts/gjsifyusb-1.0.d.ts`, which ts-for-gir
+ * generates from the native package's GIR. The GIR is the single source of
+ * truth, and the generated type is what the compiler checks the calls below
+ * against — a hand-written interface here was a bug waiting to happen:
+ * it claimed the functions returned objects with named properties, while
+ * GJS returns a TUPLE.
+ *
+ * WHY A TUPLE. GJS marshals a function that has a return value PLUS `(out)`
+ * parameters into an ARRAY: the return value first, then the out parameters
+ * in declaration order. Verified against the real typelib on GJS 1.90:
+ * `GjsifyUsb.control(fd, 0x80, 0, 0, 0, null, 8, 500)` returned
+ * `[GBytes, 8]` — an array of length 2, with `.transferred` and `.bytes`
+ * `undefined` on it. A function without out parameters returns a bare
+ * value, not a one-element array.
+ *
+ * So `bulk` and `control` return `[GBytes | null, number]` (the bytes and
+ * the transferred count) and `control_abort` returns `[number, number,
+ * number]` (the C return value, the status and the actual length).
  */
-interface GjsifyUsbNamespace {
-    open(bus: number, address: number): number;
-    close(fd: number): number;
-    claim_interface(fd: number, interfaceNumber: number): void;
-    release_interface(fd: number, interfaceNumber: number): void;
-    control(
-        fd: number,
-        requestType: number,
-        request: number,
-        value: number,
-        index: number,
-        outData: Uint8Array | null,
-        inLength: number,
-        timeoutMs: number,
-    ): { bytes: NativeBytes | null; transferred: number };
-    bulk(
-        fd: number,
-        endpoint: number,
-        outData: Uint8Array | null,
-        inLength: number,
-        timeoutMs: number,
-    ): { bytes: NativeBytes | null; transferred: number };
-    control_abort(
-        fd: number,
-        requestType: number,
-        request: number,
-        value: number,
-        index: number,
-        inLength: number,
-    ): { status: number; actualLength: number };
-    reset(fd: number): void;
-    clear_halt(fd: number, endpoint: number): void;
-}
+export type GjsifyUsbNamespace = typeof GjsifyUsbNamespaceType;
+
+/**
+ * The part of the typelib this backend actually calls.
+ *
+ * A `Pick` of the GENERATED namespace, so the signatures — and above all
+ * the tuple return types — come from the GIR rather than from a second
+ * hand-written copy of them. A test double then implements exactly these
+ * functions, and the compiler still checks it against the GIR's shapes.
+ */
+export type GjsifyUsbApi = Pick<
+    GjsifyUsbNamespace,
+    | 'open'
+    | 'close'
+    | 'claim_interface'
+    | 'release_interface'
+    | 'control'
+    | 'bulk'
+    | 'control_abort'
+    | 'reset'
+    | 'clear_halt'
+>;
 
 /**
  * Loads the typelib.
@@ -77,10 +77,10 @@ interface GjsifyUsbNamespace {
  * fatal — it means this host has no native USB support, and the caller
  * reports that.
  */
-export async function loadNativeNamespace(): Promise<GjsifyUsbNamespace | undefined> {
+export async function loadNativeNamespace(): Promise<GjsifyUsbApi | undefined> {
     try {
         const namespace = (await import('gi://GjsifyUsb?version=1.0')) as unknown as {
-            default: GjsifyUsbNamespace;
+            default: GjsifyUsbApi;
         };
         return namespace.default;
     } catch {
@@ -89,23 +89,21 @@ export async function loadNativeNamespace(): Promise<GjsifyUsbNamespace | undefi
     }
 }
 
-/** A `GBytes` as the typelib hands it over. */
-interface NativeBytesShape {
-    get_data(): Uint8Array;
-    get_size(): number;
-}
-
 /**
  * Converts the typelib's `GBytes` into the `DataView` the spec uses.
  *
  * The buffer must be a COPY: the `GBytes` owns its memory, and the caller
  * may hold the `DataView` after the transfer has returned. The typelib's
- * `get_data()` hands over a VIEW onto the GBytes' own buffer, so without the
+ * `toArray()` hands over a VIEW onto the GBytes' own buffer, so without the
  * copy the caller would read memory the library still owns.
+ *
+ * `toArray()` rather than `get_data()`: both work on GJS 1.90, but the
+ * generated type declares `get_data()` as nullable and `toArray()` as not,
+ * and the type that cannot be null is the one that needs no guard.
  */
-export function bytesToDataView(bytes: NativeBytesShape | null): DataView {
+export function bytesToDataView(bytes: NativeBytes | null): DataView {
     if (bytes === null) return new DataView(new ArrayBuffer(0));
-    const data = bytes.get_data();
+    const data = bytes.toArray();
     const copy = new Uint8Array(data.length);
     copy.set(data);
     return new DataView(copy.buffer);
@@ -142,13 +140,13 @@ export function endpointAddress(endpointNumber: number, direction: 'in' | 'out')
  * only the interface.
  */
 export class NativeUsbTransport implements UsbTransport {
-    readonly #namespace: GjsifyUsbNamespace;
+    readonly #namespace: GjsifyUsbApi;
     readonly #busNumber: number;
     readonly #deviceNumber: number;
     #fd = -1;
 
     constructor(
-        namespace: GjsifyUsbNamespace,
+        namespace: GjsifyUsbApi,
         busNumber: number,
         deviceNumber: number,
     ) {
@@ -187,7 +185,7 @@ export class NativeUsbTransport implements UsbTransport {
         readonly data: DataView;
         readonly status: 'ok' | 'stall' | 'babble';
     } {
-        const result = this.#namespace.control(
+        const [bytes, transferred] = this.#namespace.control(
             this.#requireFd(),
             parameters.requestType,
             parameters.request,
@@ -197,7 +195,8 @@ export class NativeUsbTransport implements UsbTransport {
             parameters.length,
             parameters.timeout,
         );
-        return { data: bytesToDataView(result.bytes), status: 'ok' };
+        void transferred;
+        return { data: bytesToDataView(bytes), status: 'ok' };
     }
 
     controlTransferOut(parameters: TransportControlOutParameters): {
@@ -209,7 +208,7 @@ export class NativeUsbTransport implements UsbTransport {
         // send is the array's own length and there is no separate argument
         // for it. The remaining arguments are the number of bytes to READ
         // back (0 for an OUT transfer) and the timeout.
-        const result = this.#namespace.control(
+        const [, transferred] = this.#namespace.control(
             this.#requireFd(),
             parameters.requestType,
             parameters.request,
@@ -223,14 +222,18 @@ export class NativeUsbTransport implements UsbTransport {
             0,
             parameters.timeout,
         );
-        return { bytesWritten: result.transferred, status: 'ok' };
+        return { bytesWritten: transferred, status: 'ok' };
     }
 
     controlTransferInAbort(parameters: TransportControlParameters): {
         readonly status: number;
         readonly actualLength: number;
     } {
-        return this.#namespace.control_abort(
+        // The tuple is [the C return value, the status, the actual length].
+        // The C return value is 0 on success and -1 with `error` set — and
+        // an error is thrown by the binding, never returned — so only the
+        // two out parameters carry information here.
+        const [, status, actualLength] = this.#namespace.control_abort(
             this.#requireFd(),
             parameters.requestType,
             parameters.request,
@@ -238,6 +241,7 @@ export class NativeUsbTransport implements UsbTransport {
             parameters.index,
             parameters.length,
         );
+        return { status, actualLength };
     }
 
     transfer(
@@ -248,25 +252,25 @@ export class NativeUsbTransport implements UsbTransport {
     } {
         if (transfer.kind === 'out') {
             const outgoing = transfer as TransportOutgoingTransfer;
-            const result = this.#namespace.bulk(
+            const [, transferred] = this.#namespace.bulk(
                 this.#requireFd(),
                 endpointAddress(outgoing.endpoint, 'out'),
                 new Uint8Array(outgoing.data.buffer, outgoing.data.byteOffset, outgoing.data.byteLength),
                 0,
                 outgoing.timeout,
             );
-            return { bytesWritten: result.transferred, status: 'ok' };
+            return { bytesWritten: transferred, status: 'ok' };
         }
 
         const incoming = transfer as TransportIncomingTransfer;
-        const result = this.#namespace.bulk(
+        const [bytes] = this.#namespace.bulk(
             this.#requireFd(),
             endpointAddress(incoming.endpoint, 'in'),
             null,
             incoming.length,
             incoming.timeout,
         );
-        return { data: bytesToDataView(result.bytes), status: 'ok' };
+        return { data: bytesToDataView(bytes), status: 'ok' };
     }
 
     reset(): void {
