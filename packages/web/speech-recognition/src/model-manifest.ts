@@ -6,6 +6,11 @@
 // `bytes` and `sha256` were measured from the files `install()` writes (the HF
 // LFS pointers for the three .onnx files; `tokens.txt` is not LFS and was hashed
 // after download). They are the whole verification — re-measure both together.
+//
+// Every URL names the COMMIT the digests were measured at, never a branch: upstream
+// replaced Parakeet's encoder on `main` (14 Dec 2026), and from then on every first
+// install was refused for a size the manifest did not know. Updating a model means a
+// new commit here together with new `bytes` and `sha256`.
 
 import type { ModelEntry } from '@gjsify/model-store';
 
@@ -42,8 +47,10 @@ export const DEFAULT_RECOGNITION_MODEL = 'zipformer-de-kroko';
 /** The default `transcribe()` model: multilingual, detects the language itself. */
 export const DEFAULT_TRANSCRIBE_MODEL = 'parakeet-tdt-0.6b-v3-int8';
 
-const PARAKEET = 'https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main';
-const REPO = 'https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-de-kroko-2025-08-06/resolve/main';
+const PARAKEET =
+    'https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/ed5d745623472f97cfc2e6c2916ee248798fc5a8';
+const REPO =
+    'https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-de-kroko-2025-08-06/resolve/887db3d083240198c2d2b99fb66cfcfe6948ced8';
 
 export const RECOGNITION_MODELS: readonly RecognitionModelEntry[] = [
     {
