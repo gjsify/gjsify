@@ -43,6 +43,12 @@ export interface SpeechRecognitionInstallOptions {
     kind?: RecognitionModelKind;
     /** Called at least once, with `received === total` on success. */
     onProgress?: (progress: { modelId: string; received: number; total: number }) => void;
+    /**
+     * Called with what made a download fail (an HTTP status, a size or digest the manifest does
+     * not know, a full disk), before `install()` resolves `false`. The spec's boolean cannot carry
+     * a reason, and without one an app can only say "could not be installed". Not called for an abort.
+     */
+    onError?: (error: unknown) => void;
     signal?: AbortSignal;
     /** Override the global `fetch`. Tests only. */
     fetchImpl?: FetchLike;
@@ -151,7 +157,8 @@ export async function install(options: SpeechRecognitionInstallOptions): Promise
             });
         }
         return true;
-    } catch {
+    } catch (error) {
+        if (!options.signal?.aborted) options.onError?.(error);
         return false;
     }
 }

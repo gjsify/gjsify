@@ -62,7 +62,7 @@ Options: `lang` (hint), `phrases`, `signal`, `model` (an offline id). `phrases` 
 | `phrases` | a plain array of `SpeechRecognitionPhrase` (`boost` in [0, 10]). The zipformer has no hotwords, so a non-empty list fires error `phrases-not-supported` |
 | `grammars`, `serviceURI` | not implemented |
 | `SpeechRecognition.available({ langs, processLocally })` | worst status over `langs`: `available` < `downloading` < `downloadable` < `unavailable`. A missing **engine** is `unavailable`, so a prompt never fetches a model for nothing. Invalid BCP 47 rejects with `SyntaxError` |
-| `SpeechRecognition.install({ langs, processLocally })` | `true` once cached; `false` for empty or unsupported `langs`. `processLocally` is ignored |
+| `SpeechRecognition.install({ langs, processLocally, onError })` | `true` once cached; `false` for empty or unsupported `langs`, and for a failed download, whose reason goes to `onError` first. `processLocally` is ignored |
 | events | `start`, `audiostart`, `soundstart`, `speechstart`, `speechend`, `soundend`, `audioend`, `result`, `nomatch`, `error`, `end` |
 
 Errors use the spec vocabulary plus `language-not-supported` (no model for `lang`), `phrases-not-supported`, `audio-capture` and `service-not-allowed`.

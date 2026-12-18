@@ -17,7 +17,10 @@ export interface SynthesisModelEntry extends ModelEntry {
     readonly config: string;
 }
 
-const THORSTEN = 'https://huggingface.co/csukuangfj/vits-piper-de_DE-thorsten-medium/resolve/main';
+// The commit the digests below were measured at, never a branch: a file replaced upstream
+// would refuse every first install (it happened to `@gjsify/speech-recognition`'s Parakeet).
+const THORSTEN =
+    'https://huggingface.co/csukuangfj/vits-piper-de_DE-thorsten-medium/resolve/da8bed7888b27d17e1aa8fbd53e6703ab939583a';
 
 // The store wants a lowercase id; the upstream name (vits-piper-de_DE-thorsten-medium) lives in the URLs.
 export const DEFAULT_SYNTHESIS_MODEL = 'piper-de-thorsten-medium';
