@@ -58,6 +58,7 @@ export class Channel extends EventEmitter {
     readonly #options: ChannelOptions;
     readonly #pending = new Map<number, Pending>();
     readonly #pings = new Map<number, number>();
+    readonly #probes = new Map<number, () => void>();
     readonly #blobs = new BlobReceiver();
     readonly #timer: ReturnType<typeof setInterval>;
     #nextId = 1;
@@ -92,6 +93,32 @@ export class Channel extends EventEmitter {
 
     get isOpen(): boolean {
         return !this.#closed;
+    }
+
+    /**
+     * Whether the other side still answers: one ping, `true` on its pong within `timeoutMs`. For a
+     * network change, where the channel may be alive on the old path or silently dead.
+     */
+    probe(timeoutMs: number): Promise<boolean> {
+        if (!this.isOpen) return Promise.resolve(false);
+        const n = this.#nextPing++;
+        return new Promise<boolean>((resolve) => {
+            const timer = setTimeout(() => {
+                this.#probes.delete(n);
+                resolve(false);
+            }, timeoutMs);
+            this.#probes.set(n, () => {
+                clearTimeout(timer);
+                resolve(true);
+            });
+            try {
+                this.#send({ t: 'ping', n });
+            } catch {
+                this.#probes.delete(n);
+                clearTimeout(timer);
+                resolve(false);
+            }
+        });
     }
 
     /** Last measured ping round trip in ms. */
@@ -204,6 +231,11 @@ export class Channel extends EventEmitter {
                 this.#send({ t: 'pong', n: frame.n });
                 break;
             case 'pong': {
+                const probe = this.#probes.get(frame.n);
+                if (probe) {
+                    this.#probes.delete(frame.n);
+                    probe();
+                }
                 const sent = this.#pings.get(frame.n);
                 if (sent !== undefined) {
                     this.#pings.delete(frame.n);

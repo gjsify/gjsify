@@ -14,11 +14,16 @@ export interface PeerLinkOptions {
     maxDelayMs?: number;
     /** Replace the network-change source (tests). Receives the callback, returns a stop function. */
     watch?: (onChange: () => void) => Promise<() => void>;
+    /** How long a network change waits for the open channel's pong before racing again. Default 3 s. */
+    probeMs?: number;
 }
+
+const DEFAULT_PROBE_MS = 3_000;
 
 /**
  * Keeps one channel to one paired device: races the candidates, and when the channel closes (a
- * dead heartbeat included) or the network changes, races again with backoff. In-flight requests
+ * dead heartbeat included), or the network changes and it no longer answers a ping, races again
+ * with backoff. In-flight requests
  * are not replayed. Events: `channel` (Channel, address, paths), `retry` (delayMs, error?).
  */
 export class PeerLink extends EventEmitter {
@@ -46,7 +51,7 @@ export class PeerLink extends EventEmitter {
     async start(): Promise<void> {
         if (this.#running) return;
         this.#running = true;
-        this.#stopWatch = await (this.#options.watch ?? watchNetwork)(() => this.reconnectNow('network-changed'));
+        this.#stopWatch = await (this.#options.watch ?? watchNetwork)(() => void this.#networkChanged());
         void this.#connect();
     }
 
@@ -57,6 +62,18 @@ export class PeerLink extends EventEmitter {
         this.#stopWatch?.();
         this.#stopWatch = undefined;
         this.#channel?.close('link stopped');
+    }
+
+    /**
+     * The network changed: keep a channel that still answers a ping, race again only when it does not.
+     * Gio's monitor fires on every address change (a VPN, IPv6 privacy addresses), and dropping a
+     * healthy channel each time made it swap every few seconds.
+     */
+    async #networkChanged(): Promise<void> {
+        const current = this.#channel;
+        if (current?.isOpen && (await current.probe(this.#options.probeMs ?? DEFAULT_PROBE_MS))) return;
+        if (this.#channel !== current) return;
+        this.reconnectNow('network-changed');
     }
 
     /** Drop the current channel, forget the backoff and race again at once. */
