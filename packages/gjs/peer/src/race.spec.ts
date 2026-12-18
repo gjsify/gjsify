@@ -171,7 +171,15 @@ export default async () => {
             await until(() => channels.length === 2);
             expect(channels[1] !== channels[0]).toBe(true);
 
+            // A network change with a channel that still answers keeps it: a flapping monitor (a VPN,
+            // IPv6 privacy addresses) used to tear down a healthy channel every few seconds.
             changed();
+            await new Promise((resolve) => setTimeout(resolve, 300));
+            expect(channels.length).toBe(2);
+            expect(link.channel === channels[1]).toBe(true);
+
+            // An explicit reconnect still races again.
+            link.reconnectNow();
             await until(() => channels.length === 3);
             expect(channels[1].isOpen).toBe(false);
             expect(link.channel === channels[2]).toBe(true);
