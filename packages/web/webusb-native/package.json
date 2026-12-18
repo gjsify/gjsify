@@ -1,0 +1,57 @@
+{
+    "name": "@gjsify/webusb-native",
+    "version": "0.64.61",
+    "description": "Raw Linux usbdevfs behind a small C API — the backend of @gjsify/webusb. No libusb, so a control transfer is not capped at 4096 bytes and can carry a timeout. Linux only. Contains no JavaScript; the prebuilt library and typelib arrive through per-target optionalDependencies.",
+    "type": "module",
+    "files": [],
+    "gjsify": {
+        "platforms": [
+            "linux-x64",
+            "linux-arm64"
+        ],
+        "runtimes": {
+            "gjs": "polyfill",
+            "node": "none",
+            "browser": "none",
+            "nativescript": "none"
+        },
+        "os": {
+            "linux": "supported",
+            "darwin": "none",
+            "win32": "none"
+        },
+        "osNotes": {
+            "darwin": "The library speaks the Linux usbdevfs ABI — /dev/bus/usb/<bus>/<address> and its ioctls. macOS has no such thing; the equivalent there is IOKit, which is a different library. The package claims `none` rather than `partial` because there is no usable half of it on macOS.",
+            "win32": "The library speaks the Linux usbdevfs ABI. Windows has no such thing; the equivalent there is WinUSB, which is a different library. There is also no GJS host on Windows at all (ADR 0024 § 4), so the route would be Node with a WinUSB driver. The package claims `none` rather than `partial` because there is no usable half of it on Windows."
+        },
+        "tier": 1
+    },
+    "scripts": {
+        "clear": "gjsify clear build",
+        "check": "echo 'no TypeScript in this package'",
+        "init:meson": "meson setup build .",
+        "init:meson:wipe": "gjsify run init:meson --wipe",
+        "build": "echo 'native only — see build:prebuilds'",
+        "build:meson": "gjsify run init:meson && meson compile -C build",
+        "build:prebuilds": "gjsify run build:meson && node ../../../scripts/stage-prebuild.mjs .",
+        "test": "echo 'native only — see test:meson (runs on every prebuild leg)'",
+        "test:meson": "meson test -C build --print-errorlogs"
+    },
+    "keywords": [
+        "gjs",
+        "webusb",
+        "usb",
+        "usbdevfs",
+        "linux"
+    ],
+    "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/gjsify/gjsify.git",
+        "directory": "packages/web/webusb-native"
+    },
+    "bugs": {
+        "url": "https://github.com/gjsify/gjsify/issues"
+    },
+    "homepage": "https://github.com/gjsify/gjsify/tree/main/packages/web/webusb-native#readme"
+}
