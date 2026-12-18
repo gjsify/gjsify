@@ -15,6 +15,7 @@
 
 import type { NativeBytes } from './native-bytes.js';
 import type {
+    TransportControlOutParameters,
     TransportControlParameters,
     TransportIncomingTransfer,
     TransportOutgoingTransfer,
@@ -22,7 +23,18 @@ import type {
     UsbTransport,
 } from './transport.js';
 
-/** The shape of the typelib's namespace, as the native package exports it. */
+/**
+ * The shape of the typelib's namespace, as the native package exports it.
+ *
+ * THE ARGUMENT COUNTS ARE THE GI BINDING'S, not the C function's. The
+ * typelib collapses the length of an `(array length=…)` parameter into the
+ * array itself, and turns an `(out)` parameter into a RETURN VALUE. So
+ * `gjsify_usb_control(fd, request_type, request, value, index, out_data,
+ * out_length, in_length, timeout_ms, transferred, error)` reaches JavaScript
+ * as `control(fd, request_type, request, value, index, out_data, in_length,
+ * timeout_ms)`, and `bulk` as `bulk(fd, endpoint, out_data, in_length,
+ * timeout_ms)`.
+ */
 interface GjsifyUsbNamespace {
     open(bus: number, address: number): number;
     close(fd: number): number;
@@ -99,6 +111,30 @@ export function bytesToDataView(bytes: NativeBytesShape | null): DataView {
     return new DataView(copy.buffer);
 }
 
+/** The direction bit of an endpoint ADDRESS: 0x80 marks an IN endpoint. */
+const ENDPOINT_DIRECTION_IN = 0x80;
+
+/**
+ * The endpoint ADDRESS the kernel's bulk ioctl wants.
+ *
+ * The spec's `transferIn(endpointNumber, length)` and
+ * `transferOut(endpointNumber, data)` take the endpoint's NUMBER — 1, not
+ * 0x81. The kernel's `usbdevfs_bulktransfer.ep`, on the other hand, is the
+ * endpoint ADDRESS, and the address carries the direction in bit 7.
+ *
+ * So the number has to become an address: 0x80 | n for a read, n for a
+ * write. Getting this wrong is silent and expensive: the kernel sends the
+ * transfer to an endpoint that does not exist, and the transfer TIMES OUT
+ * rather than failing.
+ */
+export function endpointAddress(endpointNumber: number, direction: 'in' | 'out'): number {
+    if (!Number.isInteger(endpointNumber) || endpointNumber < 0 || endpointNumber > 0x0f) {
+        throw new Error(`endpoint number ${endpointNumber} is out of range`);
+    }
+    // The endpoint number is four bits; the direction lives above them.
+    return direction === 'in' ? ENDPOINT_DIRECTION_IN | endpointNumber : endpointNumber;
+}
+
 /**
  * The transport over the native library.
  *
@@ -164,21 +200,44 @@ export class NativeUsbTransport implements UsbTransport {
         return { data: bytesToDataView(result.bytes), status: 'ok' };
     }
 
-    controlTransferOut(parameters: TransportControlParameters): {
+    controlTransferOut(parameters: TransportControlOutParameters): {
         readonly bytesWritten: number;
         readonly status: 'ok' | 'stall' | 'babble';
     } {
+        // The GI binding COLLAPSES the array's length: `out_data` is
+        // annotated `(array length=out_length)`, so the number of bytes to
+        // send is the array's own length and there is no separate argument
+        // for it. The remaining arguments are the number of bytes to READ
+        // back (0 for an OUT transfer) and the timeout.
         const result = this.#namespace.control(
             this.#requireFd(),
             parameters.requestType,
             parameters.request,
             parameters.value,
             parameters.index,
-            null,
+            new Uint8Array(
+                parameters.data.buffer,
+                parameters.data.byteOffset,
+                parameters.data.byteLength,
+            ),
             0,
             parameters.timeout,
         );
         return { bytesWritten: result.transferred, status: 'ok' };
+    }
+
+    controlTransferInAbort(parameters: TransportControlParameters): {
+        readonly status: number;
+        readonly actualLength: number;
+    } {
+        return this.#namespace.control_abort(
+            this.#requireFd(),
+            parameters.requestType,
+            parameters.request,
+            parameters.value,
+            parameters.index,
+            parameters.length,
+        );
     }
 
     transfer(
@@ -191,7 +250,7 @@ export class NativeUsbTransport implements UsbTransport {
             const outgoing = transfer as TransportOutgoingTransfer;
             const result = this.#namespace.bulk(
                 this.#requireFd(),
-                outgoing.endpoint,
+                endpointAddress(outgoing.endpoint, 'out'),
                 new Uint8Array(outgoing.data.buffer, outgoing.data.byteOffset, outgoing.data.byteLength),
                 0,
                 outgoing.timeout,
@@ -202,7 +261,7 @@ export class NativeUsbTransport implements UsbTransport {
         const incoming = transfer as TransportIncomingTransfer;
         const result = this.#namespace.bulk(
             this.#requireFd(),
-            incoming.endpoint,
+            endpointAddress(incoming.endpoint, 'in'),
             null,
             incoming.length,
             incoming.timeout,

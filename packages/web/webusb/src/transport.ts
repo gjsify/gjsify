@@ -53,6 +53,12 @@ export interface TransportControlParameters {
     timeout: number;
 }
 
+/** The parameters of a control transfer that WRITES to the device. */
+export interface TransportControlOutParameters extends TransportControlParameters {
+    /** The bytes to send. */
+    readonly data: DataView;
+}
+
 /** A transfer that goes out to the device. */
 export interface TransportOutgoingTransfer {
     kind: 'out';
@@ -97,7 +103,19 @@ export interface UsbTransport {
     /** Runs a control transfer that reads from the device. */
     controlTransferIn(parameters: TransportControlParameters): TransportInResult;
     /** Runs a control transfer that writes to the device. */
-    controlTransferOut(parameters: TransportControlParameters): TransportOutResult;
+    controlTransferOut(parameters: TransportControlOutParameters): TransportOutResult;
+    /**
+     * Runs a control transfer that is submitted and then ABANDONED, so the
+     * caller learns how many bytes the device WOULD have sent.
+     *
+     * NOT part of the spec's transport — it belongs to the nonstandard
+     * `controlTransferInAbort`, and a transport that cannot do it simply
+     * does not have this method.
+     */
+    controlTransferInAbort?(parameters: TransportControlParameters): {
+        readonly status: number;
+        readonly actualLength: number;
+    };
     /** Runs a transfer on a bulk or interrupt endpoint. */
     transfer(transfer: TransportTransfer): TransportInResult | TransportOutResult;
     /** Resets the device. */

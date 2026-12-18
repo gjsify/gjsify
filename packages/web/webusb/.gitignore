@@ -1,0 +1,11 @@
+# The local hardware scripts. They are scratch files for ONE machine: they
+# import from a path outside the repository (`/tmp/opencode/webusb-spike/`)
+# and they talk to whatever device is plugged in. Nothing in the package
+# imports them, and the test bundle does not include them.
+#
+# They are listed here rather than left untracked so that a `git add -A`
+# cannot sweep a machine-specific script into the history — the file that
+# arrives with the wrong absolute path breaks the build for everyone else.
+src/dbg.mts
+src/hw-dfu.mts
+src/hw-rcm.mts

@@ -23,6 +23,8 @@ export type {
     USBEndpointType,
     USBInTransferResult,
     USBOutTransferResult,
+    USBRecipient,
+    USBRequestType,
     USBTransferType,
     USBDeviceFilter,
 } from './types.js';

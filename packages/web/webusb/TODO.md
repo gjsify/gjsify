@@ -75,7 +75,25 @@ The spec's `connect` and `disconnect` events on `navigator.usb` are not
 implemented. The kernel's uevent stream would be the source, and that is a
 separate piece of work.
 
-## 7. The browser slot
+## 7. `controlTransferInAbort` is not in the spec
+
+`controlTransferInAbort(setup, length)` is **this package's** extension, not
+part of the WebUSB spec. It maps to the native `control_abort`, which submits
+a control URB, discards it and reaps it.
+
+It exists for the case the spec cannot express: a control transfer whose
+device **aborts** the request. The kernel's `USBDEVFS_REAPURB` then waits
+forever and the transfer never returns — neither data nor an error. The abort
+path is the only way out. It returns `{ status, actualLength }`, the urb's own
+status code and the length actually received.
+
+Its shape MIRRORS `controlTransferIn`: the same spec-shaped setup, the same
+`bmRequestType` assembly (with the IN direction bit), and the length as the
+second argument. The two must not drift apart — a drifted `bmRequestType` is
+invisible, because the device simply does not answer and the caller sees a
+timeout.
+
+## 8. The browser slot
 
 `package.json`'s `gjsify.runtimes` claims `browser: "none"`. The spec's API
 IS the browser's, so the browser slot could be `"partial"` with the

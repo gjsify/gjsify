@@ -28,6 +28,7 @@
   ],
   "exclude": [
     "src/test.ts",
-    "src/test.mts"
+    "src/test.mts",
+    "src/hw-rcm.mts"
   ]
 }

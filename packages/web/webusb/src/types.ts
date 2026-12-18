@@ -32,20 +32,42 @@ export type USBEndpointType = 'bulk' | 'interrupt';
 export type USBTransferType = 'bulk' | 'interrupt' | 'isochronous';
 
 /**
- * The parameters of a control transfer. `requestType`, `request` and `value`
- * are required by the spec; `index` and `length` are not.
+ * The spec's `USBRequestType` — what KIND of request this is.
+ *
+ * The spec does not take a `bmRequestType` byte: it takes the kind and the
+ * recipient, and the byte is assembled from those plus the direction, which
+ * comes from the METHOD. See `request-type.ts`.
+ */
+export type USBRequestType = 'standard' | 'class' | 'vendor';
+
+/**
+ * The spec's `USBRecipient` — WHO the request is addressed to.
+ *
+ * `device` is the whole device, `interface` one interface, `endpoint` one
+ * endpoint, `other` anything else.
+ */
+export type USBRecipient = 'device' | 'interface' | 'endpoint' | 'other';
+
+/**
+ * The parameters of a control transfer. `requestType`, `recipient`,
+ * `request`, `value` and `index` are required by the spec.
+ *
+ * The spec's dictionary has NO `length` and NO direction: the direction
+ * comes from the method (`controlTransferIn` reads, `controlTransferOut`
+ * writes), and the length comes from the method's SECOND argument
+ * (`controlTransferIn(setup, length)`, `controlTransferOut(setup, data)`).
  */
 export interface USBControlTransferParameters {
-    /** The `bmRequestType` byte: direction, type and recipient. */
-    requestType: number;
+    /** The KIND of request: standard, class or vendor. */
+    requestType: USBRequestType;
+    /** WHO the request is addressed to: device, interface, endpoint, other. */
+    recipient: USBRecipient;
     /** The `bRequest` byte. */
     request: number;
     /** The `wValue` field. */
     value: number;
     /** The `wIndex` field. */
     index?: number;
-    /** The `wLength` field — how many bytes the device sends or receives. */
-    length?: number;
     /**
      * NOT STANDARD. The WebUSB spec has no timeout on a control transfer, and
      * a device that stops answering would hang the caller forever. This

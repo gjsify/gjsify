@@ -83,6 +83,41 @@ translated by its code:
 | `NOT_SUPPORTED` (3) | `NotSupportedError` |
 | anything else | `NetworkError` |
 
+## Control transfers take the spec's setup
+
+The spec does **not** take a `bmRequestType` byte. It takes the KIND of the
+request and WHO it is addressed to, and the byte is assembled from those plus
+the direction — which comes from the **method**, not from the caller:
+
+```js
+// bmRequestType = 0x80 (device to host, standard, device recipient)
+const status = await device.controlTransferIn(
+    { requestType: 'standard', recipient: 'device', request: 0, value: 0 },
+    8,
+);
+
+// bmRequestType = 0x40 (host to device, vendor, device recipient)
+await device.controlTransferOut(
+    { requestType: 'vendor', recipient: 'device', request: 1, value: 0 },
+    new Uint8Array([0x01, 0x02]),
+);
+```
+
+`controlTransferIn(setup, length)` takes the length as its **second**
+argument — it is the `wLength` of the setup packet. `controlTransferOut(setup,
+data)` takes the **data** as its second argument, and the data's length *is*
+the `wLength`: a control transfer's two stages share one `wLength`, and here
+the OUT stage is the one carrying the bytes.
+
+The recipient is the caller's choice and the byte follows it:
+`standard`/`device` is `0x80`, `standard`/`endpoint` is `0x82`, `vendor`/
+`interface` is `0x41`. The Switch RCM's oversized `GET_STATUS` needs the
+**endpoint** recipient, because its oversized copy lives in the endpoint path
+and not in the device one.
+
+`index` is optional and defaults to `0`. `timeout` is **not** in the spec
+(this package's extension) and defaults to 5000 ms.
+
 ## The transport seam
 
 `USBDevice` talks to a `UsbTransport`, not to the kernel. The seam exists so

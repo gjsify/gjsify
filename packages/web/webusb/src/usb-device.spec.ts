@@ -11,6 +11,7 @@ import { USB } from './usb.js';
 import { USBDevice } from './usb-device.js';
 import type { DeviceDescriptor } from './usb-device.js';
 import type {
+    TransportControlOutParameters,
     TransportControlParameters,
     TransportTransfer,
     UsbTransport,
@@ -26,6 +27,13 @@ class FakeTransport implements UsbTransport {
     selected: number[] = [];
     /** What the next transfer throws, if anything. */
     failure: { code: number; message: string } | undefined;
+    /** Every control transfer that was asked for, in order. */
+    controlsIn: TransportControlParameters[] = [];
+    controlsOut: TransportControlOutParameters[] = [];
+    /** Every aborted control transfer that was asked for, in order. */
+    aborts: TransportControlParameters[] = [];
+    /** Every non-control transfer that was asked for, in order. */
+    transfers: TransportTransfer[] = [];
 
     open(): void {
         this.opened = true;
@@ -41,21 +49,31 @@ class FakeTransport implements UsbTransport {
     }
     controlTransferIn(parameters: TransportControlParameters): { data: DataView; status: 'ok' } {
         if (this.failure !== undefined) throw this.failure;
-        void parameters;
+        this.controlsIn.push(parameters);
         return { data: new DataView(new Uint8Array([1, 2, 3]).buffer), status: 'ok' };
     }
-    controlTransferOut(parameters: TransportControlParameters): {
+    controlTransferOut(parameters: TransportControlOutParameters): {
         bytesWritten: number;
         status: 'ok';
     } {
         if (this.failure !== undefined) throw this.failure;
-        return { bytesWritten: parameters.length, status: 'ok' };
+        this.controlsOut.push(parameters);
+        return { bytesWritten: parameters.data.byteLength, status: 'ok' };
+    }
+    controlTransferInAbort(parameters: TransportControlParameters): {
+        status: number;
+        actualLength: number;
+    } {
+        if (this.failure !== undefined) throw this.failure;
+        this.aborts.push(parameters);
+        return { status: 0, actualLength: parameters.length };
     }
     transfer(transfer: TransportTransfer): { data: DataView; status: 'ok' } | {
         bytesWritten: number;
         status: 'ok';
     } {
         if (this.failure !== undefined) throw this.failure;
+        this.transfers.push(transfer);
         if (transfer.kind === 'in') {
             return { data: new DataView(new Uint8Array([9]).buffer), status: 'ok' };
         }
@@ -176,7 +194,10 @@ export default async () => {
             const { device: usbDevice } = device();
             expect(
                 await rejectionName(
-                    usbDevice.controlTransferIn({ requestType: 0x80, request: 0, value: 0, length: 8 }),
+                    usbDevice.controlTransferIn(
+                        { requestType: 'standard', recipient: 'device', request: 0, value: 0 },
+                        8,
+                    ),
                 ),
             ).toBe(WEBUSB_ERRORS.NETWORK_ERROR);
         });
@@ -201,12 +222,10 @@ export default async () => {
         await it('answers a control transfer in with the bytes and a status', async () => {
             const { device: usbDevice } = device();
             await usbDevice.open();
-            const result = await usbDevice.controlTransferIn({
-                requestType: 0x80,
-                request: 0,
-                value: 0,
-                length: 3,
-            });
+            const result = await usbDevice.controlTransferIn(
+                { requestType: 'standard', recipient: 'device', request: 0, value: 0 },
+                3,
+            );
             expect(result.status).toBe('ok');
             expect(result.data).toBeDefined();
             expect(result.data?.byteLength).toBe(3);
@@ -216,14 +235,117 @@ export default async () => {
         await it('answers a control transfer out with how many bytes were written', async () => {
             const { device: usbDevice } = device();
             await usbDevice.open();
-            const result = await usbDevice.controlTransferOut({
-                requestType: 0x40,
-                request: 0,
-                value: 0,
-                length: 4,
-            });
+            const result = await usbDevice.controlTransferOut(
+                { requestType: 'vendor', recipient: 'device', request: 0, value: 0 },
+                new Uint8Array([1, 2, 3, 4]),
+            );
             expect(result.status).toBe('ok');
             expect(result.bytesWritten).toBe(4);
+        });
+
+        // The three regressions below were found with a REAL Nintendo Switch
+        // RCM (0955:7321). Each of them failed on the device and none of them
+        // was caught by the fixtures that were there — so each one now has a
+        // test that says what the transport must have been asked for.
+
+        await it('sends the outgoing control payload to the transport', async () => {
+            const { device: usbDevice, transport } = device();
+            await usbDevice.open();
+
+            const payload = new Uint8Array([0xde, 0xad, 0xbe, 0xef]);
+            await usbDevice.controlTransferOut(
+                { requestType: 'vendor', recipient: 'device', request: 0, value: 0 },
+                payload,
+            );
+
+            expect(transport.controlsOut.length).toBe(1);
+            const sent = transport.controlsOut[0];
+            expect(sent.data.byteLength).toBe(4);
+            expect(Array.from(new Uint8Array(sent.data.buffer))).toStrictEqual([
+                0xde, 0xad, 0xbe, 0xef,
+            ]);
+            // The payload's length IS the wLength.
+            expect(sent.length).toBe(4);
+        });
+
+        await it('assembles the bmRequestType byte for a control transfer in', async () => {
+            const { device: usbDevice, transport } = device();
+            await usbDevice.open();
+
+            await usbDevice.controlTransferIn(
+                { requestType: 'standard', recipient: 'device', request: 0, value: 0 },
+                8,
+            );
+
+            expect(transport.controlsIn.length).toBe(1);
+            // 0x80: device to host, standard, device recipient.
+            expect(transport.controlsIn[0].requestType).toBe(0x80);
+            expect(transport.controlsIn[0].length).toBe(8);
+        });
+
+        await it('assembles the bmRequestType byte for a control transfer out', async () => {
+            const { device: usbDevice, transport } = device();
+            await usbDevice.open();
+
+            await usbDevice.controlTransferOut(
+                { requestType: 'vendor', recipient: 'interface', request: 1, value: 0 },
+                new Uint8Array([0]),
+            );
+
+            expect(transport.controlsOut.length).toBe(1);
+            // 0x41: host to device, vendor, interface recipient.
+            expect(transport.controlsOut[0].requestType).toBe(0x41);
+        });
+
+        await it('normalises the setup of an aborted control transfer like a read', async () => {
+            const { device: usbDevice, transport } = device();
+            await usbDevice.open();
+
+            const result = await usbDevice.controlTransferInAbort(
+                { requestType: 'standard', recipient: 'endpoint', request: 0, value: 0, index: 0 },
+                0x7000,
+            );
+
+            expect(transport.aborts.length).toBe(1);
+            const abort = transport.aborts[0];
+            // 0x82: device to host, standard, ENDPOINT recipient — the SAME
+            // mapping a control transfer in uses.
+            expect(abort.requestType).toBe(0x82);
+            expect(abort.request).toBe(0);
+            expect(abort.value).toBe(0);
+            expect(abort.index).toBe(0);
+            // The length is the SECOND argument, not something read out of
+            // the setup.
+            expect(abort.length).toBe(0x7000);
+            expect(result.actualLength).toBe(0x7000);
+        });
+
+        await it('normalises the setup of an aborted control transfer like a read, for the device recipient', async () => {
+            const { device: usbDevice, transport } = device();
+            await usbDevice.open();
+
+            await usbDevice.controlTransferInAbort(
+                { requestType: 'standard', recipient: 'device', request: 0, value: 0 },
+                0x7000,
+            );
+
+            expect(transport.aborts.length).toBe(1);
+            // 0x80: device to host, standard, DEVICE recipient.
+            expect(transport.aborts[0].requestType).toBe(0x80);
+            // An index the caller did not name is zero.
+            expect(transport.aborts[0].index).toBe(0);
+        });
+
+        await it('names the endpoint number, not the address, in a transfer', async () => {
+            const { device: usbDevice, transport } = device();
+            await usbDevice.open();
+
+            await usbDevice.transferIn(1, 16);
+            await usbDevice.transferOut(1, new Uint8Array([1, 2]));
+
+            expect(transport.transfers.length).toBe(2);
+            expect(transport.transfers[0].endpoint).toBe(1);
+            expect(transport.transfers[1].endpoint).toBe(1);
         });
 
         await it('translates a native failure into the spec\'s error', async () => {
@@ -233,7 +355,10 @@ export default async () => {
             transport.failure = { code: 1, message: 'the length contradicts the data' };
             expect(
                 await rejectionName(
-                    usbDevice.controlTransferIn({ requestType: 0x80, request: 0, value: 0, length: 8 }),
+                    usbDevice.controlTransferIn(
+                        { requestType: 'standard', recipient: 'device', request: 0, value: 0 },
+                        8,
+                    ),
                 ),
             ).toBe(WEBUSB_ERRORS.INVALID_ARGUMENT);
         });
@@ -244,7 +369,10 @@ export default async () => {
             transport.failure = { code: 2, message: 'the transfer timed out' };
             expect(
                 await rejectionName(
-                    usbDevice.controlTransferIn({ requestType: 0x80, request: 0, value: 0, length: 8 }),
+                    usbDevice.controlTransferIn(
+                        { requestType: 'standard', recipient: 'device', request: 0, value: 0 },
+                        8,
+                    ),
                 ),
             ).toBe(WEBUSB_ERRORS.ABORT_ERROR);
         });
@@ -255,7 +383,10 @@ export default async () => {
             transport.failure = { code: 3, message: 'the kernel does not implement it' };
             expect(
                 await rejectionName(
-                    usbDevice.controlTransferIn({ requestType: 0x80, request: 0, value: 0, length: 8 }),
+                    usbDevice.controlTransferIn(
+                        { requestType: 'standard', recipient: 'device', request: 0, value: 0 },
+                        8,
+                    ),
                 ),
             ).toBe(WEBUSB_ERRORS.NOT_SUPPORTED);
         });
@@ -267,7 +398,6 @@ export default async () => {
             expect(result.status).toBe('ok');
             expect(result.bytesWritten).toBe(5);
         });
-
         await it('transfers in and reports the bytes', async () => {
             const { device: usbDevice } = device();
             await usbDevice.open();

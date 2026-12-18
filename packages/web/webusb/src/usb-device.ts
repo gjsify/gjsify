@@ -16,6 +16,7 @@ import {
     translateNativeError,
     WEBUSB_ERRORS,
 } from './errors.js';
+import { normaliseSetup } from './request-type.js';
 import type { UsbTransport } from './transport.js';
 import {
     USBAlternateInterface,
@@ -231,26 +232,24 @@ export class USBDevice {
     /**
      * A control transfer that reads from the device.
      *
-     * The spec's `length` is optional and defaults to 0; a read of 0 bytes
-     * answers with an empty `data`, not with `undefined` — the spec's
+     * The spec's shape: `controlTransferIn(setup, length)`. The length is
+     * the SECOND argument — it is the `wLength` of the setup packet, and
+     * it is how many bytes the device sends back.
+     *
+     * The spec's `length` defaults to 0; a read of 0 bytes answers with an
+     * empty `data`, not with `undefined` — the spec's
      * `USBInTransferResult.data` is present whenever the transfer did not
      * fail.
      */
     async controlTransferIn(
         setup: USBControlTransferParameters,
+        length = 0,
     ): Promise<USBInTransferResult> {
         this.#requireOpen();
-        const length = setup.length ?? 0;
-        if (!Number.isInteger(length) || length < 0) {
-            raiseInvalidArgument(`length ${setup.length} must be a non-negative integer`);
-        }
+        const normalised = normaliseSetup(setup, 'in', length);
         try {
             const result = this.#transport.controlTransferIn({
-                requestType: setup.requestType,
-                request: setup.request,
-                value: setup.value,
-                index: setup.index ?? 0,
-                length,
+                ...normalised,
                 timeout: setup.timeout ?? DEFAULT_TRANSFER_TIMEOUT_MS,
             });
             return Promise.resolve({ data: result.data, status: result.status });
@@ -259,22 +258,25 @@ export class USBDevice {
         }
     }
 
-    /** A control transfer that writes to the device. */
+    /**
+     * A control transfer that writes to the device.
+     *
+     * The spec's shape: `controlTransferOut(setup, data)`. The DATA is the
+     * second argument, and its length is the `wLength` of the setup packet
+     * — a control transfer's two stages share one `wLength`, and here the
+     * OUT stage is the one that carries data.
+     */
     async controlTransferOut(
         setup: USBControlTransferParameters,
+        data: DataView | BufferSource = new ArrayBuffer(0),
     ): Promise<USBOutTransferResult> {
         this.#requireOpen();
-        const length = setup.length ?? 0;
-        if (!Number.isInteger(length) || length < 0) {
-            raiseInvalidArgument(`length ${setup.length} must be a non-negative integer`);
-        }
+        const view = toDataView(data);
+        const normalised = normaliseSetup(setup, 'out', view.byteLength);
         try {
             const result = this.#transport.controlTransferOut({
-                requestType: setup.requestType,
-                request: setup.request,
-                value: setup.value,
-                index: setup.index ?? 0,
-                length,
+                ...normalised,
+                data: view,
                 timeout: setup.timeout ?? DEFAULT_TRANSFER_TIMEOUT_MS,
             });
             return Promise.resolve({
@@ -298,31 +300,32 @@ export class USBDevice {
      * it. The asynchronous path (submit, discard, reap) reports the surplus
      * in `actual_length` instead.
      *
+     * THE SHAPE MIRRORS `controlTransferIn`: `controlTransferInAbort(setup,
+     * length)`. The setup is normalised the SAME way — the spec's
+     * `requestType` and `recipient` become the `bmRequestType` byte, with
+     * the IN direction bit set, because the device sends the bytes — and
+     * the length is the second argument, how many bytes the device would
+     * send if it answered.
+     *
      * The returned object carries the kernel's own status and the number of
      * bytes the device actually sent. `status` is 0 on success, which is the
      * kernel's `-ECONNRESET` after a discarded URB turned into the answer.
      */
     async controlTransferInAbort(
         setup: USBControlTransferParameters,
+        length = 0,
     ): Promise<{ readonly status: number; readonly actualLength: number }> {
         this.#requireOpen();
-        const length = setup.length ?? 0;
+        const abort = this.#transport.controlTransferInAbort;
+        if (abort === undefined) {
+            raiseNotSupported(
+                'This transport cannot abandon a control transfer.',
+            );
+        }
+        const normalised = normaliseSetup(setup, 'in', length);
         try {
-            const result = (this.#transport as unknown as {
-                controlTransferInAbort(parameters: {
-                    requestType: number;
-                    request: number;
-                    value: number;
-                    index: number;
-                    length: number;
-                    timeout: number;
-                }): { status: number; actualLength: number };
-            }).controlTransferInAbort({
-                requestType: setup.requestType,
-                request: setup.request,
-                value: setup.value,
-                index: setup.index ?? 0,
-                length,
+            const result = abort.call(this.#transport, {
+                ...normalised,
                 timeout: setup.timeout ?? DEFAULT_TRANSFER_TIMEOUT_MS,
             });
             return Promise.resolve(result);
