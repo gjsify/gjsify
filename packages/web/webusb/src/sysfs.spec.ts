@@ -208,6 +208,19 @@ export function writeSysfsFixture(root: string, devices: FixtureDevice[]): strin
 
 export default async () => {
     await describe('sysfs enumeration', async () => {
+        await it('reads busnum and devnum as decimal, not hex', async () => {
+            // Hardware finding: device 012 must open /dev/bus/usb/001/012,
+            // not 018. The descriptor attributes stay hexadecimal.
+            withFixture(
+                [{ name: '1-2', vendorId: '0955', productId: '7321', busnum: '1', devnum: '12' }],
+                (root) => {
+                    const device = listDevices(root)[0];
+                    expect(device.busNumber).toBe(1);
+                    expect(device.deviceNumber).toBe(12);
+                },
+            );
+        });
+
         await it('reads a device the way the kernel writes it', async () => {
             withFixture(
                 [

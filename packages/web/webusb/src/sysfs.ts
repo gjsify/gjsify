@@ -102,19 +102,28 @@ export function readAttribute(directory: string, name: string): string | undefin
 /**
  * Reads a sysfs attribute as a number.
  *
- * The kernel writes the numeric attributes in HEXADECIMAL, without a prefix
- * and with leading zeros: `idVendor` is "046d", `busnum` is "1". The
- * leading zeros are harmless for a radix-16 parse; the RADIX is not, so it is
- * stated here rather than left to the caller.
- *
- * A value the kernel writes in decimal (there are none in the attributes
- * this package reads) would be misread — the attributes used here are
- * documented as hex in the kernel's Documentation/usb.
+ * The kernel writes the DESCRIPTOR attributes in HEXADECIMAL, without a
+ * prefix and with leading zeros: `idVendor` is "046d". The leading zeros are
+ * harmless for a radix-16 parse; the RADIX is not, so it is stated here
+ * rather than left to the caller. `busnum` and `devnum` are DECIMAL and go
+ * through readDecAttribute instead.
  */
 export function readHexAttribute(directory: string, name: string): number | undefined {
     const raw = readAttribute(directory, name);
     if (raw === undefined || raw === '') return undefined;
     const parsed = Number.parseInt(raw, 16);
+    return Number.isNaN(parsed) ? undefined : parsed;
+}
+
+/**
+ * The DECIMAL counterpart: `busnum` and `devnum` are decimal in sysfs
+ * (kernel: "%03d"), unlike the descriptor attributes, which are hex. Reading
+ * device 012 as hex opens /dev/bus/usb/001/018 — ENOENT (found on hardware).
+ */
+export function readDecAttribute(directory: string, name: string): number | undefined {
+    const raw = readAttribute(directory, name);
+    if (raw === undefined || raw === '') return undefined;
+    const parsed = Number.parseInt(raw, 10);
     return Number.isNaN(parsed) ? undefined : parsed;
 }
 
@@ -220,8 +229,8 @@ export function readDevice(directory: string): SysfsDevice | undefined {
     const productId = readHexAttribute(directory, 'idProduct');
     if (vendorId === undefined || productId === undefined) return undefined;
 
-    const busNumber = readHexAttribute(directory, 'busnum');
-    const deviceNumber = readHexAttribute(directory, 'devnum');
+    const busNumber = readDecAttribute(directory, 'busnum');
+    const deviceNumber = readDecAttribute(directory, 'devnum');
     if (busNumber === undefined || deviceNumber === undefined) return undefined;
 
     const interfaces: SysfsInterface[] = [];
