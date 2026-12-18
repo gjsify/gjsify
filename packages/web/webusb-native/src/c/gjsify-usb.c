@@ -298,15 +298,11 @@ int gjsify_usb_control_abort(int fd,
 
     /* THE SETUP PACKET, then the data stage, in ONE buffer. The kernel's
      * usbfs reads the first eight bytes as the SETUP packet and the rest as
-     * the data stage.
-     *
-     * The data stage is ZERO bytes long on purpose. The device is told
-     * (through wLength below) that it may send @in_length bytes; the buffer
-     * it would land in holds none, so the kernel reports the overflow in
-     * actual_length instead of failing the transfer the way the SYNCHRONOUS
-     * path does. The eight setup bytes are followed by one spare byte so the
-     * buffer is never empty and its pointer is never NULL. */
-    buffer = g_malloc0(8 + 1);
+     * the data stage. The data stage is in_length zeroed bytes: the RCM
+     * trigger needs the FULL oversized buffer, the device copies wLength
+     * bytes towards it. A zero-length data stage does not trigger anything
+     * (proven against the working Python implementation on hardware). */
+    buffer = g_malloc0(8 + in_length);
     buffer[0] = request_type;
     buffer[1] = request;
     buffer[2] = (guint8)(value & 0xff);
@@ -317,18 +313,18 @@ int gjsify_usb_control_abort(int fd,
     buffer[7] = (guint8)((in_length >> 8) & 0xff);
 
     memset(&urb, 0, sizeof(urb));
-    urb.type = 'C';   /* USBDEVFS_URB_TYPE_CONTROL */
+    urb.type = USBDEVFS_URB_TYPE_CONTROL;
     urb.endpoint = 0; /* control transfers address endpoint 0 */
     urb.status = -1;
     urb.flags = 0;
     urb.buffer = buffer;
-    urb.buffer_length = 8;
+    urb.buffer_length = (int)(8 + in_length);
     urb.actual_length = 0;
     urb.start_frame = 0;
     urb.number_of_packets = 0;
     urb.error_count = 0;
     urb.signr = 0;
-    urb.usercontext = NULL;
+    urb.usercontext = &urb;
     /* iso_frame_desc is a FLEXIBLE ARRAY at the end of the struct: a control
      * URB carries no isochronous packets, and the kernel reads the URB's
      * size (which the ioctl's request number encodes) to know how many
@@ -357,7 +353,7 @@ int gjsify_usb_control_abort(int fd,
      *    kernel's API, not of this library, and it is why the caller of
      *    gjsify_usb_control_abort() has to be a device it knows answers.
      */
-    if (ioctl(fd, USBDEVFS_DISCARDURB) < 0 && errno != EINVAL) {
+    if (ioctl(fd, USBDEVFS_DISCARDURB, &urb) < 0 && errno != EINVAL && errno != ENOENT) {
         int err = errno;
         set_error(error, err, "discarding the USB control URB");
         return -1;
