@@ -277,9 +277,7 @@ export function readDevice(directory: string): SysfsDevice | undefined {
         subclassCode: readHexAttribute(directory, 'bDeviceSubClass') ?? 0,
         protocolCode: readHexAttribute(directory, 'bDeviceProtocol') ?? 0,
         ...(serialNumber !== undefined && serialNumber !== '' ? { serialNumber } : {}),
-        ...(manufacturerName !== undefined && manufacturerName !== ''
-            ? { manufacturerName }
-            : {}),
+        ...(manufacturerName !== undefined && manufacturerName !== '' ? { manufacturerName } : {}),
         ...(productName !== undefined && productName !== '' ? { productName } : {}),
         configurationCount: readHexAttribute(directory, 'bNumConfigurations') ?? 0,
         ...(configurationValue !== undefined ? { configurationValue } : {}),
@@ -323,8 +321,6 @@ export function listDevices(root: string = SYSFS_USB_DEVICES): SysfsDevice[] {
     // The kernel's own order is the directory's, which is not stable across
     // reads. Sorting by bus and device number makes the list the same on
     // every call — a caller that compares two listings must see no change.
-    devices.sort((a, b) =>
-        a.busNumber === b.busNumber ? a.deviceNumber - b.deviceNumber : a.busNumber - b.busNumber,
-    );
+    devices.sort((a, b) => (a.busNumber === b.busNumber ? a.deviceNumber - b.deviceNumber : a.busNumber - b.busNumber));
     return devices;
 }

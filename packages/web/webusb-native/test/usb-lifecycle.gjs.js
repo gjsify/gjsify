@@ -69,8 +69,7 @@ if (thrown !== null) {
     // `message`. `domain` is the quark GjsifyUsb.error_quark() returns — that
     // is how @gjsify/webusb tells THIS library's failure from another one.
     check(typeof thrown.domain === 'number', 'the GLib.Error carries a domain');
-    check(thrown.domain === GjsifyUsb.error_quark(),
-        'the domain is GjsifyUsb\'s own error quark');
+    check(thrown.domain === GjsifyUsb.error_quark(), "the domain is GjsifyUsb's own error quark");
     check(typeof thrown.code === 'number', 'the GLib.Error carries a code');
     check(typeof thrown.message === 'string', 'the GLib.Error carries a message');
     check(thrown.message.length > 0, 'the GLib.Error message is not empty');
@@ -99,8 +98,7 @@ try {
 }
 check(claimThrew !== null, 'claiming on a negative descriptor throws');
 if (claimThrew !== null) {
-    check(claimThrew.domain === GjsifyUsb.error_quark(),
-        'the argument error carries the library\'s own domain');
+    check(claimThrew.domain === GjsifyUsb.error_quark(), "the argument error carries the library's own domain");
     // GJSIFY_USB_ERROR_INVALID_ARGUMENT is 1, the second value of the
     // enumeration in the header.
     check(claimThrew.code === 1, 'the argument error carries INVALID_ARGUMENT');

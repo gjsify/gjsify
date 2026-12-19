@@ -147,11 +147,7 @@ export class NativeUsbTransport implements UsbTransport {
     readonly #deviceNumber: number;
     #fd = -1;
 
-    constructor(
-        namespace: GjsifyUsbApi,
-        busNumber: number,
-        deviceNumber: number,
-    ) {
+    constructor(namespace: GjsifyUsbApi, busNumber: number, deviceNumber: number) {
         this.#namespace = namespace;
         this.#busNumber = busNumber;
         this.#deviceNumber = deviceNumber;
@@ -216,11 +212,7 @@ export class NativeUsbTransport implements UsbTransport {
             parameters.request,
             parameters.value,
             parameters.index,
-            new Uint8Array(
-                parameters.data.buffer,
-                parameters.data.byteOffset,
-                parameters.data.byteLength,
-            ),
+            new Uint8Array(parameters.data.buffer, parameters.data.byteOffset, parameters.data.byteLength),
             0,
             parameters.timeout,
         );
@@ -264,23 +256,19 @@ export class NativeUsbTransport implements UsbTransport {
             parameters.request,
             parameters.value,
             parameters.index,
-            new Uint8Array(
-                parameters.data.buffer,
-                parameters.data.byteOffset,
-                parameters.data.byteLength,
-            ),
+            new Uint8Array(parameters.data.buffer, parameters.data.byteOffset, parameters.data.byteLength),
             parameters.wait,
             parameters.deadline,
         );
         return { status, pending };
     }
 
-    transfer(
-        transfer: TransportTransfer,
-    ): { readonly data: DataView; readonly status: 'ok' | 'stall' | 'babble' } | {
-        readonly bytesWritten: number;
-        readonly status: 'ok' | 'stall' | 'babble';
-    } {
+    transfer(transfer: TransportTransfer):
+        | { readonly data: DataView; readonly status: 'ok' | 'stall' | 'babble' }
+        | {
+              readonly bytesWritten: number;
+              readonly status: 'ok' | 'stall' | 'babble';
+          } {
         if (transfer.kind === 'out') {
             const outgoing = transfer as TransportOutgoingTransfer;
             const [, transferred] = this.#namespace.bulk(

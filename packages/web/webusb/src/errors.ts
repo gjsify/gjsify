@@ -44,26 +44,17 @@ export function raiseWebUsbError(name: WebUsbErrorName, message: string): never 
  * name that is raised.
  */
 export function raiseNotOpen(): never {
-    raiseWebUsbError(
-        WEBUSB_ERRORS.NETWORK_ERROR,
-        'The device is not open. Call open() first.',
-    );
+    raiseWebUsbError(WEBUSB_ERRORS.NETWORK_ERROR, 'The device is not open. Call open() first.');
 }
 
 /** The spec's `InvalidStateError` for an operation on an already-open device. */
 export function raiseAlreadyOpen(): never {
-    raiseWebUsbError(
-        WEBUSB_ERRORS.INVALID_STATE,
-        'The device is already open. Call close() first.',
-    );
+    raiseWebUsbError(WEBUSB_ERRORS.INVALID_STATE, 'The device is already open. Call close() first.');
 }
 
 /** The spec's `NotFoundError` for a device that no filter matched. */
 export function raiseNotFound(): never {
-    raiseWebUsbError(
-        WEBUSB_ERRORS.NOT_FOUND,
-        'No device matched the given filters.',
-    );
+    raiseWebUsbError(WEBUSB_ERRORS.NOT_FOUND, 'No device matched the given filters.');
 }
 
 /** The spec's `NotSupportedError` for a transfer this backend cannot do. */

@@ -10,12 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from '@gjsify/unit';
 
-import {
-    listDevices,
-    normalizeEndpointType,
-    parseEndpointDirectoryName,
-    readHexAttribute,
-} from './sysfs.js';
+import { listDevices, normalizeEndpointType, parseEndpointDirectoryName, readHexAttribute } from './sysfs.js';
 
 /** Runs a test body against a fresh fixture tree. */
 function withFixture(devices: FixtureDevice[], body: (root: string) => void): void {
@@ -45,7 +40,6 @@ function withFixture(devices: FixtureDevice[], body: (root: string) => void): vo
 //   - a device without a serial number simply has no "serial" file,
 //   - the root hub directory has NO "idVendor" file and is therefore not a
 //     device.
-
 
 /** What a fixture device directory holds. */
 export interface FixtureDevice {
@@ -163,22 +157,10 @@ export function writeSysfsFixture(root: string, devices: FixtureDevice[]): strin
                 `${fixtureInterface.number.toString(16).padStart(2, '0')}\n`,
             );
             // The kernel PADS the alternate setting with a leading space.
-            writeFileSync(
-                join(interfaceDirectory, 'bAlternateSetting'),
-                ` ${fixtureInterface.alternate ?? 0}\n`,
-            );
-            writeFileSync(
-                join(interfaceDirectory, 'bInterfaceClass'),
-                `${fixtureInterface.classCode ?? '00'}\n`,
-            );
-            writeFileSync(
-                join(interfaceDirectory, 'bInterfaceSubClass'),
-                `${fixtureInterface.subClass ?? '00'}\n`,
-            );
-            writeFileSync(
-                join(interfaceDirectory, 'bInterfaceProtocol'),
-                `${fixtureInterface.protocol ?? '00'}\n`,
-            );
+            writeFileSync(join(interfaceDirectory, 'bAlternateSetting'), ` ${fixtureInterface.alternate ?? 0}\n`);
+            writeFileSync(join(interfaceDirectory, 'bInterfaceClass'), `${fixtureInterface.classCode ?? '00'}\n`);
+            writeFileSync(join(interfaceDirectory, 'bInterfaceSubClass'), `${fixtureInterface.subClass ?? '00'}\n`);
+            writeFileSync(join(interfaceDirectory, 'bInterfaceProtocol'), `${fixtureInterface.protocol ?? '00'}\n`);
             writeFileSync(join(interfaceDirectory, 'bNumEndpoints'), ' 2\n');
 
             for (const endpoint of fixtureInterface.endpoints ?? []) {
@@ -191,14 +173,8 @@ export function writeSysfsFixture(root: string, devices: FixtureDevice[]): strin
                     join(endpointDirectory, 'bEndpointAddress'),
                     `${endpoint.address.toString(16).padStart(2, '0')}\n`,
                 );
-                writeFileSync(
-                    join(endpointDirectory, 'type'),
-                    `${endpoint.type ?? 'Interrupt'}\n`,
-                );
-                writeFileSync(
-                    join(endpointDirectory, 'wMaxPacketSize'),
-                    `${endpoint.maxPacketSize ?? '0008'}\n`,
-                );
+                writeFileSync(join(endpointDirectory, 'type'), `${endpoint.type ?? 'Interrupt'}\n`);
+                writeFileSync(join(endpointDirectory, 'wMaxPacketSize'), `${endpoint.maxPacketSize ?? '0008'}\n`);
             }
         }
     }
@@ -211,14 +187,11 @@ export default async () => {
         await it('reads busnum and devnum as decimal, not hex', async () => {
             // Hardware finding: device 012 must open /dev/bus/usb/001/012,
             // not 018. The descriptor attributes stay hexadecimal.
-            withFixture(
-                [{ name: '1-2', vendorId: '0955', productId: '7321', busnum: '1', devnum: '12' }],
-                (root) => {
-                    const device = listDevices(root)[0];
-                    expect(device.busNumber).toBe(1);
-                    expect(device.deviceNumber).toBe(12);
-                },
-            );
+            withFixture([{ name: '1-2', vendorId: '0955', productId: '7321', busnum: '1', devnum: '12' }], (root) => {
+                const device = listDevices(root)[0];
+                expect(device.busNumber).toBe(1);
+                expect(device.deviceNumber).toBe(12);
+            });
         });
 
         await it('reads a device the way the kernel writes it', async () => {
@@ -382,27 +355,21 @@ export default async () => {
 
     await describe('sysfs attribute parsing', async () => {
         await it('reads the hex attributes as hex', async () => {
-            withFixture(
-                [{ name: '1-2', vendorId: '046d', productId: 'c52b', busnum: '1', devnum: '3' }],
-                (root) => {
-                    const directory = join(root, '1-2');
-                    expect(readHexAttribute(directory, 'idVendor')).toBe(0x046d);
-                    expect(readHexAttribute(directory, 'idProduct')).toBe(0xc52b);
-                    // "046d" has leading zeros; a radix-10 parse would read 469.
-                    expect(readHexAttribute(directory, 'idVendor')).not.toBe(469);
-                },
-            );
+            withFixture([{ name: '1-2', vendorId: '046d', productId: 'c52b', busnum: '1', devnum: '3' }], (root) => {
+                const directory = join(root, '1-2');
+                expect(readHexAttribute(directory, 'idVendor')).toBe(0x046d);
+                expect(readHexAttribute(directory, 'idProduct')).toBe(0xc52b);
+                // "046d" has leading zeros; a radix-10 parse would read 469.
+                expect(readHexAttribute(directory, 'idVendor')).not.toBe(469);
+            });
         });
 
         await it('answers undefined for an attribute the device does not have', async () => {
-            withFixture(
-                [{ name: '1-2', vendorId: '046d', productId: 'c52b', busnum: '1', devnum: '3' }],
-                (root) => {
-                    const directory = join(root, '1-2');
-                    expect(readHexAttribute(directory, 'serial')).toBeUndefined();
-                    expect(readHexAttribute(directory, 'nonexistent')).toBeUndefined();
-                },
-            );
+            withFixture([{ name: '1-2', vendorId: '046d', productId: 'c52b', busnum: '1', devnum: '3' }], (root) => {
+                const directory = join(root, '1-2');
+                expect(readHexAttribute(directory, 'serial')).toBeUndefined();
+                expect(readHexAttribute(directory, 'nonexistent')).toBeUndefined();
+            });
         });
 
         await it('reads the padded numbers the kernel pads', async () => {
@@ -451,7 +418,7 @@ export default async () => {
             expect(parseEndpointDirectoryName('ep_8')).toBeUndefined();
         });
 
-        await it('maps the kernel\'s endpoint type names', async () => {
+        await it("maps the kernel's endpoint type names", async () => {
             expect(normalizeEndpointType('Bulk')).toBe('Bulk');
             expect(normalizeEndpointType('Interrupt')).toBe('Interrupt');
             expect(normalizeEndpointType('Isochronous')).toBe('Isochronous');

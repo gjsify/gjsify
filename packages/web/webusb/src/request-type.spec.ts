@@ -85,11 +85,7 @@ export default async () => {
 
         await it('rejects a length that is not a non-negative integer', async () => {
             expect(() =>
-                normaliseSetup(
-                    { requestType: 'standard', recipient: 'device', request: 0, value: 0 },
-                    'in',
-                    -1,
-                ),
+                normaliseSetup({ requestType: 'standard', recipient: 'device', request: 0, value: 0 }, 'in', -1),
             ).toThrow();
         });
     });

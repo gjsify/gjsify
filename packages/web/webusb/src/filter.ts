@@ -35,10 +35,7 @@ export function matchesFilter(device: FilterableDevice, filter: USBDeviceFilter)
  * filters. An EMPTY filter list matches nothing — `requestDevice([])` asks
  * for a device the caller has not described, and there is none to pick.
  */
-export function matchesAnyFilter(
-    device: FilterableDevice,
-    filters: USBDeviceFilter[],
-): boolean {
+export function matchesAnyFilter(device: FilterableDevice, filters: USBDeviceFilter[]): boolean {
     if (filters.length === 0) return false;
     return filters.some((filter) => matchesFilter(device, filter));
 }

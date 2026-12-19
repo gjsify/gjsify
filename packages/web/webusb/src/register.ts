@@ -9,14 +9,7 @@
 
 import '@gjsify/node-globals/register/navigator';
 
-import {
-    USB,
-    USBAlternateInterface,
-    USBConfiguration,
-    USBEndpoint,
-    USBInterface,
-    USBDevice,
-} from './index.js';
+import { USB, USBAlternateInterface, USBConfiguration, USBEndpoint, USBInterface, USBDevice } from './index.js';
 import { createUsb, hasUsbBackend } from './linux-usb.js';
 
 /** The globals this file writes. */

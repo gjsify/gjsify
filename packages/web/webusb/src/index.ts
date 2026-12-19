@@ -11,12 +11,7 @@
 // package, and then `navigator.usb` would not exist either — a page would
 // die with an import error instead of learning that USB is unavailable.
 
-export {
-    USBAlternateInterface,
-    USBConfiguration,
-    USBEndpoint,
-    USBInterface,
-} from './types.js';
+export { USBAlternateInterface, USBConfiguration, USBEndpoint, USBInterface } from './types.js';
 export type {
     USBControlTransferParameters,
     USBEndpointDirection,

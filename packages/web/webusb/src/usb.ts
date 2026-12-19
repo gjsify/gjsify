@@ -65,10 +65,7 @@ export class USB {
      * chooser, and asking for nothing would make the method useless. When
      * no device matches, the spec's `NotFoundError` is raised.
      */
-    async requestDevice(
-        filters: USBDeviceFilter[],
-        chooser?: DeviceChooser,
-    ): Promise<USBDevice> {
+    async requestDevice(filters: USBDeviceFilter[], chooser?: DeviceChooser): Promise<USBDevice> {
         const candidates = this.#source
             .listDevices()
             .map((entry) => entry.device)

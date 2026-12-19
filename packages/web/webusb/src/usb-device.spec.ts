@@ -79,10 +79,12 @@ class FakeTransport implements UsbTransport {
         this.submits.push(parameters);
         return { status: 0, pending: false };
     }
-    transfer(transfer: TransportTransfer): { data: DataView; status: 'ok' } | {
-        bytesWritten: number;
-        status: 'ok';
-    } {
+    transfer(transfer: TransportTransfer):
+        | { data: DataView; status: 'ok' }
+        | {
+              bytesWritten: number;
+              status: 'ok';
+          } {
         if (this.failure !== undefined) throw this.failure;
         this.transfers.push(transfer);
         if (transfer.kind === 'in') {
@@ -225,9 +227,7 @@ export default async () => {
         await it('raises InvalidArgumentError when releasing an interface it never claimed', async () => {
             const { device: usbDevice } = device();
             await usbDevice.open();
-            expect(await rejectionName(usbDevice.releaseInterface(3))).toBe(
-                WEBUSB_ERRORS.INVALID_ARGUMENT,
-            );
+            expect(await rejectionName(usbDevice.releaseInterface(3))).toBe(WEBUSB_ERRORS.INVALID_ARGUMENT);
         });
 
         await it('answers a control transfer in with the bytes and a status', async () => {
@@ -272,9 +272,7 @@ export default async () => {
             expect(transport.controlsOut.length).toBe(1);
             const sent = transport.controlsOut[0];
             expect(sent.data.byteLength).toBe(4);
-            expect(Array.from(new Uint8Array(sent.data.buffer))).toStrictEqual([
-                0xde, 0xad, 0xbe, 0xef,
-            ]);
+            expect(Array.from(new Uint8Array(sent.data.buffer))).toStrictEqual([0xde, 0xad, 0xbe, 0xef]);
             // The payload's length IS the wLength.
             expect(sent.length).toBe(4);
         });
@@ -382,7 +380,7 @@ export default async () => {
             expect(transport.transfers[1].endpoint).toBe(1);
         });
 
-        await it('translates a native failure into the spec\'s error', async () => {
+        await it("translates a native failure into the spec's error", async () => {
             const { device: usbDevice, transport } = device();
             await usbDevice.open();
             // The native library's INVALID_ARGUMENT is code 1.
@@ -397,7 +395,7 @@ export default async () => {
             ).toBe(WEBUSB_ERRORS.INVALID_ARGUMENT);
         });
 
-        await it('translates a native timeout into the spec\'s AbortError', async () => {
+        await it("translates a native timeout into the spec's AbortError", async () => {
             const { device: usbDevice, transport } = device();
             await usbDevice.open();
             transport.failure = { code: 2, message: 'the transfer timed out' };
@@ -411,7 +409,7 @@ export default async () => {
             ).toBe(WEBUSB_ERRORS.ABORT_ERROR);
         });
 
-        await it('translates an unsupported ioctl into the spec\'s NotSupportedError', async () => {
+        await it("translates an unsupported ioctl into the spec's NotSupportedError", async () => {
             const { device: usbDevice, transport } = device();
             await usbDevice.open();
             transport.failure = { code: 3, message: 'the kernel does not implement it' };
@@ -443,9 +441,7 @@ export default async () => {
         await it('raises InvalidArgumentError for a negative length', async () => {
             const { device: usbDevice } = device();
             await usbDevice.open();
-            expect(await rejectionName(usbDevice.transferIn(1, -1))).toBe(
-                WEBUSB_ERRORS.INVALID_ARGUMENT,
-            );
+            expect(await rejectionName(usbDevice.transferIn(1, -1))).toBe(WEBUSB_ERRORS.INVALID_ARGUMENT);
         });
 
         await it('resets and clears a halt', async () => {
@@ -460,9 +456,7 @@ export default async () => {
         await it('raises NotSupportedError for an isochronous transfer', async () => {
             const { device: usbDevice } = device();
             await usbDevice.open();
-            expect(await rejectionName(usbDevice.isochronousTransferIn(1, [8]))).toBe(
-                WEBUSB_ERRORS.NOT_SUPPORTED,
-            );
+            expect(await rejectionName(usbDevice.isochronousTransferIn(1, [8]))).toBe(WEBUSB_ERRORS.NOT_SUPPORTED);
             expect(await rejectionName(usbDevice.isochronousTransferOut(1, new Uint8Array([1])))).toBe(
                 WEBUSB_ERRORS.NOT_SUPPORTED,
             );
@@ -516,9 +510,7 @@ export default async () => {
         await it('raises NotFoundError when no device matches', async () => {
             const { device: usbDevice } = device();
             const usb = namespace([usbDevice]);
-            expect(await rejectionName(usb.requestDevice([{ vendorId: 0x0000 }]))).toBe(
-                WEBUSB_ERRORS.NOT_FOUND,
-            );
+            expect(await rejectionName(usb.requestDevice([{ vendorId: 0x0000 }]))).toBe(WEBUSB_ERRORS.NOT_FOUND);
         });
 
         await it('raises NotFoundError when there is no device at all', async () => {
@@ -542,17 +534,13 @@ export default async () => {
         await it('raises NotFoundError when the chooser cancels', async () => {
             const { device: usbDevice } = device();
             const usb = namespace([usbDevice]);
-            expect(await rejectionName(usb.requestDevice([{}], () => undefined))).toBe(
-                WEBUSB_ERRORS.NOT_FOUND,
-            );
+            expect(await rejectionName(usb.requestDevice([{}], () => undefined))).toBe(WEBUSB_ERRORS.NOT_FOUND);
         });
 
         await it('raises NotFoundError when the filters match nothing', async () => {
             const { device: usbDevice } = device();
             const usb = namespace([usbDevice]);
-            expect(await rejectionName(usb.requestDevice([{ classCode: 0xff }]))).toBe(
-                WEBUSB_ERRORS.NOT_FOUND,
-            );
+            expect(await rejectionName(usb.requestDevice([{ classCode: 0xff }]))).toBe(WEBUSB_ERRORS.NOT_FOUND);
         });
     });
 };

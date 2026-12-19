@@ -62,11 +62,7 @@ function buildDevice(
     namespace: NonNullable<Awaited<ReturnType<typeof loadNativeNamespace>>>,
     sysfsDevice: SysfsDevice,
 ): USBDevice | undefined {
-    const transport = new NativeUsbTransport(
-        namespace,
-        sysfsDevice.busNumber,
-        sysfsDevice.deviceNumber,
-    );
+    const transport = new NativeUsbTransport(namespace, sysfsDevice.busNumber, sysfsDevice.deviceNumber);
 
     const descriptor: DeviceDescriptor = {
         vendorId: sysfsDevice.vendorId,
@@ -75,18 +71,10 @@ function buildDevice(
         classCode: sysfsDevice.classCode,
         subclassCode: sysfsDevice.subclassCode,
         protocolCode: sysfsDevice.protocolCode,
-        ...(sysfsDevice.serialNumber !== undefined
-            ? { serialNumber: sysfsDevice.serialNumber }
-            : {}),
-        ...(sysfsDevice.manufacturerName !== undefined
-            ? { manufacturerName: sysfsDevice.manufacturerName }
-            : {}),
-        ...(sysfsDevice.productName !== undefined
-            ? { productName: sysfsDevice.productName }
-            : {}),
-        ...(sysfsDevice.configurationValue !== undefined
-            ? { configurationValue: sysfsDevice.configurationValue }
-            : {}),
+        ...(sysfsDevice.serialNumber !== undefined ? { serialNumber: sysfsDevice.serialNumber } : {}),
+        ...(sysfsDevice.manufacturerName !== undefined ? { manufacturerName: sysfsDevice.manufacturerName } : {}),
+        ...(sysfsDevice.productName !== undefined ? { productName: sysfsDevice.productName } : {}),
+        ...(sysfsDevice.configurationValue !== undefined ? { configurationValue: sysfsDevice.configurationValue } : {}),
         configurationCount: sysfsDevice.configurationCount,
         interfaces: sysfsDevice.interfaces,
     };

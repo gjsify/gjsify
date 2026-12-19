@@ -18,17 +18,8 @@ import {
 } from './errors.js';
 import { normaliseSetup } from './request-type.js';
 import type { UsbTransport } from './transport.js';
-import {
-    USBAlternateInterface,
-    USBConfiguration,
-    USBEndpoint,
-    USBInterface,
-} from './types.js';
-import type {
-    USBControlTransferParameters,
-    USBInTransferResult,
-    USBOutTransferResult,
-} from './types.js';
+import { USBAlternateInterface, USBConfiguration, USBEndpoint, USBInterface } from './types.js';
+import type { USBControlTransferParameters, USBInTransferResult, USBOutTransferResult } from './types.js';
 
 /** How long a transfer waits when the caller names no deadline. */
 export const DEFAULT_TRANSFER_TIMEOUT_MS = 5000;
@@ -190,9 +181,7 @@ export class USBDevice {
     async selectConfiguration(configurationValue: number): Promise<void> {
         this.#requireOpen();
         if (!Number.isInteger(configurationValue) || configurationValue < 0 || configurationValue > 255) {
-            raiseInvalidArgument(
-                `configurationValue ${configurationValue} must be an integer between 0 and 255`,
-            );
+            raiseInvalidArgument(`configurationValue ${configurationValue} must be an integer between 0 and 255`);
         }
         try {
             this.#transport.selectConfiguration(configurationValue);
@@ -241,10 +230,7 @@ export class USBDevice {
      * `USBInTransferResult.data` is present whenever the transfer did not
      * fail.
      */
-    async controlTransferIn(
-        setup: USBControlTransferParameters,
-        length = 0,
-    ): Promise<USBInTransferResult> {
+    async controlTransferIn(setup: USBControlTransferParameters, length = 0): Promise<USBInTransferResult> {
         this.#requireOpen();
         const normalised = normaliseSetup(setup, 'in', length);
         try {
@@ -318,9 +304,7 @@ export class USBDevice {
         this.#requireOpen();
         const abort = this.#transport.controlTransferInAbort;
         if (abort === undefined) {
-            raiseNotSupported(
-                'This transport cannot abandon a control transfer.',
-            );
+            raiseNotSupported('This transport cannot abandon a control transfer.');
         }
         const normalised = normaliseSetup(setup, 'in', length);
         try {
@@ -366,9 +350,7 @@ export class USBDevice {
         this.#requireOpen();
         const submit = this.#transport.controlTransferOutSubmit;
         if (submit === undefined) {
-            raiseNotSupported(
-                'This transport cannot abandon a control transfer it sent.',
-            );
+            raiseNotSupported('This transport cannot abandon a control transfer it sent.');
         }
         const view = toDataView(data);
         const normalised = normaliseSetup(setup, 'out', view.byteLength);

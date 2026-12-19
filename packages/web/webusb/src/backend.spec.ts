@@ -83,17 +83,7 @@ class FakeNamespace implements GjsifyUsbApi {
         inLength: number,
         timeoutMs: number,
     ): [GLib.Bytes | null, number] {
-        this.#record(
-            'control',
-            fd,
-            requestType,
-            request,
-            value,
-            index,
-            outData,
-            inLength,
-            timeoutMs,
-        );
+        this.#record('control', fd, requestType, request, value, index, outData, inLength, timeoutMs);
         // A transfer that reads nothing answers with no bytes; one that
         // reads something answers with them. The typelib's tuple carries
         // the bytes FIRST and the transferred count second.
@@ -132,17 +122,7 @@ class FakeNamespace implements GjsifyUsbApi {
         waitMs: number,
         deadlineMs: number,
     ): [number, number, boolean] {
-        this.#record(
-            'control_submit',
-            fd,
-            requestType,
-            request,
-            value,
-            index,
-            outData,
-            waitMs,
-            deadlineMs,
-        );
+        this.#record('control_submit', fd, requestType, request, value, index, outData, waitMs, deadlineMs);
         return [0, 0, false];
     }
     reset(fd: number): number {
@@ -352,9 +332,7 @@ export default async () => {
             expect('data' in result).toBe(true);
             if (!('data' in result)) throw new Error('expected a read transfer');
             expect(result.data.byteLength).toBe(4);
-            expect(Array.from(new Uint8Array(result.data.buffer))).toStrictEqual([
-                0xde, 0xad, 0xbe, 0xef,
-            ]);
+            expect(Array.from(new Uint8Array(result.data.buffer))).toStrictEqual([0xde, 0xad, 0xbe, 0xef]);
         });
 
         await it('reads the bytes out of the tuple a control transfer returns', async () => {
