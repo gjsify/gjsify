@@ -334,6 +334,58 @@ export class USBDevice {
         }
     }
 
+    /**
+     * A control transfer that is submitted, waited for, and then abandoned.
+     *
+     * NOT STANDARD, and the OTHER half of what `controlTransferInAbort`
+     * covers: that one submits a transfer the DEVICE sends and reaps what
+     * arrived, this one submits a transfer the HOST sends, lets the device
+     * work on it, and throws it away. A device that is made to answer with
+     * more than it can — or a request whose answer never comes — is the
+     * case this is for.
+     *
+     * THE SHAPE: `controlTransferOutSubmit(setup, data, options)`. The setup
+     * is normalised the SAME way as everywhere else, with the OUT direction
+     * bit CLEAR, because the host sends the bytes. The data's length IS the
+     * data stage's length — it goes into the setup packet's `wLength` — and
+     * `options.fill` pads it to a longer stage, `options.wait` is how long
+     * the device gets before the transfer is thrown away, and
+     * `options.deadline` is how long the caller waits for the discarded
+     * transfer to come back.
+     *
+     * The returned object carries the kernel's own status and whether the
+     * transfer was still PENDING when the deadline ran out — a pending
+     * transfer means the device is still working on it, and the caller is
+     * expected to close the device, which cancels everything it submitted.
+     */
+    async controlTransferOutSubmit(
+        setup: USBControlTransferParameters,
+        data: DataView | BufferSource = new ArrayBuffer(0),
+        options: { fill?: number; wait?: number; deadline?: number } = {},
+    ): Promise<{ readonly status: number; readonly pending: boolean }> {
+        this.#requireOpen();
+        const submit = this.#transport.controlTransferOutSubmit;
+        if (submit === undefined) {
+            raiseNotSupported(
+                'This transport cannot abandon a control transfer it sent.',
+            );
+        }
+        const view = toDataView(data);
+        const normalised = normaliseSetup(setup, 'out', view.byteLength);
+        try {
+            const result = submit.call(this.#transport, {
+                ...normalised,
+                data: view,
+                fill: options.fill ?? 0,
+                wait: options.wait ?? 0,
+                deadline: options.deadline ?? 1000,
+            });
+            return Promise.resolve(result);
+        } catch (error) {
+            return translateNativeError(error);
+        }
+    }
+
     /** Reads from a bulk or interrupt endpoint. */
     async transferIn(endpointNumber: number, length: number): Promise<USBInTransferResult> {
         this.#requireOpen();

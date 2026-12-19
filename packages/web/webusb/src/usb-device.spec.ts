@@ -13,6 +13,7 @@ import type { DeviceDescriptor } from './usb-device.js';
 import type {
     TransportControlOutParameters,
     TransportControlParameters,
+    TransportControlSubmitParameters,
     TransportTransfer,
     UsbTransport,
 } from './transport.js';
@@ -32,6 +33,8 @@ class FakeTransport implements UsbTransport {
     controlsOut: TransportControlOutParameters[] = [];
     /** Every aborted control transfer that was asked for, in order. */
     aborts: TransportControlParameters[] = [];
+    /** Every submitted control transfer that was asked for, in order. */
+    submits: TransportControlSubmitParameters[] = [];
     /** Every non-control transfer that was asked for, in order. */
     transfers: TransportTransfer[] = [];
 
@@ -67,6 +70,14 @@ class FakeTransport implements UsbTransport {
         if (this.failure !== undefined) throw this.failure;
         this.aborts.push(parameters);
         return { status: 0, actualLength: parameters.length };
+    }
+    controlTransferOutSubmit(parameters: TransportControlSubmitParameters): {
+        status: number;
+        pending: boolean;
+    } {
+        if (this.failure !== undefined) throw this.failure;
+        this.submits.push(parameters);
+        return { status: 0, pending: false };
     }
     transfer(transfer: TransportTransfer): { data: DataView; status: 'ok' } | {
         bytesWritten: number;
@@ -334,6 +345,30 @@ export default async () => {
             expect(transport.aborts[0].requestType).toBe(0x80);
             // An index the caller did not name is zero.
             expect(transport.aborts[0].index).toBe(0);
+        });
+
+        await it('normalises the setup of a submitted control transfer like a write', async () => {
+            const { device: usbDevice, transport } = device();
+            await usbDevice.open();
+
+            await usbDevice.controlTransferOutSubmit(
+                { requestType: 'class', recipient: 'interface', request: 1, value: 0, index: 0 },
+                new Uint8Array([0x41, 0x41]),
+                { fill: 0x41, wait: 10, deadline: 1000 },
+            );
+
+            expect(transport.submits.length).toBe(1);
+            const submit = transport.submits[0];
+            // 0x21: host to device, class, INTERFACE recipient — the direction
+            // bit is CLEAR, because the host sends the bytes.
+            expect(submit.requestType).toBe(0x21);
+            expect(submit.request).toBe(1);
+            // The data stage's length is the DATA's length, not something
+            // read out of the setup.
+            expect(submit.length).toBe(2);
+            expect(submit.fill).toBe(0x41);
+            expect(submit.wait).toBe(10);
+            expect(submit.deadline).toBe(1000);
         });
 
         await it('names the endpoint number, not the address, in a transfer', async () => {

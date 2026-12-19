@@ -226,6 +226,62 @@ int gjsify_usb_control_abort(int fd,
                               GError **error);
 
 /**
+ * gjsify_usb_control_submit:
+ * @fd: a descriptor from gjsify_usb_open().
+ * @request_type: the bmRequestType byte.
+ * @request: the bRequest byte.
+ * @value: the wValue field.
+ * @index: the wIndex field.
+ * @out_data: (nullable) (array length=out_length): the data to send, or %NULL
+ *   for a transfer with no OUT stage.
+ * @out_length: the number of bytes to send.
+ * @fill: the byte the OUT stage is padded with; 0 means "no padding".
+ * @wait_ms: how long to wait between the submission and the discard, in
+ *   milliseconds.
+ * @deadline_ms: how long to wait for the discarded URB to come back, in
+ *   milliseconds.
+ * @status: (out) (optional): the URB's status byte.
+ * @pending: (out) (optional): whether the URB was still pending when the
+ *   deadline ran out.
+ * @error: (out) (optional): return location for a #GError.
+ *
+ * SUBMITS a control transfer as a URB, WAITS, and then THROWS IT AWAY — the
+ * pattern a request whose reply never comes needs.
+ *
+ * The difference from gjsify_usb_control_abort() is the direction and the
+ * data stage. This call submits a transfer the HOST SENDS: the OUT stage
+ * carries @out_length bytes (padded with @fill when the data is shorter than
+ * the length in the setup packet). gjsify_usb_control_abort() submits a
+ * transfer the DEVICE sends, with no data stage at all.
+ *
+ * The sequence is the one a device that stops answering needs: submit the
+ * URB, let the device work on it for @wait_ms, discard it with
+ * USBDEVFS_DISCARDURB, and then reap it with USBDEVFS_REAPURBNDELAY in a
+ * loop until @deadline_ms runs out. A URB that is still pending when the
+ * deadline runs out is reported through @pending — the caller is expected to
+ * close the descriptor, which cancels every URB it submitted.
+ *
+ * The data stage's LENGTH comes from the setup packet's wLength, and the
+ * buffer handed to the kernel holds that many bytes. @out_length may be
+ * shorter: the rest is padded with @fill.
+ *
+ * Returns: 0 on success, -1 with @error set.
+ */
+int gjsify_usb_control_submit(int fd,
+                               guint8 request_type,
+                               guint8 request,
+                               guint16 value,
+                               guint16 index,
+                               const guint8 *out_data,
+                               gsize out_length,
+                               guint8 fill,
+                               guint wait_ms,
+                               guint deadline_ms,
+                               guint *status,
+                               gboolean *pending,
+                               GError **error);
+
+/**
  * gjsify_usb_reset:
  * @fd: a descriptor from gjsify_usb_open().
  * @error: (out) (optional): return location for a #GError.

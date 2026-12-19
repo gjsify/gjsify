@@ -122,6 +122,31 @@ class FakeNamespace implements GjsifyUsbApi {
         this.#record('control_abort', fd, requestType, request, value, index, inLength);
         return [0, 0, inLength];
     }
+    control_submit(
+        fd: number,
+        requestType: number,
+        request: number,
+        value: number,
+        index: number,
+        outData: Uint8Array | null,
+        fill: number,
+        waitMs: number,
+        deadlineMs: number,
+    ): [number, number, boolean] {
+        this.#record(
+            'control_submit',
+            fd,
+            requestType,
+            request,
+            value,
+            index,
+            outData,
+            fill,
+            waitMs,
+            deadlineMs,
+        );
+        return [0, 0, false];
+    }
     reset(fd: number): number {
         this.#record('reset', fd);
         return 0;
@@ -257,6 +282,35 @@ export default async () => {
             expect(calls.length).toBe(1);
             expect(calls[0].args[1]).toBe(0x82);
             expect(calls[0].args[5]).toBe(0x7000);
+        });
+
+        await it('sends the bmRequestType byte to a submitted control transfer', async () => {
+            const namespace = new FakeNamespace();
+            const transport = new NativeUsbTransport(namespace, 1, 7);
+            transport.open();
+
+            // The transport seam carries the ALREADY NORMALISED byte: the
+            // layer above assembled it from the spec's request type and
+            // recipient.
+            transport.controlTransferOutSubmit({
+                requestType: 0x21,
+                request: 1,
+                value: 0,
+                index: 0,
+                length: 0x800,
+                timeout: 100,
+                data: new DataView(new ArrayBuffer(0x800)),
+                fill: 0x41,
+                wait: 10,
+                deadline: 1000,
+            });
+
+            const calls = callsTo(namespace, 'control_submit');
+            expect(calls.length).toBe(1);
+            expect(calls[0].args[1]).toBe(0x21);
+            expect(calls[0].args[6]).toBe(0x41);
+            expect(calls[0].args[7]).toBe(10);
+            expect(calls[0].args[8]).toBe(1000);
         });
 
         await it('CAN abandon a control transfer at all', async () => {

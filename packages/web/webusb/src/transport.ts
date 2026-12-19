@@ -59,6 +59,23 @@ export interface TransportControlOutParameters extends TransportControlParameter
     readonly data: DataView;
 }
 
+/**
+ * The parameters of a control transfer that is submitted and then abandoned.
+ *
+ * The LENGTH of the data stage is the setup packet's `wLength`, and the
+ * bytes the caller has are padded to that length with `fill`.
+ */
+export interface TransportControlSubmitParameters extends TransportControlParameters {
+    /** The bytes to send; the rest of the stage is padded with `fill`. */
+    readonly data: DataView;
+    /** The byte the rest of the data stage is padded with; 0 means "no padding". */
+    readonly fill: number;
+    /** How long to wait between the submission and the discard, in milliseconds. */
+    readonly wait: number;
+    /** How long to wait for the discarded URB to come back, in milliseconds. */
+    readonly deadline: number;
+}
+
 /** A transfer that goes out to the device. */
 export interface TransportOutgoingTransfer {
     kind: 'out';
@@ -115,6 +132,21 @@ export interface UsbTransport {
     controlTransferInAbort?(parameters: TransportControlParameters): {
         readonly status: number;
         readonly actualLength: number;
+    };
+    /**
+     * Runs a control transfer that is submitted, WAITED FOR, and then
+     * ABANDONED — the pattern a request whose reply never comes needs.
+     *
+     * NOT part of the spec's transport either, and it is the OTHER half of
+     * what `controlTransferInAbort` covers: that one submits a transfer the
+     * DEVICE sends and reaps what arrived, this one submits a transfer the
+     * HOST sends, lets the device work on it, and throws it away.
+     *
+     * A transport that cannot do it simply does not have this method.
+     */
+    controlTransferOutSubmit?(parameters: TransportControlSubmitParameters): {
+        readonly status: number;
+        readonly pending: boolean;
     };
     /** Runs a transfer on a bulk or interrupt endpoint. */
     transfer(transfer: TransportTransfer): TransportInResult | TransportOutResult;

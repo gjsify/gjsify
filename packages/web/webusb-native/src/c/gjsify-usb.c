@@ -378,6 +378,139 @@ int gjsify_usb_control_abort(int fd,
     return 0;
 }
 
+/* The asynchronous control transfer the HOST sends, waited for and then
+ * thrown away.
+ *
+ * The DIFFERENCE from gjsify_usb_control_abort() is the direction and the
+ * data stage: this one submits a transfer with an OUT stage, the other one
+ * submits a transfer with no stage at all. Both throw the URB away; this one
+ * waits BEFORE throwing it away, because the point is to let the device work
+ * on a request it will never finish answering.
+ *
+ * The data stage's LENGTH comes from the setup packet's wLength — the kernel
+ * reads it from there — and the buffer holds that many bytes. @out_length may
+ * be shorter, and the rest is padded with @fill. */
+int gjsify_usb_control_submit(int fd,
+                               guint8 request_type,
+                               guint8 request,
+                               guint16 value,
+                               guint16 index,
+                               const guint8 *out_data,
+                               gsize out_length,
+                               guint8 fill,
+                               guint wait_ms,
+                               guint deadline_ms,
+                               guint *status,
+                               gboolean *pending,
+                               GError **error) {
+    struct usbdevfs_urb urb;
+    guint8 *buffer;
+    gsize stage_length;
+    void *reaped;
+    gint64 deadline;
+
+    if (!check_fd(fd, error)) return -1;
+
+    /* The wLength in the setup packet IS the data stage's length. The caller
+     * gives the data it has, and the padding fills the rest — the device
+     * copies wLength bytes towards the buffer, so the buffer must hold them
+     * all. A length of zero means no data stage at all. */
+    stage_length = out_length;
+    buffer = g_malloc0(8 + stage_length);
+    buffer[0] = request_type;
+    buffer[1] = request;
+    buffer[2] = (guint8)(value & 0xff);
+    buffer[3] = (guint8)((value >> 8) & 0xff);
+    buffer[4] = (guint8)(index & 0xff);
+    buffer[5] = (guint8)((index >> 8) & 0xff);
+    buffer[6] = (guint8)(stage_length & 0xff);
+    buffer[7] = (guint8)((stage_length >> 8) & 0xff);
+    if (stage_length > 0) {
+        if (out_data != NULL) {
+            memcpy(buffer + 8, out_data, out_length < stage_length ? out_length : stage_length);
+        }
+        /* The padding. A device that reads the whole stage sees a pattern it
+         * recognises; the pattern's byte is the caller's choice. */
+        if (fill != 0 && out_data == NULL) {
+            memset(buffer + 8, fill, stage_length);
+        } else if (fill != 0 && out_length < stage_length) {
+            memset(buffer + 8 + out_length, fill, stage_length - out_length);
+        }
+    }
+
+    memset(&urb, 0, sizeof(urb));
+    urb.type = USBDEVFS_URB_TYPE_CONTROL;
+    urb.endpoint = 0; /* control transfers address endpoint 0 */
+    urb.status = -1;
+    urb.flags = 0;
+    urb.buffer = buffer;
+    urb.buffer_length = (int)(8 + stage_length);
+    urb.actual_length = 0;
+    urb.start_frame = 0;
+    urb.number_of_packets = 0;
+    urb.error_count = 0;
+    urb.signr = 0;
+    urb.usercontext = &urb;
+
+    if (ioctl(fd, USBDEVFS_SUBMITURB, &urb) < 0) {
+        int err = errno;
+        g_free(buffer);
+        set_error(error, err, "submitting the USB control URB");
+        return -1;
+    }
+
+    /* The wait. The device needs these milliseconds to get into the state the
+     * caller is after; the URB is the kernel's in the meantime. */
+    if (wait_ms > 0) g_usleep((gulong)wait_ms * 1000);
+
+    /* Now throw it away. The kernel completes it with -ECONNRESET and the
+     * data is DISCARDED — which is the point: the caller wants the request
+     * to have been made and the device to be left in the overflow, not the
+     * answer. */
+    if (ioctl(fd, USBDEVFS_DISCARDURB, &urb) < 0 && errno != EINVAL && errno != ENOENT) {
+        int err = errno;
+        g_free(buffer);
+        set_error(error, err, "discarding the USB control URB");
+        return -1;
+    }
+
+    /* The reap. REAPURBNDELAY does NOT block: it hands back the pointer when
+     * a URB is done and fails with EAGAIN when none is. A device that never
+     * answers leaves the URB pending forever, so the wait has a deadline —
+     * and a URB that is still pending at the deadline is reported through
+     * @pending, because the caller's next move is to close the descriptor,
+     * which cancels every URB it submitted. */
+    deadline = g_get_monotonic_time() + (gint64)deadline_ms * 1000;
+    reaped = NULL;
+    for (;;) {
+        if (ioctl(fd, USBDEVFS_REAPURBNDELAY, &reaped) < 0) {
+            if (errno == EAGAIN) {
+                if (g_get_monotonic_time() >= deadline) {
+                    if (pending != NULL) *pending = TRUE;
+                    if (status != NULL) *status = ECONNRESET;
+                    g_free(buffer);
+                    return 0;
+                }
+                g_usleep(10000); /* 10 ms between the tries */
+                continue;
+            }
+            {
+                int err = errno;
+                g_free(buffer);
+                set_error(error, err, "reaping the USB control URB");
+                return -1;
+            }
+        }
+        break;
+    }
+
+    if (status != NULL) *status = (guint)((struct usbdevfs_urb *)reaped)->status;
+    if (pending != NULL) *pending = FALSE;
+
+    g_free(buffer);
+    return 0;
+}
+
 int gjsify_usb_reset(int fd, GError **error) {
     if (!check_fd(fd, error)) return -1;
     if (ioctl(fd, USBDEVFS_RESET) < 0) {

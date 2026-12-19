@@ -17,6 +17,7 @@ import type { NativeBytes } from './native-bytes.js';
 import type {
     TransportControlOutParameters,
     TransportControlParameters,
+    TransportControlSubmitParameters,
     TransportIncomingTransfer,
     TransportOutgoingTransfer,
     TransportTransfer,
@@ -65,6 +66,7 @@ export type GjsifyUsbApi = Pick<
     | 'control'
     | 'bulk'
     | 'control_abort'
+    | 'control_submit'
     | 'reset'
     | 'clear_halt'
 >;
@@ -242,6 +244,36 @@ export class NativeUsbTransport implements UsbTransport {
             parameters.length,
         );
         return { status, actualLength };
+    }
+
+    controlTransferOutSubmit(parameters: TransportControlSubmitParameters): {
+        readonly status: number;
+        readonly pending: boolean;
+    } {
+        // The tuple is [the C return value, the status and the pending flag].
+        // The C return value is 0 on success and -1 with `error` set — and
+        // an error is thrown by the binding, never returned — so only the
+        // two out parameters carry information here.
+        //
+        // The data stage's length comes from the array's own length, the
+        // same way the `control` call reads it: the GI binding collapses
+        // the annotated `(array length=out_length)`.
+        const [, status, pending] = this.#namespace.control_submit(
+            this.#requireFd(),
+            parameters.requestType,
+            parameters.request,
+            parameters.value,
+            parameters.index,
+            new Uint8Array(
+                parameters.data.buffer,
+                parameters.data.byteOffset,
+                parameters.data.byteLength,
+            ),
+            parameters.fill,
+            parameters.wait,
+            parameters.deadline,
+        );
+        return { status, pending };
     }
 
     transfer(
