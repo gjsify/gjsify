@@ -1,0 +1,93 @@
+{
+    "name": "@gjsify/webusb",
+    "version": "0.64.61",
+    "description": "WebUSB API for GJS. The Linux backend talks to the kernel's usbdevfs directly \u2014 no libusb, so a control transfer is not capped at 4096 bytes and can carry a timeout",
+    "type": "module",
+    "module": "lib/esm/index.js",
+    "types": "lib/types/index.d.ts",
+    "exports": {
+        ".": {
+            "types": "./lib/types/index.d.ts",
+            "default": "./lib/esm/index.js"
+        },
+        "./register": {
+            "types": "./lib/types/register.d.ts",
+            "default": "./lib/esm/register.js"
+        },
+        "./globals": "./globals.mjs"
+    },
+    "files": [
+        "lib",
+        "globals.mjs"
+    ],
+    "sideEffects": [
+        "./lib/esm/register.js",
+        "./globals.mjs"
+    ],
+    "scripts": {
+        "clear": "gjsify clear lib tsconfig.tsbuildinfo tsconfig.types.tsbuildinfo test.gjs.mjs",
+        "check": "gjsify tsc --noEmit",
+        "build": "gjsify run build:gjsify && gjsify run build:types",
+        "build:gjsify": "gjsify build --library 'src/**/*.{ts,js}' --exclude 'src/**/*.spec.{mts,ts}' 'src/test*.{mts,ts}'",
+        "build:types": "gjsify tsc && node scripts/copy-gir-types.mjs",
+        "build:gir-types": "ts-for-gir generate --externalDeps --allowMissingDeps --girDirectories=../webusb-native/build --girDirectories=/usr/share/gir-1.0 --modules=GjsifyUsb-1.0 --outdir=src/ts --npmScope=@girs --package=false --ignoreVersionConflicts=true",
+        "build:test": "gjsify run build:test:gjs",
+        "build:test:gjs": "gjsify build src/test.mts --app gjs --outfile test.gjs.mjs",
+        "test": "gjsify run build:gjsify && gjsify run build:test && gjsify run test:gjs",
+        "test:gjs": "gjsify run test.gjs.mjs"
+    },
+    "keywords": [
+        "gjs",
+        "webusb",
+        "usb",
+        "usbdevfs"
+    ],
+    "dependencies": {
+        "@gjsify/dom-exception": "workspace:^",
+        "@gjsify/fs": "workspace:^",
+        "@gjsify/node-globals": "workspace:^",
+        "@gjsify/os": "workspace:^",
+        "@gjsify/path": "workspace:^"
+    },
+    "devDependencies": {
+        "@girs/gjs": "5.4.0",
+        "@girs/glib-2.0": "5.4.0",
+        "@girs/gobject-2.0": "5.4.0",
+        "@gjsify/cli": "workspace:^",
+        "@gjsify/unit": "workspace:^",
+        "@ts-for-gir/cli": "^4.1.0",
+        "@types/node": "^25.9.2",
+        "typescript": "^6.0.3"
+    },
+    "optionalDependencies": {
+        "@gjsify/webusb-native": "workspace:^"
+    },
+    "gjsify": {
+        "runtimes": {
+            "gjs": "polyfill",
+            "node": "none",
+            "browser": "native",
+            "nativescript": "none"
+        },
+        "os": {
+            "linux": "supported",
+            "darwin": "none",
+            "win32": "none"
+        },
+        "osNotes": {
+            "darwin": "The backend talks to the Linux kernel's usbdevfs \u2014 /dev/bus/usb/<bus>/<address> and its ioctls \u2014 through @gjsify/webusb-native. macOS has no such thing; the equivalent there is IOKit, which is a different library. There is also no GJS host on macOS (ADR 0024 \u00a7 4), so the route would be Node with an IOKit driver behind the transport seam, which does not exist yet. The package is not usable on darwin and claims `none` rather than `partial`.",
+            "win32": "The backend talks to the Linux kernel's usbdevfs \u2014 /dev/bus/usb/<bus>/<address> and its ioctls \u2014 through @gjsify/webusb-native. Windows has no such thing; the equivalent there is WinUSB, which is a different library. There is also no GJS host on Windows at all (ADR 0024 \u00a7 4), so the route would be Node with a WinUSB driver behind the transport seam, which does not exist yet. The package is not usable on win32 and claims `none`."
+        },
+        "tier": 1
+    },
+    "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/gjsify/gjsify.git",
+        "directory": "packages/web/webusb"
+    },
+    "bugs": {
+        "url": "https://github.com/gjsify/gjsify/issues"
+    },
+    "homepage": "https://github.com/gjsify/gjsify/tree/main/packages/web/webusb#readme"
+}

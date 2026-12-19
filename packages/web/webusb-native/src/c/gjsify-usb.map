@@ -1,0 +1,11 @@
+/* The ELF export list of libgjsifyusb.so: the GObject-free API and nothing
+ * else. ELF has ONE flat symbol namespace, so an exported libc or GLib symbol
+ * here could interpose on (or be interposed by) the host's — the library
+ * would then behave differently depending on load order. test/check-elf-deps.py
+ * reads both this list and the built file back. */
+{
+    global:
+        gjsify_usb_*;
+    local:
+        *;
+};

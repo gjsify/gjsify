@@ -481,6 +481,7 @@ const WEB_API_NODE_NONE = new Set([
     'speech-recognition',
     'media-capture',
     'webserial',
+    'webusb',
 ]);
 
 /**
