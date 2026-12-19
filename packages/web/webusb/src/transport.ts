@@ -62,14 +62,12 @@ export interface TransportControlOutParameters extends TransportControlParameter
 /**
  * The parameters of a control transfer that is submitted and then abandoned.
  *
- * The LENGTH of the data stage is the setup packet's `wLength`, and the
- * bytes the caller has are padded to that length with `fill`.
+ * The LENGTH of the data stage is the data's own length, and that length is
+ * the setup packet's `wLength`.
  */
 export interface TransportControlSubmitParameters extends TransportControlParameters {
-    /** The bytes to send; the rest of the stage is padded with `fill`. */
+    /** The bytes to send, and the length of the data stage. */
     readonly data: DataView;
-    /** The byte the rest of the data stage is padded with; 0 means "no padding". */
-    readonly fill: number;
     /** How long to wait between the submission and the discard, in milliseconds. */
     readonly wait: number;
     /** How long to wait for the discarded URB to come back, in milliseconds. */

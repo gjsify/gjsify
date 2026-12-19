@@ -347,9 +347,9 @@ export class USBDevice {
      * THE SHAPE: `controlTransferOutSubmit(setup, data, options)`. The setup
      * is normalised the SAME way as everywhere else, with the OUT direction
      * bit CLEAR, because the host sends the bytes. The data's length IS the
-     * data stage's length — it goes into the setup packet's `wLength` — and
-     * `options.fill` pads it to a longer stage, `options.wait` is how long
-     * the device gets before the transfer is thrown away, and
+     * data stage's length — it goes into the setup packet's `wLength` —
+     * `options.wait` is how long the device gets before the transfer is
+     * thrown away, and
      * `options.deadline` is how long the caller waits for the discarded
      * transfer to come back.
      *
@@ -361,7 +361,7 @@ export class USBDevice {
     async controlTransferOutSubmit(
         setup: USBControlTransferParameters,
         data: DataView | BufferSource = new ArrayBuffer(0),
-        options: { fill?: number; wait?: number; deadline?: number } = {},
+        options: { wait?: number; deadline?: number } = {},
     ): Promise<{ readonly status: number; readonly pending: boolean }> {
         this.#requireOpen();
         const submit = this.#transport.controlTransferOutSubmit;
@@ -376,7 +376,6 @@ export class USBDevice {
             const result = submit.call(this.#transport, {
                 ...normalised,
                 data: view,
-                fill: options.fill ?? 0,
                 wait: options.wait ?? 0,
                 deadline: options.deadline ?? 1000,
             });

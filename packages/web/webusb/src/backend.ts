@@ -269,7 +269,6 @@ export class NativeUsbTransport implements UsbTransport {
                 parameters.data.byteOffset,
                 parameters.data.byteLength,
             ),
-            parameters.fill,
             parameters.wait,
             parameters.deadline,
         );

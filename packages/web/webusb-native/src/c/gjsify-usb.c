@@ -387,9 +387,9 @@ int gjsify_usb_control_abort(int fd,
  * waits BEFORE throwing it away, because the point is to let the device work
  * on a request it will never finish answering.
  *
- * The data stage's LENGTH comes from the setup packet's wLength — the kernel
- * reads it from there — and the buffer holds that many bytes. @out_length may
- * be shorter, and the rest is padded with @fill. */
+ * The data stage's LENGTH is the length of the data the caller hands in: the
+ * setup packet's wLength is written from it. A caller that wants a longer
+ * stage sends a longer buffer. */
 int gjsify_usb_control_submit(int fd,
                                guint8 request_type,
                                guint8 request,
@@ -397,67 +397,62 @@ int gjsify_usb_control_submit(int fd,
                                guint16 index,
                                const guint8 *out_data,
                                gsize out_length,
-                               guint8 fill,
                                guint wait_ms,
                                guint deadline_ms,
                                guint *status,
                                gboolean *pending,
                                GError **error) {
-    struct usbdevfs_urb urb;
+    struct usbdevfs_urb *urb;
     guint8 *buffer;
-    gsize stage_length;
     void *reaped;
     gint64 deadline;
 
     if (!check_fd(fd, error)) return -1;
 
-    /* The wLength in the setup packet IS the data stage's length. The caller
-     * gives the data it has, and the padding fills the rest — the device
-     * copies wLength bytes towards the buffer, so the buffer must hold them
-     * all. A length of zero means no data stage at all. */
-    stage_length = out_length;
-    buffer = g_malloc0(8 + stage_length);
+    /* The setup packet, then the data stage, in ONE buffer, as in
+     * gjsify_usb_control_abort(): the kernel reads the first eight bytes as
+     * the SETUP packet and the rest as the data stage. */
+    buffer = g_malloc0(8 + out_length);
     buffer[0] = request_type;
     buffer[1] = request;
     buffer[2] = (guint8)(value & 0xff);
     buffer[3] = (guint8)((value >> 8) & 0xff);
     buffer[4] = (guint8)(index & 0xff);
     buffer[5] = (guint8)((index >> 8) & 0xff);
-    buffer[6] = (guint8)(stage_length & 0xff);
-    buffer[7] = (guint8)((stage_length >> 8) & 0xff);
-    if (stage_length > 0) {
-        if (out_data != NULL) {
-            memcpy(buffer + 8, out_data, out_length < stage_length ? out_length : stage_length);
-        }
-        /* The padding. A device that reads the whole stage sees a pattern it
-         * recognises; the pattern's byte is the caller's choice. */
-        if (fill != 0 && out_data == NULL) {
-            memset(buffer + 8, fill, stage_length);
-        } else if (fill != 0 && out_length < stage_length) {
-            memset(buffer + 8 + out_length, fill, stage_length - out_length);
-        }
+    buffer[6] = (guint8)(out_length & 0xff);
+    buffer[7] = (guint8)((out_length >> 8) & 0xff);
+    if (out_length > 0 && out_data != NULL) {
+        memcpy(buffer + 8, out_data, out_length);
     }
 
-    memset(&urb, 0, sizeof(urb));
-    urb.type = USBDEVFS_URB_TYPE_CONTROL;
-    urb.endpoint = 0; /* control transfers address endpoint 0 */
-    urb.status = -1;
-    urb.flags = 0;
-    urb.buffer = buffer;
-    urb.buffer_length = (int)(8 + stage_length);
-    urb.actual_length = 0;
-    urb.start_frame = 0;
-    urb.number_of_packets = 0;
-    urb.error_count = 0;
-    urb.signr = 0;
-    urb.usercontext = &urb;
+    /* The URB is on the HEAP, not the stack, and that is a lifetime
+     * requirement: the kernel keeps its own pointer to this struct until it
+     * is reaped, and the deadline below can give up before that (see the
+     * pending case). */
+    urb = g_new0(struct usbdevfs_urb, 1);
+    urb->type = USBDEVFS_URB_TYPE_CONTROL;
+    urb->endpoint = 0; /* control transfers address endpoint 0 */
+    urb->status = -1;
+    urb->flags = 0;
+    urb->buffer = buffer;
+    urb->buffer_length = (int)(8 + out_length);
+    urb->actual_length = 0;
+    urb->start_frame = 0;
+    urb->number_of_packets = 0;
+    urb->error_count = 0;
+    urb->signr = 0;
+    urb->usercontext = urb;
 
-    if (ioctl(fd, USBDEVFS_SUBMITURB, &urb) < 0) {
+    if (ioctl(fd, USBDEVFS_SUBMITURB, urb) < 0) {
         int err = errno;
         g_free(buffer);
+        g_free(urb);
         set_error(error, err, "submitting the USB control URB");
         return -1;
     }
+
+    /* From here on the URB and its buffer belong to the KERNEL until they are
+     * reaped: no early return may free them. */
 
     /* The wait. The device needs these milliseconds to get into the state the
      * caller is after; the URB is the kernel's in the meantime. */
@@ -465,30 +460,29 @@ int gjsify_usb_control_submit(int fd,
 
     /* Now throw it away. The kernel completes it with -ECONNRESET and the
      * data is DISCARDED — which is the point: the caller wants the request
-     * to have been made and the device to be left in the overflow, not the
-     * answer. */
-    if (ioctl(fd, USBDEVFS_DISCARDURB, &urb) < 0 && errno != EINVAL && errno != ENOENT) {
+     * to have been made and the device to be left in the state it put it in,
+     * not the answer. */
+    if (ioctl(fd, USBDEVFS_DISCARDURB, urb) < 0 && errno != EINVAL && errno != ENOENT) {
         int err = errno;
-        g_free(buffer);
         set_error(error, err, "discarding the USB control URB");
         return -1;
     }
 
     /* The reap. REAPURBNDELAY does NOT block: it hands back the pointer when
      * a URB is done and fails with EAGAIN when none is. A device that never
-     * answers leaves the URB pending forever, so the wait has a deadline —
-     * and a URB that is still pending at the deadline is reported through
-     * @pending, because the caller's next move is to close the descriptor,
-     * which cancels every URB it submitted. */
+     * answers leaves the URB pending, so the wait has a deadline. */
     deadline = g_get_monotonic_time() + (gint64)deadline_ms * 1000;
-    reaped = NULL;
     for (;;) {
+        reaped = NULL;
         if (ioctl(fd, USBDEVFS_REAPURBNDELAY, &reaped) < 0) {
             if (errno == EAGAIN) {
                 if (g_get_monotonic_time() >= deadline) {
-                    if (pending != NULL) *pending = TRUE;
+                    /* Still the kernel's. The caller's next move is to close
+                     * the descriptor, which cancels every URB it submitted;
+                     * freeing them here would hand the kernel back a dead
+                     * pointer, so they are LEAKED on purpose. */
                     if (status != NULL) *status = ECONNRESET;
-                    g_free(buffer);
+                    if (pending != NULL) *pending = TRUE;
                     return 0;
                 }
                 g_usleep(10000); /* 10 ms between the tries */
@@ -496,18 +490,21 @@ int gjsify_usb_control_submit(int fd,
             }
             {
                 int err = errno;
-                g_free(buffer);
                 set_error(error, err, "reaping the USB control URB");
                 return -1;
             }
         }
-        break;
+        /* Another URB of this descriptor can come back first; only THIS one
+         * carries our status. Its own completion is lost either way, which
+         * is a property of usbfs's single reap queue. */
+        if (reaped == urb) break;
     }
 
-    if (status != NULL) *status = (guint)((struct usbdevfs_urb *)reaped)->status;
+    if (status != NULL) *status = (guint)urb->status;
     if (pending != NULL) *pending = FALSE;
 
     g_free(buffer);
+    g_free(urb);
     return 0;
 }
 

@@ -354,7 +354,7 @@ export default async () => {
             await usbDevice.controlTransferOutSubmit(
                 { requestType: 'class', recipient: 'interface', request: 1, value: 0, index: 0 },
                 new Uint8Array([0x41, 0x41]),
-                { fill: 0x41, wait: 10, deadline: 1000 },
+                { wait: 10, deadline: 1000 },
             );
 
             expect(transport.submits.length).toBe(1);
@@ -366,7 +366,6 @@ export default async () => {
             // The data stage's length is the DATA's length, not something
             // read out of the setup.
             expect(submit.length).toBe(2);
-            expect(submit.fill).toBe(0x41);
             expect(submit.wait).toBe(10);
             expect(submit.deadline).toBe(1000);
         });

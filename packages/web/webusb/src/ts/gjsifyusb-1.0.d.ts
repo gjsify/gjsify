@@ -163,9 +163,9 @@ export namespace GjsifyUsb {
      * 
      * The difference from `gjsify_usb_control_abort()` is the direction and the
      * data stage. This call submits a transfer the HOST SENDS: the OUT stage
-     * carries `out_length` bytes (padded with `fill` when the data is shorter than
-     * the length in the setup packet). `gjsify_usb_control_abort()` submits a
-     * transfer the DEVICE sends, with no data stage at all.
+     * carries `out_length` bytes, and that length goes into the setup packet's
+     * wLength. `gjsify_usb_control_abort()` submits a transfer the DEVICE sends,
+     * with no data stage at all.
      * 
      * The sequence is the one a device that stops answering needs: submit the
      * URB, let the device work on it for `wait_ms`, discard it with
@@ -174,21 +174,21 @@ export namespace GjsifyUsb {
      * deadline runs out is reported through `pending` — the caller is expected to
      * close the descriptor, which cancels every URB it submitted.
      * 
-     * The data stage's LENGTH comes from the setup packet's wLength, and the
-     * buffer handed to the kernel holds that many bytes. `out_length` may be
-     * shorter: the rest is padded with `fill`.
+     * A URB that is still pending at the deadline is left to the KERNEL: the
+     * caller is expected to close the descriptor, which cancels it. The URB and
+     * its buffer are leaked on purpose in that case, because the kernel still
+     * holds their pointers.
      * @param fd a descriptor from `gjsify_usb_open()`.
      * @param request_type the bmRequestType byte.
      * @param request the bRequest byte.
      * @param value the wValue field.
      * @param index the wIndex field.
-     * @param out_data the data to send, or `null`   for a transfer with no OUT stage.
-     * @param fill the byte the OUT stage is padded with; 0 means "no padding".
+     * @param out_data the data to send, or `null`   for a zeroed OUT stage.
      * @param wait_ms how long to wait between the submission and the discard, in   milliseconds.
      * @param deadline_ms how long to wait for the discarded URB to come back, in   milliseconds.
      * @returns 0 on success, -1 with `error` set.
      */
-    function control_submit(fd: number, request_type: number, request: number, value: number, index: number, out_data: Uint8Array | string | null, fill: number, wait_ms: number, deadline_ms: number): [number, number, boolean];
+    function control_submit(fd: number, request_type: number, request: number, value: number, index: number, out_data: Uint8Array | string | null, wait_ms: number, deadline_ms: number): [number, number, boolean];
 
     function error_quark(): GLib.Quark;
 

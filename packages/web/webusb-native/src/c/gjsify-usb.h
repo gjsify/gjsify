@@ -233,9 +233,8 @@ int gjsify_usb_control_abort(int fd,
  * @value: the wValue field.
  * @index: the wIndex field.
  * @out_data: (nullable) (array length=out_length): the data to send, or %NULL
- *   for a transfer with no OUT stage.
- * @out_length: the number of bytes to send.
- * @fill: the byte the OUT stage is padded with; 0 means "no padding".
+ *   for a zeroed OUT stage.
+ * @out_length: the number of bytes to send; it IS the data stage's length.
  * @wait_ms: how long to wait between the submission and the discard, in
  *   milliseconds.
  * @deadline_ms: how long to wait for the discarded URB to come back, in
@@ -250,9 +249,9 @@ int gjsify_usb_control_abort(int fd,
  *
  * The difference from gjsify_usb_control_abort() is the direction and the
  * data stage. This call submits a transfer the HOST SENDS: the OUT stage
- * carries @out_length bytes (padded with @fill when the data is shorter than
- * the length in the setup packet). gjsify_usb_control_abort() submits a
- * transfer the DEVICE sends, with no data stage at all.
+ * carries @out_length bytes, and that length goes into the setup packet's
+ * wLength. gjsify_usb_control_abort() submits a transfer the DEVICE sends,
+ * with no data stage at all.
  *
  * The sequence is the one a device that stops answering needs: submit the
  * URB, let the device work on it for @wait_ms, discard it with
@@ -261,9 +260,10 @@ int gjsify_usb_control_abort(int fd,
  * deadline runs out is reported through @pending — the caller is expected to
  * close the descriptor, which cancels every URB it submitted.
  *
- * The data stage's LENGTH comes from the setup packet's wLength, and the
- * buffer handed to the kernel holds that many bytes. @out_length may be
- * shorter: the rest is padded with @fill.
+ * A URB that is still pending at the deadline is left to the KERNEL: the
+ * caller is expected to close the descriptor, which cancels it. The URB and
+ * its buffer are leaked on purpose in that case, because the kernel still
+ * holds their pointers.
  *
  * Returns: 0 on success, -1 with @error set.
  */
@@ -274,7 +274,6 @@ int gjsify_usb_control_submit(int fd,
                                guint16 index,
                                const guint8 *out_data,
                                gsize out_length,
-                               guint8 fill,
                                guint wait_ms,
                                guint deadline_ms,
                                guint *status,
