@@ -12,15 +12,16 @@
 // path, before any TypeScript of this repo is built.
 
 import GLib from 'gi://GLib?version=2.0';
+import System from 'system';
 import GjsifyUsb from 'gi://GjsifyUsb?version=1.0';
 
 let failures = 0;
 
 function check(condition, message) {
     if (condition) {
-        print(`ok   - ${message}`);
+        console.log(`ok   - ${message}`);
     } else {
-        print(`FAIL - ${message}`);
+        console.log(`FAIL - ${message}`);
         failures++;
     }
 }
@@ -35,11 +36,12 @@ const REQUIRED_FUNCTIONS = [
     'control',
     'bulk',
     'control_abort',
+    'control_submit',
     'reset',
     'clear_halt',
 ];
 
-print('# usb-lifecycle-gjs: the typelib contract of GjsifyUsb');
+console.log('# usb-lifecycle-gjs: the typelib contract of GjsifyUsb');
 
 for (const name of REQUIRED_FUNCTIONS) {
     check(typeof GjsifyUsb[name] === 'function', `GjsifyUsb.${name}() is a function`);
@@ -138,7 +140,7 @@ const controlMeta = GjsifyUsb.$gtype ?? null;
 check(GLib.Bytes !== undefined, 'GLib.Bytes is reachable for the transfer results');
 
 if (failures > 0) {
-    printerr(`${failures} check(s) failed`);
-    imports.system.exit(1);
+    console.error(`${failures} check(s) failed`);
+    System.exit(1);
 }
-print('all checks passed');
+console.log('all checks passed');

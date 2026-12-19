@@ -6,7 +6,7 @@
  * `gjsify.runtimes.<target> === "native"`, which makes this the NON-GJS entry for the
  * package root: every root export a consumer may import must be answerable from here or
  * the routed bundle dies with `MISSING_EXPORT`. NOT used on Node, whose slot is
- * `"partial"` and is not rewritten — the real GJS body runs through `@gjsify/node-gi`.
+ * `"none"` and is not rewritten — the real GJS body runs through `@gjsify/node-gi`.
  */
 
 export const USB = globalThis.USB;
@@ -31,3 +31,28 @@ export const USBEndpoint = globalThis.USBEndpoint;
 export async function hasUsbBackend() {
     return typeof globalThis.navigator?.usb === 'object';
 }
+
+/**
+ * The browser has no sysfs tree to list, and its own device list
+ * (`navigator.usb.getDevices()`) is async and yields USBDevice objects, not
+ * the sysfs records this signature returns. An empty list is the same answer
+ * the GJS entry gives when sysfs is absent, not a new one.
+ */
+export function listDevices() {
+    return [];
+}
+
+/**
+ * On this target the platform's WebUSB IS the implementation, so this hands
+ * it back instead of building one over usbdevfs. `undefined` on an origin
+ * without WebUSB (anything but https/localhost), which is the browser's own
+ * way of saying there is no USB here.
+ */
+export async function createUsb() {
+    return globalThis.navigator?.usb;
+}
+
+// The parts of the root entry that are platform-independent are the same
+// here: the filter matching and the error names are pure.
+export { matchesAnyFilter, matchesFilter } from './lib/esm/filter.js';
+export { WEBUSB_ERRORS } from './lib/esm/errors.js';

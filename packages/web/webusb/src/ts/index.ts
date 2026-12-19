@@ -16,6 +16,7 @@
 // `gi://GjsifyUsb?version=1.0` is declared wherever this file is, and the
 // `gi://` specifier in the emitted declaration resolves.
 
+// oxlint-disable-next-line typescript/triple-slash-reference -- the reference is what pulls the ambient `gi://GjsifyUsb?version=1.0` module into a CONSUMER’s program; the emitted declaration keeps the gi:// specifier, and an `import` would be a runtime edge this type-only file does not have
 /// <reference path="./gjsifyusb-1.0.d.ts" />
 
 import type { GjsifyUsb as GjsifyUsbNamespace } from 'gi://GjsifyUsb?version=1.0';

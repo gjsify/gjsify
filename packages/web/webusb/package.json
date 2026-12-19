@@ -1,7 +1,7 @@
 {
     "name": "@gjsify/webusb",
     "version": "0.64.61",
-    "description": "WebUSB API for GJS. The Linux backend talks to the kernel's usbdevfs directly — no libusb, so a control transfer is not capped at 4096 bytes and can carry a timeout",
+    "description": "WebUSB API for GJS. The Linux backend talks to the kernel's usbdevfs directly \u2014 no libusb, so a control transfer is not capped at 4096 bytes and can carry a timeout",
     "type": "module",
     "module": "lib/esm/index.js",
     "types": "lib/types/index.d.ts",
@@ -66,7 +66,7 @@
         "runtimes": {
             "gjs": "polyfill",
             "node": "none",
-            "browser": "none",
+            "browser": "native",
             "nativescript": "none"
         },
         "os": {
@@ -75,8 +75,8 @@
             "win32": "none"
         },
         "osNotes": {
-            "darwin": "The backend talks to the Linux kernel's usbdevfs — /dev/bus/usb/<bus>/<address> and its ioctls — through @gjsify/webusb-native. macOS has no such thing; the equivalent there is IOKit, which is a different library. There is also no GJS host on macOS (ADR 0024 § 4), so the route would be Node with an IOKit driver behind the transport seam, which does not exist yet. The package is not usable on darwin and claims `none` rather than `partial`.",
-            "win32": "The backend talks to the Linux kernel's usbdevfs — /dev/bus/usb/<bus>/<address> and its ioctls — through @gjsify/webusb-native. Windows has no such thing; the equivalent there is WinUSB, which is a different library. There is also no GJS host on Windows at all (ADR 0024 § 4), so the route would be Node with a WinUSB driver behind the transport seam, which does not exist yet. The package is not usable on win32 and claims `none`."
+            "darwin": "The backend talks to the Linux kernel's usbdevfs \u2014 /dev/bus/usb/<bus>/<address> and its ioctls \u2014 through @gjsify/webusb-native. macOS has no such thing; the equivalent there is IOKit, which is a different library. There is also no GJS host on macOS (ADR 0024 \u00a7 4), so the route would be Node with an IOKit driver behind the transport seam, which does not exist yet. The package is not usable on darwin and claims `none` rather than `partial`.",
+            "win32": "The backend talks to the Linux kernel's usbdevfs \u2014 /dev/bus/usb/<bus>/<address> and its ioctls \u2014 through @gjsify/webusb-native. Windows has no such thing; the equivalent there is WinUSB, which is a different library. There is also no GJS host on Windows at all (ADR 0024 \u00a7 4), so the route would be Node with a WinUSB driver behind the transport seam, which does not exist yet. The package is not usable on win32 and claims `none`."
         },
         "tier": 1
     },

@@ -5,10 +5,7 @@
     "type": "module",
     "files": [],
     "gjsify": {
-        "platforms": [
-            "linux-x64",
-            "linux-arm64"
-        ],
+        "platforms": [],
         "runtimes": {
             "gjs": "polyfill",
             "node": "none",
