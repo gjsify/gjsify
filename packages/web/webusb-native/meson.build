@@ -34,10 +34,27 @@ gnome = import('gnome')
 # Only glib-2.0 and gobject-2.0: the API hands out GError and GBytes, and the
 # GIR needs GObject in its includes. NOTHING else — no libusb, no libudev, no
 # pthread beyond what glib itself pulls.
-glib_deps = [
-    dependency('glib-2.0'),
-    dependency('gobject-2.0'),
-]
+#
+# On darwin the GNOME libraries come from the HOST PROCESS, never from a
+# recorded load command: a Mach-O that names its own GLib path gets a SECOND
+# GLib next to the host's (two GType registries, then SIGSEGV), so the
+# dependencies are reduced to compile args and the symbols are left to the
+# flat namespace with `-undefined dynamic_lookup`. The library itself refuses
+# to build off Linux, but the rule is the repo's for every meson.build that
+# links GLib (docs/prebuilds.md § One GLib), and the link file is checked from
+# any host.
+host_provided = ['glib-2.0', 'gobject-2.0']
+host_system = host_machine.system()
+
+glib_deps = []
+foreach pkg : host_provided
+    dep = dependency(pkg)
+    glib_deps += host_system == 'darwin' \
+        ? dep.partial_dependency(compile_args: true, includes: true) \
+        : dep
+endforeach
+
+host_provided_link_args = host_system == 'darwin' ? ['-Wl,-undefined,dynamic_lookup'] : []
 
 # The library has to be findable beside its typelib — the requirement
 # check-prebuild-loader-path.mjs enforces on every shipped prebuild.
@@ -53,7 +70,7 @@ libgjsifyusb = library('gjsifyusb', 'src/c/gjsify-usb.c',
     # be visible before the first system header, and a compiler flag is the
     # one place that is guaranteed.
     c_args: ['-DGJSIFY_USB_COMPILATION', '-D_POSIX_C_SOURCE=200809L'],
-    link_args: [
+    link_args: host_provided_link_args + [
         # ELF has ONE flat symbol namespace, so hiding the API's surroundings
         # is not optional: the version script exports the API and nothing else.
         '-Wl,--version-script=' + version_script,
