@@ -117,6 +117,11 @@ on:
       - 'packages/web/gamepad-native/subprojects/sdl3.wrap'
       - 'packages/web/gamepad-native/meson.build'
       - 'packages/web/gamepad-native/meson_options.txt'
+      # C only, linking glibc + GLib. `src/ts/**` holds the generated GIR types,
+      # which the ordinary TypeScript build consumes; the workflow builds the C.
+      - 'packages/web/webusb-native/src/c/**'
+      - 'packages/web/webusb-native/test/**'
+      - 'packages/web/webusb-native/meson.build'
       # `src/c/**` is the version script and `src/ts/**` is deliberately NOT here:
       # the TypeScript probe is bundled by the ordinary build, not by this workflow,
       # and listing it would rebuild libspiel for a comment change.
@@ -250,6 +255,11 @@ on:
       - 'packages/web/gamepad-native/subprojects/sdl3.wrap'
       - 'packages/web/gamepad-native/meson.build'
       - 'packages/web/gamepad-native/meson_options.txt'
+      # C only, linking glibc + GLib. `src/ts/**` holds the generated GIR types,
+      # which the ordinary TypeScript build consumes; the workflow builds the C.
+      - 'packages/web/webusb-native/src/c/**'
+      - 'packages/web/webusb-native/test/**'
+      - 'packages/web/webusb-native/meson.build'
       # `src/c/**` is the version script and `src/ts/**` is deliberately NOT here:
       # the TypeScript probe is bundled by the ordinary build, not by this workflow,
       # and listing it would rebuild libspiel for a comment change.
@@ -851,6 +861,41 @@ jobs:
         with:
           name: gamepad-native-prebuilds-linux-${{ matrix.arch }}
           path: packages/web/gamepad-native/prebuilds/linux-${{ matrix.arch }}/
+          if-no-files-found: error
+          retention-days: 30
+
+      # -------- @gjsify/webusb-native (GjsifyUsb) --------
+      # Raw Linux usbdevfs behind a small C API, the backend of @gjsify/webusb:
+      # no libusb, so a control transfer is not capped at 4096 bytes and can
+      # carry a timeout. C only, linking glibc and GLib. `meson test` is the
+      # evidence this leg produces: the C lifecycle, the same through the
+      # typelib under gjs, and `elf-deps`, which reads DT_NEEDED and the
+      # exported symbol table back off the built file.
+      - name: Build @gjsify/webusb-native
+        if: ${{ !contains(needs.changes.outputs.skip, '"webusb-native"') }}
+        working-directory: packages/web/webusb-native
+        run: |
+          meson setup build .
+          meson compile -C build
+
+      - name: Test @gjsify/webusb-native (lifecycle, gjs, elf-deps)
+        if: ${{ !contains(needs.changes.outputs.skip, '"webusb-native"') }}
+        working-directory: packages/web/webusb-native
+        run: meson test -C build --print-errorlogs
+
+      - name: Collect @gjsify/webusb-native prebuilds
+        if: ${{ !contains(needs.changes.outputs.skip, '"webusb-native"') }}
+        working-directory: packages/web/webusb-native
+        run: |
+          node ../../../scripts/stage-prebuild.mjs . --scratch
+          ls -l prebuilds/linux-*/
+
+      - name: Upload @gjsify/webusb-native prebuilds artifact
+        if: ${{ !contains(needs.changes.outputs.skip, '"webusb-native"') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: webusb-native-prebuilds-linux-${{ matrix.arch }}
+          path: packages/web/webusb-native/prebuilds/linux-${{ matrix.arch }}/
           if-no-files-found: error
           retention-days: 30
 
