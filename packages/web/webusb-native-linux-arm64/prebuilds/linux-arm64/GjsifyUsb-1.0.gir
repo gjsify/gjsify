@@ -1,0 +1,600 @@
+<?xml version="1.0"?>
+<!-- This file was automatically generated from C sources - DO NOT EDIT!
+To affect the contents of this file, edit the original C definitions,
+and/or use gtk-doc annotations.  -->
+<repository version="1.2"
+            xmlns="http://www.gtk.org/introspection/core/1.0"
+            xmlns:c="http://www.gtk.org/introspection/c/1.0"
+            xmlns:doc="http://www.gtk.org/introspection/doc/1.0"
+            xmlns:glib="http://www.gtk.org/introspection/glib/1.0">
+  <include name="GObject" version="2.0"/>
+  <c:include name="gjsify-usb.h"/>
+  <doc:format name="unknown"/>
+  <namespace name="GjsifyUsb"
+             version="1.0"
+             shared-library="libgjsifyusb.so"
+             c:identifier-prefixes="GjsifyUsb"
+             c:symbol-prefixes="gjsify_usb">
+    <enumeration name="Error"
+                 c:type="GjsifyUsbError"
+                 glib:error-domain="gjsify-usb-error-quark">
+      <doc xml:space="preserve"
+           filename="src/c/gjsify-usb.h"
+           line="36">Error codes for %GJSIFY_USB_ERROR.</doc>
+      <source-position filename="src/c/gjsify-usb.h" line="54"/>
+      <member name="failed" value="0" c:identifier="GJSIFY_USB_ERROR_FAILED">
+        <doc xml:space="preserve"
+             filename="src/c/gjsify-usb.h"
+             line="38">the syscall failed. The message carries errno's
+  own text, and the code is recoverable from it.</doc>
+      </member>
+      <member name="invalid_argument"
+              value="1"
+              c:identifier="GJSIFY_USB_ERROR_INVALID_ARGUMENT">
+        <doc xml:space="preserve"
+             filename="src/c/gjsify-usb.h"
+             line="40">an argument was out of range (a
+  negative length, a bad request type, an unopened descriptor).</doc>
+      </member>
+      <member name="timeout" value="2" c:identifier="GJSIFY_USB_ERROR_TIMEOUT">
+        <doc xml:space="preserve"
+             filename="src/c/gjsify-usb.h"
+             line="42">the transfer did not finish within the caller's
+  timeout.</doc>
+      </member>
+      <member name="not_supported"
+              value="3"
+              c:identifier="GJSIFY_USB_ERROR_NOT_SUPPORTED">
+        <doc xml:space="preserve"
+             filename="src/c/gjsify-usb.h"
+             line="44">the running kernel does not implement the
+  ioctl this call needs.</doc>
+      </member>
+    </enumeration>
+    <function name="bulk" c:identifier="gjsify_usb_bulk" throws="1">
+      <doc xml:space="preserve"
+           filename="src/c/gjsify-usb.h"
+           line="155">Performs a bulk transfer with USBDEVFS_BULK. The endpoint's direction bit
+decides the stage; @out_data of %NULL means the transfer only reads.</doc>
+      <source-position filename="src/c/gjsify-usb.h" line="173"/>
+      <return-value transfer-ownership="full" nullable="1">
+        <doc xml:space="preserve"
+             filename="src/c/gjsify-usb.h"
+             line="170">the bytes read back, or %NULL on a
+  transfer that reads nothing. An error is always signalled through @error.</doc>
+        <type name="GLib.Bytes" c:type="GBytes*"/>
+      </return-value>
+      <parameters>
+        <parameter name="fd" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="157">a descriptor from gjsify_usb_open().</doc>
+          <type name="gint" c:type="int"/>
+        </parameter>
+        <parameter name="endpoint" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="158">the endpoint address, including the direction bit.</doc>
+          <type name="guint8" c:type="guint8"/>
+        </parameter>
+        <parameter name="out_data"
+                   transfer-ownership="none"
+                   nullable="1"
+                   allow-none="1">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="159">the data to send, or %NULL
+  for a transfer with no OUT stage.</doc>
+          <array length="3" zero-terminated="0" c:type="const guint8*">
+            <type name="guint8" c:type="guint8"/>
+          </array>
+        </parameter>
+        <parameter name="out_length" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="161">the number of bytes to send.</doc>
+          <type name="gsize" c:type="gsize"/>
+        </parameter>
+        <parameter name="in_length" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="162">the number of bytes to read back.</doc>
+          <type name="gsize" c:type="gsize"/>
+        </parameter>
+        <parameter name="timeout_ms" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="163">the timeout in milliseconds; 0 means "wait forever".</doc>
+          <type name="guint" c:type="guint"/>
+        </parameter>
+        <parameter name="transferred"
+                   direction="out"
+                   caller-allocates="0"
+                   transfer-ownership="full"
+                   optional="1"
+                   allow-none="1">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="164">the number of bytes actually transferred.</doc>
+          <type name="gsize" c:type="gsize*"/>
+        </parameter>
+      </parameters>
+    </function>
+    <function name="claim_interface"
+              c:identifier="gjsify_usb_claim_interface"
+              throws="1">
+      <doc xml:space="preserve"
+           filename="src/c/gjsify-usb.h"
+           line="82">Claims an interface with USBDEVFS_CLAIMINTERFACE, which hands the interface
+to this process: the kernel then refuses to let anybody else drive it.
+
+ON EBUSY THE INTERFACE IS DISCONNECTED AND THE CLAIM IS RETRIED ONCE. EBUSY
+means another process (a udev rule, a vendor daemon, a leftover
+libusb-based tool) already holds the interface, and the only way to take it
+is USBDEVFS_DISCONNECT, which tells the kernel to treat the device as
+unplugged for every driver EXCEPT the one that issues it. The disconnect
+takes effect for the INTERFACE it names, and the claim is then retried once.
+A second EBUSY is reported as an error — the interface is genuinely in use
+by something that survives the disconnect, and retrying would not change
+that.</doc>
+      <source-position filename="src/c/gjsify-usb.h" line="103"/>
+      <return-value transfer-ownership="none">
+        <doc xml:space="preserve"
+             filename="src/c/gjsify-usb.h"
+             line="101">0 on success, -1 with @error set.</doc>
+        <type name="gint" c:type="int"/>
+      </return-value>
+      <parameters>
+        <parameter name="fd" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="84">a descriptor from gjsify_usb_open().</doc>
+          <type name="gint" c:type="int"/>
+        </parameter>
+        <parameter name="interface" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="85">the interface number to claim.</doc>
+          <type name="guint" c:type="guint"/>
+        </parameter>
+      </parameters>
+    </function>
+    <function name="clear_halt"
+              c:identifier="gjsify_usb_clear_halt"
+              throws="1">
+      <doc xml:space="preserve"
+           filename="src/c/gjsify-usb.h"
+           line="295">Clears a stalled endpoint's halt condition with USBDEVFS_CLEAR_HALT, so the
+next transfer on it is attempted instead of failing immediately.</doc>
+      <source-position filename="src/c/gjsify-usb.h" line="306"/>
+      <return-value transfer-ownership="none">
+        <doc xml:space="preserve"
+             filename="src/c/gjsify-usb.h"
+             line="304">0 on success, -1 with @error set.</doc>
+        <type name="gint" c:type="int"/>
+      </return-value>
+      <parameters>
+        <parameter name="fd" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="297">a descriptor from gjsify_usb_open().</doc>
+          <type name="gint" c:type="int"/>
+        </parameter>
+        <parameter name="endpoint" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="298">the endpoint whose halt condition to clear.</doc>
+          <type name="guint8" c:type="guint8"/>
+        </parameter>
+      </parameters>
+    </function>
+    <function name="close" c:identifier="gjsify_usb_close">
+      <doc xml:space="preserve"
+           filename="src/c/gjsify-usb.h"
+           line="71">Closes the descriptor. Safe to call with -1, which is what the caller's
+error path usually holds.</doc>
+      <source-position filename="src/c/gjsify-usb.h" line="80"/>
+      <return-value transfer-ownership="none">
+        <doc xml:space="preserve"
+             filename="src/c/gjsify-usb.h"
+             line="78">0 on success, -1 with errno set.</doc>
+        <type name="gint" c:type="int"/>
+      </return-value>
+      <parameters>
+        <parameter name="fd" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="73">a descriptor from gjsify_usb_open().</doc>
+          <type name="gint" c:type="int"/>
+        </parameter>
+      </parameters>
+    </function>
+    <function name="control" c:identifier="gjsify_usb_control" throws="1">
+      <doc xml:space="preserve"
+           filename="src/c/gjsify-usb.h"
+           line="118">Performs a control transfer with USBDEVFS_CONTROL. The kernel performs the
+whole transfer synchronously and applies @timeout_ms itself, so a device that
+stops answering cannot wedge the caller.
+
+A transfer larger than 4096 bytes is FINE here: this library does not go
+through libusb, and the kernel's usbfs control path has no such limit. That
+is the whole reason this library exists (see the file header).</doc>
+      <source-position filename="src/c/gjsify-usb.h" line="143"/>
+      <return-value transfer-ownership="full" nullable="1">
+        <doc xml:space="preserve"
+             filename="src/c/gjsify-usb.h"
+             line="140">the bytes read back, or %NULL on a
+  transfer that reads nothing. An error is always signalled through @error.</doc>
+        <type name="GLib.Bytes" c:type="GBytes*"/>
+      </return-value>
+      <parameters>
+        <parameter name="fd" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="120">a descriptor from gjsify_usb_open().</doc>
+          <type name="gint" c:type="int"/>
+        </parameter>
+        <parameter name="request_type" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="121">the bmRequestType byte: direction, type and recipient.</doc>
+          <type name="guint8" c:type="guint8"/>
+        </parameter>
+        <parameter name="request" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="122">the bRequest byte.</doc>
+          <type name="guint8" c:type="guint8"/>
+        </parameter>
+        <parameter name="value" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="123">the wValue field.</doc>
+          <type name="guint16" c:type="guint16"/>
+        </parameter>
+        <parameter name="index" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="124">the wIndex field.</doc>
+          <type name="guint16" c:type="guint16"/>
+        </parameter>
+        <parameter name="out_data"
+                   transfer-ownership="none"
+                   nullable="1"
+                   allow-none="1">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="125">the data to send, or %NULL
+  for a transfer with no OUT stage.</doc>
+          <array length="6" zero-terminated="0" c:type="const guint8*">
+            <type name="guint8" c:type="guint8"/>
+          </array>
+        </parameter>
+        <parameter name="out_length" transfer-ownership="none">
+          <type name="gsize" c:type="gsize"/>
+        </parameter>
+        <parameter name="in_length" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="127">the number of bytes to read back.</doc>
+          <type name="gsize" c:type="gsize"/>
+        </parameter>
+        <parameter name="timeout_ms" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="128">the timeout in milliseconds; 0 means "wait forever".</doc>
+          <type name="guint" c:type="guint"/>
+        </parameter>
+        <parameter name="transferred"
+                   direction="out"
+                   caller-allocates="0"
+                   transfer-ownership="full"
+                   optional="1"
+                   allow-none="1">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="129">the number of bytes actually transferred.</doc>
+          <type name="gsize" c:type="gsize*"/>
+        </parameter>
+      </parameters>
+    </function>
+    <function name="control_abort"
+              c:identifier="gjsify_usb_control_abort"
+              throws="1">
+      <doc xml:space="preserve"
+           filename="src/c/gjsify-usb.h"
+           line="182">SUBMITS a control transfer as a URB and then ABANDONS it — the pattern an
+oversized GET_STATUS needs.
+
+The problem it solves: a device that answers a control request with MORE
+bytes than the caller can accept makes the SYNCHRONOUS path fail outright
+(the kernel's usbfs control handler has a fixed buffer), while the
+asynchronous path delivers the surplus into the URB's buffer and reports the
+real length. This call submits the URB, waits for the kernel to have
+completed the data stage, and then throws the URB away with
+USBDEVFS_DISCARDURB, keeping only the status and the number of bytes that
+actually arrived. That is what a Nintendo Switch RCM in console mode
+answers a GET_STATUS with: 0x7000 bytes where the caller wanted a status
+byte.
+
+The URB is submitted with USBDEVFS_SUBMITURB, type CONTROL, endpoint 0, and
+a zero-length buffer for the data stage; the kernel then reports the
+overflow. The wait is a USBDEVFS_REAPURB, which BLOCKS until the URB is
+done — this call therefore takes as long as the device takes, and a device
+that never answers blocks it forever. There is no timeout in the usbfs
+asynchronous path.</doc>
+      <source-position filename="src/c/gjsify-usb.h" line="218"/>
+      <return-value transfer-ownership="none">
+        <doc xml:space="preserve"
+             filename="src/c/gjsify-usb.h"
+             line="216">0 on success, -1 with @error set.</doc>
+        <type name="gint" c:type="int"/>
+      </return-value>
+      <parameters>
+        <parameter name="fd" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="184">a descriptor from gjsify_usb_open().</doc>
+          <type name="gint" c:type="int"/>
+        </parameter>
+        <parameter name="request_type" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="185">the bmRequestType byte.</doc>
+          <type name="guint8" c:type="guint8"/>
+        </parameter>
+        <parameter name="request" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="186">the bRequest byte.</doc>
+          <type name="guint8" c:type="guint8"/>
+        </parameter>
+        <parameter name="value" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="187">the wValue field.</doc>
+          <type name="guint16" c:type="guint16"/>
+        </parameter>
+        <parameter name="index" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="188">the wIndex field.</doc>
+          <type name="guint16" c:type="guint16"/>
+        </parameter>
+        <parameter name="in_length" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="189">the number of bytes the device would send if it answered.</doc>
+          <type name="gsize" c:type="gsize"/>
+        </parameter>
+        <parameter name="status"
+                   direction="out"
+                   caller-allocates="0"
+                   transfer-ownership="full"
+                   optional="1"
+                   allow-none="1">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="190">the URB's status byte.</doc>
+          <type name="guint" c:type="guint*"/>
+        </parameter>
+        <parameter name="actual_length"
+                   direction="out"
+                   caller-allocates="0"
+                   transfer-ownership="full"
+                   optional="1"
+                   allow-none="1">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="191">the number of bytes the device sent before
+  the transfer was discarded.</doc>
+          <type name="gsize" c:type="gsize*"/>
+        </parameter>
+      </parameters>
+    </function>
+    <function name="control_submit"
+              c:identifier="gjsify_usb_control_submit"
+              throws="1">
+      <doc xml:space="preserve"
+           filename="src/c/gjsify-usb.h"
+           line="228">SUBMITS a control transfer as a URB, WAITS, and then THROWS IT AWAY — the
+pattern a request whose reply never comes needs.
+
+The difference from gjsify_usb_control_abort() is the direction and the
+data stage. This call submits a transfer the HOST SENDS: the OUT stage
+carries @out_length bytes, and that length goes into the setup packet's
+wLength. gjsify_usb_control_abort() submits a transfer the DEVICE sends,
+with no data stage at all.
+
+The sequence is the one a device that stops answering needs: submit the
+URB, let the device work on it for @wait_ms, discard it with
+USBDEVFS_DISCARDURB, and then reap it with USBDEVFS_REAPURBNDELAY in a
+loop until @deadline_ms runs out. A URB that is still pending when the
+deadline runs out is reported through @pending — the caller is expected to
+close the descriptor, which cancels every URB it submitted.
+
+A URB that is still pending at the deadline is left to the KERNEL: the
+caller is expected to close the descriptor, which cancels it. The URB and
+its buffer are leaked on purpose in that case, because the kernel still
+holds their pointers.</doc>
+      <source-position filename="src/c/gjsify-usb.h" line="270"/>
+      <return-value transfer-ownership="none">
+        <doc xml:space="preserve"
+             filename="src/c/gjsify-usb.h"
+             line="268">0 on success, -1 with @error set.</doc>
+        <type name="gint" c:type="int"/>
+      </return-value>
+      <parameters>
+        <parameter name="fd" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="230">a descriptor from gjsify_usb_open().</doc>
+          <type name="gint" c:type="int"/>
+        </parameter>
+        <parameter name="request_type" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="231">the bmRequestType byte.</doc>
+          <type name="guint8" c:type="guint8"/>
+        </parameter>
+        <parameter name="request" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="232">the bRequest byte.</doc>
+          <type name="guint8" c:type="guint8"/>
+        </parameter>
+        <parameter name="value" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="233">the wValue field.</doc>
+          <type name="guint16" c:type="guint16"/>
+        </parameter>
+        <parameter name="index" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="234">the wIndex field.</doc>
+          <type name="guint16" c:type="guint16"/>
+        </parameter>
+        <parameter name="out_data"
+                   transfer-ownership="none"
+                   nullable="1"
+                   allow-none="1">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="235">the data to send, or %NULL
+  for a zeroed OUT stage.</doc>
+          <array length="6" zero-terminated="0" c:type="const guint8*">
+            <type name="guint8" c:type="guint8"/>
+          </array>
+        </parameter>
+        <parameter name="out_length" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="237">the number of bytes to send; it IS the data stage's length.</doc>
+          <type name="gsize" c:type="gsize"/>
+        </parameter>
+        <parameter name="wait_ms" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="238">how long to wait between the submission and the discard, in
+  milliseconds.</doc>
+          <type name="guint" c:type="guint"/>
+        </parameter>
+        <parameter name="deadline_ms" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="240">how long to wait for the discarded URB to come back, in
+  milliseconds.</doc>
+          <type name="guint" c:type="guint"/>
+        </parameter>
+        <parameter name="status"
+                   direction="out"
+                   caller-allocates="0"
+                   transfer-ownership="full"
+                   optional="1"
+                   allow-none="1">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="242">the URB's status byte.</doc>
+          <type name="guint" c:type="guint*"/>
+        </parameter>
+        <parameter name="pending"
+                   direction="out"
+                   caller-allocates="0"
+                   transfer-ownership="full"
+                   optional="1"
+                   allow-none="1">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="243">whether the URB was still pending when the
+  deadline ran out.</doc>
+          <type name="gboolean" c:type="gboolean*"/>
+        </parameter>
+      </parameters>
+    </function>
+    <function name="error_quark" c:identifier="gjsify_usb_error_quark">
+      <return-value transfer-ownership="none">
+        <type name="GLib.Quark" c:type="GQuark"/>
+      </return-value>
+    </function>
+    <function name="open" c:identifier="gjsify_usb_open" throws="1">
+      <doc xml:space="preserve"
+           filename="src/c/gjsify-usb.h"
+           line="56">Opens /dev/bus/usb/&lt;bus&gt;/&lt;address&gt; for reading and writing and returns the
+file descriptor. The descriptor is NOT set to close-on-exec by the kernel's
+usbfs driver in the usual way — the caller owns it and must pass it to
+gjsify_usb_close() exactly once.</doc>
+      <source-position filename="src/c/gjsify-usb.h" line="69"/>
+      <return-value transfer-ownership="none">
+        <doc xml:space="preserve"
+             filename="src/c/gjsify-usb.h"
+             line="67">the file descriptor, or -1 with @error set.</doc>
+        <type name="gint" c:type="int"/>
+      </return-value>
+      <parameters>
+        <parameter name="bus" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="58">the bus number, as in /dev/bus/usb/BBB/DDD.</doc>
+          <type name="guint" c:type="guint"/>
+        </parameter>
+        <parameter name="address" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="59">the device address on that bus, as in the same path.</doc>
+          <type name="guint" c:type="guint"/>
+        </parameter>
+      </parameters>
+    </function>
+    <function name="release_interface"
+              c:identifier="gjsify_usb_release_interface"
+              throws="1">
+      <doc xml:space="preserve"
+           filename="src/c/gjsify-usb.h"
+           line="105">Releases an interface claimed with gjsify_usb_claim_interface(), so another
+process can claim it.</doc>
+      <source-position filename="src/c/gjsify-usb.h" line="116"/>
+      <return-value transfer-ownership="none">
+        <doc xml:space="preserve"
+             filename="src/c/gjsify-usb.h"
+             line="114">0 on success, -1 with @error set.</doc>
+        <type name="gint" c:type="int"/>
+      </return-value>
+      <parameters>
+        <parameter name="fd" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="107">a descriptor from gjsify_usb_open().</doc>
+          <type name="gint" c:type="int"/>
+        </parameter>
+        <parameter name="interface" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="108">the interface number to release.</doc>
+          <type name="guint" c:type="guint"/>
+        </parameter>
+      </parameters>
+    </function>
+    <function name="reset" c:identifier="gjsify_usb_reset" throws="1">
+      <doc xml:space="preserve"
+           filename="src/c/gjsify-usb.h"
+           line="283">Resets the device with USBDEVFS_RESET: it re-enumerates, so the interfaces
+and addresses the caller had are gone and must be claimed again.</doc>
+      <source-position filename="src/c/gjsify-usb.h" line="293"/>
+      <return-value transfer-ownership="none">
+        <doc xml:space="preserve"
+             filename="src/c/gjsify-usb.h"
+             line="291">0 on success, -1 with @error set.</doc>
+        <type name="gint" c:type="int"/>
+      </return-value>
+      <parameters>
+        <parameter name="fd" transfer-ownership="none">
+          <doc xml:space="preserve"
+               filename="src/c/gjsify-usb.h"
+               line="285">a descriptor from gjsify_usb_open().</doc>
+          <type name="gint" c:type="int"/>
+        </parameter>
+      </parameters>
+    </function>
+  </namespace>
+</repository>

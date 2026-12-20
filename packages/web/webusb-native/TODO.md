@@ -7,12 +7,8 @@ depends on.
 ## 1. The CI workflow that builds the prebuilds
 
 **Wired.** `.github/workflows/prebuilds.yml` builds `linux-x64` and
-`linux-arm64` (native runners), runs `meson test`, stages the artifacts and
-lets `commit-prebuilds` commit them into the per-target packages. The
-`gjsify.platformsUncommitted` entries in `packages/web/webusb-native/package.json`
-are the honest "declared, CI-built, not committed yet" state: remove them once
-the artifacts are on `main` (the check fails the moment the directory appears
-with the exemption still in place).
+`linux-arm64` (native runners), runs `meson test` and stages the artifacts for
+`commit-prebuilds`; the artifacts are committed in the per-target packages.
 
 ## 2. The per-target packages
 
