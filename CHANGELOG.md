@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.64.73](https://github.com/gjsify/gjsify/compare/v0.64.72...v0.64.73) (2026-12-20)
+
+### Features
+
+* **peer:** add blob transfer to the channel ([#2844](https://github.com/gjsify/gjsify/issues/2844)) ([ad9b689](https://github.com/gjsify/gjsify/commit/ad9b689f31001af7eb685505aba35a7b03158efc))
+* **speech-recognition:** use a bus recognizer ([#2842](https://github.com/gjsify/gjsify/issues/2842)) ([4377242](https://github.com/gjsify/gjsify/commit/437724238656c64dbe650c28bf49cb409b56fdd1))
+* **webusb:** commit the native prebuilds ([#2856](https://github.com/gjsify/gjsify/issues/2856)) ([f357a05](https://github.com/gjsify/gjsify/commit/f357a058aa7beb6822222bb1a5bf9af9a07190ec)), closes [#2855](https://github.com/gjsify/gjsify/issues/2855)
+* **webusb:** ship the native bridge per target ([#2855](https://github.com/gjsify/gjsify/issues/2855)) ([11ca872](https://github.com/gjsify/gjsify/commit/11ca87235bf4acc33f7ad3dade6c5668672f22a8))
+* **webusb:** the WebUSB API for GJS over a native usbdevfs backend ([#2854](https://github.com/gjsify/gjsify/issues/2854)) ([5eddb56](https://github.com/gjsify/gjsify/commit/5eddb5666e25f5a80d0ee440107c8307576dee36))
+
+### Bug Fixes
+
+* **peer:** upgrade only the winning path ([#2845](https://github.com/gjsify/gjsify/issues/2845)) ([599398f](https://github.com/gjsify/gjsify/commit/599398ff55007b0613f0657fecae6b49676291a5))
+* **speech-recognition:** use org.atollos names ([#2843](https://github.com/gjsify/gjsify/issues/2843)) ([98bda37](https://github.com/gjsify/gjsify/commit/98bda375f62d7402e6d83fc0cc8634a4f5e09725))
+* **unit:** finish run after a top-level gi import ([#2847](https://github.com/gjsify/gjsify/issues/2847)) ([614086d](https://github.com/gjsify/gjsify/commit/614086d350faf9f502ea8e9f5e6d3da2dc862144))
+
+### Documentation
+
+* **adr:** measure main-loop stalls ([#2714](https://github.com/gjsify/gjsify/issues/2714)) ([7de9747](https://github.com/gjsify/gjsify/commit/7de9747e950fb0e5b3ab34e53a5d4506467da595))
+
 ## [0.64.72](https://github.com/gjsify/gjsify/compare/v0.64.71...v0.64.72) (2026-12-13)
 
 ### Features

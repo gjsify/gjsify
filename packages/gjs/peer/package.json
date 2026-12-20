@@ -1,6 +1,6 @@
 {
     "name": "@gjsify/peer",
-    "version": "0.64.72",
+    "version": "0.64.73",
     "description": "Connect one person's devices: pinned Ed25519/X.509 identities, a QR pairing with single-use secrets, and a framed request/event channel over mutual TLS. Headless.",
     "type": "module",
     "module": "lib/esm/index.js",
