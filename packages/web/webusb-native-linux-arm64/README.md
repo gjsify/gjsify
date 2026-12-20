@@ -1,14 +1,5 @@
 # @gjsify/webusb-native-linux-arm64
 
-> **No artifact in this tarball yet.** `linux-arm64` is declared by
-> `@gjsify/webusb-native` and built by CI, but not committed to the repository:
-> prebuilds.yml builds it on every change and commit-prebuilds commits the artifact; it is not committed yet
->
-> The package exists so the artifact has somewhere to land — and so its npm name
-> is claimed before the release that first ships it. Until then installing it is
-> harmless and does nothing: `@gjsify/webusb-native` finds no typelib and takes its
-> no-native path, exactly as if this package were absent.
-
 
 The **linux-arm64** native artifacts of [`@gjsify/webusb-native`](https://www.npmjs.com/package/@gjsify/webusb-native) — a shared
 library plus its GObject-Introspection typelib, and nothing else. There is no
