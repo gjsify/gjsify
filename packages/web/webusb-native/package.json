@@ -5,7 +5,10 @@
     "type": "module",
     "files": [],
     "gjsify": {
-        "platforms": [],
+        "platforms": [
+            "linux-x64",
+            "linux-arm64"
+        ],
         "runtimes": {
             "gjs": "polyfill",
             "node": "none",
@@ -50,5 +53,9 @@
     "bugs": {
         "url": "https://github.com/gjsify/gjsify/issues"
     },
-    "homepage": "https://github.com/gjsify/gjsify/tree/main/packages/web/webusb-native#readme"
+    "homepage": "https://github.com/gjsify/gjsify/tree/main/packages/web/webusb-native#readme",
+    "optionalDependencies": {
+        "@gjsify/webusb-native-linux-arm64": "workspace:*",
+        "@gjsify/webusb-native-linux-x64": "workspace:*"
+    }
 }

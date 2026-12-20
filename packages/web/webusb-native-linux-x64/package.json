@@ -1,0 +1,40 @@
+{
+    "name": "@gjsify/webusb-native-linux-x64",
+    "version": "0.64.61",
+    "description": "linux-x64 prebuilt native library + GObject-Introspection typelib for @gjsify/webusb-native. Installed automatically on linux/x64 as an optionalDependency of that package (ADR 0017) and skipped everywhere else. Contains no JavaScript.",
+    "license": "MIT",
+    "os": [
+        "linux"
+    ],
+    "cpu": [
+        "x64"
+    ],
+    "files": [
+        "prebuilds"
+    ],
+    "gjsify": {
+        "platformsUncommitted": {
+            "linux-x64": "prebuilds.yml builds it on every change and commit-prebuilds commits the artifact; it is not committed yet"
+        },
+        "platforms": [
+            "linux-x64"
+        ],
+        "prebuilds": "prebuilds",
+        "tier": 1
+    },
+    "scripts": {
+        "clear": "echo 'nothing to do'",
+        "check": "echo 'nothing to do'",
+        "build": "echo 'nothing to do'",
+        "test": "echo 'nothing to do'"
+    },
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/gjsify/gjsify.git",
+        "directory": "packages/web/webusb-native-linux-x64"
+    },
+    "bugs": {
+        "url": "https://github.com/gjsify/gjsify/issues"
+    },
+    "homepage": "https://github.com/gjsify/gjsify/tree/main/packages/web/webusb-native-linux-x64#readme"
+}
