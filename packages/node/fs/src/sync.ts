@@ -418,6 +418,20 @@ export function renameSync(oldPath: PathLike, newPath: PathLike): void {
     try {
         src.move(dest, Gio.FileCopyFlags.OVERWRITE, null, null);
     } catch (err: unknown) {
+        // Gio falls back to a copy across filesystems, and WOULD_RECURSE is its refusal to
+        // do that for a directory. rename(2) has one answer for both.
+        if ((err as { code?: unknown }).code === Gio.IOErrorEnum.WOULD_RECURSE) {
+            throw Object.assign(
+                new Error(`EXDEV: cross-device link not permitted, rename '${oldStr}' -> '${newStr}'`),
+                {
+                    code: 'EXDEV',
+                    errno: -18,
+                    syscall: 'rename',
+                    path: oldStr,
+                    dest: newStr,
+                },
+            );
+        }
         throw createNodeError(err, 'rename', oldStr, newStr);
     }
 }
