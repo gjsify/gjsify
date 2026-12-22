@@ -79,7 +79,7 @@ import {
 } from '@gjsify/npm-registry';
 import { extractTarball } from '@gjsify/tar';
 
-import type { InstallOptions } from './install-backend.ts';
+import type { InstallOptions } from './install-options.js';
 import { atomicWriteStrict } from './install-cache-fs.js';
 import { acquireInstallLock } from './install-lock.js';
 import {
@@ -90,7 +90,6 @@ import {
     putCachedTarball,
 } from './install-tarball-cache.js';
 import { getCachedPackument, putCachedPackument, type PackumentShape } from './install-packument-cache.js';
-import { assertNativeBackendNodeVersion } from './node-version.js';
 import {
     buildCmdShim,
     buildLauncherShims,
@@ -103,8 +102,8 @@ import {
 } from './bin-shim.js';
 import { detectNativePackages } from './detect-native-packages.js';
 import { droppedInstallPaths, findExtraneous, formatExtraneousError } from './install-extraneous.js';
-import { devLinkPath, devLinkRoot } from './dev-link.js';
 import { scanPrefix } from './prune-prefix.js';
+import { parseSpecName } from './spec-name.js';
 import {
     badPlatformError,
     checkPlatform,
@@ -187,7 +186,7 @@ export interface ResolvedNode {
     inert?: boolean;
 }
 
-const LOCKFILE_NAME = 'gjsify-lock.json';
+export const LOCKFILE_NAME = 'gjsify-lock.json';
 /**
  * v3 adds the per-entry platform declaration (`os`/`cpu`/`libc`) plus `optional`,
  * which together let a foreign-platform package be recorded without being
@@ -334,12 +333,27 @@ export interface NativeInstallOptions extends InstallOptions {
      * and nothing is ever written back, so the file cannot become a subset.
      */
     focusSpecs?: string[];
+    /**
+     * Names to resolve anew although the lockfile pins a version their range still
+     * accepts — what "install `foo@latest` again" means. Everything else keeps its
+     * pin, unlike `refreshLockfile`.
+     */
+    refreshNames?: ReadonlySet<string>;
+    /** Receives the install paths a resolve dropped. Default: one line on stdout. */
+    onRemoved?: (installPaths: readonly string[]) => void;
+    /** Registry configuration to use INSTEAD of the user's and the prefix's `.npmrc`. */
+    npmrc?: NpmrcConfig;
+    /**
+     * An extra sentence for the refusal to extract through a symlink that leaves
+     * `node_modules/`. The caller knows which of its features makes such links and
+     * which command undoes one; the CLI names `gjsify unlink` here.
+     */
+    outsideLinkRemedy?: OutsideLinkRemedy;
 }
 
+type OutsideLinkRemedy = (prefix: string, dest: string) => string;
+
 export async function installPackagesNative(opts: NativeInstallOptions): Promise<InstalledTopLevel[]> {
-    // Fail clearly on an unsupported Node major BEFORE touching the ABI-locked
-    // native deps — otherwise they SIGSEGV mid-extract with no actionable message.
-    assertNativeBackendNodeVersion();
     if (opts.specs.length === 0) {
         throw new Error('installPackagesNative: empty specs list');
     }
@@ -432,6 +446,7 @@ async function installPackagesNativeLocked(
         }
     } else if (
         !opts.refreshLockfile &&
+        !opts.refreshNames?.size &&
         existingLock &&
         existingLock.lockfileVersion === LOCKFILE_VERSION &&
         existingLock.peersResolved === true &&
@@ -462,6 +477,7 @@ async function installPackagesNativeLocked(
         // re-resolves to the newest registry version, churning the whole tree (and
         // silently bumping transitives) on a one-package add.
         const preferred = !opts.refreshLockfile && existingLock ? buildPreferredVersions(existingLock) : undefined;
+        for (const name of opts.refreshNames ?? []) preferred?.delete(name);
         log(
             'install: resolving %d top-level spec(s) → %s%s',
             opts.specs.length,
@@ -553,19 +569,20 @@ async function installPackagesNativeLocked(
     const installable = applyPlatformFilter(fetchable, target, force, log);
 
     log('install: downloading %d tarball(s)', installable.length);
-    await downloadAndExtractAll(installable, opts.prefix, npmrc, log, opts.signal, progress);
+    await downloadAndExtractAll(installable, opts.prefix, npmrc, log, opts.signal, progress, opts.outsideLinkRemedy);
     await linkBins(installable, opts.prefix, log);
     warnMissingNativeBuilds(installable, opts.prefix, log);
     // Only after a resolve that rewrote the lockfile: that is when a placement can
     // be dropped, and the previous lockfile is the record of what this installer
     // put there. After the extract, so a failed download leaves the tree as it was.
     if (resolved && opts.lockfile && existingLock) {
-        removeDroppedPackages(
+        const removed = removeDroppedPackages(
             opts.prefix,
             droppedInstallPaths(Object.keys(existingLock.packages), nodes),
             new Set([...(opts.workspaceNames ?? []), ...(opts.linkedNames ?? [])]),
             log,
         );
+        (opts.onRemoved ?? announceRemoved)(removed);
     }
     log('install: done');
 
@@ -577,18 +594,18 @@ async function installPackagesNativeLocked(
 }
 
 /**
- * Remove what {@link droppedInstallPaths} planned, and say so in one line.
+ * Remove what {@link droppedInstallPaths} planned and return the paths removed.
  *
  * A symlink is never removed (a workspace or `gjsify link` checkout, i.e. the user's
  * sources), and neither is a name a workspace or a dev link provides, whatever its
  * path: the same two guards `extractOne` applies before it overwrites anything.
  */
-function removeDroppedPackages(
+export function removeDroppedPackages(
     prefix: string,
     installPaths: readonly string[],
     providedNames: ReadonlySet<string>,
     log: Logger,
-): void {
+): string[] {
     const removed: string[] = [];
     for (const installPath of installPaths) {
         if (providedNames.has(nameFromInstallPath(installPath))) continue;
@@ -603,8 +620,13 @@ function removeDroppedPackages(
         fs.rmSync(dir, { recursive: true, force: true });
         removed.push(installPath);
     }
-    if (removed.length === 0) return;
+    if (removed.length === 0) return removed;
     log('install: removed %d dropped placement(s): %s', removed.length, removed.join(', '));
+    return removed;
+}
+
+function announceRemoved(removed: readonly string[]): void {
+    if (removed.length === 0) return;
     const names = removed.map(nameFromInstallPath);
     const shown = names.slice(0, 5).join(', ') + (names.length > 5 ? `, … ${names.length - 5} more` : '');
     console.log(`gjsify: removed ${removed.length} package(s) the lockfile no longer names (${shown})`);
@@ -777,17 +799,6 @@ function topLevelResolutions(specs: string[], nodes: ResolvedNode[]): InstalledT
         if (node) out.push({ name: node.name, version: node.version });
     }
     return out;
-}
-
-export function parseSpecName(spec: string): string {
-    if (spec.startsWith('@')) {
-        const slash = spec.indexOf('/');
-        if (slash === -1) return spec;
-        const at = spec.indexOf('@', slash + 1);
-        return at === -1 ? spec : spec.slice(0, at);
-    }
-    const at = spec.indexOf('@');
-    return at === -1 ? spec : spec.slice(0, at);
 }
 
 /**
@@ -1696,7 +1707,7 @@ function satisfiesRange(version: string, range: string): boolean {
     }
 }
 
-function readLockfile(lockfilePath: string): Lockfile | null {
+export function readLockfile(lockfilePath: string): Lockfile | null {
     if (!fs.existsSync(lockfilePath)) return null;
     try {
         const parsed = JSON.parse(fs.readFileSync(lockfilePath, 'utf-8')) as Lockfile;
@@ -1710,7 +1721,7 @@ function readLockfile(lockfilePath: string): Lockfile | null {
     }
 }
 
-function writeLockfile(lockfilePath: string, specs: string[], nodes: ResolvedNode[]): void {
+export function writeLockfile(lockfilePath: string, specs: string[], nodes: ResolvedNode[]): void {
     const packages: Record<string, LockfileEntry> = {};
     // Sort by install path for deterministic, diff-friendly output.
     const sorted = [...nodes].sort((a, b) =>
@@ -1912,14 +1923,13 @@ async function downloadAndExtractAll(
     log: Logger,
     signal?: AbortSignal,
     progress?: import('./install-progress.js').ProgressReporter,
+    outsideLinkRemedy?: OutsideLinkRemedy,
 ): Promise<void> {
     // Depth ascending, so parents extract before children — extracting a parent on
     // top of an existing child wipes the child out.
     const queue = [...nodes].sort(
         (a, b) => depth(a.installPath) - depth(b.installPath) || (a.installPath < b.installPath ? -1 : 1),
     );
-    const workers: Array<Promise<void>> = [];
-    const concurrency = Math.max(1, Math.min(DEFAULT_CONCURRENCY, queue.length));
     progress?.beginPhase('download', queue.length);
     let completed = 0;
     // Nodes already correctly materialised on disk (npm's "unchanged" set). Surfaced in
@@ -1935,43 +1945,40 @@ async function downloadAndExtractAll(
             name: `${node.name}@${node.version}`,
         });
     };
-    // Depth-1 parents extract serially first, to avoid `rm -rf` + extract racing their
-    // own children; depths ≥2 then run at full concurrency.
-    let cursor = 0;
-    const depth1End = queue.findIndex((n) => depth(n.installPath) > 1);
-    const splitAt = depth1End < 0 ? queue.length : depth1End;
+    // Depth-1 parents extract serially first, then each deeper level at full
+    // concurrency. A level finishes before the next one starts, because putting a parent
+    // in place replaces its directory, nested `node_modules` included.
+    for (let start = 0; start < queue.length;) {
+        const level = depth(queue[start].installPath);
+        let end = start;
+        while (end < queue.length && depth(queue[end].installPath) === level) end++;
 
-    // Serial root pass.
-    while (cursor < splitAt) {
-        if (signal?.aborted) throw abortError(signal);
-        const node = queue[cursor++];
-        if (!node) break;
-        const wasSkipped = await extractOne(node, prefix, npmrc, log, signal);
-        tickProgress(node, wasSkipped);
-    }
-
-    // Concurrent nested pass.
-    for (let i = 0; i < concurrency; i++) {
-        workers.push(
-            (async () => {
-                while (true) {
+        let cursor = start;
+        let failure: { error: unknown } | undefined;
+        const worker = async (): Promise<void> => {
+            while (cursor < end && !failure) {
+                const node = queue[cursor++];
+                try {
                     // Honour an aborted overall-install budget inside the pool. Without
                     // this a fired --timeout (or Ctrl-C) aborts only the NETWORK fetches,
                     // so a mostly-cached tree churns the extract loop to completion and
                     // the install never stops when asked — one contributor to the observed
                     // "it never completed; I killed it" hang.
                     if (signal?.aborted) throw abortError(signal);
-                    const idx = cursor++;
-                    if (idx >= queue.length) return;
-                    const node = queue[idx];
-                    if (!node) return;
-                    const wasSkipped = await extractOne(node, prefix, npmrc, log, signal);
-                    tickProgress(node, wasSkipped);
+                    tickProgress(node, await extractOne(node, prefix, npmrc, log, signal, outsideLinkRemedy));
+                } catch (error) {
+                    // Rethrown once the whole pool has stopped: a host that outlives the
+                    // install must not have workers writing into a prefix it was told
+                    // failed, after the prefix lock is gone.
+                    failure ??= { error };
                 }
-            })(),
-        );
+            }
+        };
+        const width = level === 1 ? 1 : Math.min(DEFAULT_CONCURRENCY, end - start);
+        await Promise.all(Array.from({ length: width }, worker));
+        if (failure) throw (failure as { error: unknown }).error;
+        start = end;
     }
-    await Promise.all(workers);
     progress?.endPhase('download');
     if (skipped > 0) {
         log(
@@ -2017,6 +2024,9 @@ function isAlreadyExtracted(dest: string, node: ResolvedNode): boolean {
     }
 }
 
+/** Makes concurrent staging directories of one process distinct. */
+let stagingCounter = 0;
+
 /**
  * Download + extract one node, or skip it when an identical copy is already on
  * disk. Returns `true` when the node was skipped (already up to date), `false`
@@ -2028,13 +2038,14 @@ async function extractOne(
     npmrc: NpmrcConfig,
     log: Logger,
     signal?: AbortSignal,
+    outsideLinkRemedy?: OutsideLinkRemedy,
 ): Promise<boolean> {
     const dest = path.join(prefix, node.installPath);
     // Defence-in-depth against the workspace-source-wipe data-loss bug: this can only
     // fail if a workspace package leaked into the fetch/extract queue (the root cause
     // fixed in `workspaceInstall`), and refusing here means a resolver regression can
     // never again `rmSync` a working-tree source dir.
-    assertNodeModulesDest(dest, node, prefix);
+    assertNodeModulesDest(dest, node, prefix, outsideLinkRemedy);
 
     // Idempotent fast-path — skip the cache read + rm + re-extract for a node already
     // extracted at the resolved version. The npm/yarn/pnpm default (only added/changed
@@ -2079,12 +2090,22 @@ async function extractOne(
         // out-of-disk cache volume does not break the install.
         putCachedTarball(node.integrity, bytes);
     }
-    // `rmWithRetry`, not a bare rmSync: on Windows deleting a freshly extracted tree
-    // fails EBUSY/EPERM while any handle is open and stays pending afterwards, so the
-    // mkdirSync below would hit EPERM/ENOTEMPTY. No-op cost on POSIX.
-    rmWithRetry(dest);
-    fs.mkdirSync(dest, { recursive: true });
-    await extractWithStallGuard(bytes, dest, node, signal);
+    // Extract BESIDE the destination and rename: `package.json` is among the first
+    // entries of a tarball, so an extract cut short in place (an abort, a crash) left a
+    // directory `isAlreadyExtracted` accepts and no later install ever completed.
+    const staging = path.join(path.dirname(dest), `.gjsify-extract-${process.pid}-${++stagingCounter}`);
+    fs.mkdirSync(staging, { recursive: true });
+    try {
+        await extractWithStallGuard(bytes, staging, node, signal);
+        // `rmWithRetry`, not a bare rmSync: on Windows deleting a freshly extracted tree
+        // fails EBUSY/EPERM while any handle is open and stays pending afterwards, so the
+        // rename would hit EPERM/ENOTEMPTY. No-op cost on POSIX.
+        rmWithRetry(dest);
+        fs.renameSync(staging, dest);
+    } catch (err) {
+        rmWithRetry(staging);
+        throw err;
+    }
     return false;
 }
 
@@ -2186,7 +2207,12 @@ function abortError(signal: AbortSignal | undefined): Error {
  *      a workspace source tree, where `rmSync(dest, { recursive: true })` deletes the
  *      link's target contents.
  */
-function assertNodeModulesDest(dest: string, node: ResolvedNode, prefix: string): void {
+function assertNodeModulesDest(
+    dest: string,
+    node: ResolvedNode,
+    prefix: string,
+    outsideLinkRemedy?: OutsideLinkRemedy,
+): void {
     const segments = dest.split(path.sep);
     if (!segments.includes('node_modules')) {
         throw new Error(
@@ -2207,39 +2233,9 @@ function assertNodeModulesDest(dest: string, node: ResolvedNode, prefix: string)
         throw new Error(
             `gjsify install: refusing to extract ${node.name}@${node.version} — ${dest} resolves to ${real}, ` +
                 `which is outside any node_modules/ directory (likely a symlink to a workspace source tree). ` +
-                `Extracting here would delete working-tree source files.${devLinkRemedy(prefix, dest)}`,
+                `Extracting here would delete working-tree source files.${outsideLinkRemedy?.(prefix, dest) ?? ''}`,
         );
     }
-}
-
-/**
- * The extra sentence for the ONE cause this refusal has that a developer can undo
- * with a command: a `gjsify link` development link.
- *
- * Measured: relinking with a narrower `--packages` left `node_modules/is-number`
- * pointing into the checkout while the new override no longer named it, and every
- * later `gjsify install` died on the refusal above — which spoke only of "a
- * workspace source tree" and named no command at all. `gjsify unlink` did not
- * rescue it either (it removed the override first, destroying the escape route),
- * so the only way out was a hand-written `rm`. Both halves are fixed at the
- * source; this message is what tells someone already wedged by an older CLI.
- *
- * The override file may be GONE by the time this fires, so its absence is not
- * evidence: the remedy is named whenever a `node_modules` entry points outside,
- * and it names the file only when it is actually there.
- */
-function devLinkRemedy(prefix: string, dest: string): string {
-    // Same walk the guard and the installer do, so the path this message tells
-    // someone to run `gjsify unlink` in is the one that holds the override.
-    const root = devLinkRoot(prefix);
-    const override = devLinkPath(root);
-    const active = fs.existsSync(override);
-    return (
-        `\n  If a \`gjsify link\` development link put it there${active ? ` — ${override} is present` : ''}: ` +
-        `run \`gjsify unlink\` in ${root} to remove the links and restore the registry copies, ` +
-        `or \`gjsify link <checkout> --packages …\` to re-select. ` +
-        `If no override is left, delete ${dest} by hand and re-run.`
-    );
 }
 
 function depth(installPath: string): number {
@@ -2468,7 +2464,8 @@ function rmWithRetry(target: string): void {
     fs.rmSync(target, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
-async function loadNpmrc(opts: InstallOptions): Promise<NpmrcConfig> {
+async function loadNpmrc(opts: NativeInstallOptions): Promise<NpmrcConfig> {
+    if (opts.npmrc) return opts.registry ? { ...opts.npmrc, registry: opts.registry } : opts.npmrc;
     const home = os.homedir();
     let parsed: NpmrcConfig = {
         registry: opts.registry ?? DEFAULT_REGISTRY,

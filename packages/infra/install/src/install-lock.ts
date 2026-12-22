@@ -17,7 +17,7 @@
 // `owner.json` inside records pid + start time for staleness checks.
 //
 // Staleness — a crashed install cannot release its lock, so contenders steal when
-//   (a) the owner pid is provably dead (`isPidAlive` in `process-table.ts`: `/proc/<pid>` where
+//   (a) the owner pid is provably dead (`isPidAlive` in `pid-alive.ts`: `/proc/<pid>` where
 //       procfs exists, a signal-0 probe elsewhere), or
 //   (b) the lock outlives GJSIFY_INSTALL_LOCK_STALE_MS (default 35 min — just above the 30-min
 //       install budget, so a budget-bound install always exits before its lock can be stolen out
@@ -34,7 +34,7 @@
 
 import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { isPidAlive } from './process-table.js';
+import { isPidAlive } from './pid-alive.js';
 
 export interface InstallLockHandle {
     /** Release the lock (refcounted; the on-disk dir is removed at count 0). */

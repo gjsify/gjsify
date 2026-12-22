@@ -1,4 +1,4 @@
-// Tests for `parseSpec()` in `utils/install-backend-native.ts`.
+// Tests for `parseSpec()` in `install-backend-native.ts`.
 //
 // Locks in the npm-CLI-compatible behaviour: a bare name (no `@version`)
 // resolves to the `latest` dist-tag, NOT semver `*`. The two differ for
@@ -11,7 +11,7 @@ import { describe, it, expect } from '@gjsify/unit';
 
 import type { Packument } from '@gjsify/npm-registry';
 
-import { parseSpec, pickVersion } from './utils/install-backend-native.js';
+import { parseSpec, pickVersion } from './install-backend-native.js';
 
 // Minimal synthetic Packument — only the fields pickVersion reads.
 function synthPackument(opts: { name: string; distTags: Record<string, string>; versions: string[] }): Packument {

@@ -22,7 +22,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Command } from '../types/index.js';
-import { detectNativePackages, buildNativeEnv } from '../utils/detect-native-packages.js';
+import { detectNativePackages, buildNativeEnv } from '@gjsify/install/detect-native-packages';
 import { isOnPath } from '../utils/check-system-deps.js';
 import { existsSync } from 'node:fs';
 import { forceExit } from '../utils/force-exit.js';

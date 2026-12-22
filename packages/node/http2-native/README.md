@@ -54,7 +54,7 @@ resolves it through `cc.find_library('nghttp2', …)` rather than pkg-config, th
 this for you.
 
 **Known gap — a `darwin-arm64` prebuild is built and shipped, but the CLI does not
-load it yet.** `detectNativePackages()` (`packages/infra/cli/src/utils/detect-native-packages.ts`)
+load it yet.** `detectNativePackages()` (`packages/infra/install/src/detect-native-packages.ts`)
 hardcodes a `linux-` directory prefix, and `buildNativeEnv()` exports `LD_LIBRARY_PATH`,
 which macOS `dyld` ignores in favour of `DYLD_LIBRARY_PATH`.
 

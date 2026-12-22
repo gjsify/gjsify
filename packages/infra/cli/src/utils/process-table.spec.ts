@@ -7,7 +7,7 @@
 import { describe, it, expect } from '@gjsify/unit';
 import { spawn } from 'node:child_process';
 
-import { collectDescendants, isPidAlive, parsePsPidPpid } from './process-table.js';
+import { collectDescendants, parsePsPidPpid } from './process-table.js';
 import { nodeBinary } from './run-node.js';
 
 export default async () => {
@@ -18,14 +18,6 @@ export default async () => {
             expect(table.get(1)).toStrictEqual([412]);
             // pid 1's parent 0 is the kernel, not a process anyone can signal.
             expect(table.has(0)).toBe(false);
-        });
-
-        await it('isPidAlive: this process is alive', async () => {
-            expect(isPidAlive(process.pid)).toBe(true);
-        });
-
-        await it('isPidAlive: a pid beyond every default pid_max is not', async () => {
-            expect(isPidAlive(2 ** 22 + 1001)).toBe(false);
         });
 
         // A Node child that starts a Node grandchild is the smallest real tree

@@ -742,7 +742,7 @@ export function mkdtempSync(prefix: string, options?: EncodingOption | BufferEnc
  * The mode is not negotiable — this is the one API whose whole purpose is a PRIVATE
  * scratch space, and 0o777 hands it to everyone. Nor is the atomicity: a
  * `while (existsSync(path))` test-then-create is racy against any other process, and
- * `existsSync` is `Gio.File.query_exists()`, true even for a dangling symlink.
+ * `existsSync` follows links, so a dangling symlink on the name reads as free.
  * `mkdir(2)` answers both in one syscall, failing EEXIST on a taken name, so the loop
  * retries rather than guesses.
  *

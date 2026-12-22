@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import type { Command } from '../types/index.js';
-import { detectNativePackages, buildNativeEnv } from '../utils/detect-native-packages.js';
+import { detectNativePackages, buildNativeEnv } from '@gjsify/install/detect-native-packages';
 
 interface InfoOptions {
     export: boolean;

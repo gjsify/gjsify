@@ -55,7 +55,7 @@ every UNIX platform. The one Linux dependency — Vala's bundled `linux.vapi`, u
 `<sys/ioctl.h>` + `<termios.h>` so the include set is correct on Linux, macOS and the BSDs alike.
 
 **Known gap — a `darwin-arm64` prebuild is built and shipped, but the CLI does not
-load it yet.** `detectNativePackages()` (`packages/infra/cli/src/utils/detect-native-packages.ts`)
+load it yet.** `detectNativePackages()` (`packages/infra/install/src/detect-native-packages.ts`)
 hardcodes a `linux-` directory prefix, and `buildNativeEnv()` exports `LD_LIBRARY_PATH`,
 which macOS `dyld` ignores in favour of `DYLD_LIBRARY_PATH`. Until those CLI-side fixes land,
 `@gjsify/tty` and `@gjsify/process` keep using their env/GLib fallbacks on macOS.

@@ -83,7 +83,10 @@ describe('native install backend (in-process registry)', { timeout: 60_000 }, ()
         // --experimental-strip-types fails on sibling `.js` imports — strip-types
         // does not rewrite extensions and the on-disk file is .ts. The compiled
         // .js already has all extensions resolved, so it works under plain node.
-        const cliPkgPath = new URL('../../../packages/infra/cli/lib/utils/install-backend-native.js', import.meta.url);
+        const cliPkgPath = new URL(
+            '../../../packages/infra/install/lib/esm/install-backend-native.js',
+            import.meta.url,
+        );
         const harness = `
       const { installPackagesNative } = await import(${JSON.stringify(cliPkgPath.href)});
       // First install: writes gjsify-lock.json. Verifies it lands on disk.
@@ -161,7 +164,10 @@ describe('native install backend (in-process registry)', { timeout: 60_000 }, ()
         // This is the order-sensitive path the wave-based resolver must keep
         // identical to the original single-edge BFS.
         const prefix2 = mkdtempSync(join(tmpdir(), 'gjsify-native-install-conflict-'));
-        const cliPkgPath = new URL('../../../packages/infra/cli/lib/utils/install-backend-native.js', import.meta.url);
+        const cliPkgPath = new URL(
+            '../../../packages/infra/install/lib/esm/install-backend-native.js',
+            import.meta.url,
+        );
         const harness = `
       const { installPackagesNative } = await import(${JSON.stringify(cliPkgPath.href)});
       await installPackagesNative({

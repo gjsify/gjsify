@@ -25,29 +25,17 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
+import { linkPackageBins, type BinLayout } from '@gjsify/install/bin-links';
 import {
     detectHostLibc,
     detectNativePackages,
     hostPlatformTokens,
     platformPackageName,
-} from './detect-native-packages.js';
-import {
-    buildLauncherShims,
-    buildNativeEnvPreamble,
-    buildShLauncher,
-    launcherEndsGjsOptions,
-    isGjsBundlePath,
-    parseShebang,
-    pickBinMap,
-    type Shebang,
-} from './bin-shim.js';
+} from '@gjsify/install/detect-native-packages';
 
-export interface GlobalLayout {
-    /** Where extracted package trees live: `<prefix>/node_modules/<pkg>/`. */
-    prefix: string;
-    /** Where bin-name symlinks land. Typically `~/.local/bin`. */
-    binDir: string;
-}
+/** The user-global prefix and bin directory. */
+export type GlobalLayout = BinLayout;
+export { linkPackageBins as linkGlobalBins };
 
 /**
  * Compute the canonical global install layout for the current user. Honours
@@ -187,174 +175,6 @@ export async function installGjsEnginePackages(
     }
 }
 
-export interface LinkedBin {
-    /** The bin-name (key from `bin` / `gjsify.bin`). */
-    name: string;
-    /** Absolute path to the file the symlink points at. */
-    target: string;
-    /** Absolute path to the symlink (under `binDir`). */
-    link: string;
-}
-
-/**
- * Install each top-level package's bin entries into `binDir` as small POSIX
- * `sh` launchers that exec the real bin. Reads each package's installed
- * `package.json` to discover bins; prefers `gjsify.bin` (GJS-bundled bins)
- * over the npm `bin` field, falling back to npm `bin` when no GJS map is
- * declared. Stale launchers are replaced (latest install wins).
- *
- * Why launchers instead of symlinks:
- *
- *   When a GJS bundle is invoked via a symlink in $PATH, the kernel follows
- *   the symlink to find the executable but passes the original (symlink)
- *   path to it. The bundle's shebang then runs as `gjs -m <symlink-path>`,
- *   which makes `import.meta.url` resolve to the symlink directory — so any
- *   path computation relative to `import.meta.url` (e.g. ts-for-gir's
- *   `findTemplatesRoot()`, version-discovery `readFileSync`s, gjsify's own
- *   `import.meta.url` rewrites) looks for assets in the wrong place.
- *
- *   A `sh` launcher invokes the real path explicitly, so the bundle sees its
- *   real install location in `import.meta.url` and every relative read works.
- *   This costs ~50 bytes per bin and one extra `exec` per launch — both
- *   negligible compared to `gjs -m` cold-start time.
- *
- *   Plain Node bins are unaffected by either approach (Node defaults to
- *   resolving symlinks in ESM module URLs); launchers are uniform for
- *   simplicity and so we don't need to discriminate by runtime here.
- */
-export function linkGlobalBins(packageNames: string[], layout: GlobalLayout): LinkedBin[] {
-    fs.mkdirSync(layout.binDir, { recursive: true });
-    const created: LinkedBin[] = [];
-
-    // The launcher exports GI_TYPELIB_PATH / <loader path> for the @gjsify/*
-    // native prebuilds (Vala/GObject typelibs + shared libs) installed in this
-    // prefix, so `imports.gi.X` resolves at CLI startup — required for the
-    // bundler engine `@gjsify/rolldown-native` (without which `gjsify build`
-    // hard-fails under GJS) and for e.g. `@gjsify/terminal-native`, without
-    // which isTTY / columns / colors fall back to conservative defaults.
-    //
-    // `runGjsBundle()` does the same dance for `gjsify run <bundle>` at runtime;
-    // here it has to be the launcher, because the typelib lookup happens inside
-    // the GJS runtime before the bundle's first line runs.
-    //
-    // The preamble SCANS the prefix at launch time rather than embedding what
-    // was there at install time — see `buildNativeEnvPreamble` for why a
-    // snapshot is the wrong shape. `nativePrebuildDirs` is still computed: the
-    // Windows `.cmd`/`.ps1` shims take the baked list, and a hit in an
-    // ANCESTOR's node_modules (which the walk finds and a single-root scan
-    // cannot) is embedded verbatim.
-    const nativePrebuildDirs = detectNativePackages(layout.prefix).map((p) => p.prebuildsDir);
-    const envPreamble = buildNativeEnvPreamble(layout.prefix, nativePrebuildDirs);
-
-    for (const pkgName of packageNames) {
-        const pkgDir = path.join(layout.prefix, 'node_modules', pkgName);
-        const pkgJsonPath = path.join(pkgDir, 'package.json');
-        if (!fs.existsSync(pkgJsonPath)) continue;
-
-        const pkgJson = readJson(pkgJsonPath);
-        const picked = pickBinMap(pkgName, pkgJson);
-        if (picked === null || picked.map.size === 0) continue;
-
-        for (const [binName, binTarget] of picked.map) {
-            const targetAbs = path.join(pkgDir, binTarget);
-            if (!fs.existsSync(targetAbs)) continue;
-            try {
-                fs.chmodSync(targetAbs, 0o755);
-            } catch {
-                /* best effort */
-            }
-            const linkPath = path.join(layout.binDir, binName);
-            for (const stale of [linkPath, `${linkPath}.cmd`, `${linkPath}.ps1`]) {
-                fs.rmSync(stale, { force: true, maxRetries: 10, retryDelay: 100 });
-            }
-            // Inline `${target}` directly — this file is rewritten on every
-            // install, paths are user-owned, and POSIX `sh` quoting via
-            // single-quotes plus `'\''` for embedded quotes is well-defined.
-            //
-            // `.gjs.mjs` and `.mjs` bins are GJS-runnable bundles; we wrap them
-            // with `gjs -m` rather than direct-exec because not every published
-            // bundle ships a `#!/usr/bin/env -S gjs -m` shebang (the CLI's
-            // build:gjs-bundle script gained the `--shebang` flag late in
-            // Phase F, but published <=0.4.x tarballs predate it). Direct-
-            // exec'ing a shebang-less .mjs file falls back to /bin/sh which
-            // then tries to parse JavaScript as shell. Plain Node scripts
-            // with shebangs (lib/index.js) keep the direct-exec path.
-            const isGjsBundle = isGjsBundlePath(targetAbs);
-            // A global install extracts the WHOLE package, so when it declares
-            // an npm `bin` beside its `gjsify.bin` that entry is on disk here
-            // too and the launcher can fall back to it on a host without `gjs`
-            // — the same fix as the project-local backend. Guarded on existence
-            // rather than assumed: naming a missing Node entry would only trade
-            // one exit 127 for another. See `pickBinMap`.
-            const fallbackRel = picked.nodeFallback?.get(binName);
-            const fallbackCandidate = fallbackRel === undefined ? undefined : path.join(pkgDir, fallbackRel);
-            const nodeFallbackAbs =
-                fallbackCandidate !== undefined && fs.existsSync(fallbackCandidate) ? fallbackCandidate : undefined;
-            // Only GJS bundles need the GI typelib search path. Plain Node
-            // scripts ignore GI_TYPELIB_PATH, so skipping the preamble there
-            // keeps the launcher minimal.
-            const endGjsOptions = launcherEndsGjsOptions(pkgName, (pkgJson as { version?: string }).version);
-            fs.writeFileSync(
-                linkPath,
-                buildShLauncher(targetAbs, { envPreamble, isGjsBundle, nodeFallbackAbs, endGjsOptions }),
-            );
-            fs.chmodSync(linkPath, 0o755);
-            // Windows runs neither an extension-less file nor a `#!` line, so
-            // the `sh` launcher above is only reachable from git-bash/MSYS/WSL.
-            // Write the `.cmd`/`.ps1` companions cmd.exe and pwsh need — the
-            // same three-file layout npm's cmd-shim produces.
-            if (process.platform === 'win32') {
-                const joined = nativePrebuildDirs.join(';');
-                // No dedicated DLL-search variable on Windows: LoadLibrary
-                // searches PATH, and GLib's search-path separator is `;` there
-                // too — so both variables take the same `;`-joined value.
-                const prependEnv: Record<string, string> =
-                    isGjsBundle && nativePrebuildDirs.length > 0 ? { GI_TYPELIB_PATH: joined, PATH: joined } : {};
-                // A non-bundle bin is exec'd directly by the sh launcher, which
-                // relies on its `#!` line; batch/pwsh have no shebang support,
-                // so read the interpreter out of it the way cmd-shim does
-                // (defaulting to `node`, what every npm bin declares).
-                const shebang = isGjsBundle ? null : readShebangOf(targetAbs);
-                const shims = isGjsBundle
-                    ? buildLauncherShims({
-                          interpreter: 'gjs',
-                          interpreterArgs: ['-m'],
-                          target: targetAbs,
-                          prependEnv,
-                          fallback:
-                              nodeFallbackAbs === undefined
-                                  ? undefined
-                                  : { interpreter: 'node', target: nodeFallbackAbs },
-                      })
-                    : buildLauncherShims({
-                          interpreter: shebang?.prog || 'node',
-                          interpreterArgs: shebang?.args.trim() ? shebang.args.trim().split(/\s+/) : [],
-                          target: targetAbs,
-                      });
-                fs.writeFileSync(`${linkPath}.cmd`, shims.cmd);
-                fs.writeFileSync(`${linkPath}.ps1`, shims.ps1);
-            }
-            created.push({ name: binName, target: targetAbs, link: linkPath });
-        }
-    }
-
-    return created;
-}
-
-/** Parse a bin file's `#!` line; `null` when unreadable or not a shebang. */
-function readShebangOf(file: string): Shebang | null {
-    try {
-        const head = fs.readFileSync(file, 'utf-8');
-        return parseShebang(head.trimStart().split(/\r*\n/, 1)[0] ?? '');
-    } catch {
-        return null;
-    }
-}
-
-function readJson(file: string): Record<string, unknown> {
-    return JSON.parse(fs.readFileSync(file, 'utf-8')) as Record<string, unknown>;
-}
-
 /**
  * Is the global layout the user's own, or has a caller redirected it?
  *
@@ -468,19 +288,4 @@ export function resolveBinOnPath(binName: string, opts: ResolveBinOnPathOptions 
         }
     }
     return null;
-}
-
-/**
- * Extracts the package name from a spec like `name@1.2`, `@scope/name`,
- * or `@scope/name@latest`. Returns the unchanged string for plain names.
- */
-export function specToPackageName(spec: string): string {
-    if (spec.startsWith('@')) {
-        const slash = spec.indexOf('/');
-        if (slash < 0) return spec;
-        const at = spec.indexOf('@', slash);
-        return at < 0 ? spec : spec.slice(0, at);
-    }
-    const at = spec.indexOf('@');
-    return at < 0 ? spec : spec.slice(0, at);
 }

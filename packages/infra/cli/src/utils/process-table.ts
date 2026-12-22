@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
-// What the CLI asks the OS about OTHER processes — is this pid alive, who are
-// its descendants — answered in ONE place, for Node and GJS hosts alike.
+// What the CLI asks the OS about OTHER processes: who are a pid's descendants,
+// answered in ONE place, for Node and GJS hosts alike. "Is this pid alive" is
+// `@gjsify/install`'s `pid-alive.ts`, beside the install lock that asks it.
 //
 // Both questions used to be answered only by reading `/proc`, in two files
 // (`install-lock.ts`, `commands/foreach.ts`). procfs is a LINUX filesystem, and
@@ -18,28 +19,7 @@
 // fallback's COMMAND depends on the platform, because Windows has no `ps`.
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-
-/**
- * Is `pid` a live process on this machine?
- *
- * `/proc/<pid>` where procfs exists (one stat, no subprocess, identical under
- * Node and GJS); elsewhere Node's signal-0 probe — `ESRCH` dead, `EPERM`
- * alive-but-foreign. Any OTHER outcome counts as ALIVE: callers use this to
- * decide whether something may be taken away from its owner, and "cannot tell"
- * must never read as "gone".
- */
-export function isPidAlive(pid: number): boolean {
-    // `existsSync` never throws by contract: Node returns false on any error, and
-    // the GJS shim is a typeof guard + Gio `query_exists`.
-    if (existsSync('/proc/self')) return existsSync(`/proc/${pid}`);
-    try {
-        process.kill(pid, 0);
-        return true;
-    } catch (err) {
-        return (err as NodeJS.ErrnoException).code !== 'ESRCH';
-    }
-}
+import { readdirSync, readFileSync } from 'node:fs';
 
 /**
  * Parse `ps -A -o pid=,ppid=` output (two integer columns, blank headers) into

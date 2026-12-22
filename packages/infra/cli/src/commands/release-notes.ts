@@ -7,7 +7,7 @@
 
 import { Config } from '../config.js';
 import type { Command } from '../types/index.js';
-import { readPackageJson } from '../utils/pkg-json.js';
+import { readPackageJson } from '@gjsify/install/pkg-json';
 import { renderReleaseNotes, resolveReleases, stripVersionPrefix } from '../utils/release-notes.js';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';

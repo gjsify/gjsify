@@ -55,9 +55,9 @@ import { tmpdir } from 'node:os';
 import { join, delimiter, relative, isAbsolute, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isGjs } from '@gjsify/rolldown-plugin-gjsify/runtime';
-import { buildLauncherShims, buildNativeEnvPreamble, buildShLauncher, shQuoteArg } from './bin-shim.js';
-import { detectNativePackages } from './detect-native-packages.js';
-import { gjsifyCacheRoot } from './install-cache-fs.js';
+import { buildLauncherShims, buildNativeEnvPreamble, buildShLauncher, shQuoteArg } from '@gjsify/install/bin-shim';
+import { detectNativePackages } from '@gjsify/install/detect-native-packages';
+import { gjsifyCacheRoot } from '@gjsify/install/install-cache-fs';
 import { resolveBinOnPath } from './install-global.js';
 import { findWorkspaceRoot } from './workspace-root.js';
 

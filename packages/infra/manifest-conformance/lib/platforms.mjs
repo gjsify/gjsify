@@ -43,7 +43,7 @@ export const PLATFORM_RE = new RegExp(
  * Legacy uname-style arch spellings folded onto the node one. Kept ONLY so a
  * workflow that still says `arch: x86_64` and a pre-rename tarball's shipped
  * directory both compare equal to the canonical declaration. Mirrors
- * `ARCH_ALIASES` in `packages/infra/cli/src/utils/detect-native-packages.ts`;
+ * `ARCH_ALIASES` in `packages/infra/install/src/detect-native-packages.ts`;
  * a divergence would let a package pass the audit while the CLI misses its dir.
  */
 export const ARCH_ALIASES = { x86_64: 'x64', amd64: 'x64', aarch64: 'arm64' };
@@ -69,7 +69,7 @@ export const KNOWN_ARCH_TOKENS = new Set([...CANONICAL_ARCHES, ...Object.keys(AR
  * malformed one, so the audit that rejects it named a token nobody had written.
  *
  * The `.ts` twin is `canonicalPlatformToken` in
- * `packages/infra/cli/src/utils/detect-native-packages.ts`; the two must agree or
+ * `packages/infra/install/src/detect-native-packages.ts`; the two must agree or
  * a package passes the audit while the CLI resolves a different directory.
  */
 export function canonicalPlatform(token) {

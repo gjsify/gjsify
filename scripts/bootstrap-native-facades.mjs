@@ -25,7 +25,7 @@
 //   That Node CLI entry is the non-self-contained half of a dual-entry package
 //   (docs/bundled-toolchains.md § Bundled-artifact dependency classification):
 //   it `import`s its runtime deps from node_modules at ESM LINK time, and four
-//   of them (`@gjsify/{workspace,semver,npm-registry,tar}`) are built by
+//   of them (`@gjsify/{workspace,semver,npm-registry,tar,install}`) are built by
 //   `build:infra` with `build:types`, i.e. `emitDeclarationOnly` — `lib/types`
 //   but no `lib/esm`. A warm tree hid this behind the build cache; a COLD one
 //   died at link time with `ERR_MODULE_NOT_FOUND:
@@ -102,7 +102,7 @@ const FACADES = FACADE_PACKAGES.map((n) => n.slice('@gjsify/'.length));
 // long after the real cause. v0.53.0 lost `@gjsify/napi` to exactly that.
 // `ensureCliEntryLinks()` cannot catch it: it is skipped under GJS (the host this
 // fails on) and, under Node, the CLI entry is a bundle that inlines these packages.
-const CLI_RUNTIME_DEPS = ['workspace', 'semver', 'npm-registry', 'tar', 'utils'];
+const CLI_RUNTIME_DEPS = ['workspace', 'semver', 'npm-registry', 'tar', 'install', 'utils'];
 
 // `--print-plan` reports the cold/warm decision and exits WITHOUT spawning
 // anything: the cold branch runs a multi-minute `build:infra`, so this is how the

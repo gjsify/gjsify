@@ -569,7 +569,7 @@ and the macOS launcher exports no `DYLD_*` — a rule whose stated reason was co
 rather than the rule. It used to read "SIP strips an inherited `DYLD_*` at the `/bin/sh` exec, so a
 wrapper structurally cannot hand the loader a library path", which is stronger than what was
 measured, and this repository depends on the difference in two places green on the darwin legs
-today (`utils/bin-shim.ts`'s `dyldFallbackPreamble`, `node-gi`'s `maybeReexecForGtkRuntime`): an
+today (`@gjsify/install`'s `bin-shim.ts` `dyldFallbackPreamble`, `node-gi`'s `maybeReexecForGtkRuntime`): an
 INHERITED `DYLD_*` is stripped when a PROTECTED binary is exec'd, while what a shim exports itself
 survives into an unprotected child. The reason that holds points the same way and is one milestone
 out — a hardened-runtime, Developer-ID-signed main executable IS restricted, so a launcher depending

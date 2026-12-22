@@ -37,10 +37,9 @@ import {
 // the shipped module may not: `src/*.spec.ts` is bundled only into
 // `dist/test.node.mjs`, never into the published `lib/`, so this import creates no
 // `dependencies` edge and ADR 0005 Decision 2 is untouched.
-import * as nodeGi from '../../../../node-gi/node-gi/system-gi.js';
+import * as nodeGi from '../../../node-gi/node-gi/system-gi.js';
 
-// The THIRD copy, and a plain declared dependency rather than a reach: `@gjsify/cli`
-// already lists `@gjsify/utils` (both Tier 1), and `/core` is its PURE subpath. It is
+// The THIRD copy, and a plain declared devDependency rather than a reach, and `/core` is its PURE subpath. It is
 // reached through the package export, so what is compared is what a consumer gets.
 import * as utils from '@gjsify/utils/core';
 

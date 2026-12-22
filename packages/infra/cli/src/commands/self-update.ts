@@ -39,8 +39,8 @@ import {
     resolveBinOnPath,
 } from '../utils/install-global.js';
 import { pathWithoutSelfShim } from '../utils/gjsify-shim.js';
-import { resolveHostPlatform } from '../utils/platform-check.js';
-import { pruneAfterInstall } from '../utils/prune-prefix.js';
+import { resolveHostPlatform } from '@gjsify/install/platform-check';
+import { pruneAfterInstall } from '@gjsify/install/prune-prefix';
 
 interface SelfUpdateOptions {
     check?: boolean;

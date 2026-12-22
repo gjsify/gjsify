@@ -5,21 +5,11 @@
 
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 
+import type { PackageJson } from '@gjsify/install/pkg-json';
+
 export type DependencyKind = 'dependencies' | 'devDependencies' | 'peerDependencies' | 'optionalDependencies';
 
-export interface PackageJson {
-    name?: string;
-    version?: string;
-    type?: string;
-    workspaces?: string[] | { packages?: string[]; nohoist?: string[] };
-    dependencies?: Record<string, string>;
-    devDependencies?: Record<string, string>;
-    peerDependencies?: Record<string, string>;
-    optionalDependencies?: Record<string, string>;
-    scripts?: Record<string, string>;
-    private?: boolean;
-    [key: string]: unknown;
-}
+export type { PackageJson };
 
 export function readPackageJson(pkgPath: string): PackageJson | null {
     if (!existsSync(pkgPath)) return null;

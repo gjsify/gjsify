@@ -80,7 +80,7 @@ All prebuilds are produced by [`.github/workflows/prebuilds.yml`](../../../.gith
 and committed back to the repository.
 
 **Known gap — a `darwin-arm64` prebuild is built and shipped, but the CLI does not
-load it yet.** `detectNativePackages()` (`packages/infra/cli/src/utils/detect-native-packages.ts`)
+load it yet.** `detectNativePackages()` (`packages/infra/install/src/detect-native-packages.ts`)
 hardcodes a `linux-` directory prefix, and `buildNativeEnv()` exports `LD_LIBRARY_PATH`,
 which macOS `dyld` ignores in favour of `DYLD_LIBRARY_PATH`. Both are CLI-side fixes;
 until they land, `gjsify format` on macOS falls back to spawning the npm `oxfmt` Node launcher.

@@ -30,7 +30,7 @@
 
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { detectNativePackages, type NativePackage } from './detect-native-packages.js';
+import { detectNativePackages, type NativePackage } from '@gjsify/install/detect-native-packages';
 
 /** The two girepository search paths a prebuild directory has to be on. */
 interface GiRepository {

@@ -67,9 +67,9 @@
 import { readFileSync } from 'node:fs';
 import { basename, extname } from 'node:path';
 
-import { buildNativeEnv } from '../detect-native-packages.js';
+import { buildNativeEnv } from '@gjsify/install/detect-native-packages';
 import { spawnToCompletion } from '../spawn.js';
-import type { SystemGiOptions } from '../system-gi.js';
+import type { SystemGiOptions } from '@gjsify/install/system-gi';
 
 /** The runtime that renders. On `PATH`, like `glib-compile-schemas` — a GJS host has it by definition. */
 export const RASTERIZER = 'gjs';

@@ -31,7 +31,7 @@ import { join, resolve } from 'node:path';
 import { createTarball, gzip, type TarWriteEntry } from '@gjsify/tar';
 import { discoverWorkspaces } from '@gjsify/workspace';
 import { findWorkspaceRoot } from '../utils/workspace-root.js';
-import { readPackageJson } from '../utils/pkg-json.js';
+import { readPackageJson } from '@gjsify/install/pkg-json';
 import { runLifecycleScript } from '../utils/run-lifecycle-script.js';
 
 interface PackOptions {

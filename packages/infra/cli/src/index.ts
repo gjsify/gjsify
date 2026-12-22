@@ -7,7 +7,7 @@
 import { hideBin } from 'yargs/helpers';
 import { runCli } from './cli-app.js';
 import { exitOnReportedFailure } from './utils/cli-exit.js';
-import { withoutLauncherSeparator } from './utils/bin-shim.js';
+import { withoutLauncherSeparator } from '@gjsify/install/bin-shim';
 import { gjsExit } from '@gjsify/rolldown-plugin-gjsify/runtime';
 
 try {

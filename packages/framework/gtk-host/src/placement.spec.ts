@@ -45,7 +45,7 @@ import type { HostElement, WidgetDescriptor } from './types.js';
 
 // The SAME algorithm `gjsify run`'s launcher uses to repair the darwin
 // bare-leaf `dlopen` gap (`@gjsify/cli`'s `buildNativeEnv()` →
-// `packages/infra/cli/src/utils/system-gi.ts`), reused here rather than
+// `packages/infra/install/src/system-gi.ts`), reused here rather than
 // copied: `@gjsify/utils/core` holds the canonical, PURE port of the same
 // rule (ADR 0014), meant for exactly a caller that is not the CLI itself —
 // see `status/open-todos.md` § "`systemGiLibraryDirs()` lives in three

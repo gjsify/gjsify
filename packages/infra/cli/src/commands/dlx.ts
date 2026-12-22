@@ -25,7 +25,7 @@ import {
     symlinkSwap,
 } from '../utils/dlx-cache.js';
 import { installPackages, makeProgressReporter } from '../utils/install-backend.js';
-import { describePlatformTarget, type PlatformTarget } from '../utils/platform-check.js';
+import { describePlatformTarget, type PlatformTarget } from '@gjsify/install/platform-check';
 
 interface DlxOptions {
     spec: string;

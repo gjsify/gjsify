@@ -134,7 +134,7 @@ import { collectNativePackages } from './prebuild-artifacts.mjs';
  * Split a prebuild target into its three axes: `<os>-<arch>[-musl]`.
  *
  * The `.mjs` twin of `parsePlatformToken` in
- * `packages/infra/cli/src/utils/detect-native-packages.ts`. The two MUST agree —
+ * `packages/infra/install/src/detect-native-packages.ts`. The two MUST agree —
  * that file's `ARCH_ALIASES` and `../platforms.mjs`'s already carry the same
  * lockstep requirement for the arch half, and the libc half is now part of it: a
  * divergence lets a package pass this rule while the CLI resolves a different
@@ -168,7 +168,7 @@ export function parsePrebuildTarget(token) {
  * every Alpine developer machine.
  *
  * The read side is `hostPlatformTokens()` in
- * `packages/infra/cli/src/utils/detect-native-packages.ts`, which returns a LIST
+ * `packages/infra/install/src/detect-native-packages.ts`, which returns a LIST
  * because resolution may legitimately fall back to the default build (the
  * libc-agnostic bridges load on either libc). This function is that list's FIRST
  * element, and the asymmetry is the point: tolerant on read, exact on write — the

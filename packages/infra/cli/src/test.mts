@@ -63,6 +63,7 @@ import shipFlatparkSuite from './utils/ship/flatpark.spec.js';
 import shipSigningSuite from './utils/ship/signing.spec.js';
 import shipNestedBundlesSuite from './utils/ship/nested-bundles.spec.js';
 import installProjectEngineSuite from './commands/install-project-engine.spec.js';
+import installOptionalNamesSuite from './commands/install-optional-names.spec.js';
 import installSkewSuite from './commands/install-skew.spec.js';
 import giRuntimePathsBannerSuite from './gi-runtime-paths-banner.spec.js';
 import processStubBannerSuite from './process-stub-banner.spec.js';
@@ -79,10 +80,7 @@ import cliRuntimeClosureSuite from './utils/cli-runtime-closure.spec.js';
 import whoamiCommandSuite from './whoami-command.spec.js';
 import releaseNotesSuite from './release-notes.spec.js';
 import creditsSuite from './credits.spec.js';
-import installBackendParseSpecSuite from './install-backend-parse-spec.spec.js';
 import metainfoQualitySuite from './utils/metainfo-quality.spec.js';
-import installTarballCacheSuite from './utils/install-tarball-cache.spec.js';
-import installPackumentCacheSuite from './utils/install-packument-cache.spec.js';
 import dirLinkSuite from './utils/dir-link.spec.js';
 import devLinkSuite from './utils/dev-link.spec.js';
 import resolveBinOnPathSuite from './utils/resolve-bin-on-path.spec.js';
@@ -92,19 +90,10 @@ import upgradeExactSuite from './commands/upgrade.spec.js';
 import selfUpdateNextNoticeSuite from './commands/self-update-next-notice.spec.js';
 import checkSystemDepsSuite from './utils/check-system-deps.spec.js';
 import dlxCacheSuite from './utils/dlx-cache.spec.js';
-import installCacheFsSuite from './utils/install-cache-fs.spec.js';
-import installLockSuite from './utils/install-lock.spec.js';
 import debugSshEnvSuite from './commands/debug-ssh-env.spec.js';
 import processTableSuite from './utils/process-table.spec.js';
-import installBackendNativeWarnSuite from './utils/install-backend-native-warn.spec.js';
-import installOptionalEdgesSuite from './utils/install-optional-edges.spec.js';
-import installPeerEdgesSuite from './utils/install-peer-edges.spec.js';
-import detectNativePackagesSuite from './utils/detect-native-packages.spec.js';
 import giSearchPathSuite from './utils/gi-search-path.spec.js';
-import systemGiSuite from './utils/system-gi.spec.js';
 import giTypelibSuite from './utils/gi-typelib.spec.js';
-import platformCheckSuite from './utils/platform-check.spec.js';
-import binShimSuite from './utils/bin-shim.spec.js';
 import gjsifyShimSuite from './utils/gjsify-shim.spec.js';
 import binShimRuntimeOrderSuite from './bin-shim-runtime-order.spec.js';
 import nodeVersionSuite from './utils/node-version.spec.js';
@@ -144,7 +133,6 @@ import resolvePluginByNameSuite from './utils/resolve-plugin-by-name.spec.js';
 import runtimeSuite from './runtime.spec.js';
 import gjsEntryWrapperSuite from './gjs-entry-wrapper.spec.js';
 import entryPointsSuite from './entry-points.spec.js';
-import pkgJsonSuite from './utils/pkg-json.spec.js';
 import rewriteNodeModulesSpecSuite from './rewrite-node-modules-spec.spec.js';
 import buildArgsSuite from './build-args.spec.js';
 import clearTargetsSuite from './utils/clear-targets.spec.js';
@@ -176,8 +164,6 @@ import gjsBundleGuardSuite from './utils/gjs-bundle-guard.spec.js';
 import gjsSourceEscapeSuite from './utils/gjs-source-escape.spec.js';
 import jsxConfigSuite from './utils/jsx-config.spec.js';
 import nodeBundleGuardSuite from './utils/node-bundle-guard.spec.js';
-import prunePrefixSuite from './utils/prune-prefix.spec.js';
-import installExtraneousSuite from './utils/install-extraneous.spec.js';
 import installFocusSuite from './utils/install-focus.spec.js';
 import unresolvedWorkspaceImportSuite from './unresolved-workspace-import.spec.js';
 import platformResolveSuite from './platform-resolve.spec.js';
@@ -302,7 +288,6 @@ if (!canCreateFileSymlink()) {
     const why = 'host cannot create file symlinks (Windows needs Developer Mode or elevation)';
     skip['copies a DANGLING link as-is instead of inventing a kind'] = why;
     skip['REFRESHES an existing `pkg` on the POSIX path'] = why;
-    skip['still writes a relative symlink on POSIX'] = why;
     skip['follows a `.bin` symlink to its package'] = why;
 }
 
@@ -384,6 +369,7 @@ run(
         shipSigningSuite,
         shipNestedBundlesSuite,
         installProjectEngineSuite,
+        installOptionalNamesSuite,
         installSkewSuite,
         giRuntimePathsBannerSuite,
         processStubBannerSuite,
@@ -400,9 +386,6 @@ run(
         whoamiCommandSuite,
         releaseNotesSuite,
         creditsSuite,
-        installBackendParseSpecSuite,
-        installTarballCacheSuite,
-        installPackumentCacheSuite,
         authNpmrcSuite,
         promptKeySuite,
         dirLinkSuite,
@@ -414,19 +397,10 @@ run(
         selfUpdateNextNoticeSuite,
         checkSystemDepsSuite,
         dlxCacheSuite,
-        installCacheFsSuite,
-        installLockSuite,
         processTableSuite,
         debugSshEnvSuite,
-        installBackendNativeWarnSuite,
-        installOptionalEdgesSuite,
-        installPeerEdgesSuite,
-        detectNativePackagesSuite,
         giSearchPathSuite,
-        systemGiSuite,
         giTypelibSuite,
-        platformCheckSuite,
-        binShimSuite,
         gjsifyShimSuite,
         binShimRuntimeOrderSuite,
         nodeVersionSuite,
@@ -459,7 +433,6 @@ run(
         runtimeSuite,
         gjsEntryWrapperSuite,
         entryPointsSuite,
-        pkgJsonSuite,
         rewriteNodeModulesSpecSuite,
         buildArgsSuite,
         clearTargetsSuite,
@@ -492,8 +465,6 @@ run(
         gjsSourceEscapeSuite,
         jsxConfigSuite,
         nodeBundleGuardSuite,
-        prunePrefixSuite,
-        installExtraneousSuite,
         installFocusSuite,
         unresolvedWorkspaceImportSuite,
         platformResolveSuite,

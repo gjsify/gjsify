@@ -68,7 +68,7 @@ export function pickDeclaredTarget(declared, platform, arch, libc = null) {
  * Decide the host C library from independently-gathered facts.
  *
  * The twin of `resolveHostLibc()` in
- * `packages/infra/cli/src/utils/detect-native-packages.ts`, duplicated for the
+ * `packages/infra/install/src/detect-native-packages.ts`, duplicated for the
  * same reason `ARCH_ALIASES` is: that one is TypeScript inside the CLI bundle,
  * this one a zero-dependency `.mjs` a meson build runs directly. Keep them in
  * lockstep — a divergence stages into one directory and resolves another.

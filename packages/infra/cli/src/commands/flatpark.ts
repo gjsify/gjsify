@@ -12,7 +12,7 @@ import type { Argv } from 'yargs';
 
 import { Config } from '../config.js';
 import type { Command } from '../types/index.js';
-import { readPackageJson } from '../utils/pkg-json.js';
+import { readPackageJson } from '@gjsify/install/pkg-json';
 import { parseGithubRepo, readFlatparkSources, releaseDateOf, renderFlatparkPackage } from '../utils/ship/flatpark.js';
 import { readStageManifest } from '../utils/ship/stage-manifest.js';
 
