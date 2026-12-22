@@ -2,6 +2,7 @@
 
 import { RegistryTimeoutError, RegistryUnreachableError } from './errors.js';
 import type { FetchOptions } from './types.js';
+import { splitUserinfo } from './url.js';
 
 /** `compress` is forwarded verbatim to the fetch impl. On @gjsify/fetch (GJS)
  * `compress: false` disables transparent gzip decoding so the caller can
@@ -74,6 +75,10 @@ export async function fetchWithRetry<T>(
 ): Promise<T | Response> {
     const fetchImpl = opts.fetch ?? globalThis.fetch;
     if (!fetchImpl) throw new Error('@gjsify/npm-registry: globalThis.fetch is missing');
+    // No URL with credentials goes past this line, so no runtime can put one into an error.
+    const request = splitUserinfo(url);
+    const headers = { ...init.headers };
+    if (request.authorization) headers['authorization'] ??= request.authorization;
 
     const maxRetries = Math.max(0, opts.retries ?? 5);
     const baseDelay = Math.max(0, opts.retryDelayMs ?? 1000);
@@ -107,7 +112,7 @@ export async function fetchWithRetry<T>(
         const composedSignal = composeSignals(init.signal, timeoutController?.signal);
 
         try {
-            const res = await fetchImpl(url, { ...init, signal: composedSignal });
+            const res = await fetchImpl(request.url, { ...init, headers, signal: composedSignal });
             const retryable = isRetryableStatus(res.status) || (retryNotFound && res.status === 404);
             if (res.ok || !retryable || attempt >= maxRetries) {
                 // `read` runs INSIDE the try, so a body that stops arriving
@@ -138,7 +143,7 @@ export async function fetchWithRetry<T>(
             if (timeoutFired && !callerAborted) {
                 timeoutHits++;
                 if (attempt >= maxRetries) {
-                    throw new RegistryTimeoutError(url, timeoutMs, timeoutHits);
+                    throw new RegistryTimeoutError(request.url, timeoutMs, timeoutHits);
                 }
                 lastErr = err;
             } else if (callerAborted) {
@@ -148,7 +153,7 @@ export async function fetchWithRetry<T>(
             } else {
                 if (!isRetryableError(err)) throw err;
                 if (attempt >= maxRetries) {
-                    throw new RegistryUnreachableError(url, attempt + 1, Date.now() - startedAt, err);
+                    throw new RegistryUnreachableError(request.url, attempt + 1, Date.now() - startedAt, err);
                 }
                 lastErr = err;
             }

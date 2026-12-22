@@ -5,6 +5,7 @@ import { IntegrityError } from './errors.js';
 import { verifyIntegrity } from './integrity.js';
 import { fetchWithRetry } from './retry.js';
 import type { FetchOptions } from './types.js';
+import { redactUrls } from './url.js';
 
 /** Download a tarball as bytes. Verifies SRI `integrity` when supplied. */
 export async function fetchTarball(url: string, opts: FetchOptions & { integrity?: string } = {}): Promise<Uint8Array> {
@@ -30,7 +31,7 @@ export async function fetchTarball(url: string, opts: FetchOptions & { integrity
             read: async (res: Response) => {
                 // Reached only on a final status; a retryable one with attempts
                 // left never gets here.
-                if (!res.ok) throw new Error(`tarball GET ${url} -> ${res.status} ${res.statusText}`);
+                if (!res.ok) throw new Error(`tarball GET ${redactUrls(url)} -> ${res.status} ${res.statusText}`);
                 return new Uint8Array(await res.arrayBuffer());
             },
         },

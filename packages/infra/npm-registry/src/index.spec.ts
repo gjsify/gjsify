@@ -177,6 +177,72 @@ export default async () => {
         });
     });
 
+    await describe('@gjsify/npm-registry — the strongest hash decides', async () => {
+        const data = new TextEncoder().encode('hello world');
+        const SHA1 = 'sha1-Kq5sNclPz7QV2+lfQIuc6R7oRu0=';
+        const SHA256 = 'sha256-uU0nuZNNPgilLlLX2n2r+sSE7+N6U4DukIj3rOLvzek=';
+
+        await it('refuses a wrong sha512 beside a valid sha1', async () => {
+            expect(await verifyIntegrity(data, SHA1)).toBe(true);
+            expect(await verifyIntegrity(data, `${SHA1} sha512-${'A'.repeat(86)}==`)).toBe(false);
+            expect(await verifyIntegrity(data, `${SHA1} sha512-short`)).toBe(false);
+        });
+
+        await it('accepts any of several hashes of the strongest algorithm', async () => {
+            expect(await verifyIntegrity(data, `sha256-${'A'.repeat(43)}= ${SHA256}?opt sha1-AAAA`)).toBe(true);
+        });
+    });
+
+    await describe('@gjsify/npm-registry — credentials in a registry URL', async () => {
+        const registry = 'https://me:p%40ss@r.example/';
+
+        await it('sends them as a header and never as part of the URL', async () => {
+            const seen: { url: string; authorization: string | null }[] = [];
+            const mock = makeMockFetch(async (url, init) => {
+                seen.push({ url, authorization: new Headers(init?.headers).get('authorization') });
+                return new Response('{"name":"x","versions":{}}', { status: 200 });
+            });
+            await fetchPackument('x', { registry, fetch: mock });
+            await fetchPackument('x', { registry, fetch: mock, headers: { Authorization: 'Bearer t' } });
+            expect(seen).toStrictEqual([
+                { url: 'https://r.example/x', authorization: `Basic ${btoa('me:p@ss')}` },
+                { url: 'https://r.example/x', authorization: 'Bearer t' },
+            ]);
+        });
+
+        await it('keeps them out of every error', async () => {
+            const errors: unknown[] = [];
+            for (const status of [404, 400]) {
+                const mock = makeMockFetch(async () => new Response('', { status }));
+                const opts = { registry, fetch: mock, retries: 0 };
+                errors.push(await fetchPackument('x', opts).catch((err) => err));
+                errors.push(await fetchTarball(`${registry}x.tgz`, opts).catch((err) => err));
+            }
+            const ok = makeMockFetch(async () => new Response('x', { status: 200 }));
+            errors.push(await fetchTarball(`${registry}x.tgz`, { fetch: ok, integrity: 'sha1-x' }).catch((err) => err));
+            const down = makeMockFetch(async (url) => {
+                throw new TypeError(`cannot reach ${url} for ${registry}`);
+            });
+            errors.push(await fetchPackument('x', { registry, fetch: down, retries: 0 }).catch((err) => err));
+            const hang = makeMockFetch(
+                (_url, init) =>
+                    new Promise((_resolve, reject) => {
+                        init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+                    }),
+            );
+            errors.push(
+                await fetchPackument('x', { registry, fetch: hang, retries: 0, timeoutMs: 5 }).catch((err) => err),
+            );
+            expect(errors.length).toBe(7);
+            for (const err of errors) {
+                expect(err instanceof Error).toBe(true);
+                const { message, url } = err as Error & { url?: string };
+                expect(`${message} ${url}`).toContain('r.example');
+                expect(`${message} ${url}`).not.toContain('p%40ss');
+            }
+        });
+    });
+
     await describe('@gjsify/npm-registry — fetchPackument (mocked)', async () => {
         await it('parses a happy-path packument', async () => {
             const mock = makeMockFetch(async (url) => {
