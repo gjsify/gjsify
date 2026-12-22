@@ -223,23 +223,37 @@ export default async () => {
             }
         });
 
-        await it('rejects an entry that writes through a symlink of the archive', async () => {
+        await it('never writes through a symlink of the same archive', async () => {
             const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gjsify-tar-'));
             const outside = path.join(root, 'outside');
             fs.mkdirSync(outside);
-            const buf = buildTar([
-                { name: 'package/link', type: 'symlink', linkname: outside },
-                { name: 'package/link/evil', body: 'danger' },
-            ]);
-            let caught: Error | null = null;
+            const link = { name: 'package/link', type: 'symlink' as const, linkname: outside };
+            const file = path.join(outside, 'file');
+            const archives = [
+                [link, { name: 'package/link/evil', body: 'danger' }],
+                [link, { name: 'package/link/evil', type: 'symlink' as const, linkname: 'x' }],
+                [
+                    { ...link, linkname: file },
+                    { ...link, linkname: 'danger' },
+                ],
+            ];
             try {
-                try {
-                    await extractTarball(buf, path.join(root, 'dest'));
-                } catch (e) {
-                    caught = e as Error;
+                for (const [i, entries] of archives.entries()) {
+                    // Refusing the archive and extracting it harmlessly are both fine.
+                    await extractTarball(buildTar(entries), path.join(root, `dest${i}`)).catch(() => {});
+                    expect(fs.readdirSync(outside)).toStrictEqual([]);
                 }
-                expect(String(caught?.message)).toMatch(/refusing to extract/);
-                expect(fs.readdirSync(outside)).toStrictEqual([]);
+                const dest = path.join(root, 'plain');
+                await extractTarball(
+                    buildTar([
+                        { ...link, linkname: 'a.js' },
+                        { name: 'package/a.js', body: 'a' },
+                    ]),
+                    dest,
+                );
+                expect(fs.readFileSync(path.join(dest, 'link'), 'utf8')).toBe(
+                    process.platform === 'win32' ? 'a.js' : 'a',
+                );
             } finally {
                 fs.rmSync(root, { recursive: true, force: true });
             }

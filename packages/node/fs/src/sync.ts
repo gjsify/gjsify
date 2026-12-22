@@ -14,7 +14,7 @@ import { FileHandle } from './file-handle.js';
 import { Dirent } from './dirent.js';
 import type { Stats, BigIntStats } from './stats.js';
 import { STAT_ATTRIBUTES, statsFrom } from './stats.js';
-import { createNodeError, isNotFoundError } from './errors.js';
+import { createNodeError, isNotFoundError, rmDirectoryError } from './errors.js';
 import { normalizePath, randomName } from './utils.js';
 import { isStdFd, readStdFdAll, writeStdFdSync } from './std-fd.js';
 import { normalizeMode } from './posix-flags.js';
@@ -796,15 +796,11 @@ export function rmSync(path: PathLike, options?: RmOptions): void {
     }
 
     if (topType === Gio.FileType.DIRECTORY) {
+        if (!recursive) throw rmDirectoryError(path);
         // No `withFileTypes`: the recursive call re-stats each child anyway, and the
         // plain name list lets the enumerator close before the first descent — see
         // `readdirSync` for the EMFILE-on-deep-trees rationale.
         const childNames = readdirSync(path) as string[];
-
-        if (!recursive && childNames.length) {
-            const err = Object.assign(new Error(), { code: 5 }); // Gio.IOErrorEnum.NOT_EMPTY
-            throw createNodeError(err, 'rm', path);
-        }
 
         for (const childName of childNames) {
             rmSync(join(pathStr, childName), options);

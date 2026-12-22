@@ -16,7 +16,7 @@ export interface ExtractOptions {
     filter?: (entry: TarEntry, resolvedPath: string) => boolean;
     /** Override file mode bits (after umask). Useful for `.bin/` to add +x. */
     chmod?: (entry: TarEntry, resolvedPath: string) => number | undefined;
-    /** Reject entries that escape destDir by name or through a symlink of the archive. Default: true. */
+    /** Reject entries whose resolved path escapes destDir. Default: true. */
     preventEscape?: boolean;
     /** Treat input as gzipped. Default: auto-detect via gzip magic bytes. */
     gzip?: boolean;
@@ -46,7 +46,10 @@ export async function extractTarball(
     const preventEscape = opts.preventEscape ?? true;
     const result: ExtractResult = { files: [], directories: [], symlinks: [], skipped: 0 };
 
-    const links = new Set<string>();
+    // Created after everything else, so no entry can be written THROUGH a link of the same
+    // archive to wherever it points. Comparing names instead would miss `Link/x` on a
+    // case-insensitive filesystem.
+    const links: { linkname: string; resolved: string }[] = [];
 
     for (const entry of entries) {
         const stripped = stripComponents(entry.name, strip);
@@ -57,9 +60,6 @@ export async function extractTarball(
         const resolved = path.resolve(destDir, stripped);
         if (preventEscape && !isInside(resolved, destDir)) {
             throw new Error(`tar: refusing to extract ${entry.name} outside ${destDir} (resolved=${resolved})`);
-        }
-        if (preventEscape && links.size > 0 && isBelowAny(resolved, links, destDir)) {
-            throw new Error(`tar: refusing to extract ${entry.name} through a symlink of the same archive`);
         }
         if (opts.filter && !opts.filter(entry, resolved)) {
             result.skipped++;
@@ -88,21 +88,26 @@ export async function extractTarball(
         }
         if (entry.type === 'symlink') {
             fs.mkdirSync(path.dirname(resolved), { recursive: true });
-            try {
-                fs.symlinkSync(entry.linkname, resolved);
-                links.add(resolved);
-                result.symlinks.push(resolved);
-            } catch {
-                // Symlinks may fail on platforms without permission (Windows).
-                // Fall back to writing the link target as a plain file so the
-                // package layout is still complete.
-                fs.writeFileSync(resolved, entry.linkname);
-                result.files.push(resolved);
-            }
+            links.push({ linkname: entry.linkname, resolved });
             continue;
         }
         // hardlink/unknown/PAX/GNU-* — count as skipped.
         result.skipped++;
+    }
+
+    for (const { linkname, resolved } of links) {
+        // Not over an existing entry: the fallback below would write through an earlier link.
+        fs.rmSync(resolved, { force: true });
+        try {
+            fs.symlinkSync(linkname, resolved);
+            result.symlinks.push(resolved);
+        } catch {
+            // Symlinks may fail on platforms without permission (Windows).
+            // Fall back to writing the link target as a plain file so the
+            // package layout is still complete.
+            fs.writeFileSync(resolved, linkname);
+            result.files.push(resolved);
+        }
     }
 
     return result;
@@ -191,12 +196,6 @@ function stripComponents(name: string, n: number): string | null {
     const parts = name.split('/').filter((s) => s !== '');
     if (parts.length <= n) return null;
     return parts.slice(n).join('/');
-}
-
-/** Is `target` one of `links`, or below one? Writing there lands wherever the link points. */
-function isBelowAny(target: string, links: ReadonlySet<string>, destDir: string): boolean {
-    for (let dir = target; isInside(dir, destDir); dir = path.dirname(dir)) if (links.has(dir)) return true;
-    return false;
 }
 
 function isInside(child: string, parent: string): boolean {
