@@ -39,3 +39,6 @@ other's hoisted copy.
   before the change merges ([publishing.md](../publishing.md)).
 - The installer's tests now run on GJS as well. That found `fs.existsSync` answering `true` for a
   dangling symlink, fixed in `@gjsify/utils`.
+- Package names, lockfile paths and bin entries come from outside and are confined to the prefix.
+  Links in a package tarball are skipped, as npm does. Doing that showed `fs.rmSync` deleting an
+  empty directory without `recursive` on GJS, fixed in `@gjsify/fs`.
