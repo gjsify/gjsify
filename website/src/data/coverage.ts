@@ -100,8 +100,8 @@ export const pillarCoverage: readonly PillarCoverage[] = [
     },
     {
         category: 'Build/Infra tools',
-        total: 26,
-        full: 21,
+        total: 27,
+        full: 22,
         partial: 5,
         stub: 0,
     },

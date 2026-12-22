@@ -17,6 +17,7 @@ import {
     type Shebang,
 } from './bin-shim.js';
 import { detectNativePackages } from './detect-native-packages.js';
+import { isInside } from './install-path.js';
 
 export interface BinLayout {
     /** Where extracted package trees live: `<prefix>/node_modules/<pkg>/`. */
@@ -191,20 +192,6 @@ function readShebangOf(file: string): Shebang | null {
 
 function readJson(file: string): Record<string, unknown> {
     return JSON.parse(fs.readFileSync(file, 'utf-8')) as Record<string, unknown>;
-}
-
-/**
- * Is `target` `dir` itself, or under it?
- *
- * Asked through `path.relative` rather than a string prefix, so it holds
- * whatever separator either side happens to be spelled with — the string form
- * was `\`-vs-`/` blind on Windows. It also stops `/opt/foo-backup` from reading
- * as inside `/opt/foo`, which a bare `startsWith(dir)` would have allowed.
- */
-function isInside(dir: string, target: string): boolean {
-    const rel = path.relative(dir, target);
-    if (rel === '') return true;
-    return rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
 }
 
 /**

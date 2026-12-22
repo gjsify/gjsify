@@ -77,7 +77,7 @@ import {
     type Packument,
     type PackumentVersion,
 } from '@gjsify/npm-registry';
-import { extractTarball } from '@gjsify/tar';
+import { extractTarball, type TarEntry } from '@gjsify/tar';
 
 import type { InstallOptions } from './install-options.js';
 import { atomicWriteStrict } from './install-cache-fs.js';
@@ -102,6 +102,7 @@ import {
 } from './bin-shim.js';
 import { detectNativePackages } from './detect-native-packages.js';
 import { droppedInstallPaths, findExtraneous, formatExtraneousError } from './install-extraneous.js';
+import { isInside, isInstallPath, isPackageName } from './install-path.js';
 import { scanPrefix } from './prune-prefix.js';
 import { parseSpecName } from './spec-name.js';
 import {
@@ -617,6 +618,8 @@ export function removeDroppedPackages(
             continue;
         }
         if (!stat.isDirectory()) continue;
+        // Below a symlinked package or scope, `dir` is in the checkout the link names.
+        if (!isInside(fs.realpathSync(path.join(prefix, 'node_modules')), fs.realpathSync(dir))) continue;
         fs.rmSync(dir, { recursive: true, force: true });
         removed.push(installPath);
     }
@@ -1057,6 +1060,11 @@ async function resolveDeps(
             // deps.
             let version: string | null = null;
             try {
+                if (!isPackageName(edge.name)) {
+                    throw new Error(
+                        `Invalid package name ${JSON.stringify(edge.name)}, asked for by ${edge.from ?? 'the request'}`,
+                    );
+                }
                 const packument = await fetchPkg(edge.name);
                 const preferred = preferredVersionFor(preferredVersions?.get(edge.name), edge.range);
                 version = pickVersion(packument, edge.range, preferred);
@@ -1708,6 +1716,15 @@ function satisfiesRange(version: string, range: string): boolean {
 }
 
 export function readLockfile(lockfilePath: string): Lockfile | null {
+    const lockfile = parseLockfile(lockfilePath);
+    // Thrown, not `null`: a missing lockfile is re-resolved in silence, and nothing this
+    // installer writes looks like this.
+    const outside = Object.keys(lockfile?.packages ?? {}).find((installPath) => !isInstallPath(installPath));
+    if (outside === undefined) return lockfile;
+    throw new Error(`${lockfilePath} places a package at ${JSON.stringify(outside)}, which is not under node_modules/`);
+}
+
+function parseLockfile(lockfilePath: string): Lockfile | null {
     if (!fs.existsSync(lockfilePath)) return null;
     try {
         const parsed = JSON.parse(fs.readFileSync(lockfilePath, 'utf-8')) as Lockfile;
@@ -2130,6 +2147,12 @@ const EXTRACT_STALL_MS = ((): number => {
     return Number.isFinite(n) && n >= 0 ? n : 120_000;
 })();
 
+/**
+ * npm never unpacks a link from a package tarball, and `npm pack` never puts one in. Following
+ * one would let a package have a file outside itself chmodded or launched as its bin.
+ */
+const isNotLink = (entry: TarEntry): boolean => entry.type !== 'symlink';
+
 async function extractWithStallGuard(
     bytes: Uint8Array,
     dest: string,
@@ -2138,7 +2161,7 @@ async function extractWithStallGuard(
 ): Promise<void> {
     // Nothing to guard against: timer disabled and no signal.
     if (EXTRACT_STALL_MS === 0 && !signal) {
-        await extractTarball(bytes, dest);
+        await extractTarball(bytes, dest, { filter: isNotLink });
         return;
     }
     let stallTimer: ReturnType<typeof setTimeout> | undefined;
@@ -2150,7 +2173,7 @@ async function extractWithStallGuard(
             if (process.env.GJSIFY_TEST_HANG_EXTRACT !== '1') {
                 // extractTarball keeps running if it loses the race; its settlement is
                 // then a no-op on the already-settled promise.
-                extractTarball(bytes, dest).then(() => resolve(), reject);
+                extractTarball(bytes, dest, { filter: isNotLink }).then(() => resolve(), reject);
             }
             if (EXTRACT_STALL_MS > 0) {
                 stallTimer = setTimeout(() => {

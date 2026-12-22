@@ -113,6 +113,11 @@
     },
     "homepage": "https://github.com/gjsify/gjsify/tree/main/packages/infra/install#readme",
     "gjsify": {
-        "tier": 1
+        "tier": 1,
+        "os": {
+            "linux": "supported",
+            "darwin": "supported",
+            "win32": "supported"
+        }
     }
 }

@@ -223,6 +223,28 @@ export default async () => {
             }
         });
 
+        await it('rejects an entry that writes through a symlink of the archive', async () => {
+            const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gjsify-tar-'));
+            const outside = path.join(root, 'outside');
+            fs.mkdirSync(outside);
+            const buf = buildTar([
+                { name: 'package/link', type: 'symlink', linkname: outside },
+                { name: 'package/link/evil', body: 'danger' },
+            ]);
+            let caught: Error | null = null;
+            try {
+                try {
+                    await extractTarball(buf, path.join(root, 'dest'));
+                } catch (e) {
+                    caught = e as Error;
+                }
+                expect(String(caught?.message)).toMatch(/refusing to extract/);
+                expect(fs.readdirSync(outside)).toStrictEqual([]);
+            } finally {
+                fs.rmSync(root, { recursive: true, force: true });
+            }
+        });
+
         await it('filter() can skip entries', async () => {
             const buf = buildTar([
                 { name: 'package/keep.js', body: 'keep' },

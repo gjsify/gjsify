@@ -6,7 +6,7 @@ import { describe, expect, it } from '@gjsify/unit';
 import { createTarball } from '@gjsify/tar';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -45,6 +45,7 @@ const PACKAGES: Published[] = [
     { name: 'foreign', version: '1.0.0', os: ['no-such-os'] },
     { name: 'broken', version: '1.0.0', dependencies: { shared: '^1.0.0', truncated: '*' } },
     { name: 'truncated', version: '1.0.0' },
+    { name: 'hostile', version: '1.0.0', dependencies: { '../../victim': '*' } },
 ];
 
 /** `latest` per name; a test moves it to publish a newer version. */
@@ -74,6 +75,7 @@ async function withRegistry(run: (opts: PrefixInstallOptions & { binDir: string 
         foreign: '1.0.0',
         broken: '1.0.0',
         truncated: '1.0.0',
+        hostile: '1.0.0',
     };
     let origin = '';
     const server = createServer((req, res) => {
@@ -214,6 +216,16 @@ export default async () => {
                 expect(existsSync(join(opts.prefix, 'gjsify-lock.json'))).toBe(false);
                 const left = readdirSync(join(opts.prefix, 'node_modules')).filter((n) => n !== '.bin');
                 expect(left).toStrictEqual([]);
+            });
+        });
+
+        await it('refuses a dependency whose name is a path, and touches nothing there', async () => {
+            await withRegistry(async (opts) => {
+                const victim = join(opts.prefix, '..', 'victim');
+                mkdirSync(victim, { recursive: true });
+                expect(await failure(install(['hostile'], opts))).toContain('Invalid package name "../../victim"');
+                expect(existsSync(victim)).toBe(true);
+                expect(installedVersion('hostile', opts.prefix)).toBeNull();
             });
         });
 
