@@ -20,6 +20,11 @@ export interface ExtractOptions {
     preventEscape?: boolean;
     /** Treat input as gzipped. Default: auto-detect via gzip magic bytes. */
     gzip?: boolean;
+    /**
+     * Stops the extract. Once this has aborted nothing more is written: the wait for the
+     * decompressor is the only point where a caller can run, and it is checked after that.
+     */
+    signal?: AbortSignal;
 }
 
 export interface ExtractResult {
@@ -37,7 +42,9 @@ export async function extractTarball(
 ): Promise<ExtractResult> {
     const buf = input instanceof Uint8Array ? input : new Uint8Array(input);
     const isGz = opts.gzip ?? (buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b);
+    opts.signal?.throwIfAborted();
     const tarBytes = isGz ? await gunzip(buf) : buf;
+    opts.signal?.throwIfAborted();
     const entries = parseTar(tarBytes);
 
     fs.mkdirSync(destDir, { recursive: true });

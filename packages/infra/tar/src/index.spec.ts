@@ -259,6 +259,20 @@ export default async () => {
             }
         });
 
+        await it('writes nothing when aborted while it decompresses', async () => {
+            const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gjsify-tar-'));
+            try {
+                const controller = new AbortController();
+                const archive = await gzip(buildTar([{ name: 'package/a.js', body: 'a' }]));
+                const extracted = extractTarball(archive, path.join(root, 'dest'), { signal: controller.signal });
+                controller.abort(new Error('enough'));
+                expect(await extracted.then(String, String)).toContain('enough');
+                expect(fs.readdirSync(root)).toStrictEqual([]);
+            } finally {
+                fs.rmSync(root, { recursive: true, force: true });
+            }
+        });
+
         await it('filter() can skip entries', async () => {
             const buf = buildTar([
                 { name: 'package/keep.js', body: 'keep' },
