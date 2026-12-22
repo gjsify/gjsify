@@ -27,84 +27,126 @@ export interface Staging {
     slot(): string;
     /** Move packages into the tree, parents before their nested packages. */
     swapIn(packages: readonly StagedPackage[]): void;
-    /** Take a package out of the tree. */
-    moveOut(dest: string): void;
-    /** Undo every {@link swapIn} and {@link moveOut}. */
+    /**
+     * Clear `dest`, whatever is there, and have {@link rollBack} remove what the caller then
+     * writes to it.
+     */
+    vacate(dest: string): void;
+    /** Undo every {@link swapIn} and {@link vacate}. */
     rollBack(): void;
-    /** Delete the staging directory and with it the replaced packages. */
+    /** Delete the staging directory, except what {@link rollBack} could not put back. */
     close(): void;
 }
 
 /** Staging directories in use by THIS process, whose nested installs share one lock. */
 const live = new Set<string>();
 
+/** Directories with the only copy of something. They stay until an install succeeds. */
+const KEPT = 'kept-';
+
 export function openStaging(prefix: string): Staging {
     const root = path.join(prefix, STAGING_ROOT);
     // A cloned repository can ship a link here, and the sweep would empty what it points to.
     if (fs.lstatSync(root, { throwIfNoEntry: false })?.isDirectory() === false) fs.unlinkSync(root);
     fs.mkdirSync(root, { recursive: true });
-    if (!isLockingDisabled()) {
+    const sweep = (isStale: (name: string) => boolean): void => {
+        if (isLockingDisabled()) return;
         for (const name of fs.readdirSync(root)) {
             const stale = path.join(root, name);
-            if (!live.has(stale)) rmWithRetry(stale);
+            if (!live.has(stale) && isStale(name)) rmWithRetry(stale);
         }
-    }
+    };
+    sweep((name) => !name.startsWith(KEPT));
     const dir = fs.mkdtempSync(path.join(root, 's-'));
     live.add(dir);
 
     let slots = 0;
     const slot = (): string => path.join(dir, String(++slots));
-    const swapped: { dest: string; replaced?: string }[] = [];
+    const changes: { dest: string; replaced?: string }[] = [];
+    let isRolledBack = false;
+    let isKept = false;
+
+    const vacate = (dest: string): void => {
+        if (!fs.lstatSync(dest, { throwIfNoEntry: false })) {
+            changes.push({ dest });
+            return;
+        }
+        const replaced = slot();
+        move(dest, replaced, () => changes.push({ dest, replaced }));
+    };
+
+    /** Rename `dir`, so that the next install does not sweep it. */
+    const keep = (): string => {
+        const kept = path.join(root, KEPT + path.basename(dir));
+        try {
+            fs.renameSync(dir, kept);
+            return kept;
+        } catch {
+            return dir;
+        }
+    };
 
     return {
         slot,
+        vacate,
         swapIn(packages) {
             for (const { staged, dest } of packages) {
                 fs.mkdirSync(path.dirname(dest), { recursive: true });
-                const replaced = fs.lstatSync(dest, { throwIfNoEntry: false }) ? slot() : undefined;
-                if (replaced) move(dest, replaced);
-                // Recorded between the two moves, where `dest` is already gone.
-                swapped.push({ dest, replaced });
+                vacate(dest);
                 move(staged, dest);
             }
         },
-        moveOut(dest) {
-            const replaced = slot();
-            move(dest, replaced);
-            swapped.push({ dest, replaced });
-        },
         rollBack() {
-            for (const { dest, replaced } of swapped.splice(0).reverse()) {
+            isRolledBack = true;
+            const lost: { dest: string; replaced: string; reason: string }[] = [];
+            for (const { dest, replaced } of changes.splice(0).reverse()) {
                 try {
                     rmWithRetry(dest);
                     if (replaced) move(replaced, dest);
                 } catch (err) {
-                    // The error that caused the rollback is the one to report. The next
-                    // install puts this package back from the lockfile.
-                    console.warn(`gjsify install: could not restore ${dest}: ${(err as Error).message}`);
+                    // Only a warning: the error that caused the rollback is the one to report.
+                    const reason = (err as Error).message;
+                    if (replaced) lost.push({ dest, replaced, reason });
+                    else console.warn(`gjsify install: could not remove ${dest}: ${reason}`);
                 }
+            }
+            if (lost.length === 0) return;
+            isKept = true;
+            const kept = keep();
+            for (const { dest, replaced, reason } of lost) {
+                const backup = path.join(kept, path.basename(replaced));
+                console.warn(`gjsify install: could not restore ${dest}, its backup is ${backup}: ${reason}`);
             }
         },
         close() {
+            live.delete(dir);
+            if (isKept) return;
             try {
                 rmWithRetry(dir);
+                if (!isRolledBack) sweep(() => true);
                 fs.rmdirSync(root);
             } catch {
                 // A file still open on Windows, or another staging directory beside this
                 // one. The next install sweeps what is left.
             }
-            live.delete(dir);
         },
     };
 }
 
-/** Rename, or copy where the two are on different filesystems, as in a Docker layer. */
-function move(from: string, to: string): void {
+/**
+ * Rename, or copy where the two are on different filesystems, as in a Docker layer.
+ * `onMoved` runs when `to` is complete and before a copied `from` is deleted: a delete that
+ * fails half way has to find the copy on record.
+ */
+function move(from: string, to: string, onMoved?: () => void): void {
     try {
         fs.renameSync(from, to);
     } catch (err) {
         if ((err as NodeJS.ErrnoException).code !== 'EXDEV') throw err;
         fs.cpSync(from, to, { recursive: true, verbatimSymlinks: true });
+        onMoved?.();
         rmWithRetry(from);
+        return;
     }
+    onMoved?.();
 }

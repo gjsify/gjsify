@@ -12,6 +12,7 @@ import {
     buildShLauncher,
     isGjsBundlePath,
     launcherEndsGjsOptions,
+    launcherTarget,
     parseShebang,
     pickBinMap,
     type Shebang,
@@ -35,14 +36,24 @@ export interface LinkedBin {
     link: string;
 }
 
+export interface LinkOptions {
+    /** Is the file at this path not the caller's to replace? Its bin is then not linked. */
+    isForeign?: (file: string) => boolean;
+    /** Receives each bin not linked for that reason. */
+    onRefused?: (bin: LinkedBin) => void;
+    /** Clears a path before it is written. Default: delete. */
+    clear?: (file: string) => void;
+}
+
+const clearFile = (file: string): void => fs.rmSync(file, { force: true, maxRetries: 10, retryDelay: 100 });
+
 /**
  * Install each top-level package's bin entries into `binDir` as small POSIX
  * `sh` launchers that exec the real bin. Reads each package's installed
  * `package.json` to discover bins; prefers `gjsify.bin` (GJS-bundled bins)
  * over the npm `bin` field, falling back to npm `bin` when no GJS map is
- * declared. Stale launchers are replaced (latest install wins), except where
- * `isForeign` says that the file at that path is not the caller's to replace.
- * Such a bin is not linked and goes to `onRefused`.
+ * declared. Stale launchers are replaced (latest install wins) unless
+ * {@link LinkOptions} says otherwise.
  *
  * Why launchers instead of symlinks:
  *
@@ -66,8 +77,7 @@ export interface LinkedBin {
 export function linkPackageBins(
     packageNames: readonly string[],
     layout: BinLayout,
-    isForeign: (link: string) => boolean = () => false,
-    onRefused?: (bin: LinkedBin) => void,
+    { isForeign = () => false, onRefused, clear = clearFile }: LinkOptions = {},
 ): LinkedBin[] {
     fs.mkdirSync(layout.binDir, { recursive: true });
     const created: LinkedBin[] = [];
@@ -115,9 +125,7 @@ export function linkPackageBins(
                 onRefused?.({ name: binName, target: targetAbs, link: linkPath });
                 continue;
             }
-            for (const stale of files) {
-                fs.rmSync(stale, { force: true, maxRetries: 10, retryDelay: 100 });
-            }
+            files.forEach(clear);
             // Inline `${target}` directly — this file is rewritten on every
             // install, paths are user-owned, and POSIX `sh` quoting via
             // single-quotes plus `'\''` for embedded quotes is well-defined.
@@ -222,9 +230,7 @@ function readJson(file: string): Record<string, unknown> {
  *   export GI_TYPELIB_PATH LD_LIBRARY_PATH
  *   exec gjs -m '<absolute-path>' "$@"
  *
- * We extract the single-quoted path on the `exec` line (NOT the first quoted
- * string in the file, which with the preamble is the prebuild dir list) and
- * check whether it's under `pkgDir`. Non-shim files (e.g. unrelated binaries
+ * {@link launcherTarget} reads that path, and we check whether it's under `pkgDir`. Non-shim files (e.g. unrelated binaries
  * the user installed via `npm install -g`) are skipped silently.
  *
  * WINDOWS
@@ -269,14 +275,8 @@ export function findPackageBins(
             if (!st.isFile()) continue;
             const content = fs.readFileSync(fullPath, 'utf-8');
             if (!content.startsWith('#!/bin/sh')) continue;
-            // Find the `exec [gjs -m] '<target>' "$@"` line; the path may
-            // contain `:` from the optional prebuild preamble lines, which
-            // is why we anchor to `exec ` rather than the first quoted run.
-            const execLine = content.split('\n').find((line) => /^exec (?:gjs -m )?'/.test(line));
-            if (!execLine) continue;
-            const m = execLine.match(/'([^']+)'/);
-            if (!m) continue;
-            const target = m[1];
+            const target = launcherTarget(content);
+            if (target === null) continue;
             if (isInside(realPkgDir, realPathOf(target))) {
                 matches.push(fullPath);
                 // The Windows companions, when present. `existsSync` rather

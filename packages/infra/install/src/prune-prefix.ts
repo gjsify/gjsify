@@ -28,7 +28,10 @@
 // `status/open-todos/README.md`.
 
 import { existsSync, lstatSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+
+import { cmdShimTarget, launcherTarget } from './bin-shim.js';
+import { isInside, realPathOf } from './install-path.js';
 import {
     type PlatformDeclaration,
     type PlatformTarget,
@@ -273,34 +276,53 @@ export function executePrune(
 }
 
 /**
- * Drop `.bin` entries that are SYMLINKS whose target is gone.
+ * Drop `.bin` entries whose target is gone: dangling symlinks, and the launcher scripts and
+ * Windows shims this installer writes, which name their target.
  *
- * Only symlinks, and only dangling ones: that is the case where deadness is
- * provable from the filesystem alone. A `.bin` entry that is a real file may be a
- * launcher script this prefix still needs, and deciding that would mean reading it —
- * a second, weaker rule for a few hundred bytes.
+ * A script counts as dead only if its target was under this prefix's `node_modules`. A
+ * workspace's launcher names a file its first build has yet to write.
  */
 export function pruneDeadBinLinks(prefix: string): string[] {
-    const binDir = join(prefix, 'node_modules', '.bin');
+    const modulesDir = join(prefix, 'node_modules');
+    const binDir = join(modulesDir, '.bin');
     const dropped: string[] = [];
-    let entries;
+    let names: string[];
     try {
-        entries = readdirSync(binDir, { withFileTypes: true });
+        names = readdirSync(binDir);
     } catch {
         return dropped;
     }
-    for (const entry of entries) {
-        const full = join(binDir, entry.name);
+    for (const name of names) {
+        const full = join(binDir, name);
         try {
-            if (!lstatSync(full).isSymbolicLink()) continue;
-            if (existsSync(full)) continue;
-            unlinkSync(full);
-            dropped.push(entry.name);
+            if (lstatSync(full).isSymbolicLink()) {
+                if (existsSync(full)) continue;
+                unlinkSync(full);
+                dropped.push(name);
+                continue;
+            }
+            const target = scriptTarget(full);
+            if (target === null || existsSync(target)) continue;
+            if (!isInside(realPathOf(modulesDir), realPathOf(target))) continue;
+            // The `.cmd` and `.ps1` beside it run the same target.
+            for (const file of [name, `${name}.cmd`, `${name}.ps1`]) {
+                if (!existsSync(join(binDir, file))) continue;
+                unlinkSync(join(binDir, file));
+                dropped.push(file);
+            }
         } catch {
             // Same reasoning as `executePrune`: housekeeping never fails the caller.
         }
     }
     return dropped;
+}
+
+/** The absolute path a launcher or shim runs, or `null` for a file that is neither. */
+function scriptTarget(file: string): string | null {
+    const script = readFileSync(file, 'utf-8');
+    if (!script.startsWith('#!/bin/sh')) return null;
+    const relative = cmdShimTarget(script);
+    return relative === null ? launcherTarget(script) : join(dirname(file), relative);
 }
 
 function humanBytes(bytes: number): string {

@@ -387,6 +387,81 @@ export default async () => {
             });
         });
 
+        await it('undoes an update whose launcher cannot be written', async () => {
+            await withRegistry(async (opts) => {
+                await install(['@acme/agent@1.0.0'], opts);
+                const lock = readLock(opts.prefix);
+                const launcher = readFileSync(join(opts.binDir, 'agent'), 'utf-8');
+                // No directory can be made below a file, whoever runs this.
+                const binDir = join(opts.prefix, 'gjsify-lock.json', 'bin');
+                expect(await failure(install(['@acme/agent@2.0.0'], { ...opts, binDir }))).not.toBe('<no error>');
+                expect(installedVersion('@acme/agent', opts.prefix)).toBe('1.0.0');
+                expect(installedVersion('shared', opts.prefix)).toBe('1.0.0');
+                expect(readLock(opts.prefix)).toStrictEqual(lock);
+                expect(readFileSync(join(opts.binDir, 'agent'), 'utf-8')).toBe(launcher);
+                expect(leftovers(opts.prefix)).toStrictEqual([]);
+            });
+        });
+
+        await it('leaves no .bin entry of a package it rolled back', async () => {
+            await withRegistry(async (opts) => {
+                await install(['shared'], opts);
+                const binDir = join(opts.prefix, 'gjsify-lock.json', 'bin');
+                expect(await failure(install(['rival'], { ...opts, binDir }))).not.toBe('<no error>');
+                const dotBin = join(opts.prefix, 'node_modules', '.bin');
+                expect(existsSync(dotBin) ? readdirSync(dotBin) : []).toStrictEqual([]);
+            });
+        });
+
+        await it('keeps the old lockfile until the new tree is in place', async () => {
+            await withRegistry(async (opts) => {
+                await install(['@acme/agent@1.0.0'], opts);
+                const seen: string[] = [];
+                const note = () => {
+                    seen.push(readLock(opts.prefix).packages['node_modules/@acme/agent'].version);
+                };
+                await install(['@acme/agent@2.0.0'], {
+                    ...opts,
+                    progress: { beginPhase: note, update: note, endPhase: note },
+                });
+                expect([...new Set(seen)]).toStrictEqual(['1.0.0']);
+                expect(readLock(opts.prefix).packages['node_modules/@acme/agent'].version).toBe('2.0.0');
+            });
+        });
+
+        await it('does not start to decompress after an abort', async () => {
+            await withRegistry(async (opts) => {
+                await install(['leaf'], opts);
+                // The second install reads the tarball from the cache, and the abort comes while
+                // that is hashed: after the pool's own check, before the extract.
+                const controller = new AbortController();
+                const { subtle } = globalThis.crypto;
+                const digest = subtle.digest;
+                const Original = globalThis.DecompressionStream;
+                let started = 0;
+                subtle.digest = async (...args: Parameters<typeof digest>) => {
+                    const hash = await digest.apply(subtle, args);
+                    controller.abort();
+                    return hash;
+                };
+                globalThis.DecompressionStream = class extends Original {
+                    constructor(format: CompressionFormat) {
+                        super(format);
+                        started++;
+                    }
+                };
+                try {
+                    const again = { ...opts, prefix: `${opts.prefix}-2`, signal: controller.signal };
+                    expect(await failure(install(['leaf'], again))).not.toBe('<no error>');
+                    expect(controller.signal.aborted).toBe(true);
+                    expect(started).toBe(0);
+                } finally {
+                    subtle.digest = digest;
+                    globalThis.DecompressionStream = Original;
+                }
+            });
+        });
+
         await it('stops on an aborted signal', async () => {
             await withRegistry(async (opts) => {
                 const controller = new AbortController();
@@ -424,6 +499,18 @@ export default async () => {
         });
     });
 
+    await describe('a prefix with an apostrophe', async () => {
+        await it('recognises its own launchers', async () => {
+            await withRegistry(async (base) => {
+                const opts = { ...base, prefix: join(base.prefix, "it's mine") };
+                await install(['@acme/agent@1.0.0'], opts);
+                expect((await install(['@acme/agent@2.0.0'], opts)).refusedBins).toStrictEqual([]);
+                await uninstall(['@acme/agent'], opts);
+                expect(readdirSync(opts.binDir)).toStrictEqual([]);
+            });
+        });
+    });
+
     await describe('uninstall from a prefix', async () => {
         await it('removes the package, its launcher and the dependencies only it needed', async () => {
             await withRegistry(async (opts) => {
@@ -440,10 +527,7 @@ export default async () => {
                 const lock = JSON.parse(readFileSync(join(opts.prefix, 'gjsify-lock.json'), 'utf-8'));
                 expect(lock.requested).toStrictEqual([]);
                 expect(lock.packages).toStrictEqual({});
-                // Windows has shims there, which no link target identifies.
-                if (process.platform !== 'win32') {
-                    expect(readdirSync(join(opts.prefix, 'node_modules', '.bin'))).toStrictEqual([]);
-                }
+                expect(readdirSync(join(opts.prefix, 'node_modules', '.bin'))).toStrictEqual([]);
             });
         });
     });

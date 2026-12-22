@@ -7,10 +7,11 @@
 // is isolated rather than propagated.
 
 import { describe, expect, it } from '@gjsify/unit';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { writeBinEntry } from './install-backend-native.js';
 import type { PlatformTarget } from './platform-check.js';
 import {
     type InstalledPackage,
@@ -19,6 +20,7 @@ import {
     formatPruneReport,
     planPlatformPrune,
     planPrune,
+    pruneDeadBinLinks,
     scanPrefix,
 } from './prune-prefix.js';
 
@@ -196,10 +198,50 @@ export default async () => {
 
                 const result = executePrune(planPrune({ prefix, target: LINUX }));
                 expect(result.binLinks).toStrictEqual(['dead']);
-                // Deadness is only PROVABLE for a dangling symlink; a real file may be a
-                // launcher this prefix still needs, and reading it would be a second,
-                // weaker rule.
+                // It names no target, so nothing proves it dead.
                 expect(existsSync(join(binDir, 'launcher'))).toBe(true);
+            } finally {
+                rmSync(prefix, { recursive: true, force: true });
+            }
+        });
+    });
+
+    await describe('pruneDeadBinLinks', async () => {
+        await it('drops launchers and Windows shims whose package is gone, and no others', async () => {
+            const prefix = mkdtempSync(join(tmpdir(), "gjsify-prune-it's-"));
+            try {
+                const binDir = join(prefix, 'node_modules', '.bin');
+                mkdirSync(binDir, { recursive: true });
+                const gjs = { envPreamble: '', prebuildDirs: [] };
+                for (const name of ['gone', 'here']) {
+                    const dir = join(prefix, 'node_modules', name);
+                    mkdirSync(dir);
+                    for (const file of ['cli.js', 'plain.js', 'app.gjs.mjs']) writeFileSync(join(dir, file), '');
+                    writeFileSync(join(dir, 'cli.js'), '#!/usr/bin/env node\n');
+                    const entry = (kind: string, file: string) => ({
+                        binDir,
+                        binName: `${name}-${kind}`,
+                        targetAbs: join(dir, file),
+                    });
+                    writeBinEntry({ ...entry('launcher', 'app.gjs.mjs'), gjs });
+                    writeBinEntry({ ...entry('shim', 'cli.js'), platform: 'win32' });
+                    writeBinEntry({ ...entry('direct', 'plain.js'), platform: 'win32' });
+                }
+                // A workspace's launcher before its first build: outside node_modules, not ours to judge.
+                writeBinEntry({
+                    binDir,
+                    binName: 'unbuilt',
+                    targetAbs: join(prefix, 'packages', 'x', 'a.gjs.mjs'),
+                    gjs,
+                });
+                rmSync(join(prefix, 'node_modules', 'gone'), { recursive: true });
+
+                const before = readdirSync(binDir);
+                const dropped = pruneDeadBinLinks(prefix);
+                expect(readdirSync(binDir).filter((name) => name.startsWith('gone'))).toStrictEqual([]);
+                expect(dropped.sort()).toStrictEqual(before.filter((name) => name.startsWith('gone')).sort());
+                expect(readdirSync(binDir).length).toBe(before.length - dropped.length);
+                expect(dropped).toContain('gone-shim.cmd');
             } finally {
                 rmSync(prefix, { recursive: true, force: true });
             }

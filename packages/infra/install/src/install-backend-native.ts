@@ -345,6 +345,12 @@ export interface NativeInstallOptions extends InstallOptions {
     refreshNames?: ReadonlySet<string>;
     /** Receives the install paths a resolve dropped. Default: one line on stdout. */
     onRemoved?: (installPaths: readonly string[]) => void;
+    /**
+     * Runs when the new tree is in place and can still be undone: if it throws, the install
+     * fails and leaves the old one. `vacate` clears a path the callback is about to write, so
+     * that this is undone too.
+     */
+    onPlaced?: (vacate: (file: string) => void) => void;
     /** Receives what {@link warnMissingNativeBuilds} found. */
     onSkippedScripts?: (packages: SkippedScript[]) => void;
     /** Registry configuration to use INSTEAD of the user's and the prefix's `.npmrc`. */
@@ -472,10 +478,7 @@ async function installPackagesNativeLocked(
         // declaration (the foreign-platform tree would keep installing forever),
         // pre-v4 entries no `optionalDependencies` map (the `@parcel/rust` shape
         // fails the install; header note, invariant 3). One version-preserving
-        // resolve upgrades the file, and that matters beyond tidiness: the lockfile
-        // is written BEFORE the platform filter runs, so a failing install left a
-        // v3 file behind that would otherwise reproduce its own EBADPLATFORM
-        // forever without ever resolving again.
+        // resolve upgrades the file.
         //
         // Unless --refresh-lockfile was passed, seed from the versions already
         // pinned so unchanged deps keep them and only genuinely new/changed deps
@@ -522,13 +525,6 @@ async function installPackagesNativeLocked(
     computeOptionalFlags(nodes, requiredTopLevelNames(opts.focusSpecs ?? opts.specs, opts.optionalSpecs), log);
     assertRequiredEdgesResolved(nodes, skippedEdges);
 
-    if (resolved && opts.lockfile) {
-        // The FULL resolved set, inert nodes included — see the header note:
-        // the lockfile is the portable artifact, the platform verdict is not.
-        writeLockfile(lockfilePath, opts.specs, nodes);
-        log('install: wrote %s (%d entries)', LOCKFILE_NAME, nodes.length);
-    }
-
     // TWO NAMES FROM HERE ON, and the split is the fix for a measured defect.
     // `nodes` stays the FULL resolved tree — what the lockfile describes and what
     // `topLevelResolutions` answers from. `fetchable` is the subset that still has
@@ -543,7 +539,7 @@ async function installPackagesNativeLocked(
     // A package named after one of the monorepo's own workspaces is provided by a
     // workspace symlink (wired by `workspaceInstall`), NOT by a registry tarball —
     // even when the lockfile or a transitive edge pins a same-named published
-    // version. Dropping those nodes keeps `extractOne` from `rm`ing the workspace
+    // version. Dropping those nodes keeps `stageChanged` from replacing the workspace
     // source symlink (its data-loss guard would abort the whole install), and keeps
     // `--immutable` robust against a committed lockfile that still carries such
     // entries, since that path never runs `resolveDeps`.
@@ -557,8 +553,8 @@ async function installPackagesNativeLocked(
     }
 
     // Same exclusion, different reason and a different position in the pipeline: a
-    // `gjsify link` override provides these from a local checkout. It runs AFTER the
-    // lockfile write above on purpose — the consumer's committed lockfile must stay
+    // `gjsify link` override provides these from a local checkout. The
+    // lockfile is written from `nodes` on purpose — the consumer's committed lockfile must stay
     // byte-identical whether or not a link is active (utils/dev-link.ts).
     if (opts.linkedNames && opts.linkedNames.size > 0) {
         const before = fetchable.length;
@@ -575,6 +571,7 @@ async function installPackagesNativeLocked(
     const installable = applyPlatformFilter(fetchable, target, force, log);
 
     log('install: downloading %d tarball(s)', installable.length);
+    let removed: string[] = [];
     const staging = openStaging(opts.prefix);
     try {
         staging.swapIn(
@@ -589,19 +586,27 @@ async function installPackagesNativeLocked(
                 opts.outsideLinkRemedy,
             ),
         );
-        await linkBins(installable, opts.prefix, log);
-        // Only after a resolve that rewrote the lockfile: that is when a placement can
+        await linkBins(installable, opts.prefix, log, staging.vacate);
+        opts.onPlaced?.(staging.vacate);
+        // Only after a resolve that rewrites the lockfile: that is when a placement can
         // be dropped, and the previous lockfile is the record of what this installer
         // put there. After the extract, so a failed download leaves the tree as it was.
         if (resolved && opts.lockfile && existingLock) {
-            const removed = removeDroppedPackages(
+            removed = removeDroppedPackages(
                 opts.prefix,
                 droppedInstallPaths(Object.keys(existingLock.packages), nodes),
                 new Set([...(opts.workspaceNames ?? []), ...(opts.linkedNames ?? [])]),
                 log,
-                (dir) => staging.moveOut(dir),
+                staging.vacate,
             );
-            (opts.onRemoved ?? announceRemoved)(removed);
+        }
+        if (resolved && opts.lockfile) {
+            // Last, so a process killed at any point before leaves the lockfile of the old tree.
+            // Written ahead, it would make the next install finish an update nobody asked it for.
+            // The FULL resolved set, inert nodes included — see the header note:
+            // the lockfile is the portable artifact, the platform verdict is not.
+            writeLockfile(lockfilePath, opts.specs, nodes);
+            log('install: wrote %s (%d entries)', LOCKFILE_NAME, nodes.length);
         }
     } catch (err) {
         staging.rollBack();
@@ -609,6 +614,7 @@ async function installPackagesNativeLocked(
     } finally {
         staging.close();
     }
+    (opts.onRemoved ?? announceRemoved)(removed);
     const skippedScripts = warnMissingNativeBuilds(installable, opts.prefix, log);
     opts.onSkippedScripts?.(skippedScripts);
     log('install: done');
@@ -2189,7 +2195,8 @@ async function extractWithStallGuard(
         stop.signal.addEventListener('abort', () => reject(stop.signal.reason), { once: true });
     });
     const onAbort = () => stop.abort(abortError(signal));
-    signal?.addEventListener('abort', onAbort, { once: true });
+    if (signal?.aborted) onAbort();
+    else signal?.addEventListener('abort', onAbort, { once: true });
     const stallTimer =
         EXTRACT_STALL_MS === 0
             ? undefined
@@ -2417,7 +2424,12 @@ export function writeBinEntry(opts: {
     }
 }
 
-async function linkBins(nodes: ResolvedNode[], prefix: string, log: Logger): Promise<void> {
+async function linkBins(
+    nodes: ResolvedNode[],
+    prefix: string,
+    log: Logger,
+    vacate: (file: string) => void,
+): Promise<void> {
     // Only root-level packages publish bins into the top-level `node_modules/.bin/`.
     // Nested-bin linking is omitted because no consumer of this backend needs it — a
     // nested package's bins are addressable by its direct dependents through the nested
@@ -2461,6 +2473,12 @@ async function linkBins(nodes: ResolvedNode[], prefix: string, log: Logger): Pro
             // Node entry trades exit 127 for a different exit 127.
             const fallbackRel = picked.nodeFallback?.get(binName);
             const fallbackAbs = fallbackRel === undefined ? undefined : path.join(pkgDir, fallbackRel);
+            const linkPath = path.join(binDir, binName);
+            vacate(linkPath);
+            if (picked.isGjsBin || process.platform === 'win32') {
+                vacate(`${linkPath}.cmd`);
+                vacate(`${linkPath}.ps1`);
+            }
             writeBinEntry({
                 binDir,
                 binName,

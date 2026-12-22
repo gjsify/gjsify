@@ -691,6 +691,20 @@ export function buildShLauncher(
 }
 
 /**
+ * The absolute path a {@link buildShLauncher} script runs, or `null` for any other file. Read
+ * from the first `exec` line, NOT the first quoted string: a preamble has quoted paths too.
+ */
+export function launcherTarget(script: string): string | null {
+    const quoted = /^exec (?:gjs -m )?'((?:[^']|'\\'')+)'/m.exec(script)?.[1];
+    return quoted === undefined ? null : quoted.replaceAll(`'\\''`, `'`);
+}
+
+/** The path, relative to its own directory, that the `sh` file of a {@link buildCmdShim} runs. */
+export function cmdShimTarget(script: string): string | null {
+    return /^exec .*"\$basedir(?:_win)?\/([^"]+)" +"\$@"$/m.exec(script)?.[1] ?? null;
+}
+
+/**
  * The last `@gjsify/cli` release whose entry does NOT drop a leading `--`
  * ({@link withoutLauncherSeparator}). Bump it if a release ships before this lands.
  */

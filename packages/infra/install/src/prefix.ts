@@ -26,7 +26,6 @@ import {
     type InstalledTopLevel,
     type SkippedScript,
 } from './install-backend-native.js';
-import { atomicWriteStrict } from './install-cache-fs.js';
 import { droppedInstallPaths } from './install-extraneous.js';
 import { acquireInstallLock } from './install-lock.js';
 import { realPathOf } from './install-path.js';
@@ -75,50 +74,48 @@ export function install(specs: readonly string[], opts: PrefixInstallOptions): P
     return exclusively(opts, async (prefix) => {
         const wanted = new Map(specs.map((spec) => [parseSpec(spec).name, parseSpec(spec).range]));
         const lockfilePath = path.join(prefix, LOCKFILE_NAME);
-        const before = fs.existsSync(lockfilePath) ? fs.readFileSync(lockfilePath, 'utf-8') : null;
         // The others by their RESOLVED version, so installing one never moves another.
         const others = requestedPackages(lockfilePath).filter(({ name }) => !wanted.has(name));
 
-        let resolved: InstalledTopLevel[];
-        let skippedScripts: SkippedScript[] = [];
-        try {
-            resolved = await installPackagesNative({
-                prefix,
-                specs: [
-                    ...others.map(({ name, version }) => `${name}@${version}`),
-                    ...[...wanted].map(([name, range]) => `${name}@${range}`),
-                ],
-                lockfile: true,
-                refreshNames: new Set([...wanted].filter(([, range]) => !parse(range)).map(([name]) => name)),
-                npmrc: opts.registry
-                    ? { ...(opts.npmrc ?? loadNpmrc(prefix)), registry: opts.registry, scopes: {} }
-                    : opts.npmrc,
-                signal: opts.signal,
-                progress: opts.progress,
-                onRemoved: () => {},
-                onSkippedScripts: (packages) => {
-                    skippedScripts = packages;
-                },
-            });
-        } catch (err) {
-            // The tree is as it was. The lockfile is written before the platform check and the
-            // download, and a package this machine cannot run would stay requested and fail
-            // every later install into the prefix.
-            if (before === null) fs.rmSync(lockfilePath, { force: true });
-            else atomicWriteStrict(lockfilePath, before);
-            throw err;
-        }
-        pruneDeadBinLinks(prefix);
-
         const names = [...wanted.keys()];
-        const refusedBins: LinkedBin[] = [];
         let bins: LinkedBin[] = [];
-        if (opts.binDir) {
+        const refusedBins: LinkedBin[] = [];
+        const writeLaunchers = (binDir: string, vacate: (file: string) => void): void => {
             // With the packages' own launchers gone, any file still in the way is someone else's.
-            removeBins(names, prefix, opts.binDir);
-            const isTaken = (file: string) => fs.lstatSync(file, { throwIfNoEntry: false }) !== undefined;
-            bins = linkPackageBins(names, { prefix, binDir: opts.binDir }, isTaken, (bin) => refusedBins.push(bin));
-        }
+            removeBins(names, prefix, binDir, vacate);
+            bins = linkPackageBins(
+                names,
+                { prefix, binDir },
+                {
+                    isForeign: (file) => fs.lstatSync(file, { throwIfNoEntry: false }) !== undefined,
+                    onRefused: (bin) => refusedBins.push(bin),
+                    clear: vacate,
+                },
+            );
+        };
+
+        const { binDir } = opts;
+        let skippedScripts: SkippedScript[] = [];
+        const resolved = await installPackagesNative({
+            prefix,
+            specs: [
+                ...others.map(({ name, version }) => `${name}@${version}`),
+                ...[...wanted].map(([name, range]) => `${name}@${range}`),
+            ],
+            lockfile: true,
+            refreshNames: new Set([...wanted].filter(([, range]) => !parse(range)).map(([name]) => name)),
+            npmrc: opts.registry
+                ? { ...(opts.npmrc ?? loadNpmrc(prefix)), registry: opts.registry, scopes: {} }
+                : opts.npmrc,
+            signal: opts.signal,
+            progress: opts.progress,
+            onPlaced: binDir === undefined ? undefined : (vacate) => writeLaunchers(binDir, vacate),
+            onRemoved: () => {},
+            onSkippedScripts: (packages) => {
+                skippedScripts = packages;
+            },
+        });
+        pruneDeadBinLinks(prefix);
         return {
             installed: resolved.filter(({ name }) => wanted.has(name)),
             bins,
@@ -183,9 +180,14 @@ function requestedPackages(lockfilePath: string): InstalledTopLevel[] {
     });
 }
 
-function removeBins(names: readonly string[], prefix: string, binDir: string): void {
+function removeBins(
+    names: readonly string[],
+    prefix: string,
+    binDir: string,
+    remove: (file: string) => void = (file) => fs.rmSync(file),
+): void {
     for (const name of names) {
-        for (const file of findPackageBins(binDir, path.join(prefix, 'node_modules', name))) fs.rmSync(file);
+        for (const file of findPackageBins(binDir, path.join(prefix, 'node_modules', name))) remove(file);
     }
 }
 

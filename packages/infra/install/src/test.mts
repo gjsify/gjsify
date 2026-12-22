@@ -16,6 +16,7 @@ import installPackumentCacheSuite from './install-packument-cache.spec.js';
 import installPathSuite from './install-path.spec.js';
 import npmrcFilesSuite from './npmrc-files.spec.js';
 import installPeerEdgesSuite from './install-peer-edges.spec.js';
+import installStagingSuite from './install-staging.spec.js';
 import installTarballCacheSuite from './install-tarball-cache.spec.js';
 import pidAliveSuite from './pid-alive.spec.js';
 import pkgJsonSuite from './pkg-json.spec.js';
@@ -55,6 +56,7 @@ run(
         installPackumentCacheSuite,
         installPathSuite,
         installPeerEdgesSuite,
+        installStagingSuite,
         installTarballCacheSuite,
         npmrcFilesSuite,
         pidAliveSuite,

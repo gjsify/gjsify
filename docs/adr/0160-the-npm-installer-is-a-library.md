@@ -30,8 +30,9 @@ other's hoisted copy.
    links, `package.json` edits. Where the installer's error needs a command's name
    (`gjsify unlink`), the CLI passes the sentence in.
 5. **The library must be safe in a process that lives on.** Every changed package is extracted into
-   `node_modules/.gjsify-staging/` first. Then all are renamed into place in one synchronous step that
-   is undone on failure, so a failed update leaves the old tree. A failed install returns when its
+   `node_modules/.gjsify-staging/` first. Then all are renamed into place in one step that is undone
+   on failure, launchers included, so a failed update leaves the old tree. The lockfile is written
+   last. A package that cannot be put back stays there until an install succeeds. A failed install returns when its
    workers have stopped and its extracts have settled. One wedged in the decompressor gets a second,
    and writes nothing if it ever returns. What a killed process leaves there, the next install sweeps.
 6. **A tarball that cannot be verified is refused.** The strongest hash named counts, and `shasum` is

@@ -40,7 +40,7 @@ await uninstall(['pi-acp'], { prefix, binDir }); // offline
 
 - **Several packages can share a prefix.** Installing or updating one leaves the others at their version, and each keeps the dependency versions it needs.
 - **Specs** are `name`, `name@1.2.3`, `name@^1` or `name@tag`. A tag or range picks the newest match on every call. Git, file and tarball URL specs are not supported.
-- **A failed or cancelled install** leaves the packages and the lockfile as they were. Everything is downloaded and extracted before the first package is replaced.
+- **A failed or cancelled install** leaves the packages and the lockfile as they were. Everything is downloaded and extracted before the first package is replaced, and a launcher that cannot be written undoes the update.
 - **Every tarball is verified** against the strongest hash the registry names, or its `shasum`. One with neither is refused.
 - **Registry**: `registry` is used for every package and wins over any `.npmrc`, its `@scope:registry` lines included. Without `npmrc` (a config from `parseNpmrc()`), `~/.npmrc` and `<prefix>/.npmrc` are merged, the prefix's keys winning.
 - **Lifecycle scripts never run**, so a package that needs its `postinstall` will not work. `skippedScripts` names those with no native binary for this platform.
