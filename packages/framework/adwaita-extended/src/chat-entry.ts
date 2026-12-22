@@ -1,4 +1,5 @@
 import Gdk from 'gi://Gdk?version=4.0';
+import GLib from 'gi://GLib?version=2.0';
 import GObject from 'gi://GObject?version=2.0';
 import Gtk from 'gi://Gtk?version=4.0';
 
@@ -76,6 +77,8 @@ export class ChatEntry extends Gtk.Box {
         });
         this.setLines(DEFAULT_MIN_LINES, DEFAULT_MAX_LINES);
 
+        this.followWidth();
+
         const overlay = new Gtk.Overlay({ child: this.scroller, hexpand: true });
         overlay.add_overlay(this.hint);
         this.append(overlay);
@@ -142,6 +145,25 @@ export class ChatEntry extends Gtk.Box {
     /** The inner `Gtk.TextView`, for what a host attaches to the editing widget (paste, drop). */
     get textView(): Gtk.TextView {
         return this.view;
+    }
+
+    /**
+     * A `Gtk.TextView` that gets another width wraps its text anew but does not ask for the height
+     * that takes, so the entry kept its old one and cut the last lines off. The width is compared
+     * because GTK notifies `page-size` on every allocation, changed or not.
+     */
+    private followWidth(): void {
+        const across = this.scroller.get_hadjustment();
+        let width = across.get_page_size();
+        across.connect('notify::page-size', () => {
+            if (across.get_page_size() === width) return;
+            width = across.get_page_size();
+            // Later, because a resize asked for during an allocation is lost.
+            GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+                this.view.queue_resize();
+                return GLib.SOURCE_REMOVE;
+            });
+        });
     }
 
     private syncHint(): void {
