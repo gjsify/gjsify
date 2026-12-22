@@ -61,6 +61,7 @@
 // alone, so the tarball half of every publish the sweep defers to it was checked
 // by nothing. It now reads `dist.tarball` from the same document.
 
+import { redactUrls } from '@gjsify/npm-registry';
 import { escapePackageName } from './publish-headers.js';
 
 /** One registry answer, classified. `absent` and `error` are NOT the same fact. */
@@ -337,13 +338,13 @@ export async function verifyPublishedVersion(input: VerifyPublishedVersionInput)
         await sleep(Math.min(backoffFor(round), remaining));
     }
 
-    const base = { attempts, elapsedMs: now() - started, url, last };
+    const base = { attempts, elapsedMs: now() - started, url: redactUrls(url), last };
     if (last.state === 'present') {
         return {
             ...base,
             confirmed: true,
             verdict: 'confirmed',
-            verdictDetail: `${url} serves ${version} with a tarball`,
+            verdictDetail: `${base.url} serves ${version} with a tarball`,
         };
     }
     if (last.state === 'error') {
@@ -665,7 +666,7 @@ export function formatUnconfirmedPublish(opts: {
                   ];
     return [
         `gjsify publish: ${name}@${version} — ${headline}`,
-        `  PUT       ${putUrl} (${payloadBytes} bytes) → ${putStatus} ${putStatusText}`,
+        `  PUT       ${redactUrls(putUrl)} (${payloadBytes} bytes) → ${putStatus} ${putStatusText}`,
         `  read-back GET ${readback.url} (accept: application/vnd.npm.install-v1+json, per-probe cache buster)`,
         `  answered  ${readback.last.state}: ${answered}`,
         `            after ${readback.attempts} probe(s) over ${seconds}s`,

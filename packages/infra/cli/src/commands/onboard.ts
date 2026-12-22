@@ -33,7 +33,7 @@
 // exits 0. `--dry-run` reports the plan and changes nothing.
 
 import { spawnSync } from 'node:child_process';
-import { DEFAULT_REGISTRY, whoami, type NpmrcConfig } from '@gjsify/npm-registry';
+import { DEFAULT_REGISTRY, redactUrls, whoami, type NpmrcConfig } from '@gjsify/npm-registry';
 import { filterWorkspaces, type Workspace } from '@gjsify/workspace';
 import type { Command } from '../types/index.js';
 import { hasAnyCredential, loadNpmrc } from '../utils/load-npmrc.js';
@@ -582,7 +582,7 @@ export const onboardCommand: Command<unknown, OnboardOptions> = {
             log(
                 `  published ${pub.name}@${'version' in pub ? pub.version : ''}` +
                     ('readback' in pub && pub.readback?.confirmed
-                        ? ` (verified on ${pub.registry} — ${pub.readback.attempts} probe(s))`
+                        ? ` (verified on ${redactUrls(pub.registry)} — ${pub.readback.attempts} probe(s))`
                         : pub.action === 'skipped-untrusted-new'
                           ? ''
                           : ' (UNVERIFIED)'),
@@ -790,19 +790,19 @@ export function describePublishFailure(pub: PublishOutcome): string {
             return (
                 `npm ${pub.claim === 'already-published' ? 'reported it already published' : 'accepted the upload'} ` +
                 `(HTTP ${pub.putStatus}) but ${pub.name}@${pub.version} did not ` +
-                `resolve on ${pub.registry} after ${pub.readback.attempts} probe(s) over ` +
+                `resolve on ${redactUrls(pub.registry)} after ${pub.readback.attempts} probe(s) over ` +
                 `${(pub.readback.elapsedMs / 1000).toFixed(1)}s [${pub.readback.verdict}: ${pub.readback.verdictDetail}]`
             );
         case 'blocked-missing-dependency':
             return (
-                `not published — ${pub.missing.length} required pin(s) name a package ${pub.registry} does not ` +
+                `not published — ${pub.missing.length} required pin(s) name a package ${redactUrls(pub.registry)} does not ` +
                 `have: ${pub.missing.map((m) => `${m.block}.${m.name}@${m.spec}`).join(', ')}. Bootstrap the ` +
                 `target BEFORE its dependent; that order is a correctness property`
             );
         case 'held-unpublished-dependency': {
             const reasons = pub.reasons.map((r) => `${r.block}.${r.name}@${r.version} (${r.detail})`).join(', ');
             return (
-                `not published — ${pub.reasons.length} intra-repo pin(s) name a version ${pub.registry} does not serve ` +
+                `not published — ${pub.reasons.length} intra-repo pin(s) name a version ${redactUrls(pub.registry)} does not serve ` +
                 `yet: ${reasons}. The package is held until the dependency is available.`
             );
         }

@@ -280,7 +280,7 @@ export function executePrune(
  * launcher script this prefix still needs, and deciding that would mean reading it —
  * a second, weaker rule for a few hundred bytes.
  */
-function pruneDeadBinLinks(prefix: string): string[] {
+export function pruneDeadBinLinks(prefix: string): string[] {
     const binDir = join(prefix, 'node_modules', '.bin');
     const dropped: string[] = [];
     let entries;

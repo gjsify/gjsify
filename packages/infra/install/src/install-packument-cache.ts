@@ -32,7 +32,7 @@
 
 import { join } from 'node:path';
 
-import type { Packument } from '@gjsify/npm-registry';
+import { type Packument, redactUrls } from '@gjsify/npm-registry';
 
 import { atomicWrite, gjsifyCacheRoot, readCacheFile } from './install-cache-fs.js';
 
@@ -112,12 +112,14 @@ function encodePart(part: string): string {
  * exactly one triple maps to any filename. The shape needs no encoding — one of two
  * literals — and LEADS so listing a shard groups by shape.
  *
+ * Credentials in the registry URL stay out of the name: file names end up in listings.
+ *
  * The shard key and the filename must derive from the SAME encoded parts; hashing
  * the raw values while naming with the encoded ones is how a reserved character
  * survived review of a function whose other half looked correct.
  */
 export function packumentCacheKey(registry: string, name: string, shape: PackumentShape): string {
-    return `${shape},${encodePart(registry)},${encodePart(name)}`;
+    return `${shape},${encodePart(redactUrls(registry))},${encodePart(name)}`;
 }
 
 /** Filesystem path for a (shape, registry, name) triple, or `null` when disabled. */

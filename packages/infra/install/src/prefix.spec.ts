@@ -3,14 +3,25 @@
 // an application can install from inside its own GJS process.
 
 import { describe, expect, it } from '@gjsify/unit';
-import { createTarball } from '@gjsify/tar';
+import { createTarball, gzip } from '@gjsify/tar';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    rmSync,
+    symlinkSync,
+    writeFileSync,
+} from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
+import { parseNpmrc } from '@gjsify/npm-registry';
 
 import { install, installedVersion, uninstall, type PrefixInstallOptions } from './prefix.js';
 
@@ -19,8 +30,11 @@ interface Published {
     version: string;
     dependencies?: Record<string, string>;
     os?: string[];
-    /** Text of `cli.js`, which the package then declares as its bin. */
+    /** Text of `cli.js`, which the package then declares as its bin `agent`. */
     bin?: string;
+    scripts?: Record<string, string>;
+    /** What the registry says about the tarball instead of an SRI `integrity`. */
+    dist?: 'shasum' | 'wrong-shasum' | 'nothing';
 }
 
 const PACKAGES: Published[] = [
@@ -45,6 +59,15 @@ const PACKAGES: Published[] = [
     { name: 'foreign', version: '1.0.0', os: ['no-such-os'] },
     { name: 'broken', version: '1.0.0', dependencies: { shared: '^1.0.0', truncated: '*' } },
     { name: 'truncated', version: '1.0.0' },
+    { name: '@acme/app', version: '1.0.0', dependencies: { shared: '^1.0.0' }, bin: '#!/bin/sh\n' },
+    { name: '@acme/app', version: '2.0.0', dependencies: { shared: '^2.0.0', truncated: '*' } },
+    { name: '@acme/app', version: '3.0.0', dependencies: { shared: '^2.0.0', '@zz/last': '*' } },
+    { name: '@zz/last', version: '1.0.0' },
+    { name: 'rival', version: '1.0.0', bin: '#!/bin/sh\necho rival\n' },
+    { name: 'scripted', version: '1.0.0', scripts: { postinstall: 'node download.js' } },
+    { name: 'old-registry', version: '1.0.0', dist: 'shasum' },
+    { name: 'tampered', version: '1.0.0', dist: 'wrong-shasum' },
+    { name: 'unverified', version: '1.0.0', dist: 'nothing' },
     { name: 'hostile', version: '1.0.0', dependencies: { '../../victim': '*' } },
 ];
 
@@ -54,20 +77,23 @@ type Tags = Record<string, string>;
 async function withRegistry(run: (opts: PrefixInstallOptions & { binDir: string }, tags: Tags) => Promise<void>) {
     const tarballs = new Map<string, Uint8Array>();
     for (const pkg of PACKAGES) {
-        const { bin, ...manifest } = pkg;
+        const { bin, dist: _dist, ...manifest } = pkg;
         const enc = new TextEncoder();
         tarballs.set(
             `/${pkg.name}/-/${pkg.version}.tgz`,
-            await createTarball([
-                {
-                    name: 'package/package.json',
-                    body: enc.encode(JSON.stringify({ ...manifest, ...(bin && { bin: { agent: 'cli.js' } }) })),
-                },
-                ...(bin ? [{ name: 'package/cli.js', body: enc.encode(bin) }] : []),
-            ]),
+            await gzip(
+                await createTarball([
+                    {
+                        name: 'package/package.json',
+                        body: enc.encode(JSON.stringify({ ...manifest, ...(bin && { bin: { agent: 'cli.js' } }) })),
+                    },
+                    ...(bin ? [{ name: 'package/cli.js', body: enc.encode(bin) }] : []),
+                ]),
+            ),
         );
     }
     const tags: Tags = {
+        ...Object.fromEntries(PACKAGES.map(({ name, version }) => [name, version])),
         '@acme/agent': '1.0.0',
         other: '1.0.0',
         shared: '2.0.0',
@@ -96,13 +122,16 @@ async function withRegistry(run: (opts: PrefixInstallOptions & { binDir: string 
                 name: versions[0]!.name,
                 'dist-tags': { latest: tags[versions[0]!.name] },
                 versions: Object.fromEntries(
-                    versions.map(({ bin: _bin, ...manifest }) => {
+                    versions.map(({ bin: _bin, dist, ...manifest }) => {
                         const path = `/${manifest.name}/-/${manifest.version}.tgz`;
-                        const sha512 = createHash('sha512').update(tarballs.get(path)!).digest('base64');
-                        return [
-                            manifest.version,
-                            { ...manifest, dist: { tarball: origin + path, integrity: `sha512-${sha512}` } },
-                        ];
+                        const hash = (algorithm: string) => createHash(algorithm).update(tarballs.get(path)!);
+                        const claim = {
+                            shasum: { shasum: hash('sha1').digest('hex') },
+                            'wrong-shasum': { shasum: '0'.repeat(40) },
+                            nothing: {},
+                            integrity: { integrity: `sha512-${hash('sha512').digest('base64')}` },
+                        }[dist ?? 'integrity'];
+                        return [manifest.version, { ...manifest, dist: { tarball: origin + path, ...claim } }];
                     }),
                 ),
             }),
@@ -122,6 +151,26 @@ async function withRegistry(run: (opts: PrefixInstallOptions & { binDir: string 
         server.close();
         rmSync(root, { recursive: true, force: true });
     }
+}
+
+const readLock = (prefix: string) => JSON.parse(readFileSync(join(prefix, 'gjsify-lock.json'), 'utf-8'));
+
+/** What the installer keeps in `node_modules/` for itself and must not leave behind. */
+const leftovers = (prefix: string) =>
+    readdirSync(join(prefix, 'node_modules')).filter((name) => name.startsWith('.') && name !== '.bin');
+
+/** Abort `controller` when the next tarball starts to decompress. */
+function abortDuringGunzip(controller: AbortController): () => void {
+    const original = globalThis.DecompressionStream;
+    globalThis.DecompressionStream = class extends original {
+        constructor(format: CompressionFormat) {
+            super(format);
+            queueMicrotask(() => controller.abort());
+        }
+    };
+    return () => {
+        globalThis.DecompressionStream = original;
+    };
 }
 
 const failure = (promise: Promise<unknown>): Promise<string> =>
@@ -149,6 +198,34 @@ export default async () => {
                     const out = spawnSync(join(opts.binDir, 'agent'), ['hi'], { encoding: 'utf-8' });
                     expect(out.stdout).toBe('agent 1 hi\n');
                 }
+            });
+        });
+
+        await it('orders calls that name one prefix through a symlink', async () => {
+            await withRegistry(async (opts) => {
+                mkdirSync(opts.prefix, { recursive: true });
+                const alias = join(opts.prefix, '..', 'alias');
+                symlinkSync(opts.prefix, alias, 'junction');
+                await Promise.all([install(['@acme/agent'], opts), install(['other'], { ...opts, prefix: alias })]);
+                expect(readLock(opts.prefix).requested.length).toBe(2);
+                // The launcher was written through the alias; its owner is found through either name.
+                await uninstall(['@acme/agent'], { ...opts, prefix: alias });
+                expect(readdirSync(opts.binDir)).toStrictEqual([]);
+            });
+        });
+
+        await it('lets `registry` win over a scope of the npmrc', async () => {
+            await withRegistry(async (opts) => {
+                const npmrc = parseNpmrc('@acme:registry=http://127.0.0.1:1/\n');
+                await install(['@acme/agent'], { ...opts, npmrc });
+                expect(installedVersion('@acme/agent', opts.prefix)).toBe('1.0.0');
+            });
+        });
+
+        await it('names the packages whose install script did not run', async () => {
+            await withRegistry(async (opts) => {
+                const { skippedScripts } = await install(['scripted', 'other'], opts);
+                expect(skippedScripts).toStrictEqual([{ name: 'scripted', version: '1.0.0', script: 'postinstall' }]);
             });
         });
 
@@ -229,6 +306,75 @@ export default async () => {
             });
         });
 
+        await it('keeps the old tree when a package of an update is corrupt', async () => {
+            await withRegistry(async (opts) => {
+                await install(['@acme/app@1.0.0'], opts);
+                const lock = readLock(opts.prefix);
+                expect(await failure(install(['@acme/app@2.0.0'], opts))).not.toBe('<no error>');
+                expect(installedVersion('@acme/app', opts.prefix)).toBe('1.0.0');
+                expect(installedVersion('shared', opts.prefix)).toBe('1.0.0');
+                expect(readLock(opts.prefix)).toStrictEqual(lock);
+                expect(leftovers(opts.prefix)).toStrictEqual([]);
+            });
+        });
+
+        await it('puts the old tree back when the last package cannot be moved in', async () => {
+            await withRegistry(async (opts) => {
+                await install(['@acme/app@1.0.0'], opts);
+                writeFileSync(join(opts.prefix, 'node_modules', '@zz'), 'a file where the scope goes');
+                expect(await failure(install(['@acme/app@3.0.0'], opts))).not.toBe('<no error>');
+                expect(installedVersion('@acme/app', opts.prefix)).toBe('1.0.0');
+                expect(installedVersion('shared', opts.prefix)).toBe('1.0.0');
+                expect(leftovers(opts.prefix)).toStrictEqual([]);
+            });
+        });
+
+        await it('writes nothing after an abort in the middle of an extract', async () => {
+            await withRegistry(async (opts) => {
+                const controller = new AbortController();
+                const restore = abortDuringGunzip(controller);
+                try {
+                    const message = await failure(install(['@acme/agent'], { ...opts, signal: controller.signal }));
+                    expect(message).not.toBe('<no error>');
+                    // An extract that outlived the call would have written by now.
+                    await new Promise((done) => setTimeout(done, 200));
+                } finally {
+                    restore();
+                }
+                expect(readdirSync(join(opts.prefix, 'node_modules'))).toStrictEqual([]);
+            });
+        });
+
+        await it('sweeps what a killed install left', async () => {
+            await withRegistry(async (opts) => {
+                mkdirSync(join(opts.prefix, 'node_modules', '.gjsify-staging', '1-1', 'half'), { recursive: true });
+                await install(['@acme/agent'], opts);
+                expect(leftovers(opts.prefix)).toStrictEqual([]);
+            });
+        });
+
+        await it('checks a tarball by its shasum when there is no integrity, and refuses one with neither', async () => {
+            await withRegistry(async (opts) => {
+                await install(['old-registry'], opts);
+                expect(readLock(opts.prefix).packages['node_modules/old-registry'].integrity).toMatch(/^sha1-/);
+                expect(await failure(install(['tampered'], opts))).toContain('integrity mismatch');
+                expect(await failure(install(['unverified'], opts))).toContain('neither integrity nor shasum');
+                expect(installedVersion('tampered', opts.prefix)).toBeNull();
+                expect(installedVersion('unverified', opts.prefix)).toBeNull();
+            });
+        });
+
+        await it('does not name the password of a registry URL', async () => {
+            await withRegistry(async (opts) => {
+                const registry = opts.registry!.replace('://', '://me:s3cret@');
+                const message = await failure(install(['no-such-package'], { ...opts, registry }));
+                expect(message).toContain('no-such-package');
+                expect(message).not.toContain('s3cret');
+                await install(['@acme/agent'], { ...opts, registry });
+                expect(installedVersion('@acme/agent', opts.prefix)).toBe('1.0.0');
+            });
+        });
+
         await it('stops on an aborted signal', async () => {
             await withRegistry(async (opts) => {
                 const controller = new AbortController();
@@ -236,6 +382,32 @@ export default async () => {
                 const message = await failure(install(['@acme/agent'], { ...opts, signal: controller.signal }));
                 expect(message).not.toBe('<no error>');
                 expect(installedVersion('@acme/agent', opts.prefix)).toBeNull();
+            });
+        });
+    });
+
+    await describe('launchers in binDir', async () => {
+        await it('leaves a file and a launcher the package does not own, and reports them', async () => {
+            await withRegistry(async (opts) => {
+                const link = join(opts.binDir, 'agent');
+                mkdirSync(opts.binDir, { recursive: true });
+                writeFileSync(link, 'mine');
+                const first = await install(['rival'], opts);
+                expect(readFileSync(link, 'utf-8')).toBe('mine');
+                expect(first.bins).toStrictEqual([]);
+                expect(first.refusedBins.map((bin) => bin.link)).toStrictEqual([link]);
+
+                rmSync(link);
+                expect((await install(['rival'], opts)).bins.length).toBe(1);
+                const launcher = readFileSync(link, 'utf-8');
+                const second = await install(['@acme/agent'], opts);
+                expect(second.refusedBins.map((bin) => bin.name)).toStrictEqual(['agent']);
+                expect(readFileSync(link, 'utf-8')).toBe(launcher);
+
+                await uninstall(['@acme/agent'], opts);
+                expect(existsSync(link)).toBe(true);
+                // Its own launcher it does replace.
+                expect((await install(['rival'], opts)).refusedBins).toStrictEqual([]);
             });
         });
     });
@@ -256,6 +428,10 @@ export default async () => {
                 const lock = JSON.parse(readFileSync(join(opts.prefix, 'gjsify-lock.json'), 'utf-8'));
                 expect(lock.requested).toStrictEqual([]);
                 expect(lock.packages).toStrictEqual({});
+                // Windows has shims there, which no link target identifies.
+                if (process.platform !== 'win32') {
+                    expect(readdirSync(join(opts.prefix, 'node_modules', '.bin'))).toStrictEqual([]);
+                }
             });
         });
     });

@@ -196,8 +196,9 @@ export function devLinkRoot(startDir: string): string {
  *
  * Measured: relinking with a narrower `--packages` left `node_modules/is-number`
  * pointing into the checkout while the new override no longer named it, and every
- * later `gjsify install` died on the refusal above — which spoke only of "a
- * workspace source tree" and named no command at all. `gjsify unlink` did not
+ * later `gjsify install` died on the refusal of `assertNodeModulesDest`
+ * (`@gjsify/install`) — which spoke only of "a workspace source tree" and named
+ * no command at all. `gjsify unlink` did not
  * rescue it either (it removed the override first, destroying the escape route),
  * so the only way out was a hand-written `rm`. Both halves are fixed at the
  * source; this message is what tells someone already wedged by an older CLI.

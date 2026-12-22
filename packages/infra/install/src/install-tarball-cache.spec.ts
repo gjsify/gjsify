@@ -65,6 +65,22 @@ export default async () => {
             }
         });
 
+        await it('stores only under a known algorithm and a full-length digest', async () => {
+            const { dir, restore } = setup();
+            try {
+                putCachedTarball(`../../x-AAAAAAAA ${SAMPLE_INTEGRITY}`, SAMPLE_BYTES);
+                putCachedTarball('../../x-AAAAAAAA', SAMPLE_BYTES);
+                putCachedTarball('md5-AAAAAAAAAAAAAAAAAAAAAA==', SAMPLE_BYTES);
+                putCachedTarball('sha512-AAAAAAAA', SAMPLE_BYTES);
+                const files = (readdirSync(dir, { recursive: true }) as string[]).filter((f) => f.endsWith('.tgz'));
+                expect(files).toStrictEqual([
+                    join('gjsify', 'tarballs', 'v1', 'sha512', SAMPLE_HEX.slice(0, 2), `${SAMPLE_HEX}.tgz`),
+                ]);
+            } finally {
+                restore();
+            }
+        });
+
         await it('getCachedTarball returns null on a cold cache', async () => {
             const { restore } = setup();
             try {

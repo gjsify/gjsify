@@ -1,6 +1,7 @@
 // What a registry document or a lockfile may name as a place on disk. Both are input from
 // outside, and the installer joins them onto the prefix to write and to delete recursively.
 
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 // npm allows more characters than this rules out; these are the ones that change WHERE a
@@ -32,4 +33,17 @@ export function isInside(dir: string, target: string): boolean {
     const rel = path.relative(dir, target);
     if (rel === '') return true;
     return rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+}
+
+/** The real path of `target`, following the links of whatever part of it exists. */
+export function realPathOf(target: string): string {
+    const missing: string[] = [];
+    for (let at = path.resolve(target); ; at = path.dirname(at)) {
+        try {
+            return path.join(fs.realpathSync(at), ...missing);
+        } catch {
+            if (at === path.dirname(at)) return path.resolve(target);
+            missing.unshift(path.basename(at));
+        }
+    }
 }

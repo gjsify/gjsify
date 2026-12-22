@@ -4,7 +4,7 @@
 export { parseNpmrc, type NpmrcConfig } from '@gjsify/npm-registry';
 
 export type { LinkedBin } from './bin-links.js';
-export type { InstalledTopLevel } from './install-backend-native.js';
+export type { InstalledTopLevel, SkippedScript } from './install-backend-native.js';
 export type { ProgressEvent, ProgressPhase, ProgressReporter } from './install-progress.js';
 export {
     install,

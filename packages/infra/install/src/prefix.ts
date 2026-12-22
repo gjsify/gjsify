@@ -24,12 +24,16 @@ import {
     writeLockfile,
     readLockfile,
     type InstalledTopLevel,
+    type SkippedScript,
 } from './install-backend-native.js';
 import { atomicWriteStrict } from './install-cache-fs.js';
 import { droppedInstallPaths } from './install-extraneous.js';
 import { acquireInstallLock } from './install-lock.js';
+import { realPathOf } from './install-path.js';
 import type { ProgressReporter } from './install-progress.js';
+import { loadNpmrc } from './npmrc-files.js';
 import { readPackageJson } from './pkg-json.js';
+import { pruneDeadBinLinks } from './prune-prefix.js';
 
 export interface PrefixOptions {
     /** The directory that holds `node_modules/`. Created when missing. */
@@ -41,7 +45,7 @@ export interface PrefixOptions {
 }
 
 export interface PrefixInstallOptions extends PrefixOptions {
-    /** Registry base URL; wins over every `.npmrc`. */
+    /** Registry base URL for every package; wins over `npmrc` and every `.npmrc`, their scopes included. */
     registry?: string;
     /** Parsed registry configuration, used INSTEAD of `~/.npmrc` and `<prefix>/.npmrc`. */
     npmrc?: NpmrcConfig;
@@ -53,6 +57,13 @@ export interface PrefixInstallResult {
     installed: InstalledTopLevel[];
     /** Launchers written into `binDir`. */
     bins: LinkedBin[];
+    /** Launchers NOT written, because `binDir` holds a file of that name that is not the package's. */
+    refusedBins: LinkedBin[];
+    /**
+     * Packages that declare an install script and ship no native binary for this platform. The
+     * script did not run, so such a package may lack a file it downloads or builds that way.
+     */
+    skippedScripts: SkippedScript[];
 }
 
 /**
@@ -69,6 +80,7 @@ export function install(specs: readonly string[], opts: PrefixInstallOptions): P
         const others = requestedPackages(lockfilePath).filter(({ name }) => !wanted.has(name));
 
         let resolved: InstalledTopLevel[];
+        let skippedScripts: SkippedScript[] = [];
         try {
             resolved = await installPackagesNative({
                 prefix,
@@ -78,22 +90,40 @@ export function install(specs: readonly string[], opts: PrefixInstallOptions): P
                 ],
                 lockfile: true,
                 refreshNames: new Set([...wanted].filter(([, range]) => !parse(range)).map(([name]) => name)),
-                registry: opts.registry,
-                npmrc: opts.npmrc,
+                npmrc: opts.registry
+                    ? { ...(opts.npmrc ?? loadNpmrc(prefix)), registry: opts.registry, scopes: {} }
+                    : opts.npmrc,
                 signal: opts.signal,
                 progress: opts.progress,
                 onRemoved: () => {},
+                onSkippedScripts: (packages) => {
+                    skippedScripts = packages;
+                },
             });
         } catch (err) {
-            restore(prefix, before);
+            // The tree is as it was. The lockfile is written before the platform check and the
+            // download, and a package this machine cannot run would stay requested and fail
+            // every later install into the prefix.
+            if (before === null) fs.rmSync(lockfilePath, { force: true });
+            else atomicWriteStrict(lockfilePath, before);
             throw err;
         }
+        pruneDeadBinLinks(prefix);
 
         const names = [...wanted.keys()];
-        if (opts.binDir) removeBins(names, prefix, opts.binDir);
+        const refusedBins: LinkedBin[] = [];
+        let bins: LinkedBin[] = [];
+        if (opts.binDir) {
+            // With the packages' own launchers gone, any file still in the way is someone else's.
+            removeBins(names, prefix, opts.binDir);
+            const isTaken = (file: string) => fs.lstatSync(file, { throwIfNoEntry: false }) !== undefined;
+            bins = linkPackageBins(names, { prefix, binDir: opts.binDir }, isTaken, (bin) => refusedBins.push(bin));
+        }
         return {
             installed: resolved.filter(({ name }) => wanted.has(name)),
-            bins: opts.binDir ? linkPackageBins(names, { prefix, binDir: opts.binDir }) : [],
+            bins,
+            refusedBins,
+            skippedScripts,
         };
     });
 }
@@ -126,7 +156,13 @@ export function uninstall(names: readonly string[], opts: PrefixOptions): Promis
         for (const dir of [opts.binDir, path.join(prefix, 'node_modules', '.bin')]) {
             if (dir) removeBins(going, prefix, dir);
         }
-        dropPlacements(prefix, nodes, kept);
+        const dropped = droppedInstallPaths(
+            nodes.map(({ installPath }) => installPath),
+            kept,
+        );
+        removeDroppedPackages(prefix, dropped, new Set(), () => {});
+        // By their target, now gone: a dependency's links go with it, and no name is guessed.
+        pruneDeadBinLinks(prefix);
         writeLockfile(
             lockfilePath,
             staying.map(({ name, version }) => `${name}@${version}`),
@@ -153,36 +189,16 @@ function removeBins(names: readonly string[], prefix: string, binDir: string): v
     }
 }
 
-function dropPlacements(
-    prefix: string,
-    from: ReadonlyArray<{ installPath: string }>,
-    to: ReadonlyArray<{ installPath: string }>,
-): void {
-    const dropped = droppedInstallPaths(
-        from.map(({ installPath }) => installPath),
-        to,
-    );
-    removeDroppedPackages(prefix, dropped, new Set(), () => {});
-}
-
 /**
- * Undo what a failed install wrote. The lockfile is written before the platform check and
- * the download, so without this a package this machine cannot run would stay requested and
- * fail every later install into the prefix.
+ * The last call per prefix, by its real path as in `acquireInstallLock`. That lock is
+ * re-entrant within a process, so it cannot order them.
  */
-function restore(prefix: string, lockfile: string | null): void {
-    const lockfilePath = path.join(prefix, LOCKFILE_NAME);
-    const attempted = readLockfileNodes(lockfilePath) ?? [];
-    if (lockfile === null) fs.rmSync(lockfilePath, { force: true });
-    else atomicWriteStrict(lockfilePath, lockfile);
-    dropPlacements(prefix, attempted, readLockfileNodes(lockfilePath) ?? []);
-}
-
-/** The last call per prefix. The install lock is re-entrant within a process, so it cannot order them. */
 const queues = new Map<string, Promise<unknown>>();
 
-function exclusively<T>(opts: PrefixOptions, run: (prefix: string) => Promise<T>): Promise<T> {
+async function exclusively<T>(opts: PrefixOptions, run: (prefix: string) => Promise<T>): Promise<T> {
     const prefix = path.resolve(opts.prefix);
+    // No `await` before the queue is joined, or two calls could change places.
+    const key = realPathOf(prefix);
     const locked = async (): Promise<T> => {
         fs.mkdirSync(prefix, { recursive: true });
         const lock = await acquireInstallLock(prefix, { signal: opts.signal });
@@ -192,14 +208,14 @@ function exclusively<T>(opts: PrefixOptions, run: (prefix: string) => Promise<T>
             lock.release();
         }
     };
-    const result = (queues.get(prefix) ?? Promise.resolve()).then(locked);
+    const result = (queues.get(key) ?? Promise.resolve()).then(locked);
     const settled = result.then(
         () => {},
         () => {},
     );
-    queues.set(prefix, settled);
+    queues.set(key, settled);
     void settled.then(() => {
-        if (queues.get(prefix) === settled) queues.delete(prefix);
+        if (queues.get(key) === settled) queues.delete(key);
     });
     return result;
 }

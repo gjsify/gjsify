@@ -4,11 +4,14 @@ import type { PlatformTarget } from './platform-check.js';
 export interface InstallOptions {
     /** Directory to install into (npm `--prefix`). Created by caller. */
     prefix: string;
-    /** npm-resolvable specs: `name`, `name@version`, `git+https://...`, tarball URL, ... */
+    /**
+     * Registry specs: `name`, `name@1.2.3`, `name@^1` or `name@tag`. No git, file or
+     * tarball URL.
+     */
     specs: string[];
     /** Verbose logging passes through `--loglevel verbose`. */
     verbose?: boolean;
-    /** Optional registry override (writes a temp `.npmrc` in prefix). */
+    /** Default registry, over every `.npmrc`; a `@scope:registry` entry still wins for its scope. */
     registry?: string;
     /**
      * Native backend only: write `<prefix>/gjsify-lock.json` after a successful

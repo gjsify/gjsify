@@ -7,6 +7,7 @@
 import { hideBin } from 'yargs/helpers';
 import { runCli } from './cli-app.js';
 import { exitOnReportedFailure } from './utils/cli-exit.js';
+import { redactUrls } from '@gjsify/npm-registry';
 import { withoutLauncherSeparator } from '@gjsify/install/bin-shim';
 import { gjsExit } from '@gjsify/rolldown-plugin-gjsify/runtime';
 
@@ -36,9 +37,9 @@ try {
         typeof err === 'object' && err !== null && typeof (err as { code?: unknown }).code === 'string'
             ? (err as { code: string }).code
             : '';
-    const message = err instanceof Error ? err.message : String(err);
+    const message = redactUrls(err instanceof Error ? err.message : String(err));
     console.error(code && !message.includes(code) ? `${code}: ${message}` : message);
-    if (process.env.GJSIFY_DEBUG && err instanceof Error && err.stack) console.error(err.stack);
+    if (process.env.GJSIFY_DEBUG && err instanceof Error && err.stack) console.error(redactUrls(err.stack));
     // `process.exitCode` is the gentle Node idiom (streams flush). GJS has no
     // atexit hook and would exit 0 at natural shutdown, so force a non-zero exit
     // via `imports.system.exit` there (no-op on Node, where `imports` is unset).

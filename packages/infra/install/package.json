@@ -43,6 +43,10 @@
             "types": "./lib/types/install-progress.d.ts",
             "default": "./lib/esm/install-progress.js"
         },
+        "./npmrc-files": {
+            "types": "./lib/types/npmrc-files.d.ts",
+            "default": "./lib/esm/npmrc-files.js"
+        },
         "./pkg-json": {
             "types": "./lib/types/pkg-json.d.ts",
             "default": "./lib/esm/pkg-json.js"

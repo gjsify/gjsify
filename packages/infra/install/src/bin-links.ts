@@ -17,7 +17,7 @@ import {
     type Shebang,
 } from './bin-shim.js';
 import { detectNativePackages } from './detect-native-packages.js';
-import { isInside } from './install-path.js';
+import { isInside, realPathOf } from './install-path.js';
 
 export interface BinLayout {
     /** Where extracted package trees live: `<prefix>/node_modules/<pkg>/`. */
@@ -40,7 +40,9 @@ export interface LinkedBin {
  * `sh` launchers that exec the real bin. Reads each package's installed
  * `package.json` to discover bins; prefers `gjsify.bin` (GJS-bundled bins)
  * over the npm `bin` field, falling back to npm `bin` when no GJS map is
- * declared. Stale launchers are replaced (latest install wins).
+ * declared. Stale launchers are replaced (latest install wins), except where
+ * `isForeign` says that the file at that path is not the caller's to replace.
+ * Such a bin is not linked and goes to `onRefused`.
  *
  * Why launchers instead of symlinks:
  *
@@ -61,7 +63,12 @@ export interface LinkedBin {
  *   resolving symlinks in ESM module URLs); launchers are uniform for
  *   simplicity and so we don't need to discriminate by runtime here.
  */
-export function linkPackageBins(packageNames: readonly string[], layout: BinLayout): LinkedBin[] {
+export function linkPackageBins(
+    packageNames: readonly string[],
+    layout: BinLayout,
+    isForeign: (link: string) => boolean = () => false,
+    onRefused?: (bin: LinkedBin) => void,
+): LinkedBin[] {
     fs.mkdirSync(layout.binDir, { recursive: true });
     const created: LinkedBin[] = [];
 
@@ -103,7 +110,12 @@ export function linkPackageBins(packageNames: readonly string[], layout: BinLayo
                 /* best effort */
             }
             const linkPath = path.join(layout.binDir, binName);
-            for (const stale of [linkPath, `${linkPath}.cmd`, `${linkPath}.ps1`]) {
+            const files = [linkPath, `${linkPath}.cmd`, `${linkPath}.ps1`];
+            if (files.some(isForeign)) {
+                onRefused?.({ name: binName, target: targetAbs, link: linkPath });
+                continue;
+            }
+            for (const stale of files) {
                 fs.rmSync(stale, { force: true, maxRetries: 10, retryDelay: 100 });
             }
             // Inline `${target}` directly — this file is rewritten on every
@@ -242,6 +254,7 @@ export function findPackageBins(
     onUnreadable?: (file: string, err: Error) => void,
 ): string[] {
     if (!fs.existsSync(binDir)) return [];
+    const realPkgDir = realPathOf(pkgDir);
     const matches: string[] = [];
     let entries: string[];
     try {
@@ -264,7 +277,7 @@ export function findPackageBins(
             const m = execLine.match(/'([^']+)'/);
             if (!m) continue;
             const target = m[1];
-            if (isInside(pkgDir, target)) {
+            if (isInside(realPkgDir, realPathOf(target))) {
                 matches.push(fullPath);
                 // The Windows companions, when present. `existsSync` rather
                 // than a platform check: what decides is whether they were

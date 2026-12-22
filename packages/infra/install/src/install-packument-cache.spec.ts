@@ -131,6 +131,12 @@ export default async () => {
     // Windows the cache silently never stored anything and no test — round-trip
     // included — could tell, because on Linux `|` is an ordinary character.
     await describe('packumentCacheKey (cross-platform filename safety)', async () => {
+        await it('names no credentials of the registry URL', async () => {
+            const key = packumentCacheKey('https://me:s3cret@npm.example.com/', 'left-pad', 'full');
+            expect(key).toContain('npm.example.com');
+            expect(key).not.toContain('s3cret');
+        });
+
         /** Characters Win32 forbids in a path COMPONENT. Control chars are separate. */
         const WINDOWS_RESERVED = '<>:"/\\|?*';
 

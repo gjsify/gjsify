@@ -30,7 +30,7 @@ import { existsSync, statSync, unlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-import { verifyIntegrity } from '@gjsify/npm-registry';
+import { strongestIntegrity, verifyIntegrity } from '@gjsify/npm-registry';
 
 import { atomicWrite, gjsifyCacheRoot, readCacheFile } from './install-cache-fs.js';
 
@@ -49,22 +49,15 @@ interface ParsedSri {
 }
 
 /**
- * Parse an SRI integrity string (`sha512-AbCd…=`) into its algorithm + hex digest,
- * or `null` for a missing / malformed value (the caller falls back to a fresh
- * download). Shared by the gjsify-store and npm-cacache path derivations below.
+ * The algorithm + hex digest an SRI string is stored under, or `null` when it holds no
+ * full-length digest of a known algorithm (the caller falls back to a fresh download). Both
+ * become path segments and the string is the registry's, so nothing else may get through.
+ * Shared by the gjsify-store and npm-cacache path derivations below.
  */
 function parseSri(integrity: string | undefined): ParsedSri | null {
-    if (!integrity) return null;
-    const dashIdx = integrity.indexOf('-');
-    if (dashIdx <= 0 || dashIdx === integrity.length - 1) return null;
-    const algorithm = integrity.slice(0, dashIdx);
-    const b64 = integrity.slice(dashIdx + 1).replace(/=+$/, '');
-    // Base64 decoding is lenient on every runtime (Node skips invalid chars,
-    // @gjsify/buffer's table decode maps them to 0): malformed input yields
-    // short/garbage output — caught by the length check below — never a throw.
-    const hex = Buffer.from(b64, 'base64').toString('hex');
-    if (hex.length < 4) return null;
-    return { algorithm, hex };
+    const strongest = integrity ? strongestIntegrity(integrity) : null;
+    if (!strongest || strongest.digests.length === 0) return null;
+    return { algorithm: strongest.algorithm, hex: Buffer.from(strongest.digests[0], 'base64').toString('hex') };
 }
 
 /**

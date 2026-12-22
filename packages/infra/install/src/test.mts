@@ -14,6 +14,7 @@ import installLockSuite from './install-lock.spec.js';
 import installOptionalEdgesSuite from './install-optional-edges.spec.js';
 import installPackumentCacheSuite from './install-packument-cache.spec.js';
 import installPathSuite from './install-path.spec.js';
+import npmrcFilesSuite from './npmrc-files.spec.js';
 import installPeerEdgesSuite from './install-peer-edges.spec.js';
 import installTarballCacheSuite from './install-tarball-cache.spec.js';
 import pidAliveSuite from './pid-alive.spec.js';
@@ -55,6 +56,7 @@ run(
         installPathSuite,
         installPeerEdgesSuite,
         installTarballCacheSuite,
+        npmrcFilesSuite,
         pidAliveSuite,
         pkgJsonSuite,
         platformCheckSuite,

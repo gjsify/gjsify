@@ -70,7 +70,7 @@ function staleMs(): number {
     return DEFAULT_STALE_MS;
 }
 
-function lockingDisabled(): boolean {
+export function isLockingDisabled(): boolean {
     const flag = process.env.GJSIFY_INSTALL_LOCK;
     if (flag === undefined) return false;
     const trimmed = flag.trim();
@@ -213,7 +213,7 @@ export async function acquireInstallLock(
     prefix: string,
     opts: { signal?: AbortSignal } = {},
 ): Promise<InstallLockHandle> {
-    if (lockingDisabled()) {
+    if (isLockingDisabled()) {
         return {
             release() {
                 /* locking disabled — nothing to release */
