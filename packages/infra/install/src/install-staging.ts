@@ -40,6 +40,8 @@ const live = new Set<string>();
 
 export function openStaging(prefix: string): Staging {
     const root = path.join(prefix, STAGING_ROOT);
+    // A cloned repository can ship a link here, and the sweep would empty what it points to.
+    if (fs.lstatSync(root, { throwIfNoEntry: false })?.isDirectory() === false) fs.unlinkSync(root);
     fs.mkdirSync(root, { recursive: true });
     if (!isLockingDisabled()) {
         for (const name of fs.readdirSync(root)) {

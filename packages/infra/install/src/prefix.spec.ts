@@ -353,6 +353,18 @@ export default async () => {
             });
         });
 
+        await it('does not sweep through a link in place of its staging directory', async () => {
+            await withRegistry(async (opts) => {
+                const outside = join(opts.prefix, 'outside');
+                mkdirSync(join(outside, 'photos'), { recursive: true });
+                mkdirSync(join(opts.prefix, 'node_modules'));
+                symlinkSync(outside, join(opts.prefix, 'node_modules', '.gjsify-staging'), 'junction');
+                await install(['@acme/agent'], opts);
+                expect(readdirSync(outside)).toStrictEqual(['photos']);
+                expect(leftovers(opts.prefix)).toStrictEqual([]);
+            });
+        });
+
         await it('checks a tarball by its shasum when there is no integrity, and refuses one with neither', async () => {
             await withRegistry(async (opts) => {
                 await install(['old-registry'], opts);
