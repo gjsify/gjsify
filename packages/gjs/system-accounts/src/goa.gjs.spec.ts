@@ -312,7 +312,8 @@ export default async () => {
 
     // Last of the driver suites: by now every property the driver reads has been read.
     await describe('GOA driver: log', async () => {
-        await driverIt('reads no property GJS warns about', async () => {
+        // Not `driverIt`: without libgoa nothing is read and nothing logged, so this holds there too.
+        await it('reads no property GJS warns about', async () => {
             expect(logged.filter((message) => message.includes('Goa.')).join('\n')).toBe('');
         });
     });
