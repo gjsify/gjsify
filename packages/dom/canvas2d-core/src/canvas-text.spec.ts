@@ -65,6 +65,32 @@ function drawAndMeasure(baseline: CanvasTextBaseline, yCoord: number, width = 30
     return findGreenRowBounds(imageData.data, width, height);
 }
 
+interface Box {
+    left: number;
+    right: number;
+    top: number;
+    bottom: number;
+}
+
+/** Edges of everything drawn on a transparent canvas, or `null` when it is blank. */
+function drawnBox(ctx: CanvasRenderingContext2D, width: number, height: number): Box | null {
+    const { data } = ctx.getImageData(0, 0, width, height);
+    const box: Box = { left: width, right: 0, top: height, bottom: 0 };
+    for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+            if (data[(y * width + x) * 4 + 3] === 0) continue;
+            box.left = Math.min(box.left, x);
+            box.right = Math.max(box.right, x + 1);
+            box.top = Math.min(box.top, y);
+            box.bottom = Math.max(box.bottom, y + 1);
+        }
+    }
+    return box.right > 0 ? box : null;
+}
+
+/** Antialiasing and hinting may move an edge by this much (px). */
+const EDGE = 2;
+
 // --- Tests ---
 
 export default async () => {
@@ -229,6 +255,100 @@ export default async () => {
             expect(leftCol).toBeGreaterThan(-1);
             expect(leftCol).toBeGreaterThan(14);
             expect(leftCol).toBeLessThan(30);
+        });
+    });
+
+    await describe('CanvasRenderingContext2D.measureText — relative to baseline and alignment', async () => {
+        const BASELINES: CanvasTextBaseline[] = ['top', 'hanging', 'middle', 'alphabetic', 'ideographic', 'bottom'];
+        const ALIGNS: CanvasTextAlign[] = ['left', 'center', 'right'];
+
+        for (const baseline of BASELINES) {
+            await it(`textBaseline='${baseline}': the measured box is the drawn one`, async () => {
+                const ctx = makeCtx(300, 120);
+                ctx.font = '24px sans-serif';
+                ctx.textBaseline = baseline;
+                ctx.fillText('Xgpqy', 20, 60);
+                const box = drawnBox(ctx, 300, 120);
+                const m = ctx.measureText('Xgpqy');
+                expect(box).not.toBeNull();
+                expect(Math.abs(60 - m.actualBoundingBoxAscent - box!.top)).toBeLessThan(EDGE);
+                expect(Math.abs(60 + m.actualBoundingBoxDescent - box!.bottom)).toBeLessThan(EDGE);
+            });
+        }
+
+        for (const align of ALIGNS) {
+            await it(`textAlign='${align}': the measured box is the drawn one`, async () => {
+                const ctx = makeCtx(300, 60);
+                ctx.font = '24px sans-serif';
+                ctx.textAlign = align;
+                ctx.fillText('XgX', 150, 40);
+                const box = drawnBox(ctx, 300, 60);
+                const m = ctx.measureText('XgX');
+                expect(box).not.toBeNull();
+                expect(Math.abs(150 - m.actualBoundingBoxLeft - box!.left)).toBeLessThan(EDGE);
+                expect(Math.abs(150 + m.actualBoundingBoxRight - box!.right)).toBeLessThan(EDGE);
+            });
+        }
+
+        await it('moves the font box and the baselines along, and keeps the font height', async () => {
+            const ctx = makeCtx(10, 10);
+            ctx.font = '24px sans-serif';
+            const alphabetic = ctx.measureText('X');
+            ctx.textBaseline = 'bottom';
+            const bottom = ctx.measureText('X');
+            const height = alphabetic.fontBoundingBoxAscent + alphabetic.fontBoundingBoxDescent;
+            expect(alphabetic.alphabeticBaseline).toBe(0);
+            expect(Math.abs(bottom.fontBoundingBoxDescent)).toBeLessThan(0.01);
+            expect(Math.abs(bottom.fontBoundingBoxAscent - height)).toBeLessThan(0.01);
+            expect(Math.abs(bottom.alphabeticBaseline - alphabetic.fontBoundingBoxDescent)).toBeLessThan(0.01);
+        });
+
+        await it('measures no box for an empty string', async () => {
+            const m = makeCtx(10, 10).measureText('');
+            expect(m.actualBoundingBoxAscent).toBe(0);
+            expect(m.actualBoundingBoxDescent).toBe(0);
+        });
+    });
+
+    await describe('CanvasRenderingContext2D text — maxWidth', async () => {
+        const METHODS = ['fillText', 'strokeText'] as const;
+
+        for (const method of METHODS) {
+            await it(`${method}: squeezes text that is too wide, not its height`, async () => {
+                const draw = (maxWidth?: number) => {
+                    const ctx = makeCtx(400, 60);
+                    ctx.font = '24px sans-serif';
+                    ctx[method]('XXXXXXXXXX', 10, 40, maxWidth);
+                    return drawnBox(ctx, 400, 60)!;
+                };
+                const free = draw();
+                const tight = draw(80);
+                expect(free.right).toBeGreaterThan(120);
+                expect(tight.right).toBeGreaterThan(70);
+                expect(tight.right).toBeLessThan(93);
+                expect(Math.abs(tight.top - free.top)).toBeLessThan(EDGE);
+                expect(Math.abs(tight.bottom - free.bottom)).toBeLessThan(EDGE);
+                expect(draw(1000)).toStrictEqual(free);
+            });
+
+            await it(`${method}: draws nothing for a maxWidth of zero, below zero or NaN`, async () => {
+                for (const maxWidth of [0, -1, Number.NaN]) {
+                    const ctx = makeCtx(100, 60);
+                    ctx.font = '24px sans-serif';
+                    ctx[method]('XX', 10, 40, maxWidth);
+                    expect(drawnBox(ctx, 100, 60)).toBeNull();
+                }
+            });
+        }
+
+        await it('squeezes towards the alignment point', async () => {
+            const ctx = makeCtx(400, 60);
+            ctx.font = '24px sans-serif';
+            ctx.textAlign = 'right';
+            ctx.fillText('XXXXXXXXXX', 390, 40, 80);
+            const box = drawnBox(ctx, 400, 60)!;
+            expect(box.left).toBeGreaterThan(305);
+            expect(box.right).toBeGreaterThan(380);
         });
     });
 };
