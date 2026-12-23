@@ -326,11 +326,22 @@ export default async () => {
                 rmSync(dir);
             } catch (e: unknown) {
                 threw = true;
-                // Node.js throws ERR_FS_EISDIR, GJS throws ENOTEMPTY — both are correct
-                const code = (e as NodeJS.ErrnoException).code;
-                expect(code === 'ENOTEMPTY' || code === 'ERR_FS_EISDIR').toBe(true);
+                expect((e as NodeJS.ErrnoException).code).toBe('ERR_FS_EISDIR');
             }
             expect(threw).toBe(true);
+            rmSync(dir, { recursive: true });
+        });
+
+        await it('refuses an EMPTY dir without recursive too, even with force', () => {
+            const dir = mkdtempSync(join(tmpdir(), 'fs-rmsync-empty-'));
+            let code: string | undefined;
+            try {
+                rmSync(dir, { force: true });
+            } catch (e: unknown) {
+                code = (e as NodeJS.ErrnoException).code;
+            }
+            expect(code).toBe('ERR_FS_EISDIR');
+            expect(existsSync(dir)).toBe(true);
             rmSync(dir, { recursive: true });
         });
 

@@ -12,10 +12,10 @@
 
 import { existsSync } from 'node:fs';
 import type { Command } from '../types/index.js';
-import { acquireInstallLock } from '../utils/install-lock.js';
+import { acquireInstallLock } from '@gjsify/install/install-lock';
 import { defaultGlobalLayout } from '../utils/install-global.js';
-import { resolveHostPlatform } from '../utils/platform-check.js';
-import { executePrune, formatPruneReport, planPrune } from '../utils/prune-prefix.js';
+import { resolveHostPlatform } from '@gjsify/install/platform-check';
+import { executePrune, formatPruneReport, planPrune } from '@gjsify/install/prune-prefix';
 
 interface PruneOptions {
     global: boolean;

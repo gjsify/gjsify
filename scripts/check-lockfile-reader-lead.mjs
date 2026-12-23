@@ -37,9 +37,18 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const CONTRACT_SOURCE = 'packages/infra/cli/src/utils/install-backend-native.ts';
-const CONTRACT_IN_TARBALL = 'package/lib/utils/install-backend-native.js';
+const CONTRACT_SOURCE = 'packages/infra/install/src/install-backend-native.ts';
+/** The bootstrap runs THIS package; its version decides which contract is asked about. */
 const PKG = '@gjsify/cli';
+/**
+ * Where a published release keeps the contract, newest layout first. The installer moved
+ * from the CLI into `@gjsify/install`, published at the CLI's version by the same train;
+ * a CLI released before that carries the file itself.
+ */
+const PUBLISHED_CONTRACTS = [
+    { pkg: '@gjsify/install', member: 'package/lib/esm/install-backend-native.js' },
+    { pkg: PKG, member: 'package/lib/utils/install-backend-native.js' },
+];
 
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(`--${name}`);
@@ -87,19 +96,33 @@ function warn(msg) {
     console.warn(`::warning::${msg}`);
 }
 
-async function newestPublishedVersion() {
-    const res = await fetch(`${registry}/${encodeURIComponent(PKG).replace('%40', '@')}`, {
+/** The packument of `pkg`, or null when the registry has no such package. */
+async function packument(pkg) {
+    const res = await fetch(`${registry}/${encodeURIComponent(pkg).replace('%40', '@')}`, {
         headers: { accept: 'application/vnd.npm.install-v1+json' },
     });
-    if (!res.ok) throw new Error(`packument ${res.status} ${res.statusText}`);
-    const body = await res.json();
-    const latest = body['dist-tags']?.latest;
-    if (!latest) throw new Error('packument carries no dist-tags.latest');
-    return { version: latest, tarball: body.versions?.[latest]?.dist?.tarball };
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`packument ${pkg}: ${res.status} ${res.statusText}`);
+    return res.json();
 }
 
-/** The contract file out of the published tarball, without unpacking the rest. */
-async function publishedContract(tarballUrl) {
+/** The newest CLI version, and the tarball + member that hold ITS lockfile contract. */
+async function newestPublishedContract() {
+    const cli = await packument(PKG);
+    const version = cli?.['dist-tags']?.latest;
+    if (!version) throw new Error(`packument of ${PKG} carries no dist-tags.latest`);
+    // The CLI's own manifest says which layout it has: only one that depends on the
+    // library reads the library's contract.
+    const usesLibrary = PUBLISHED_CONTRACTS[0].pkg in (cli.versions[version].dependencies ?? {});
+    const { pkg, member } = PUBLISHED_CONTRACTS[usesLibrary ? 0 : 1];
+    const body = pkg === PKG ? cli : await packument(pkg);
+    const tarball = body?.versions?.[version]?.dist?.tarball;
+    if (!tarball) throw new Error(`no dist.tarball for ${pkg}@${version}`);
+    return { version, pkg, member, text: await tarballMember(tarball, member) };
+}
+
+/** One file out of a published tarball, without unpacking the rest. */
+async function tarballMember(tarballUrl, member) {
     const res = await fetch(tarballUrl);
     if (!res.ok) throw new Error(`tarball ${res.status} ${res.statusText}`);
     const dir = mkdtempSync(join(tmpdir(), 'gjsify-readerlead-'));
@@ -107,7 +130,7 @@ async function publishedContract(tarballUrl) {
         const tgz = join(dir, 'cli.tgz');
         writeFileSync(tgz, Buffer.from(await res.arrayBuffer()));
         // `-O` streams the one member to stdout; nothing is written to disk.
-        return execFileSync('tar', ['-xzOf', tgz, CONTRACT_IN_TARBALL], {
+        return execFileSync('tar', ['-xzOf', tgz, member], {
             encoding: 'utf8',
             maxBuffer: 64 * 1024 * 1024,
         });
@@ -131,12 +154,11 @@ async function main() {
 
     let published;
     try {
-        const { version, tarball } = await newestPublishedVersion();
-        if (!tarball) throw new Error(`no dist.tarball for ${PKG}@${version}`);
-        const contract = parseLockfileContract(await publishedContract(tarball));
+        const { version, pkg, member, text } = await newestPublishedContract();
+        const contract = parseLockfileContract(text);
         if (!contract) {
             fail(
-                `check-lockfile-reader-lead: ${PKG}@${version} ships no parseable lockfile contract at ${CONTRACT_IN_TARBALL}.\n` +
+                `check-lockfile-reader-lead: ${pkg}@${version} ships no parseable lockfile contract at ${member}.\n` +
                     'Either the file moved or the constants were renamed — update this script in the same change.',
             );
             return;

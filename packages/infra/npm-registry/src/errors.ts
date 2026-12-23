@@ -1,22 +1,31 @@
-// Typed errors thrown by the npm registry client.
+// Typed errors thrown by the npm registry client. Each takes the URL as requested and
+// keeps it without credentials: errors are printed, logged and pasted into issues.
+
+import { redactUrls } from './url.js';
 
 export class PackageNotFoundError extends Error {
+    public readonly url: string;
+
     constructor(
         public readonly name: string,
-        public readonly url: string,
+        url: string,
     ) {
-        super(`Package not found in registry: ${name} (${url})`);
+        super(`Package not found in registry: ${name} (${redactUrls(url)})`);
         this.name = 'PackageNotFoundError';
+        this.url = redactUrls(url);
     }
 }
 
 export class IntegrityError extends Error {
+    public readonly url: string;
+
     constructor(
-        public readonly url: string,
+        url: string,
         public readonly integrity: string,
     ) {
-        super(`Tarball integrity mismatch for ${url} (expected ${integrity})`);
+        super(`Tarball integrity mismatch for ${redactUrls(url)} (expected ${integrity})`);
         this.name = 'IntegrityError';
+        this.url = redactUrls(url);
     }
 }
 
@@ -28,18 +37,21 @@ export class IntegrityError extends Error {
  * what timed out, how long they waited, and that the CDN is the suspect.
  */
 export class RegistryTimeoutError extends Error {
+    public readonly url: string;
+
     constructor(
-        public readonly url: string,
+        url: string,
         public readonly timeoutMs: number,
         public readonly attempts: number,
     ) {
         const seconds = Math.round(timeoutMs / 100) / 10;
         const totalSeconds = Math.round((timeoutMs * attempts) / 100) / 10;
         super(
-            `@gjsify/npm-registry: GET ${url} timed out after ${seconds}s × ${attempts} attempt(s) ` +
+            `@gjsify/npm-registry: GET ${redactUrls(url)} timed out after ${seconds}s × ${attempts} attempt(s) ` +
                 `(total ~${totalSeconds}s). This usually means the registry CDN is slow or unreachable.`,
         );
         this.name = 'RegistryTimeoutError';
+        this.url = redactUrls(url);
     }
 }
 
@@ -59,19 +71,22 @@ export class RegistryTimeoutError extends Error {
  * The underlying error stays reachable as `cause`.
  */
 export class RegistryUnreachableError extends Error {
+    public readonly url: string;
+
     constructor(
-        public readonly url: string,
+        url: string,
         public readonly attempts: number,
         public readonly elapsedMs: number,
         cause: unknown,
     ) {
         const seconds = Math.round(elapsedMs / 100) / 10;
-        const reason = cause instanceof Error ? cause.message : String(cause);
+        const reason = redactUrls(cause instanceof Error ? cause.message : String(cause));
         super(
-            `@gjsify/npm-registry: GET ${url} failed after ${attempts} attempt(s) over ~${seconds}s: ${reason}. ` +
+            `@gjsify/npm-registry: GET ${redactUrls(url)} failed after ${attempts} attempt(s) over ~${seconds}s: ${reason}. ` +
                 `This usually means the registry or the network dropped out.`,
         );
         this.name = 'RegistryUnreachableError';
+        this.url = redactUrls(url);
         this.cause = cause;
     }
 }

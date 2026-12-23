@@ -25,11 +25,11 @@ import { forceExit } from '../utils/force-exit.js';
 import { discoverWorkspaces } from '@gjsify/workspace';
 import type { Command } from '../types/index.js';
 import { buildInstallCommand, detectPackageManager, runMinimalChecks } from '../utils/check-system-deps.js';
-import { detectHostLibc, detectNativePackages, muslPrebuildFallbacks } from '../utils/detect-native-packages.js';
-import { buildLauncherShims, buildNativeEnvPreamble } from '../utils/bin-shim.js';
+import { detectHostLibc, detectNativePackages, muslPrebuildFallbacks } from '@gjsify/install/detect-native-packages';
+import { buildLauncherShims, buildNativeEnvPreamble } from '@gjsify/install/bin-shim';
 import { installPackages, makeProgressReporter } from '../utils/install-backend.js';
-import { atomicWriteStrict } from '../utils/install-cache-fs.js';
-import { acquireInstallLock } from '../utils/install-lock.js';
+import { atomicWriteStrict } from '@gjsify/install/install-cache-fs';
+import { acquireInstallLock } from '@gjsify/install/install-lock';
 import { nodeBinary } from '../utils/run-node.js';
 import { spawnToCompletion } from '../utils/spawn.js';
 import { findWorkspaceRoot } from '../utils/workspace-root.js';
@@ -41,10 +41,9 @@ import {
     hasBundlerEngineInstalled,
     installGjsEnginePackages,
     linkGlobalBins,
-    specToPackageName,
 } from '../utils/install-global.js';
-import { resolveHostPlatform } from '../utils/platform-check.js';
-import { pruneAfterInstall } from '../utils/prune-prefix.js';
+import { resolveHostPlatform } from '@gjsify/install/platform-check';
+import { pruneAfterInstall } from '@gjsify/install/prune-prefix';
 import {
     addDependencyEntry,
     defaultRangeFromVersion,
@@ -55,7 +54,8 @@ import {
     type DependencyKind,
     type PackageJson,
 } from '../utils/pkg-json-edit.js';
-import type { NativeInstallOptions } from '../utils/install-backend-native.js';
+import type { NativeInstallOptions } from '@gjsify/install/install-backend-native';
+import { parseSpecName } from '@gjsify/install/spec-name';
 import {
     type ActiveDevLinks,
     applyDevLinks,
@@ -1438,7 +1438,7 @@ async function installGlobalAndLink(specs: string[], opts: { verbose: boolean; p
             verbose: opts.verbose,
         });
 
-        const packageNames = specs.map(specToPackageName);
+        const packageNames = specs.map(parseSpecName);
 
         // A global install of `@gjsify/cli` must also lay down the GJS bundler engine
         // + the sibling format/CSS bridges. They are OPTIONAL PEERS of the CLI (so a

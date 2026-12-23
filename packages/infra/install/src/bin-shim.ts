@@ -25,6 +25,8 @@
 // declaring `#!/usr/bin/env node` and one declaring `#!/usr/bin/env -S gjs -m`
 // both work without the caller knowing which it is.
 
+import * as path from 'node:path';
+
 import { compare, parse } from '@gjsify/semver';
 import { detectHostLibc, type HostLibc, libraryPathVar, prebuildDirCandidates } from './detect-native-packages.js';
 import { dyldDefaultFallbackDirs } from './system-gi.js';
@@ -556,16 +558,24 @@ export function shQuoteArg(s: string): string {
  * Expand a `bin` / `gjsify.bin` declaration into `binName → relative target`.
  *
  * The string form is npm's shorthand for `{ <package-name-without-scope>: <path> }`.
+ *
+ * Both sides are the publisher's and become paths the installer writes and chmods, so they
+ * are confined the way `npm-normalize-package-bin` does it: a name is its last path segment
+ * and a target cannot climb out of the package. A name or target with nothing left is dropped.
  */
 export function normalizeBinMap(pkgName: string, bin: string | Record<string, string>): Map<string, string> {
     const out = new Map<string, string>();
-    if (typeof bin === 'string') {
-        const baseName = pkgName.startsWith('@') ? pkgName.slice(pkgName.indexOf('/') + 1) : pkgName;
-        out.set(baseName, bin);
-        return out;
+    for (const [name, target] of typeof bin === 'string' ? [[pkgName, bin]] : Object.entries(bin)) {
+        const binName = rooted(name.replaceAll(':', '/')).split('/').pop();
+        const relTarget = typeof target === 'string' ? rooted(target) : '';
+        if (binName && relTarget) out.set(binName, relTarget);
     }
-    for (const [k, v] of Object.entries(bin)) out.set(k, v);
     return out;
+}
+
+/** `p` as a relative path with every `..` resolved against a root it cannot leave. */
+function rooted(p: string): string {
+    return path.posix.join('/', p.replaceAll('\\', '/')).slice(1);
 }
 
 /**
@@ -678,6 +688,20 @@ export function buildShLauncher(
         ? `exec ${gjs} -m ${shQuote(targetAbs)} ${gjsArgs}`
         : `exec ${shQuote(targetAbs)} "$@"`;
     return `#!/bin/sh\n${preamble}${exec}\n`;
+}
+
+/**
+ * The absolute path a {@link buildShLauncher} script runs, or `null` for any other file. Read
+ * from the first `exec` line, NOT the first quoted string: a preamble has quoted paths too.
+ */
+export function launcherTarget(script: string): string | null {
+    const quoted = /^exec (?:gjs -m )?'((?:[^']|'\\'')+)'/m.exec(script)?.[1];
+    return quoted === undefined ? null : quoted.replaceAll(`'\\''`, `'`);
+}
+
+/** The path, relative to its own directory, that the `sh` file of a {@link buildCmdShim} runs. */
+export function cmdShimTarget(script: string): string | null {
+    return /^exec .*"\$basedir(?:_win)?\/([^"]+)" +"\$@"$/m.exec(script)?.[1] ?? null;
 }
 
 /**

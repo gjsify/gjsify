@@ -19,8 +19,8 @@
 import { describe, expect, it } from '@gjsify/unit';
 import { resolveNodeGi, resolveNodeGiForBundle } from './utils/run-node.js';
 import { computeNativeEnvForBundle } from './utils/run-gjs.js';
-import { libraryPathVar } from './utils/detect-native-packages.js';
-import { dyldDefaultFallbackDirs, systemGiLibraryDirs } from './utils/system-gi.js';
+import { libraryPathVar } from '@gjsify/install/detect-native-packages';
+import { dyldDefaultFallbackDirs, systemGiLibraryDirs } from '@gjsify/install/system-gi';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

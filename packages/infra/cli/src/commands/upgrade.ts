@@ -40,7 +40,8 @@ import { join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { createInterface } from 'node:readline/promises';
 import { parse, satisfies } from '@gjsify/semver';
-import { DEFAULT_REGISTRY, fetchPackument, parseNpmrc, type NpmrcConfig } from '@gjsify/npm-registry';
+import { DEFAULT_REGISTRY, fetchPackument, redactUrls, type NpmrcConfig } from '@gjsify/npm-registry';
+import { readNpmrcFiles } from '@gjsify/install/npmrc-files';
 import { discoverWorkspaces, filterWorkspaces, type Workspace } from '@gjsify/workspace';
 import { findWorkspaceRoot } from '../utils/workspace-root.js';
 import {
@@ -195,7 +196,7 @@ export const upgradeCommand: Command<unknown, UpgradeOptions> = {
                 : 'interactive';
 
         console.log(
-            `[gjsify upgrade] checking ${groups.length} unique deps across ${targetWorkspaces.length} workspace(s) against ${npmrc.registry}…`,
+            `[gjsify upgrade] checking ${groups.length} unique deps across ${targetWorkspaces.length} workspace(s) against ${redactUrls(npmrc.registry)}…`,
         );
         const candidates = await resolveCandidateGroups(groups, npmrc, args.verbose ?? false, mode);
 
@@ -967,29 +968,11 @@ function detectIndent(json: string): number {
 // ─── npmrc loader (lightweight, shared shape with install-backend) ─────
 
 async function loadNpmrcLight(cwd: string): Promise<NpmrcConfig> {
-    let parsed: NpmrcConfig = {
-        registry: DEFAULT_REGISTRY,
-        scopes: {},
-        authTokens: {},
-        basicAuth: {},
-    };
     // Layered .npmrc lookup (most-specific wins): home → cwd. Same precedence
-    // as install-backend-native, except env-var `npm_config_registry` wins
+    // as the installer, except env-var `npm_config_registry` wins
     // over file values (matches npm's real semantics, lets the test harness
-    // point at a mock registry without touching `~/.npmrc`).
-    for (const candidate of [join(homedir(), '.npmrc'), join(cwd, '.npmrc')]) {
-        if (!existsSync(candidate)) continue;
-        try {
-            const proj = parseNpmrc(readFileSync(candidate, 'utf-8'));
-            parsed = {
-                ...parsed,
-                ...proj,
-                scopes: { ...parsed.scopes, ...proj.scopes },
-            };
-        } catch {
-            // ignore malformed .npmrc — same lenient policy as install-backend
-        }
-    }
+    // point at a mock registry without touching `~/.npmrc`). A malformed file is ignored.
+    const parsed = readNpmrcFiles([join(homedir(), '.npmrc'), join(cwd, '.npmrc')]);
     if (process.env.npm_config_registry) {
         parsed.registry = process.env.npm_config_registry;
     }

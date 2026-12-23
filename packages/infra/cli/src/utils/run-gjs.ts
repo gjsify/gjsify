@@ -14,7 +14,7 @@ import { accessSync, constants, mkdtempSync, readFileSync, rmSync, statSync } fr
 import { tmpdir } from 'node:os';
 import { dirname, join, posix, resolve } from 'node:path';
 import type { ChildProcess } from 'node:child_process';
-import { detectNativePackages, buildNativeEnv, type NativeEnv } from './detect-native-packages.js';
+import { detectNativePackages, buildNativeEnv, type NativeEnv } from '@gjsify/install/detect-native-packages';
 import { type SpawnCompletionContract, describeExit, spawnToCompletion } from './spawn.js';
 import {
     captureNativeBacktrace,

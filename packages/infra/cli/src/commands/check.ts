@@ -17,7 +17,7 @@
 
 import { prefixLines } from '../utils/prefixed-output.js';
 import { spawnToCompletion } from '../utils/spawn.js';
-import { readPackageJson } from '../utils/pkg-json.js';
+import { readPackageJson } from '@gjsify/install/pkg-json';
 import { join } from 'node:path';
 import { cpus } from 'node:os';
 import type { Command } from '../types/index.js';

@@ -22,7 +22,6 @@ import {
     requiredDepEntries,
     type ResolvedNode,
 } from './install-backend-native.js';
-import { optionalDependencyNames } from '../commands/install.js';
 import type { PlatformDeclaration, PlatformTarget } from './platform-check.js';
 
 /** This host for the tests below — fixed, never probed (platform-check.ts's rule). */
@@ -222,32 +221,6 @@ export default async () => {
             const r = classify(nodes, ['@parcel/rust'], true);
             expect(r.inert).toStrictEqual(['@parcel/rust-darwin-x64']);
             expect(r.installable).toStrictEqual(['@parcel/rust', '@parcel/rust-linux-x64-gnu']);
-        });
-    });
-
-    await describe('optionalDependencyNames (the same rule at the root edge)', async () => {
-        await it('treats a name in BOTH blocks of ONE manifest as optional', () => {
-            const names = optionalDependencyNames([
-                { name: 'p', version: '1', dependencies: { fsevents: '^2' }, optionalDependencies: { fsevents: '^2' } },
-            ]);
-            expect([...names]).toStrictEqual(['fsevents']);
-        });
-
-        await it('lets a REQUIRED edge in ANOTHER manifest win', () => {
-            // Two real edges in a workspace: if one member may not miss it, the install
-            // may not silently miss it.
-            const names = optionalDependencyNames([
-                { name: 'a', version: '1', optionalDependencies: { shared: '^1' } },
-                { name: 'b', version: '1', dependencies: { shared: '^1' } },
-            ]);
-            expect([...names]).toStrictEqual([]);
-        });
-
-        await it('keeps a devDependency required', () => {
-            const names = optionalDependencyNames([
-                { name: 'a', version: '1', devDependencies: { tool: '^1' }, optionalDependencies: { extra: '^1' } },
-            ]);
-            expect([...names]).toStrictEqual(['extra']);
         });
     });
 };

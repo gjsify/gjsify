@@ -212,7 +212,7 @@ export function browserSuffixChain(): readonly string[] {
  * shape `extractPackageSpec` and `isAbsoluteFsPath` already use in this package.
  * The canonical repo-wide spelling is `@gjsify/utils/core`'s `hostOs()`, and
  * `os-axis.mjs` sanctions infra keeping its own raw read for the purity reason
- * `cli/src/utils/platform-check.ts` documents. Here there is a second, harder
+ * `install/src/platform-check.ts` documents. Here there is a second, harder
  * reason: `@gjsify/utils` is BUILT BY the CLI this package is part of, so
  * depending on it would make `build:infra` need its own output.
  * `package.json#gjsify.os` on this package already carries the ADR 0018 claim.

@@ -22,3 +22,9 @@ export function pkgConfigSearchDirs(env: NodeJS.ProcessEnv): string[];
 export function systemGiLibraryDirs(opts?: SystemGiOptions): string[];
 /** Whether a split loader path already covers every wanted directory. */
 export function pathCovers(wanted: readonly string[], current: readonly string[]): boolean;
+
+/** dyld's own default for `DYLD_FALLBACK_LIBRARY_PATH`, as directories. */
+export function dyldDefaultFallbackDirs(env?: Record<string, string | undefined>): string[];
+
+/** A `DYLD_FALLBACK_LIBRARY_PATH` value: `wanted`, then the environment's own, then dyld's defaults. */
+export function composeDyldFallback(wanted: readonly string[], env?: Record<string, string | undefined>): string;

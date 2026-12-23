@@ -146,6 +146,7 @@
         "@gjsify/buffer": "workspace:^",
         "@gjsify/create-app": "workspace:^",
         "@gjsify/empty": "workspace:^",
+        "@gjsify/install": "workspace:^",
         "@gjsify/node-globals": "workspace:^",
         "@gjsify/node-polyfills": "workspace:^",
         "@gjsify/npm-registry": "workspace:^",

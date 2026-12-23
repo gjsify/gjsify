@@ -223,6 +223,56 @@ export default async () => {
             }
         });
 
+        await it('never writes through a symlink of the same archive', async () => {
+            const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gjsify-tar-'));
+            const outside = path.join(root, 'outside');
+            fs.mkdirSync(outside);
+            const link = { name: 'package/link', type: 'symlink' as const, linkname: outside };
+            const file = path.join(outside, 'file');
+            const archives = [
+                [link, { name: 'package/link/evil', body: 'danger' }],
+                [link, { name: 'package/link/evil', type: 'symlink' as const, linkname: 'x' }],
+                [
+                    { ...link, linkname: file },
+                    { ...link, linkname: 'danger' },
+                ],
+            ];
+            try {
+                for (const [i, entries] of archives.entries()) {
+                    // Refusing the archive and extracting it harmlessly are both fine.
+                    await extractTarball(buildTar(entries), path.join(root, `dest${i}`)).catch(() => {});
+                    expect(fs.readdirSync(outside)).toStrictEqual([]);
+                }
+                const dest = path.join(root, 'plain');
+                await extractTarball(
+                    buildTar([
+                        { ...link, linkname: 'a.js' },
+                        { name: 'package/a.js', body: 'a' },
+                    ]),
+                    dest,
+                );
+                expect(fs.readFileSync(path.join(dest, 'link'), 'utf8')).toBe(
+                    process.platform === 'win32' ? 'a.js' : 'a',
+                );
+            } finally {
+                fs.rmSync(root, { recursive: true, force: true });
+            }
+        });
+
+        await it('writes nothing when aborted while it decompresses', async () => {
+            const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gjsify-tar-'));
+            try {
+                const controller = new AbortController();
+                const archive = await gzip(buildTar([{ name: 'package/a.js', body: 'a' }]));
+                const extracted = extractTarball(archive, path.join(root, 'dest'), { signal: controller.signal });
+                controller.abort(new Error('enough'));
+                expect(await extracted.then(String, String)).toContain('enough');
+                expect(fs.readdirSync(root)).toStrictEqual([]);
+            } finally {
+                fs.rmSync(root, { recursive: true, force: true });
+            }
+        });
+
         await it('filter() can skip entries', async () => {
             const buf = buildTar([
                 { name: 'package/keep.js', body: 'keep' },

@@ -712,7 +712,7 @@ generator does not have:
 | module | code | GIR-generic | why it stays |
 |---|---:|---:|---|
 | `gjs/utils/src/system-gi-dirs.ts` | 44 | 43 | `<libdir>/girepository-1.0` layout — a typelib-LOADING rule |
-| `infra/cli/src/utils/system-gi.ts` | 77 | 77 | same rule, plus `DYLD_FALLBACK_LIBRARY_PATH` composition |
+| `infra/install/src/system-gi.ts` | 77 | 77 | same rule, plus `DYLD_FALLBACK_LIBRARY_PATH` composition |
 | `node-gi/node-gi/system-gi.js` | 70 | 70 | same rule, third copy |
 | `infra/cli/src/utils/gi-typelib.ts` | 80 | 80 | finds `Ns-Ver.typelib` on this host |
 | `node-gi/scripts/typelib-backers.mjs` | 170 | ~155 | parses the typelib BINARY header; ts-for-gir never opens one |

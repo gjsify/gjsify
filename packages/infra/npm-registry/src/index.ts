@@ -9,9 +9,10 @@
 //   npmrc.ts      DEFAULT_REGISTRY, registryFor, parseNpmrc
 //   auth.ts       buildHeaders, resolveAuthForUrl
 //   retry.ts      fetchWithRetry (backoff + per-request timeout)
-//   integrity.ts  verifyIntegrity (SRI)
+//   integrity.ts  verifyIntegrity (SRI), strongestIntegrity, integrityFromShasum
 //   packument.ts  packumentUrl, assertPackument, fetchPackument(Conditional)
 //   tarball.ts    fetchTarball
+//   url.ts        redactUrls, splitUserinfo
 //   whoami.ts     whoami
 
 export type { FetchOptions, NpmrcConfig, Packument, PackumentDist, PackumentVersion } from './types.js';
@@ -19,7 +20,7 @@ export { IntegrityError, PackageNotFoundError, RegistryTimeoutError, RegistryUnr
 export { DEFAULT_REGISTRY, parseNpmrc, registryFor } from './npmrc.js';
 export { buildHeaders, resolveAuthForUrl } from './auth.js';
 export { fetchWithRetry } from './retry.js';
-export { verifyIntegrity } from './integrity.js';
+export { integrityFromShasum, strongestIntegrity, type StrongestIntegrity, verifyIntegrity } from './integrity.js';
 export {
     assertPackument,
     type ConditionalPackument,
@@ -28,4 +29,5 @@ export {
     packumentUrl,
 } from './packument.js';
 export { fetchTarball } from './tarball.js';
+export { redactUrls, splitUserinfo } from './url.js';
 export { whoami, type WhoamiResult } from './whoami.js';

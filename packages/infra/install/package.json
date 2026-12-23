@@ -1,0 +1,127 @@
+{
+    "name": "@gjsify/install",
+    "version": "0.64.73",
+    "description": "Install npm packages into a prefix without npm — resolver, lockfile, caches, platform filter, bin launchers (Node + GJS)",
+    "type": "module",
+    "module": "lib/esm/index.js",
+    "main": "lib/esm/index.js",
+    "types": "lib/types/index.d.ts",
+    "exports": {
+        ".": {
+            "types": "./lib/types/index.d.ts",
+            "default": "./lib/esm/index.js"
+        },
+        "./bin-links": {
+            "types": "./lib/types/bin-links.d.ts",
+            "default": "./lib/esm/bin-links.js"
+        },
+        "./bin-shim": {
+            "types": "./lib/types/bin-shim.d.ts",
+            "default": "./lib/esm/bin-shim.js"
+        },
+        "./detect-native-packages": {
+            "types": "./lib/types/detect-native-packages.d.ts",
+            "default": "./lib/esm/detect-native-packages.js"
+        },
+        "./install-backend-native": {
+            "types": "./lib/types/install-backend-native.d.ts",
+            "default": "./lib/esm/install-backend-native.js"
+        },
+        "./install-cache-fs": {
+            "types": "./lib/types/install-cache-fs.d.ts",
+            "default": "./lib/esm/install-cache-fs.js"
+        },
+        "./install-lock": {
+            "types": "./lib/types/install-lock.d.ts",
+            "default": "./lib/esm/install-lock.js"
+        },
+        "./install-options": {
+            "types": "./lib/types/install-options.d.ts",
+            "default": "./lib/esm/install-options.js"
+        },
+        "./install-progress": {
+            "types": "./lib/types/install-progress.d.ts",
+            "default": "./lib/esm/install-progress.js"
+        },
+        "./npmrc-files": {
+            "types": "./lib/types/npmrc-files.d.ts",
+            "default": "./lib/esm/npmrc-files.js"
+        },
+        "./pkg-json": {
+            "types": "./lib/types/pkg-json.d.ts",
+            "default": "./lib/esm/pkg-json.js"
+        },
+        "./platform-check": {
+            "types": "./lib/types/platform-check.d.ts",
+            "default": "./lib/esm/platform-check.js"
+        },
+        "./prune-prefix": {
+            "types": "./lib/types/prune-prefix.d.ts",
+            "default": "./lib/esm/prune-prefix.js"
+        },
+        "./spec-name": {
+            "types": "./lib/types/spec-name.d.ts",
+            "default": "./lib/esm/spec-name.js"
+        },
+        "./system-gi": {
+            "types": "./lib/types/system-gi.d.ts",
+            "default": "./lib/esm/system-gi.js"
+        }
+    },
+    "files": [
+        "lib"
+    ],
+    "scripts": {
+        "clear": "gjsify clear lib *.tsbuildinfo test.gjs.mjs test.node.mjs",
+        "check": "gjsify tsc --noEmit",
+        "build": "gjsify run build:gjsify && gjsify run build:types",
+        "build:gjsify": "gjsify build --library 'src/**/*.{ts,js}' --exclude 'src/**/*.spec.{mts,ts}' 'src/test.mts'",
+        "build:types": "gjsify tsc -p tsconfig.build.json",
+        "build:test": "gjsify run build:test:gjs && gjsify run build:test:node",
+        "build:test:gjs": "gjsify build src/test.mts --app gjs --outfile test.gjs.mjs",
+        "build:test:node": "gjsify build src/test.mts --app node --outfile test.node.mjs",
+        "test": "gjsify run build:gjsify && gjsify run build:test && gjsify run test:node && gjsify run test:gjs",
+        "test:gjs": "gjsify run test.gjs.mjs",
+        "test:node": "node test.node.mjs",
+        "test:bun": "bun test.node.mjs",
+        "test:deno": "deno run -A --no-lock --node-modules-dir=none --min-dep-age=0 test.node.mjs",
+        "test:cross-runtime": "gjsify run build:test:node && gjsify run test:node && gjsify run test:bun && gjsify run test:deno"
+    },
+    "keywords": [
+        "gjs",
+        "node",
+        "npm",
+        "install",
+        "prefix",
+        "lockfile"
+    ],
+    "license": "MIT",
+    "dependencies": {
+        "@gjsify/npm-registry": "workspace:^",
+        "@gjsify/semver": "workspace:^",
+        "@gjsify/tar": "workspace:^"
+    },
+    "devDependencies": {
+        "@gjsify/cli": "workspace:^",
+        "@gjsify/unit": "workspace:^",
+        "@gjsify/utils": "workspace:^",
+        "typescript": "^6.0.3"
+    },
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/gjsify/gjsify.git",
+        "directory": "packages/infra/install"
+    },
+    "bugs": {
+        "url": "https://github.com/gjsify/gjsify/issues"
+    },
+    "homepage": "https://github.com/gjsify/gjsify/tree/main/packages/infra/install#readme",
+    "gjsify": {
+        "tier": 1,
+        "os": {
+            "linux": "supported",
+            "darwin": "supported",
+            "win32": "supported"
+        }
+    }
+}

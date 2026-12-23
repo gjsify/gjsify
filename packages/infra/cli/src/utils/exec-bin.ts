@@ -7,9 +7,9 @@
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
-import { normalizeBinMap } from './bin-shim.js';
+import { normalizeBinMap } from '@gjsify/install/bin-shim';
 import { DEP_CHANGE_LOCKFILES } from './package-inputs.js';
-import { readPackageJson } from './pkg-json.js';
+import { readPackageJson } from '@gjsify/install/pkg-json';
 import type { ExampleRuntime } from './runtimes.js';
 
 /** `gjsify exec`'s own options and the bin invocation that follows them. */

@@ -66,7 +66,7 @@ const ROOT = resolve(HERE, '..');
 let NATIVE_ENV = process.env;
 try {
     const { detectNativePackages, buildNativeEnv } = await import(
-        new URL('../packages/infra/cli/lib/utils/detect-native-packages.js', import.meta.url)
+        new URL('../packages/infra/install/lib/esm/detect-native-packages.js', import.meta.url)
     );
     NATIVE_ENV = { ...process.env, ...buildNativeEnv(detectNativePackages(ROOT)) };
 } catch (err) {

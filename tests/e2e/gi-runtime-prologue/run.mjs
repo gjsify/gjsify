@@ -38,7 +38,7 @@ const CLI_ENTRY = join(MONOREPO_ROOT, 'packages', 'infra', 'cli', 'lib', 'index.
  * exactly the drift this suite is supposed to catch.
  */
 const PROBED_DIRS = (() => {
-    const src = readFileSync(join(MONOREPO_ROOT, 'packages', 'infra', 'cli', 'src', 'utils', 'system-gi.ts'), 'utf-8');
+    const src = readFileSync(join(MONOREPO_ROOT, 'packages', 'infra', 'install', 'src', 'system-gi.ts'), 'utf-8');
     const table = /PROBED_GI_LIBDIRS[^=]*=\s*\{([\s\S]*?)\n\};/.exec(src);
     if (!table) throw new Error('[gi-runtime-prologue] could not read PROBED_GI_LIBDIRS from system-gi.ts');
     const dirs = [...table[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);

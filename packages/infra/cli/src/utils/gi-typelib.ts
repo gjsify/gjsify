@@ -32,7 +32,7 @@
 // darwin and win32 branches are unit-tested from Linux.
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { posix, win32 } from 'node:path';
-import { pkgConfigSearchDirs, splitSearchPath, systemGiLibraryDirs, TYPELIB_SUBDIR } from './system-gi.js';
+import { pkgConfigSearchDirs, splitSearchPath, systemGiLibraryDirs, TYPELIB_SUBDIR } from '@gjsify/install/system-gi';
 
 /** Injectable host facts — every platform branch is testable from any host. */
 export interface GiTypelibOptions {

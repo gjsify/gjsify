@@ -20,7 +20,7 @@
 // Reference: refs/npm-cli/node_modules/npm-profile/lib/index.js `loginCouch`.
 
 import type { Command } from '../types/index.js';
-import { DEFAULT_REGISTRY, registryFor, whoami } from '@gjsify/npm-registry';
+import { DEFAULT_REGISTRY, redactUrls, registryFor, whoami } from '@gjsify/npm-registry';
 import { loadNpmrc } from '../utils/load-npmrc.js';
 import { writeAuthToken } from '../utils/auth-npmrc.js';
 import { promptCredentials, promptLine } from '../utils/prompt.js';
@@ -99,9 +99,11 @@ export const loginCommand: Command<unknown, LoginOptions> = {
                 otp: args.otp,
             });
             if (args.json) {
-                process.stdout.write(`${JSON.stringify({ username, registry })}\n`);
+                process.stdout.write(`${JSON.stringify({ username, registry: redactUrls(registry) })}\n`);
             } else {
-                process.stdout.write(`Logged in as ${username} on ${registry}\n(token written to ${npmrcPath})\n`);
+                process.stdout.write(
+                    `Logged in as ${username} on ${redactUrls(registry)}\n(token written to ${npmrcPath})\n`,
+                );
             }
         } catch (err) {
             if (err instanceof LoginError) {
@@ -206,13 +208,15 @@ export async function runLogin(opts: RunLoginOptions): Promise<LoginResult> {
     }
 
     if (res.status === 400) {
-        throw new LoginError(`gjsify login: there is no user with the username "${username}" on ${registryClean}.`);
+        throw new LoginError(
+            `gjsify login: there is no user with the username "${username}" on ${redactUrls(registryClean)}.`,
+        );
     }
 
     if (!res.ok) {
         const text = await res.text().catch(() => '<no body>');
         throw new LoginError(
-            `gjsify login: ${res.status} ${res.statusText} from ${registryClean}\n${text.slice(0, 400)}`,
+            `gjsify login: ${res.status} ${res.statusText} from ${redactUrls(registryClean)}\n${text.slice(0, 400)}`,
         );
     }
 

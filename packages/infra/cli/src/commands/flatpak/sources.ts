@@ -23,7 +23,8 @@ import { Buffer } from 'node:buffer';
 import { discoverWorkspaces } from '@gjsify/workspace';
 import type { Command } from '../../types/index.js';
 import { planFocus } from '../../utils/install-focus.js';
-import { parseSpecName, readLockfileNodes, reachableInstallPaths } from '../../utils/install-backend-native.js';
+import { readLockfileNodes, reachableInstallPaths } from '@gjsify/install/install-backend-native';
+import { parseSpecName } from '@gjsify/install/spec-name';
 import { FLATPAK_SOURCES_FILE } from './utils.js';
 
 type LockfileType = 'gjsify' | 'npm' | 'yarn' | 'pnpm';

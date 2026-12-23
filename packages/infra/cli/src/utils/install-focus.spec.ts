@@ -10,9 +10,13 @@ import { existsSync, readFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { focusedTarballs } from '../commands/flatpak/sources.js';
-import { installPackagesNative, readLockfileNodes, reachableInstallPaths } from './install-backend-native.js';
+import {
+    installPackagesNative,
+    readLockfileNodes,
+    reachableInstallPaths,
+} from '@gjsify/install/install-backend-native';
 import { planFocus } from './install-focus.js';
-import { makeProgressReporter } from './install-progress.js';
+import { makeProgressReporter } from '@gjsify/install/install-progress';
 
 const QUIET = makeProgressReporter({ enabled: false });
 const SPECS = ['dep-a@^1.0.0', 'toolchain@^2.0.0'];

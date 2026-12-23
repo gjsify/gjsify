@@ -22,6 +22,11 @@ because `adwaita-web` parses a `.blp` in the browser. Biome repos exclude `**/*.
 `files.includes`. What each export is, and why:
 [ADR 0088](../../docs/adr/0088-a-blp-exports-its-ids-as-typed-names.md).
 
+`install/` is the npm installer as a library (ADR 0160): apps use the root export, the CLI composes
+the subpaths. Command policy (global layout, dev links, npm fallback) stays in `cli/`; its invariants
+are listed in [cli/AGENTS.md](cli/AGENTS.md). It lives in long-running apps, so nothing may rely on
+`process.exit()` cleaning up.
+
 `manifest-conformance/` is the ONE registry of "does this declaration match reality" rules —
 plain committed `lib/*.mjs`, no build. Adding a `gjsify.*` manifest key without a rule fails
 `field-coverage`; see the root AGENTS.md § Governance.

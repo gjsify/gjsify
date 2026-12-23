@@ -30,6 +30,17 @@ export function createNodeError(err: unknown, syscall: string, path: PathLike, d
     return error;
 }
 
+/** What `rm` throws for ANY directory, empty or not, unless `recursive` is set. */
+export function rmDirectoryError(path: PathLike): NodeJS.ErrnoException {
+    return Object.assign(new Error(`Path is a directory: rm returned EISDIR (is a directory) ${path}`), {
+        name: 'SystemError',
+        code: 'ERR_FS_EISDIR',
+        errno: 21,
+        syscall: 'rm',
+        path: path.toString(),
+    });
+}
+
 /**
  * Node's `validateFunction(cb, 'cb')`, which every callback-form `fs` entry point
  * runs before it does any work.

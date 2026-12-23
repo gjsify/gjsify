@@ -3,6 +3,7 @@
 import { buildHeaders } from './auth.js';
 import { ensureTrailingSlash } from './npmrc.js';
 import type { NpmrcConfig } from './types.js';
+import { redactUrls, splitUserinfo } from './url.js';
 
 /**
  * Result of `whoami(registry, npmrc)` — the npm registry's `/-/whoami`
@@ -34,14 +35,15 @@ export interface WhoamiResult {
  */
 export async function whoami(registry: string, npmrc: NpmrcConfig | undefined): Promise<WhoamiResult> {
     const base = ensureTrailingSlash(registry);
-    const url = `${base}-/whoami`;
+    const { url, authorization } = splitUserinfo(`${base}-/whoami`);
     const headers = buildHeaders(url, { npmrc });
+    if (authorization) headers['authorization'] ??= authorization;
     headers['accept'] = 'application/json';
     const fetchImpl = globalThis.fetch;
     if (!fetchImpl) throw new Error('@gjsify/npm-registry: globalThis.fetch is missing');
     const res = await fetchImpl(url, { method: 'GET', headers });
     if (!res.ok) {
-        throw new Error(`whoami GET ${url} -> ${res.status} ${res.statusText}`);
+        throw new Error(`whoami GET ${redactUrls(url)} -> ${res.status} ${res.statusText}`);
     }
     const body = (await res.json()) as unknown;
     if (body && typeof body === 'object' && 'username' in (body as Record<string, unknown>)) {

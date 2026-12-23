@@ -418,7 +418,7 @@ native bridges, measured 2026-09-08:
 | `linux-x64-musl` | 0 / 10 — every one a 404 |
 
 So `resolvePrebuildDirName()` falls back to the default build on every musl host, and
-`muslPrebuildFallbacks()` (`packages/infra/cli/src/utils/detect-native-packages.ts`) exists to say
+`muslPrebuildFallbacks()` (`packages/infra/install/src/detect-native-packages.ts`) exists to say
 so at install time rather than let it stay silent. That report is a diagnosis, not a fix.
 
 **What it costs, measured.** OnePlus 6, postmarketOS v26.06, musl 1.2.6, aarch64, gjs 1.88.1,

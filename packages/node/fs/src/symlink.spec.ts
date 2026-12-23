@@ -3,7 +3,9 @@
 // Original: MIT license, Node.js contributors
 import { describe, it, expect } from '@gjsify/unit';
 import {
+    existsSync,
     symlink as symlinkCb,
+    symlinkSync,
     mkdirSync,
     mkdtempSync,
     rmdirSync,
@@ -258,6 +260,29 @@ export default async () => {
                 await rmdir(join(realDir, 'leaf'));
                 await rmdir(realDir);
                 await rmdir(dir);
+            },
+            NO_SYMLINK_REASON,
+            { when: !CAN_SYMLINK },
+        );
+    });
+
+    await describe('fs.existsSync through a symlink', async () => {
+        await it.failing(
+            'answers for the target, so a dangling link does not exist',
+            async () => {
+                const dir = mkdtempSync(join(tmpdir(), 'fs-sym-exists-'));
+                const target = join(dir, 'target.txt');
+                const link = join(dir, 'link.txt');
+                writeFileSync(target, '');
+                symlinkSync(target, link);
+                expect(existsSync(link)).toBe(true);
+
+                unlinkSync(target);
+                expect(existsSync(link)).toBe(false);
+                expect(lstatSync(link).isSymbolicLink()).toBe(true);
+
+                unlinkSync(link);
+                rmdirSync(dir);
             },
             NO_SYMLINK_REASON,
             { when: !CAN_SYMLINK },

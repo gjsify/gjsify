@@ -6,6 +6,7 @@ import { PackageNotFoundError } from './errors.js';
 import { ensureTrailingSlash, registryFor } from './npmrc.js';
 import { fetchWithRetry } from './retry.js';
 import type { FetchOptions, Packument } from './types.js';
+import { redactUrls } from './url.js';
 
 /** Strict-validate a packument shape. Throws on schema mismatch. */
 export function assertPackument(name: string, body: unknown): asserts body is Packument {
@@ -146,7 +147,7 @@ export async function fetchPackumentConditional(
                     // Both are non-transient, so raising them from inside `read`
                     // propagates on the spot rather than costing the budget.
                     if (res.status === 404 || res.status === 406) throw new PackageNotFoundError(name, url);
-                    throw new Error(`registry GET ${url} -> ${res.status} ${res.statusText}`);
+                    throw new Error(`registry GET ${redactUrls(url)} -> ${res.status} ${res.statusText}`);
                 }
                 return {
                     status: 'fresh',

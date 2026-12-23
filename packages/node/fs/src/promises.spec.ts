@@ -816,12 +816,20 @@ export default async () => {
                 await promises.rm(dir, { recursive: false });
             } catch (e: unknown) {
                 threw = true;
-                // Node.js throws ERR_FS_EISDIR, GJS throws ENOTEMPTY — both are correct
-                const code = (e as NodeJS.ErrnoException).code;
-                expect(code === 'ENOTEMPTY' || code === 'ERR_FS_EISDIR').toBe(true);
+                expect((e as NodeJS.ErrnoException).code).toBe('ERR_FS_EISDIR');
             }
             expect(threw).toBe(true);
             await promises.rm(dir, { recursive: true });
+        });
+
+        await it('refuses an EMPTY dir without recursive too, even with force', async () => {
+            const dir = await mkdtemp(join(tmpdir(), 'fs-prm-empty-'));
+            const code = await promises.rm(dir, { force: true }).then(
+                () => undefined,
+                (e: NodeJS.ErrnoException) => e.code,
+            );
+            expect(code).toBe('ERR_FS_EISDIR');
+            await rmdir(dir);
         });
 
         await it('should not throw with force: true for non-existent path', async () => {

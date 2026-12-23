@@ -14,7 +14,7 @@ import { FileHandle } from './file-handle.js';
 import { Dirent } from './dirent.js';
 import type { Stats, BigIntStats } from './stats.js';
 import { STAT_ATTRIBUTES, statsFrom } from './stats.js';
-import { createNodeError, isNotFoundError } from './errors.js';
+import { createNodeError, isNotFoundError, rmDirectoryError } from './errors.js';
 import { normalizePath, randomName } from './utils.js';
 import { isStdFd, readStdFdAll, writeStdFdSync } from './std-fd.js';
 import { normalizeMode } from './posix-flags.js';
@@ -418,6 +418,20 @@ export function renameSync(oldPath: PathLike, newPath: PathLike): void {
     try {
         src.move(dest, Gio.FileCopyFlags.OVERWRITE, null, null);
     } catch (err: unknown) {
+        // Gio falls back to a copy across filesystems, and WOULD_RECURSE is its refusal to
+        // do that for a directory. rename(2) has one answer for both.
+        if ((err as { code?: unknown }).code === Gio.IOErrorEnum.WOULD_RECURSE) {
+            throw Object.assign(
+                new Error(`EXDEV: cross-device link not permitted, rename '${oldStr}' -> '${newStr}'`),
+                {
+                    code: 'EXDEV',
+                    errno: -18,
+                    syscall: 'rename',
+                    path: oldStr,
+                    dest: newStr,
+                },
+            );
+        }
         throw createNodeError(err, 'rename', oldStr, newStr);
     }
 }
@@ -742,7 +756,7 @@ export function mkdtempSync(prefix: string, options?: EncodingOption | BufferEnc
  * The mode is not negotiable — this is the one API whose whole purpose is a PRIVATE
  * scratch space, and 0o777 hands it to everyone. Nor is the atomicity: a
  * `while (existsSync(path))` test-then-create is racy against any other process, and
- * `existsSync` is `Gio.File.query_exists()`, true even for a dangling symlink.
+ * `existsSync` follows links, so a dangling symlink on the name reads as free.
  * `mkdir(2)` answers both in one syscall, failing EEXIST on a taken name, so the loop
  * retries rather than guesses.
  *
@@ -796,15 +810,11 @@ export function rmSync(path: PathLike, options?: RmOptions): void {
     }
 
     if (topType === Gio.FileType.DIRECTORY) {
+        if (!recursive) throw rmDirectoryError(path);
         // No `withFileTypes`: the recursive call re-stats each child anyway, and the
         // plain name list lets the enumerator close before the first descent — see
         // `readdirSync` for the EMFILE-on-deep-trees rationale.
         const childNames = readdirSync(path) as string[];
-
-        if (!recursive && childNames.length) {
-            const err = Object.assign(new Error(), { code: 5 }); // Gio.IOErrorEnum.NOT_EMPTY
-            throw createNodeError(err, 'rm', path);
-        }
 
         for (const childName of childNames) {
             rmSync(join(pathStr, childName), options);

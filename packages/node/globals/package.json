@@ -69,6 +69,7 @@
     "dependencies": {
         "@girs/glib-2.0": "5.4.0",
         "@gjsify/buffer": "workspace:^",
+        "@gjsify/dom-exception": "workspace:^",
         "@gjsify/process": "workspace:^",
         "@gjsify/url": "workspace:^",
         "@gjsify/utils": "workspace:^"

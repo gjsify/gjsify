@@ -258,7 +258,7 @@ jobs:
       # always pointed at npm's shim trio, so the `.cmd`/`.ps1` pair that
       # `buildLauncherShims` writes has never been exercised by
       # `%COMSPEC%`/PATHEXT here.
-      # A red here is a CLI bug in `utils/bin-shim.ts`, not a reason to restore
+      # A red here is a CLI bug in `@gjsify/install`'s `bin-shim.ts`, not a reason to restore
       # the `env:` block — restoring it would only re-hide the same gap.
       - name: Bootstrap the toolchain
         run: node "%RUNNER_TEMP%\bootstrap-cli\node_modules\@gjsify\cli\lib\index.js" run build:infra
@@ -329,6 +329,10 @@ jobs:
       # `gjsify.os.win32: "supported"`. Its own suite is what holds that claim.
       - name: '@gjsify/cli'
         run: node packages\infra\cli\lib\index.js workspace @gjsify/cli run build:test:node && node packages\infra\cli\lib\index.js workspace @gjsify/cli run test:node
+
+      # The installer half of that claim: launchers, platform filter, prebuild resolution.
+      - name: '@gjsify/install'
+        run: node packages\infra\cli\lib\index.js workspace @gjsify/install run build:test:node && node packages\infra\cli\lib\index.js workspace @gjsify/install run test:node
 
       # Blueprint reaches a `--library` build here for the first time, and win32
       # is the leg with the most to say. ADR 0053 clause 5 moved the `.blp`

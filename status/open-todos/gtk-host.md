@@ -11,7 +11,7 @@ The darwin bare-leaf `dlopen` gap is one rule with THREE consumers now:
 dirs on the gjs CHILD's copy of that variable (Homebrew's `gjs` has an rpath into
 GLIB's keg alone, so a plain `gjs -c "imports.gi.Gtk; Gtk.init()"` reproduced the
 failure with no gjsify in the process — the trace is in
-`packages/infra/cli/src/utils/system-gi.ts`), and — since ADR 0022's follow-up —
+`packages/infra/install/src/system-gi.ts`), and — since ADR 0022's follow-up —
 `prebuilds.yml`'s macOS **load-test step**, which had CLAIMED in a comment to
 mirror `buildNativeEnv()` while carrying only the `DYLD_LIBRARY_PATH` half. The
 omission was invisible for as long as no bridge in that step needed a host GNOME
@@ -26,7 +26,7 @@ it as well.
 The CLI cannot IMPORT node-gi's copy: ADR 0005 Decision 2 forbids a Tier-1 package
 taking a `dependencies`/`optionalDependencies` edge on `@gjsify/node-gi`, and the
 audit (`scripts/manifest-conformance/rules/tier.mjs`) names it explicitly. So the
-module is a **pinned mirror**: `packages/infra/cli/src/utils/system-gi.spec.ts`
+module is a **pinned mirror**: `packages/infra/install/src/system-gi.spec.ts`
 imports node-gi's `system-gi.js` by relative path (legal in a spec — it is bundled
 only into `dist/test.node.mjs`, never into the published `lib/`, so no dependency
 edge exists) and asserts identical arrays over a table of injected host shapes.

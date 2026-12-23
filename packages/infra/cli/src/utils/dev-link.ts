@@ -53,8 +53,8 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { discoverWorkspaces, filterWorkspaces, type Workspace } from '@gjsify/workspace';
 
 import { linkDirSync } from './dir-link.js';
-import { readPackageJson } from './pkg-json.js';
-import { scanPrefix } from './prune-prefix.js';
+import { readPackageJson } from '@gjsify/install/pkg-json';
+import { scanPrefix } from '@gjsify/install/prune-prefix';
 import { findWorkspaceRoot } from './workspace-root.js';
 
 /** The consumer-local override file. Git-ignored; never committed. */
@@ -188,6 +188,37 @@ export function devLinkRoot(startDir: string): string {
     const wsRoot = findWorkspaceRoot(startDir);
     if (wsRoot && existsSync(devLinkPath(wsRoot))) return wsRoot;
     return startDir;
+}
+
+/**
+ * The extra sentence for the ONE cause this refusal has that a developer can undo
+ * with a command: a `gjsify link` development link.
+ *
+ * Measured: relinking with a narrower `--packages` left `node_modules/is-number`
+ * pointing into the checkout while the new override no longer named it, and every
+ * later `gjsify install` died on the refusal of `assertNodeModulesDest`
+ * (`@gjsify/install`) — which spoke only of "a workspace source tree" and named
+ * no command at all. `gjsify unlink` did not
+ * rescue it either (it removed the override first, destroying the escape route),
+ * so the only way out was a hand-written `rm`. Both halves are fixed at the
+ * source; this message is what tells someone already wedged by an older CLI.
+ *
+ * The override file may be GONE by the time this fires, so its absence is not
+ * evidence: the remedy is named whenever a `node_modules` entry points outside,
+ * and it names the file only when it is actually there.
+ */
+export function devLinkRemedy(prefix: string, dest: string): string {
+    // Same walk the guard and the installer do, so the path this message tells
+    // someone to run `gjsify unlink` in is the one that holds the override.
+    const root = devLinkRoot(prefix);
+    const override = devLinkPath(root);
+    const active = existsSync(override);
+    return (
+        `\n  If a \`gjsify link\` development link put it there${active ? ` — ${override} is present` : ''}: ` +
+        `run \`gjsify unlink\` in ${root} to remove the links and restore the registry copies, ` +
+        `or \`gjsify link <checkout> --packages …\` to re-select. ` +
+        `If no override is left, delete ${dest} by hand and re-run.`
+    );
 }
 
 /**

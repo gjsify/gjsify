@@ -41,7 +41,7 @@ import {
     renderMetainfoCli,
     validateAppMetadata,
 } from '../utils/app-metadata.js';
-import { readPackageJson } from '../utils/pkg-json.js';
+import { readPackageJson } from '@gjsify/install/pkg-json';
 import { parseSpec } from '../utils/parse-spec.js';
 import { cliVersion } from '../utils/publish-headers.js';
 import { describeExit, spawnToCompletion } from '../utils/spawn.js';

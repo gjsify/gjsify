@@ -12,7 +12,7 @@
 // Out of scope: the dlx cache (`dlx-cache.ts`) has a different layout (`gjsify/dlx`, sha256 +
 // symlink-swap) and its own TTL concerns — a precedent for the XDG helper, not a reuse target.
 
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -68,4 +68,15 @@ export function readCacheFile(path: string): Buffer | null {
     } catch {
         return null;
     }
+}
+
+/**
+ * `fs.rmSync(..., { force: true })` with the Windows retry npm/rimraf apply: there a
+ * delete fails `EBUSY`/`EPERM` while any process holds a handle (antivirus scan, an
+ * editor, a still-terminating child) and stays *pending* until the last handle closes,
+ * so an immediately following create can hit `EPERM`/`ENOTEMPTY`. Node implements the
+ * retry loop behind `maxRetries`; a no-op on POSIX, where the first attempt succeeds.
+ */
+export function rmWithRetry(target: string): void {
+    rmSync(target, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }

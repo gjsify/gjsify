@@ -20,6 +20,11 @@ export interface ExtractOptions {
     preventEscape?: boolean;
     /** Treat input as gzipped. Default: auto-detect via gzip magic bytes. */
     gzip?: boolean;
+    /**
+     * Stops the extract. Once this has aborted nothing more is written: the wait for the
+     * decompressor is the only point where a caller can run, and it is checked after that.
+     */
+    signal?: AbortSignal;
 }
 
 export interface ExtractResult {
@@ -37,7 +42,9 @@ export async function extractTarball(
 ): Promise<ExtractResult> {
     const buf = input instanceof Uint8Array ? input : new Uint8Array(input);
     const isGz = opts.gzip ?? (buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b);
+    opts.signal?.throwIfAborted();
     const tarBytes = isGz ? await gunzip(buf) : buf;
+    opts.signal?.throwIfAborted();
     const entries = parseTar(tarBytes);
 
     fs.mkdirSync(destDir, { recursive: true });
@@ -45,6 +52,11 @@ export async function extractTarball(
     const strip = opts.strip ?? 1;
     const preventEscape = opts.preventEscape ?? true;
     const result: ExtractResult = { files: [], directories: [], symlinks: [], skipped: 0 };
+
+    // Created after everything else, so no entry can be written THROUGH a link of the same
+    // archive to wherever it points. Comparing names instead would miss `Link/x` on a
+    // case-insensitive filesystem.
+    const links: { linkname: string; resolved: string }[] = [];
 
     for (const entry of entries) {
         const stripped = stripComponents(entry.name, strip);
@@ -83,20 +95,26 @@ export async function extractTarball(
         }
         if (entry.type === 'symlink') {
             fs.mkdirSync(path.dirname(resolved), { recursive: true });
-            try {
-                fs.symlinkSync(entry.linkname, resolved);
-                result.symlinks.push(resolved);
-            } catch {
-                // Symlinks may fail on platforms without permission (Windows).
-                // Fall back to writing the link target as a plain file so the
-                // package layout is still complete.
-                fs.writeFileSync(resolved, entry.linkname);
-                result.files.push(resolved);
-            }
+            links.push({ linkname: entry.linkname, resolved });
             continue;
         }
         // hardlink/unknown/PAX/GNU-* — count as skipped.
         result.skipped++;
+    }
+
+    for (const { linkname, resolved } of links) {
+        // Not over an existing entry: the fallback below would write through an earlier link.
+        fs.rmSync(resolved, { force: true });
+        try {
+            fs.symlinkSync(linkname, resolved);
+            result.symlinks.push(resolved);
+        } catch {
+            // Symlinks may fail on platforms without permission (Windows).
+            // Fall back to writing the link target as a plain file so the
+            // package layout is still complete.
+            fs.writeFileSync(resolved, linkname);
+            result.files.push(resolved);
+        }
     }
 
     return result;

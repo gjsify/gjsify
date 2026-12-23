@@ -129,7 +129,7 @@ runs:
         # reproduced itself until the caches were deleted by hand.
         #
         # `--immutable` now REFUSES an undescribed tree by name rather than
-        # installing over it (packages/infra/cli/src/utils/install-extraneous.ts), so
+        # installing over it (packages/infra/install/src/install-extraneous.ts), so
         # a restored foreign tree is no longer silent — it is a hard, immediate
         # failure. Keeping the fallback would therefore turn every lockfile-changing
         # PR red. An exact key hit is a tree built from THIS lockfile, which is the

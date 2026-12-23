@@ -1,15 +1,28 @@
-// Permissive `package.json` reader for the CLI's workspace- and
+// Permissive `package.json` reader for workspace- and
 // dependency-discovery paths: `null` when the file is missing OR unparseable, so
 // discovery degrades gracefully on a stray or corrupt manifest instead of
 // crashing the whole command.
 //
 // The install-save path deliberately keeps a STRICTER reader in
-// `pkg-json-edit.ts` — `null` only when absent, THROWS on invalid JSON — so
+// the CLI's `pkg-json-edit.ts` — `null` only when absent, THROWS on invalid JSON — so
 // `gjsify install <pkg>` never silently overwrites a corrupt manifest. Do not
 // fold the two together.
 
 import { readFileSync } from 'node:fs';
-import type { PackageJson } from './pkg-json-edit.js';
+
+export interface PackageJson {
+    name?: string;
+    version?: string;
+    type?: string;
+    workspaces?: string[] | { packages?: string[]; nohoist?: string[] };
+    dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
+    peerDependencies?: Record<string, string>;
+    optionalDependencies?: Record<string, string>;
+    scripts?: Record<string, string>;
+    private?: boolean;
+    [key: string]: unknown;
+}
 
 /**
  * Drop a leading UTF-8 BOM (`U+FEFF`).

@@ -10,7 +10,7 @@
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { discoverWorkspaces } from '@gjsify/workspace';
-import { readPackageJson } from './pkg-json.js';
+import { readPackageJson } from '@gjsify/install/pkg-json';
 
 export function findWorkspaceRoot(start: string): string | null {
     let dir = start;

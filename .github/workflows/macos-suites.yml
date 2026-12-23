@@ -435,6 +435,10 @@ jobs:
       - name: '@gjsify/cli'
         run: node packages/infra/cli/lib/index.js workspace @gjsify/cli run test
 
+      # `systemGiLibraryDirs()` and the launcher generator live here since ADR 0160.
+      - name: '@gjsify/install'
+        run: node packages/infra/cli/lib/index.js workspace @gjsify/install run test
+
       # The NODE-FREE toolchain — the path the three darwin engine prebuilds
       # exist for, and which every step above is blind to because each one
       # starts the CLI under Node. These suites start `dist/cli.gjs.mjs` under

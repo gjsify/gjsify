@@ -802,6 +802,19 @@ export default async () => {
         await it('atob should ignore ASCII whitespace', async () => {
             expect(atob('QU\nJD ')).toBe('ABC');
         });
+
+        await it('atob should throw InvalidCharacterError on input that is not base64', async () => {
+            for (const input of ['%%%', 'QQ=', 'QQ===', 'Q', 'Q=Q=', '=', 'QU-_']) {
+                let name = 'no error';
+                try {
+                    atob(input);
+                } catch (e: unknown) {
+                    name = (e as Error).name;
+                }
+                expect(`${input} ${name}`).toBe(`${input} InvalidCharacterError`);
+            }
+            expect(atob('')).toBe('');
+        });
     });
 
     await describe('URL (global)', async () => {

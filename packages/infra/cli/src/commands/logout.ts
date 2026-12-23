@@ -9,7 +9,7 @@
 // nerf-darted authToken from the config).
 
 import type { Command } from '../types/index.js';
-import { DEFAULT_REGISTRY, registryFor, resolveAuthForUrl } from '@gjsify/npm-registry';
+import { DEFAULT_REGISTRY, redactUrls, registryFor, resolveAuthForUrl } from '@gjsify/npm-registry';
 import { loadNpmrc } from '../utils/load-npmrc.js';
 import { removeAuthToken } from '../utils/auth-npmrc.js';
 import { clearCachedOtp } from '../utils/npm-otp-cache.js';
@@ -70,13 +70,13 @@ export const logoutCommand: Command<unknown, LogoutOptions> = {
         const { path, removed } = removeAuthToken(registryClean);
 
         if (args.json) {
-            process.stdout.write(`${JSON.stringify({ registry: registryClean, revoked, removed })}\n`);
+            process.stdout.write(`${JSON.stringify({ registry: redactUrls(registryClean), revoked, removed })}\n`);
         } else if (removed) {
             process.stdout.write(
-                `Logged out of ${registryClean}${revoked ? ' (token revoked)' : ''}\n(removed from ${path})\n`,
+                `Logged out of ${redactUrls(registryClean)}${revoked ? ' (token revoked)' : ''}\n(removed from ${path})\n`,
             );
         } else {
-            process.stdout.write(`No token for ${registryClean} found in ${path} — nothing to remove.\n`);
+            process.stdout.write(`No token for ${redactUrls(registryClean)} found in ${path} — nothing to remove.\n`);
         }
     },
 };

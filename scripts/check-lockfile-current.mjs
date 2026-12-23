@@ -35,7 +35,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const MONOREPO_ROOT = join(__dirname, '..');
-const LOCKFILE_WRITER = join(MONOREPO_ROOT, 'packages', 'infra', 'cli', 'src', 'utils', 'install-backend-native.ts');
+const LOCKFILE_WRITER = join(MONOREPO_ROOT, 'packages', 'infra', 'install', 'src', 'install-backend-native.ts');
 const LOCKFILE = join(MONOREPO_ROOT, 'gjsify-lock.json');
 
 /**

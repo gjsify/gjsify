@@ -1409,7 +1409,7 @@ jobs:
   # is exactly what a running process computes about itself; `buildNativeEnv()`
   # then emits the loader variable the host actually reads (`DYLD_LIBRARY_PATH`
   # on darwin — dyld ignores the ELF one). See
-  # packages/infra/cli/src/utils/detect-native-packages.ts.
+  # packages/infra/install/src/detect-native-packages.ts.
   # ----------------------------------------------------------------
   build-prebuilds-macos:
     name: Build prebuilds (darwin-${{ matrix.arch }})

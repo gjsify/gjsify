@@ -46,7 +46,7 @@ import { constants } from './constants.js';
 import type { Dirent } from './dirent.js';
 import type { Stats, BigIntStats } from './stats.js';
 import { STAT_ATTRIBUTES, statsFrom } from './stats.js';
-import { createNodeError } from './errors.js';
+import { createNodeError, rmDirectoryError } from './errors.js';
 
 import type { OpenFlags, ReadOptions } from './types/index.js';
 import type {
@@ -509,12 +509,8 @@ async function rm(path: PathLike, options?: RmOptions): Promise<void> {
     }
 
     if (topType === Gio.FileType.DIRECTORY) {
+        if (!recursive) throw rmDirectoryError(path);
         const childFiles = await readdir(path, { withFileTypes: true });
-
-        if (!recursive && childFiles.length) {
-            const err = Object.assign(new Error(), { code: 5 }); // Gio.IOErrorEnum.NOT_EMPTY
-            throw createNodeError(err, 'rm', path);
-        }
 
         for (const childFile of childFiles) {
             if (typeof childFile !== 'string') {

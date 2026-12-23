@@ -31,7 +31,7 @@
 
 import type { GiSystemProbe } from '@gjsify/rolldown-plugin-gjsify';
 
-import { PROBED_GI_LIBDIRS, TYPELIB_SUBDIR } from './system-gi.js';
+import { PROBED_GI_LIBDIRS, TYPELIB_SUBDIR } from '@gjsify/install/system-gi';
 
 /**
  * A path that proves the RUNNING host is the platform whose candidates it keys, for

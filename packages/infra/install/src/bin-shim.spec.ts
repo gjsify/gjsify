@@ -477,6 +477,22 @@ export default async () => {
         await it('expands the string shorthand against the unscoped name', async () => {
             expect(normalizeBinMap('@scope/tool', 'bin/run.js').get('tool')).toBe('bin/run.js');
         });
+
+        await it('keeps names in the bin directory and targets in the package', async () => {
+            const map = normalizeBinMap('evil', {
+                '../../.bashrc': '../../../etc/passwd',
+                '..\\..\\up': 'a/../../b.js',
+                '@s/scoped': './cli.js',
+                '..': 'x.js',
+                '': 'x.js',
+                nowhere: '..',
+            });
+            expect([...map]).toStrictEqual([
+                ['.bashrc', 'etc/passwd'],
+                ['up', 'b.js'],
+                ['scoped', 'cli.js'],
+            ]);
+        });
     });
 
     // gjs reads `--profile` / `-I` / `--coverage-*` even after the `-m` script: `gjsify build

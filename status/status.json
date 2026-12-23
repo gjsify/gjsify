@@ -313,6 +313,10 @@
       "status": "stub",
       "note": "Session.post(), open/close; empty. V8-specific, hard to port."
     },
+    "@gjsify/install": {
+      "status": "full",
+      "note": "npm packages into a prefix without npm: `install()` / `installedVersion()` / `uninstall()`, whole-prefix resolve over `gjsify-lock.json`, SRI-verified tarball + packument caches, os/cpu/libc filter, bin launchers. `@gjsify/cli`'s `gjsify install` composes the subpath exports. No lifecycle scripts, no git/file specs."
+    },
     "@gjsify/ipc-channel": {
       "status": "partial",
       "note": "The message channel between two GJS processes (ADR 0133), extracted from `@gjsify/worker_threads`: `LineChannel` (one JSON text per line over a Gio stream pair), the tagged structured-clone wire codec, SharedBuffer placeholder extraction for the SCM_RIGHTS side-channel, and `SubprocessPortTransport` for cross-process MessagePort routing. Knows nothing about workers or `fork`.",

@@ -45,7 +45,7 @@ import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { base64Encode } from '../utils/base64.js';
-import { DEFAULT_REGISTRY, registryFor } from '@gjsify/npm-registry';
+import { DEFAULT_REGISTRY, redactUrls, registryFor, splitUserinfo } from '@gjsify/npm-registry';
 import { buildPublishHeaders, escapePackageName } from '../utils/publish-headers.js';
 import { emptyPrebuildFinding, packWorkspace, type PackWorkspaceOptions } from './pack.js';
 import { getNpmTrustedToken, hasGithubOidcEnv, OidcExchangeError, OidcUnavailableError } from '../utils/npm-oidc.js';
@@ -666,7 +666,8 @@ export async function publishWorkspace(input: PublishWorkspaceInput): Promise<Pu
     // UNSCOPED basename (`cli-0.4.5.tgz`, not `gjsify-cli-0.4.5.tgz`).
     const unscopedName = packed.name.includes('/') ? packed.name.slice(packed.name.indexOf('/') + 1) : packed.name;
     const wireFilename = `${unscopedName}-${packed.version}.tgz`;
-    const tarballUrl = `${registryClean}/${packed.name}/-/${wireFilename}`;
+    // This URL is published in the manifest, so it never carries the registry's credentials.
+    const tarballUrl = `${splitUserinfo(registryClean).url}/${packed.name}/-/${wireFilename}`;
 
     // 4. Build payload.
     const payload = buildPublishPayload({
@@ -719,7 +720,7 @@ export async function publishWorkspace(input: PublishWorkspaceInput): Promise<Pu
                 // npm and pnpm skip an unresolvable optional edge in silence;
                 // Yarn refuses the whole install. Loud, not fatal.
                 console.error(
-                    `gjsify publish: ${where} names a package ${registry} does not have — npm installs around it, Yarn (\`YN0035\`) does not`,
+                    `gjsify publish: ${where} names a package ${redactUrls(registry)} does not have — npm installs around it, Yarn (\`YN0035\`) does not`,
                 );
                 continue;
             }
@@ -816,7 +817,7 @@ export async function publishWorkspace(input: PublishWorkspaceInput): Promise<Pu
     }
 
     if (verbose) {
-        console.error(`gjsify publish: PUT ${url} (${packed.name}@${packed.version})`);
+        console.error(`gjsify publish: PUT ${redactUrls(url)} (${packed.name}@${packed.version})`);
         console.error(`  auth-mode:     ${authMode}`);
         console.error(`  authorization: ${headers['authorization'] ? '(set)' : '(none)'}`);
         console.error(`  payload size:  ${JSON.stringify(payload).length} bytes`);
@@ -1115,9 +1116,9 @@ function describeVerification(
     const seconds = (readback.elapsedMs / 1000).toFixed(1);
     return {
         verified: true,
-        clause: `(verified on ${registry} — ${readback.attempts} probe(s), ${seconds}s)`,
+        clause: `(verified on ${redactUrls(registry)} — ${readback.attempts} probe(s), ${seconds}s)`,
         json: {
-            registry,
+            registry: redactUrls(registry),
             verdict: readback.verdict,
             probes: readback.attempts,
             elapsedMs: readback.elapsedMs,
@@ -1140,7 +1141,7 @@ function warnUnverified(name: string, version: string, registry: string): void {
     if (!process.env.GITHUB_ACTIONS) return;
     process.stderr.write(
         `::warning title=Publish unverified::${name}@${version} was published with the read-back disabled ` +
-            `(--verify-timeout 0) — nothing confirmed that ${registry} serves it\n`,
+            `(--verify-timeout 0) — nothing confirmed that ${redactUrls(registry)} serves it\n`,
     );
 }
 
@@ -1156,7 +1157,7 @@ function reportPublishOutcome(outcome: PublishOutcome, asJson: boolean, deferUnc
                 size: outcome.size,
                 integrity: outcome.integrity,
                 tag: outcome.tag,
-                registry: outcome.registry,
+                registry: redactUrls(outcome.registry),
                 verified: verification.verified,
                 verification: verification.json,
             };
@@ -1175,7 +1176,7 @@ function reportPublishOutcome(outcome: PublishOutcome, asJson: boolean, deferUnc
                             action: 'held-unpublished-dependency',
                             name: outcome.name,
                             version: outcome.version,
-                            registry: outcome.registry,
+                            registry: redactUrls(outcome.registry),
                             reasons: outcome.reasons,
                             deferred: deferUnconfirmed,
                         },
@@ -1205,7 +1206,7 @@ function reportPublishOutcome(outcome: PublishOutcome, asJson: boolean, deferUnc
                             action: 'publish-unconfirmed',
                             name: outcome.name,
                             version: outcome.version,
-                            registry: outcome.registry,
+                            registry: redactUrls(outcome.registry),
                             claim: outcome.claim,
                             putStatus: outcome.putStatus,
                             probes: outcome.readback.attempts,
@@ -1238,7 +1239,7 @@ function reportPublishOutcome(outcome: PublishOutcome, asJson: boolean, deferUnc
                         outcome.claim === 'already-published' ? 'was reported already published' : 'was accepted';
                     process.stderr.write(
                         `::warning title=Publish unconfirmed::${outcome.name}@${outcome.version} ${claimed} ` +
-                            `(HTTP ${outcome.putStatus}) but did not resolve on ${outcome.registry} within ` +
+                            `(HTTP ${outcome.putStatus}) but did not resolve on ${redactUrls(outcome.registry)} within ` +
                             `${(outcome.readback.elapsedMs / 1000).toFixed(1)}s [${outcome.readback.verdict}; ${describeClass(outcome.classification.cls)}] — ` +
                             'the release-closure job must confirm it\n',
                     );
@@ -1255,7 +1256,7 @@ function reportPublishOutcome(outcome: PublishOutcome, asJson: boolean, deferUnc
                 name: outcome.name,
                 version: outcome.version,
                 status: outcome.status,
-                registry: outcome.registry,
+                registry: redactUrls(outcome.registry),
                 verified: verification.verified,
                 verification: verification.json,
             };
@@ -1299,7 +1300,7 @@ function reportPublishOutcome(outcome: PublishOutcome, asJson: boolean, deferUnc
                             action: 'blocked-missing-dependency',
                             name: outcome.name,
                             version: outcome.version,
-                            registry: outcome.registry,
+                            registry: redactUrls(outcome.registry),
                             tolerated: outcome.tolerated,
                             missing: outcome.missing,
                         },
@@ -1309,7 +1310,7 @@ function reportPublishOutcome(outcome: PublishOutcome, asJson: boolean, deferUnc
                 );
             } else {
                 process.stdout.write(
-                    `~ ${outcome.name}@${outcome.version} (NOT published — ${outcome.missing.length} required pin(s) name a package ${outcome.registry} does not have: ${edges})\n`,
+                    `~ ${outcome.name}@${outcome.version} (NOT published — ${outcome.missing.length} required pin(s) name a package ${redactUrls(outcome.registry)} does not have: ${edges})\n`,
                 );
             }
             console.error(

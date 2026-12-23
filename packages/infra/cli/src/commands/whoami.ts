@@ -28,7 +28,7 @@
 // Reference: `npm whoami` (refs/npm-cli/lib/commands/whoami.js).
 
 import type { Command } from '../types/index.js';
-import { DEFAULT_REGISTRY, whoami } from '@gjsify/npm-registry';
+import { DEFAULT_REGISTRY, redactUrls, whoami } from '@gjsify/npm-registry';
 import { hasAnyCredential, loadNpmrc } from '../utils/load-npmrc.js';
 
 interface WhoamiOptions {
@@ -68,13 +68,15 @@ export const whoamiCommand: Command<unknown, WhoamiOptions> = {
         // (`npm login`) instead of a registry-side 401.
         if (!hasAnyCredential(npmrc)) {
             if (asJson) {
-                process.stdout.write(`${JSON.stringify({ error: 'no-token-configured', registry: registryClean })}\n`);
+                process.stdout.write(
+                    `${JSON.stringify({ error: 'no-token-configured', registry: redactUrls(registryClean) })}\n`,
+                );
             } else {
                 process.stderr.write(
                     [
                         'gjsify whoami: no npm token configured.',
                         '',
-                        `No \`_authToken\` found in ~/.npmrc / $NPM_CONFIG_USERCONFIG / .npmrc for ${registryClean}.`,
+                        `No \`_authToken\` found in ~/.npmrc / $NPM_CONFIG_USERCONFIG / .npmrc for ${redactUrls(registryClean)}.`,
                         '',
                         'Add one via: npm login',
                         'Then verify:  gjsify whoami',
@@ -93,10 +95,10 @@ export const whoamiCommand: Command<unknown, WhoamiOptions> = {
             // Branch 4 — network / non-2xx / parse failure.
             const message = err instanceof Error ? err.message : String(err);
             if (asJson) {
-                process.stdout.write(`${JSON.stringify({ error: message, registry: registryClean })}\n`);
+                process.stdout.write(`${JSON.stringify({ error: message, registry: redactUrls(registryClean) })}\n`);
             } else {
                 process.stderr.write(`gjsify whoami: ${message}\n`);
-                process.stderr.write(`Registry: ${registryClean}\n`);
+                process.stderr.write(`Registry: ${redactUrls(registryClean)}\n`);
             }
             // `return process.exit` also keeps the type narrower happy: the
             // never-typed call marks this branch as terminated.
@@ -106,17 +108,19 @@ export const whoamiCommand: Command<unknown, WhoamiOptions> = {
         if (result.username && result.username.length > 0) {
             // Branch 1 — live token.
             if (asJson) {
-                process.stdout.write(`${JSON.stringify({ username: result.username, registry: registryClean })}\n`);
+                process.stdout.write(
+                    `${JSON.stringify({ username: result.username, registry: redactUrls(registryClean) })}\n`,
+                );
             } else {
                 process.stdout.write(`Logged in as: ${result.username}\n`);
-                process.stdout.write(`Registry:     ${registryClean}\n`);
+                process.stdout.write(`Registry:     ${redactUrls(registryClean)}\n`);
             }
             return;
         }
 
         // Branch 2 — dead/revoked token (registry returned `{}`).
         if (asJson) {
-            process.stdout.write(`${JSON.stringify({ error: 'dead-token', registry: registryClean })}\n`);
+            process.stdout.write(`${JSON.stringify({ error: 'dead-token', registry: redactUrls(registryClean) })}\n`);
         } else {
             process.stderr.write(
                 [

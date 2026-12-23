@@ -11,6 +11,7 @@ import {
     writeFileSync,
     readFileSync,
     renameSync,
+    statSync,
     copyFileSync,
     accessSync,
     appendFileSync,
@@ -78,6 +79,25 @@ export default async () => {
 
             rmSync(newPath);
             rmdirSync(dir);
+        });
+
+        await it('answers EXDEV for a directory on another filesystem', async () => {
+            // /dev/shm is a tmpfs of its own on Linux; where it is not, there is no second one to use.
+            const dir = mkdtempSync('fs-test-');
+            const other = '/dev/shm';
+            try {
+                if (!existsSync(other) || statSync(other).dev === statSync(dir).dev) return;
+                let code: string | undefined;
+                try {
+                    renameSync(dir, join(other, dir));
+                } catch (e: unknown) {
+                    code = (e as NodeJS.ErrnoException).code;
+                }
+                expect(code).toBe('EXDEV');
+                expect(existsSync(dir)).toBe(true);
+            } finally {
+                rmdirSync(dir);
+            }
         });
     });
 

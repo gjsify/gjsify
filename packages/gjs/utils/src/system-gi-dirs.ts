@@ -8,7 +8,7 @@
 // purpose), while `@gjsify/cli` keeps a pinned TypeScript port beside its own impure
 // half. This copy has NO production caller yet — the lift is `status/open-todos.md`
 // § "`systemGiLibraryDirs()` lives in three places". Until it lands, the agreement
-// suite (`packages/infra/cli/src/utils/system-gi.spec.ts`) is what holds the three to
+// suite (`packages/infra/install/src/system-gi.spec.ts`) is what holds the three to
 // each other: while it reached only the other two, this file's hand-rolled `dirname`
 // had drifted from their `posix.dirname` on any typelib dir with a trailing slash, and
 // reversing the order it offers its two candidate libdirs left every suite green.
@@ -124,12 +124,12 @@ export interface SystemGiLibraryDirsHost {
  * `DYLD_FALLBACK_LIBRARY_PATH` REPLACES it rather than extending it, so any
  * caller that composes a value for that variable must carry this tail or a
  * child launched through it searches LESS than one launched with the
- * variable unset — the regression `packages/infra/cli/src/utils/system-gi.ts`
+ * variable unset — the regression `packages/infra/install/src/system-gi.ts`
  * (`composeDyldFallback`) and `packages/node-gi/node-gi/system-gi.js` both
  * exist to avoid. The tail is necessary, not sufficient: a bare leaf such as
  * `GjsPrivate`'s `libgjs.0.dylib` still resolves unset and not set (measured on
  * macOS 27 / arm64), so a value that starts `gjs` also needs gjs's own `lib/` —
- * see `dyldFallbackPreamble` in `packages/infra/cli/src/utils/bin-shim.ts`.
+ * see `dyldFallbackPreamble` in `packages/infra/install/src/bin-shim.ts`.
  * A THIRD caller that only needs the tail, not the rest of
  * that composition (a launcher replacing the environment outright has no
  * "current value of the variable" to fold in), imports this rather than

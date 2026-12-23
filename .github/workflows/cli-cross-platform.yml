@@ -583,7 +583,7 @@ jobs:
           # `binshim` gates like every other step. It covers npm's win32
           # cmd-shim trio (`<name>` / `.cmd` / `.ps1`), which replaces a file
           # symlink needing elevation and a `#!` script Windows cannot execute.
-          # `utils/bin-shim.spec.ts` additionally unit-tests the win32 branch
+          # `@gjsify/install`'s `bin-shim.spec.ts` additionally unit-tests the win32 branch
           # from Linux by injecting the platform.
           FAILED=0
           if [ "${{ steps.version.outcome }}" != "success" ]; then FAILED=1; fi

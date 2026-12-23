@@ -51,7 +51,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { hostLibc } from './platform-check.js';
+import { hostLibc } from '@gjsify/install/platform-check';
 import { findWorkspaceRoot } from './workspace-root.js';
 import { resolveNpmPackage } from './resolve-npm-package.js';
 import { activateNativePrebuilds } from './gi-search-path.js';
