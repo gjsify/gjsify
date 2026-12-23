@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { readLockfileVersion } from '../../scripts/check-lockfile-current.mjs';
+import { readLocalContract } from '../../scripts/lockfile-contract.mjs';
 import { MONOREPO_ROOT, HOST_TARGET, registryOnlyDependencies } from './workspaces.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -48,17 +48,16 @@ export function nodeLessPath(scratchDir) {
  * Four suites hardcoded `3`, each with its own rationale string ("v3 (path-keyed +
  * platform fields)"). The bump to 4 turned all four red at once and made those
  * rationales wrong — the version is a precondition they assert in passing, not their
- * point. A parse failure THROWS: a helper that guessed would turn every one of those
+ * point. An unreadable contract THROWS: a helper that guessed would turn every one of those
  * preconditions into a test that cannot fail.
  *
- * The reader is imported from `scripts/check-lockfile-current.mjs` (which needs the same
- * number for the TRACKED lockfile) rather than re-implemented.
+ * The reader is `scripts/lockfile-contract.mjs`, the one the lockfile checks use.
  *
  * Deliberately NOT for fixtures: a suite that writes an OLD lockfile on purpose
  * (backwards-compat, torn-write recovery) keeps its literal, because that number is the
  * input being tested.
  */
-export const LOCKFILE_VERSION = readLockfileVersion();
+export const { writes: LOCKFILE_VERSION } = await readLocalContract();
 
 /**
  * The directory holding a bridge's committed prebuild for one target — since ADR 0017 a

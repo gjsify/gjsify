@@ -31,30 +31,13 @@
 
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+
+import { readLocalContract } from './lockfile-contract.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const MONOREPO_ROOT = join(__dirname, '..');
-const LOCKFILE_WRITER = join(MONOREPO_ROOT, 'packages', 'infra', 'install', 'src', 'install-backend-native.ts');
 const LOCKFILE = join(MONOREPO_ROOT, 'gjsify-lock.json');
-
-/**
- * The `lockfileVersion` a fresh resolve writes, READ FROM THE WRITER — never
- * restated, so a format bump needs no sweep of call sites. A parse failure
- * THROWS rather than guessing: a checker falling back to a literal would pass
- * forever after the declaration moved. Exported for `tests/e2e/helpers.mjs`.
- */
-export function readLockfileVersion() {
-    const src = readFileSync(LOCKFILE_WRITER, 'utf-8');
-    const match = src.match(/^const LOCKFILE_VERSION = (\d+);$/m);
-    if (!match) {
-        throw new Error(
-            `could not read LOCKFILE_VERSION from ${LOCKFILE_WRITER}. ` +
-                `The declaration moved or changed shape — update this reader; do NOT hardcode the version.`,
-        );
-    }
-    return Number(match[1]);
-}
 
 /**
  * A package name ending in a platform triple, e.g. `@gjsify/webgl-linux-x64`,
@@ -64,8 +47,8 @@ export function readLockfileVersion() {
 const PLATFORM_NAME =
     /-(?<os>linux|darwin|win32|android|freebsd|openbsd|sunos)-(?<cpu>x64|arm64|arm|ia32|ppc64|s390x)(?<libc>-musl|-glibc)?$/;
 
-function main() {
-    const expected = readLockfileVersion();
+async function main() {
+    const { writes: expected } = await readLocalContract();
 
     let lock;
     try {
@@ -129,14 +112,4 @@ function main() {
     );
 }
 
-// CLI-only, because `tests/e2e/helpers.mjs` imports `readLockfileVersion()` and
-// must not trigger the check (or its `process.exit`) on import.
-//
-// `pathToFileURL`, not a `file://` template: on Windows the interpolated form
-// yields `file://C:\…` against an `import.meta.url` of `file:///C:/…`, so the
-// guard never matches and this check exits 0 having asserted NOTHING — and
-// audit-runtimes.yml runs it on windows-latest as well as ubuntu.
-//
-// The `argv[1]` guard is not padding: under `node -e`/`--eval`/the REPL there is
-// no script path, and `pathToFileURL(undefined)` THROWS `ERR_INVALID_ARG_TYPE`.
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
+await main();
