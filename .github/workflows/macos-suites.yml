@@ -231,8 +231,12 @@ jobs:
       # gtk4 that one case died in `Typelib file for namespace 'Gdk', version
       # '4.0' not found` on both darwin legs — MEASURED; pango + gdk-pixbuf
       # already come in with librsvg, so Gdk was the only missing typelib.
+      #
+      # `libsoup` is the `@gjsify/install` suite's: its GJS leg loads the
+      # installer as a library, which opens `gi://Soup?version=3.0`. Without it
+      # the leg was red on main and on every PR since #2857.
       - name: Install GJS + SpiderMonkey via Homebrew
-        run: brew install gjs librsvg gobject-introspection json-glib gtk4
+        run: brew install gjs librsvg gobject-introspection json-glib gtk4 libsoup
 
       # THE ENV-FREE REPAIR, AND WHY IT MUST BE ENV-FREE.
       #
@@ -618,9 +622,9 @@ jobs:
       # links BEFORE the first byte downloads. The DYLD re-exec inside that call
       # repairs the dylib's bare-leaf dlopen but cannot help the TYPELIB, which
       # girepository resolves through its own default paths — Homebrew's
-      # `libsoup` puts both where they are found. The leg above needs none of it:
-      # its CLI bundle is rebuilt from source and its node-free install runs
-      # against an empty lockfile (nothing to fetch). MEASURED on this job's
+      # `libsoup` puts both where they are found. The leg above needs none of it
+      # for this: its CLI bundle is rebuilt from source and its node-free install
+      # runs against an empty lockfile (nothing to fetch). MEASURED on this job's
       # second run (36782997923): without it, `gjs -m install.mjs` died at module
       # load — "Requiring Soup, version 3.0: Typelib file for namespace 'Soup',
       # version '3.0' not found".
