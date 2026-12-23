@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.64.74](https://github.com/gjsify/gjsify/compare/v0.64.73...v0.64.74) (2026-12-23)
+
+### Features
+
+* **install:** npm installer as a library ([#2857](https://github.com/gjsify/gjsify/issues/2857)) ([8518bd2](https://github.com/gjsify/gjsify/commit/8518bd26145b14b186aa10612859683a30b555d5))
+
+### Bug Fixes
+
+* **adwaita-extended:** refit the chat entry on width change ([#2859](https://github.com/gjsify/gjsify/issues/2859)) ([416d906](https://github.com/gjsify/gjsify/commit/416d9069f6e2e24b38bae40672add31f47905b9f))
+* **fs:** name a refusal whose cause is gone ([#2860](https://github.com/gjsify/gjsify/issues/2860)) ([942fc2a](https://github.com/gjsify/gjsify/commit/942fc2a034a69ab9615cced352d4b2a0529ce351))
+* **system-accounts:** read GOA accounts without warnings ([#2858](https://github.com/gjsify/gjsify/issues/2858)) ([627c420](https://github.com/gjsify/gjsify/commit/627c42075595328e5397271d9246b65047f28582)), closes [#2848](https://github.com/gjsify/gjsify/issues/2848)
+
 ## [0.64.73](https://github.com/gjsify/gjsify/compare/v0.64.72...v0.64.73) (2026-12-20)
 
 ### Features
