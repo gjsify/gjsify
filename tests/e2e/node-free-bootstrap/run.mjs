@@ -24,8 +24,8 @@
 //     moved twice in four releases (2 → 3 → 4), and a reader that predates the
 //     writer rejects a lockfile that plainly exists.
 //     `scripts/check-lockfile-reader-lead.mjs` guards it in CI against the live
-//     registry; what is tested here is its PARSER, which is where a silently
-//     wrong answer would come from and which needs no network.
+//     registry; what is tested here is that the BUILT installer still carries a
+//     contract the check can read, before a release ships one that does not.
 //
 // SPAWN DISCIPLINE (docs/build-artifacts.md): every `spawnSync` carries a
 // `timeout`, and any hand-built `env` carries `HOME`, built ONCE and shared with
@@ -44,6 +44,15 @@ import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import {
+    CONTRACT_BUILT,
+    CONTRACT_PKG,
+    CONTRACT_SOURCE,
+    loadLockfileContract,
+    readLocalContract,
+} from '../../../scripts/lockfile-contract.mjs';
+import { runCli, startMockRegistry } from '../mock-registry.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = join(__dirname, '..', '..', '..');
@@ -185,20 +194,41 @@ await describe('node-free bootstrap (ADR 0002)', async () => {
         }
     });
 
-    await it('parses the lockfile contract of every shipped CLI shape', async () => {
-        const mod = await import(join(REPO_ROOT, 'scripts', 'check-lockfile-reader-lead.mjs'));
-        const { parseLockfileContract: parse } = mod;
+    await it('builds the installer with a lockfile contract the reader can load', async () => {
+        // `@gjsify/install@0.64.74` shipped minified without one, and the required
+        // check was red on every pull request until the next release.
+        const built = await readLocalContract(CONTRACT_BUILT);
+        assert.deepEqual(built, await readLocalContract(CONTRACT_SOURCE));
+        assert.ok(built.reads.includes(built.writes), 'the installer must read what it writes');
+    });
 
-        // Current shape: the readable set references the numeric constant.
-        assert.deepEqual(
-            parse('const LOCKFILE_VERSION = 4;\nconst READABLE_LOCKFILE_VERSIONS = new Set([2, 3, LOCKFILE_VERSION]);'),
-            { writes: 4, reads: [2, 3, 4] },
-        );
-        // Pre-v0.27 shape: no readable set at all. Its reader was
-        // `if (parsed.lockfileVersion !== LOCKFILE_VERSION) return null`, i.e.
-        // exactly one accepted version — knowable, not unparseable.
-        assert.deepEqual(parse('const LOCKFILE_VERSION = 2;'), { writes: 2, reads: [2] });
-        // Renamed away: the check has gone blind, which must not read as a pass.
-        assert.equal(parse('const SOMETHING_ELSE = 4;'), null);
+    await it('refuses a contract module that is renamed, or no longer a leaf', async () => {
+        await assert.rejects(loadLockfileContract('const a=4,b=new Set([2,3,4]);export{a,b};'), /LOCKFILE_VERSION/);
+        await assert.rejects(loadLockfileContract('export const LOCKFILE_VERSION=4;'), /READABLE_LOCKFILE_VERSIONS/);
+        await assert.rejects(loadLockfileContract("import './install-path.js';export const LOCKFILE_VERSION=4;"));
+    });
+
+    await it('passes a published installer with the contract and fails one without it', async () => {
+        const built = await readFile(join(REPO_ROOT, 'packages', 'infra', 'install', CONTRACT_BUILT), 'utf8');
+        const check = async (files) => {
+            const registry = await startMockRegistry({
+                '@gjsify/cli': { '99.0.0': {} },
+                [CONTRACT_PKG]: { '99.0.0': { files } },
+            });
+            try {
+                const url = registry.url.replace(/\/$/, '');
+                return await runCli(join(REPO_ROOT, 'scripts', 'check-lockfile-reader-lead.mjs'), ['--registry', url]);
+            } finally {
+                await registry.close();
+            }
+        };
+
+        const readable = await check({ [CONTRACT_BUILT]: built });
+        assert.equal(readable.status, 0, readable.stderr);
+        assert.match(readable.stdout, /reader-lead OK.*@99\.0\.0 reads/);
+
+        const hidden = await check({ 'lib/esm/install-backend-native.js': 'const Y=new Set([2,3,4]);export{Y};' });
+        assert.equal(hidden.status, 1, 'a fetched package without the contract is an error, not a registry outage');
+        assert.match(hidden.stderr, /::error::.*ships no readable lockfile contract/);
     });
 });

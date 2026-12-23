@@ -25,7 +25,9 @@ because `adwaita-web` parses a `.blp` in the browser. Biome repos exclude `**/*.
 `install/` is the npm installer as a library (ADR 0160): apps use the root export, the CLI composes
 the subpaths. Command policy (global layout, dev links, npm fallback) stays in `cli/`; its invariants
 are listed in [cli/AGENTS.md](cli/AGENTS.md). It lives in long-running apps, so nothing may rely on
-`process.exit()` cleaning up.
+`process.exit()` cleaning up. Its `lib/esm` is minified: a script that needs a constant from it LOADS an
+export, never greps the file. `src/lockfile-contract.ts` stays a leaf (no imports, no type syntax) because
+`scripts/lockfile-contract.mjs` loads it from the source, the build and the published tarball.
 
 `manifest-conformance/` is the ONE registry of "does this declaration match reality" rules —
 plain committed `lib/*.mjs`, no build. Adding a `gjsify.*` manifest key without a rule fails
