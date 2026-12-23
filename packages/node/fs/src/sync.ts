@@ -18,7 +18,7 @@ import { createNodeError, isNotFoundError, rmDirectoryError } from './errors.js'
 import { normalizePath, randomName } from './utils.js';
 import { isStdFd, readStdFdAll, writeStdFdSync } from './std-fd.js';
 import { normalizeMode } from './posix-flags.js';
-import { classifyMkdirFailure, fsError } from './fd-io.js';
+import { fsError, tryMkdir } from './fd-io.js';
 
 import type { OpenFlags, EncodingOption } from './types/index.js';
 import type {
@@ -293,7 +293,8 @@ export function mkdirSync(path: PathLike, options?: Mode | MakeDirectoryOptions 
  * setuid/setgid dropped — which is Node's asymmetry, reproduced with no code here.
  */
 function mkdirWithMode(pathStr: string, mode: number): void {
-    if (GLib.mkdir(pathStr, mode) !== 0) throw classifyMkdirFailure(pathStr);
+    const failure = tryMkdir(pathStr, mode);
+    if (failure) throw failure;
 }
 
 /**
@@ -302,13 +303,11 @@ function mkdirWithMode(pathStr: string, mode: number): void {
  * directory was first.
  */
 function mkdirSyncRecursive(pathStr: string, mode: number): string | undefined {
-    if (GLib.mkdir(pathStr, mode) === 0) return pathStr;
-
-    const failure = classifyMkdirFailure(pathStr);
-    // Already there: Node applies no mode to directories that existed.
+    const failure = tryMkdir(pathStr, mode);
+    if (!failure) return pathStr;
     if (failure.code === 'EEXIST') {
-        if (GLib.file_test(pathStr, GLib.FileTest.IS_DIR)) return undefined;
-        throw failure;
+        assertIsDirectory(pathStr, failure);
+        return undefined;
     }
     if (failure.code !== 'ENOENT') throw failure;
 
@@ -317,8 +316,23 @@ function mkdirSyncRecursive(pathStr: string, mode: number): string | undefined {
     if (resolvedParent === pathStr) throw failure;
 
     const firstCreated = mkdirSyncRecursive(resolvedParent, mode);
-    mkdirWithMode(pathStr, mode);
-    return firstCreated ?? pathStr;
+    const secondFailure = tryMkdir(pathStr, mode);
+    if (!secondFailure) return firstCreated ?? pathStr;
+    if (secondFailure.code !== 'EEXIST') throw secondFailure;
+    // Another process made it in between, which is what the caller wanted.
+    assertIsDirectory(pathStr, secondFailure);
+    return firstCreated;
+}
+
+/**
+ * For `mkdir -p` a taken name is fine when it is a directory; Node applies no mode to one that
+ * existed. A name that is gone again, or a dangling link, is ENOENT, as Node's own `stat` after the refusal says.
+ */
+function assertIsDirectory(pathStr: string, eexist: NodeJS.ErrnoException): void {
+    // One lookup, so that the name cannot change between two questions.
+    const type = Gio.File.new_for_path(pathStr).query_file_type(Gio.FileQueryInfoFlags.NONE, null);
+    if (type === Gio.FileType.DIRECTORY) return;
+    throw type === Gio.FileType.UNKNOWN ? fsError('ENOENT', 'mkdir', pathStr) : eexist;
 }
 
 /**
@@ -769,8 +783,8 @@ export function mkdtempAt(prefix: string): string {
     const PRIVATE_DIR_MODE = 0o700;
     for (let attempt = 0; attempt < 64; attempt++) {
         const candidate = prefix + randomName();
-        if (GLib.mkdir(candidate, PRIVATE_DIR_MODE) === 0) return candidate;
-        const failure = classifyMkdirFailure(candidate);
+        const failure = tryMkdir(candidate, PRIVATE_DIR_MODE);
+        if (!failure) return candidate;
         if (failure.code !== 'EEXIST') {
             failure.syscall = 'mkdtemp';
             throw failure;

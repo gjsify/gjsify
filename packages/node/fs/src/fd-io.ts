@@ -14,7 +14,7 @@
 //   - `errno`. `GLib.open()` returns `-1` with no `GError`, and GioUnix collapses
 //     `EBADF` into `G_IO_ERROR_FAILED` with a LOCALIZED message. Open failures are
 //     therefore CLASSIFIED (`classifyOpenFailure`) from state observable after the
-//     kernel refused; codes we know deterministically (`EBADF` for wrong-direction
+//     kernel refused, more than once where that explains nothing (`MAX_ATTEMPTS`); codes we know deterministically (`EBADF` for wrong-direction
 //     I/O) come from our own access mode. NEVER parse a message. Not covered:
 //     ENOSPC / EDQUOT / EIO discrimination.
 //   - `pread`/`pwrite`/`lseek`-tell. Positional I/O is seek-then-io against one
@@ -138,11 +138,47 @@ export function fdPath(fd: number): string | null {
     return hasProcFd() ? `/proc/self/fd/${fd}` : null;
 }
 
+/**
+ * How often a call has to be refused with EACCES before that is believed.
+ *
+ * EACCES is what the classifiers answer when nothing on disk explains the refusal, and another
+ * process can remove the reason before they look: a lock file that existed at the open is gone
+ * at the lookup. A lock built on `wx` then gave up under contention. Answering EEXIST instead
+ * would be a guess too, one that makes it spin forever on a full disk. So the kernel is asked
+ * again, and a call that then succeeds is what the caller wanted. The access bits cannot settle
+ * it sooner: GIO reads them in a second syscall, which loses the same race.
+ *
+ * Measured against a process that does nothing but create and remove the name: with the pause
+ * about 45 in 100 attempts are refused without a reason to be seen, and 490 000 calls took 18
+ * attempts at most. Without it the two loops fall into step, and one call took 115.
+ */
+const MAX_ATTEMPTS = 24;
+const MAX_PAUSE_US = 50;
+
+/** Is `failure` final, or worth another attempt? Pauses before the latter. */
+function isFinal(failure: NodeJS.ErrnoException, attempt: number): boolean {
+    if (failure.code !== 'EACCES' || attempt === MAX_ATTEMPTS) return true;
+    GLib.usleep(Math.floor(Math.random() * MAX_PAUSE_US));
+    return false;
+}
+
 /** `open(2)`. */
 export function openFd(path: string, spec: OpenSpec, mode: number): number {
-    const fd = GLib.open(path, spec.posix, mode);
-    if (fd < 0) throw classifyOpenFailure(path, spec);
-    return fd;
+    for (let attempt = 1; ; attempt++) {
+        const fd = GLib.open(path, spec.posix, mode);
+        if (fd >= 0) return fd;
+        const failure = classifyOpenFailure(path, spec);
+        if (isFinal(failure, attempt)) throw failure;
+    }
+}
+
+/** `mkdir(2)`. Returns why it failed, or `null` when the directory was made. */
+export function tryMkdir(path: string, mode: number): NodeJS.ErrnoException | null {
+    for (let attempt = 1; ; attempt++) {
+        if (GLib.mkdir(path, mode) === 0) return null;
+        const failure = classifyMkdirFailure(path);
+        if (isFinal(failure, attempt)) return failure;
+    }
 }
 
 export function closeFd(fd: number): void {
@@ -151,11 +187,11 @@ export function closeFd(fd: number): void {
 
 /**
  * Name the reason `open(2)` refused, reconstructed from what is observable AFTER
- * the kernel refused. A classification, not a check-then-act: it decides nothing
- * about creating anything, so it carries no TOCTOU. The lookup must be
- * `NOFOLLOW_SYMLINKS` so a dangling symlink reads as "the name is taken".
+ * the kernel refused. It creates nothing, but what it looks at can have changed since:
+ * {@link MAX_ATTEMPTS}. The lookup must be `NOFOLLOW_SYMLINKS` so a dangling symlink
+ * reads as "the name is taken".
  */
-export function classifyOpenFailure(path: string, spec: OpenSpec): NodeJS.ErrnoException {
+function classifyOpenFailure(path: string, spec: OpenSpec): NodeJS.ErrnoException {
     // The kernel's own order, so a path tripping two rules reports the code
     // `open(2)` would. Length first: decided before any lookup, needs no syscall.
     const tooLong = nameTooLong(path, 'open');
@@ -415,7 +451,7 @@ function nothingOnTheOtherEnd(spec: OpenSpec, existing: Gio.FileInfo): boolean {
 }
 
 /** The same reconstruction for `mkdir(2)`, which also returns a bare `-1`. */
-export function classifyMkdirFailure(path: string): NodeJS.ErrnoException {
+function classifyMkdirFailure(path: string): NodeJS.ErrnoException {
     // Same order as `classifyOpenFailure`: the kernel rejects an over-long name
     // before it looks anything up. Omit this and `mkdirSync(<500-char name>)` reports
     // "permission denied" for a length the open side names correctly.

@@ -21,6 +21,7 @@ import testSuiteExtended from './extended.spec.js';
 
 import testSuiteErrors from './errors.spec.js';
 import testSuiteStreams from './streams.spec.js';
+import testSuiteContention from './contention.spec.js';
 import testSuiteCp from './cp.spec.js';
 import testSuiteDir from './dir.spec.js';
 import testSuiteGlob from './glob.spec.js';
@@ -47,6 +48,7 @@ run({
     testSuiteExtended,
     testSuiteErrors,
     testSuiteStreams,
+    testSuiteContention,
     testSuiteCp,
     testSuiteDir,
     testSuiteGlob,
