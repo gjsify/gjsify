@@ -139,13 +139,26 @@ function getTextBaselineOffset(ctx: CanvasRenderingContext2D, layout: Pango.Layo
     }
 }
 
+/**
+ * Horizontal scale that fits the layout into `maxWidth`, or `null` when the
+ * spec says to draw nothing (a `maxWidth` that is NaN, zero or negative).
+ */
+function fitScale(layout: Pango.Layout, maxWidth: number | undefined): number | null {
+    if (maxWidth === undefined) return 1;
+    if (!(maxWidth > 0)) return null;
+    const [, logicalRect] = layout.get_pixel_extents();
+    return logicalRect.width > maxWidth ? maxWidth / logicalRect.width : 1;
+}
+
 const textMethods: TextMethods & ThisType<CanvasRenderingContext2D> = {
-    fillText(this: CanvasRenderingContext2D, text: string, x: number, y: number, _maxWidth?: number): void {
+    fillText(this: CanvasRenderingContext2D, text: string, x: number, y: number, maxWidth?: number): void {
         this._ensureSurface();
         if (this._state.transformIsSingular) return;
         this._applyCompositing();
 
         const layout = createTextLayout(this, text);
+        const fit = fitScale(layout, maxWidth);
+        if (fit === null) return;
         const xOff = getTextAlignOffset(this, layout);
         const yOff = getTextBaselineOffset(this, layout);
 
@@ -180,7 +193,9 @@ const textMethods: TextMethods & ThisType<CanvasRenderingContext2D> = {
                     this._ctx.save();
                     this._ctx.setAntialias(aa);
                     this._ctx.setSourceRGBA(sc.r, sc.g, sc.b, ta);
-                    this._ctx.moveTo(x + xOff + tx, y + yOff + ty);
+                    this._ctx.translate(x + tx, y + ty);
+                    this._ctx.scale(fit, 1);
+                    this._ctx.moveTo(xOff, yOff);
                     PangoCairo.show_layout(this._ctx, layout);
                     this._ctx.restore();
                 }
@@ -192,12 +207,14 @@ const textMethods: TextMethods & ThisType<CanvasRenderingContext2D> = {
         // Disable anti-aliasing so pixel/bitmap fonts render crisp (matching browser
         // behaviour for fonts with no outline hints). cairo_save/restore covers antialias.
         this._ctx.setAntialias(this._state.imageSmoothingEnabled ? Cairo.Antialias.DEFAULT : Cairo.Antialias.NONE);
-        this._ctx.moveTo(x + xOff, y + yOff);
+        this._ctx.translate(x, y);
+        this._ctx.scale(fit, 1);
+        this._ctx.moveTo(xOff, yOff);
         PangoCairo.show_layout(this._ctx, layout);
         this._ctx.restore();
     },
 
-    strokeText(this: CanvasRenderingContext2D, text: string, x: number, y: number, _maxWidth?: number): void {
+    strokeText(this: CanvasRenderingContext2D, text: string, x: number, y: number, maxWidth?: number): void {
         this._ensureSurface();
         if (this._state.transformIsSingular) return;
         this._applyCompositing();
@@ -205,13 +222,20 @@ const textMethods: TextMethods & ThisType<CanvasRenderingContext2D> = {
         this._applyLineStyle();
 
         const layout = createTextLayout(this, text);
+        const fit = fitScale(layout, maxWidth);
+        if (fit === null) return;
         const xOff = getTextAlignOffset(this, layout);
         const yOff = getTextBaselineOffset(this, layout);
 
         this._ctx.save();
         this._ctx.setAntialias(this._state.imageSmoothingEnabled ? Cairo.Antialias.DEFAULT : Cairo.Antialias.NONE);
-        this._ctx.moveTo(x + xOff, y + yOff);
+        // Only the outline is squeezed: stroked under the scale, the pen would be, too.
+        this._ctx.save();
+        this._ctx.translate(x, y);
+        this._ctx.scale(fit, 1);
+        this._ctx.moveTo(xOff, yOff);
         PangoCairo.layout_path(this._ctx, layout);
+        this._ctx.restore();
         this._ctx.stroke();
         this._ctx.restore();
     },
@@ -221,13 +245,16 @@ const textMethods: TextMethods & ThisType<CanvasRenderingContext2D> = {
         const layout = createTextLayout(this, text);
         const [inkRect, logicalRect] = layout.get_pixel_extents();
 
-        // Baseline of first line in pixels from layout top (Pango.SCALE units → px).
-        const baselinePx = layout.get_baseline() / Pango.SCALE;
-
-        // actualBoundingBox: ink-based, relative to baseline (positive = above/right of baseline).
-        // inkRect.y is pixels below layout top — compare against baseline to get baseline-relative values.
-        const actualAscent = Math.max(0, baselinePx - inkRect.y);
-        const actualDescent = Math.max(0, inkRect.y + inkRect.height - baselinePx);
+        // All vertical metrics count from the `textBaseline` line and the
+        // horizontal ones from the `textAlign` point, i.e. from the (x, y) that
+        // fillText takes. The offsets it draws with give the layout's top-left
+        // corner relative to that point, so what is measured is what is drawn.
+        // A box that lies wholly on one side has a negative value on the other.
+        const xOff = getTextAlignOffset(this, layout);
+        const yOff = getTextBaselineOffset(this, layout);
+        const hasInk = inkRect.width > 0 && inkRect.height > 0;
+        const inkLeft = hasInk ? xOff + inkRect.x : 0;
+        const inkTop = hasInk ? yOff + inkRect.y : 0;
 
         // fontBoundingBox: font-level metrics (same for all glyphs at this font/size).
         const fontDesc = layout.get_font_description() || parseFontToDescription(this._state.font);
@@ -235,19 +262,22 @@ const textMethods: TextMethods & ThisType<CanvasRenderingContext2D> = {
         const fontAscent = metrics.get_ascent() / Pango.SCALE;
         const fontDescent = metrics.get_descent() / Pango.SCALE;
 
+        // How far the alphabetic baseline lies above the `textBaseline` line.
+        const alphabetic = 0 - yOff - fontAscent;
+
         return {
             width: logicalRect.width,
-            actualBoundingBoxAscent: actualAscent,
-            actualBoundingBoxDescent: actualDescent,
-            actualBoundingBoxLeft: Math.max(0, -inkRect.x),
-            actualBoundingBoxRight: inkRect.x + inkRect.width,
-            fontBoundingBoxAscent: fontAscent,
-            fontBoundingBoxDescent: fontDescent,
-            alphabeticBaseline: 0,
-            emHeightAscent: fontAscent,
-            emHeightDescent: fontDescent,
-            hangingBaseline: fontAscent * 0.8,
-            ideographicBaseline: -fontDescent,
+            actualBoundingBoxAscent: 0 - inkTop,
+            actualBoundingBoxDescent: inkTop + inkRect.height,
+            actualBoundingBoxLeft: 0 - inkLeft,
+            actualBoundingBoxRight: inkLeft + inkRect.width,
+            fontBoundingBoxAscent: alphabetic + fontAscent,
+            fontBoundingBoxDescent: fontDescent - alphabetic,
+            alphabeticBaseline: alphabetic,
+            emHeightAscent: alphabetic + fontAscent,
+            emHeightDescent: fontDescent - alphabetic,
+            hangingBaseline: alphabetic + fontAscent * 0.8,
+            ideographicBaseline: alphabetic - fontDescent,
         };
     },
 };
