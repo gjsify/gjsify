@@ -7,6 +7,7 @@
 
 import { describe, expect, it } from '@gjsify/unit';
 import type Goa from 'gi://Goa?version=1.0';
+import GLib from 'gi://GLib?version=2.0';
 
 import { startFakeGoa, type FakeAccount } from './fake-goa.js';
 import { createGoaAccounts } from './goa.js';
@@ -80,6 +81,22 @@ async function loadGoa(): Promise<typeof Goa | undefined> {
     }
 }
 
+/** Every GLib log message of the process from here on, still printed for whoever reads the run. */
+function recordLog(): string[] {
+    const messages: string[] = [];
+    // Not `console.error`: that logs through GLib and would come straight back in here.
+    const { printerr } = globalThis as unknown as { printerr(line: string): void };
+    // GJS hands the fields over unpacked, each value as bytes; its typings still say `GLib.Variant`.
+    GLib.log_set_writer_func((_level, fields) => {
+        const { MESSAGE } = fields as unknown as { MESSAGE?: Uint8Array };
+        const message = String.fromCharCode(...(MESSAGE ?? []));
+        messages.push(message);
+        printerr(message);
+        return GLib.LogWriterOutput.HANDLED;
+    });
+    return messages;
+}
+
 async function driver(
     goa: typeof Goa | undefined,
     accounts: readonly FakeAccount[],
@@ -98,6 +115,8 @@ function byId(list: Account[], id: string): Account {
 
 export default async () => {
     const goa = await loadGoa();
+    // GJS warns once per process and property, so this has to listen before the first account is read.
+    const logged = recordLog();
 
     // A host without libgoa cannot run the driver at all; the marker states that and retires the
     // day the image gains the typelib, instead of skipping the test.
@@ -288,6 +307,14 @@ export default async () => {
                 await accounts.getMailSettings(byId(list, 'cal_1')),
             ];
             expect(JSON.stringify(answers).includes(SECRET)).toBe(false);
+        });
+    });
+
+    // Last of the driver suites: by now every property the driver reads has been read.
+    await describe('GOA driver: log', async () => {
+        // Not `driverIt`: without libgoa nothing is read and nothing logged, so this holds there too.
+        await it('reads no property GJS warns about', async () => {
+            expect(logged.filter((message) => message.includes('Goa.')).join('\n')).toBe('');
         });
     });
 

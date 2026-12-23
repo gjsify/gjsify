@@ -98,15 +98,24 @@ function tokenOf(proxy: Goa.OAuth2Based): Promise<[string, number] | undefined> 
     });
 }
 
+/**
+ * A property of the `Goa.Account` interface, by its D-Bus name. Not `account.id`: GJS takes the
+ * interface's `complete_remove` for the setter of every one of its properties and warns on the
+ * first read of each. A client only hands out proxies, so the cached D-Bus value is always there.
+ */
+function accountProperty<T extends string | boolean>(account: Goa.Account, name: string): T | undefined {
+    return (account as unknown as Gio.DBusProxy).get_cached_property(name)?.unpack<T>();
+}
+
 function toAccount(object: Goa.Object): Account | undefined {
     const account = object.get_account();
     if (!account) return undefined;
     return accountFrom({
-        id: account.id ?? '',
-        provider: account.provider_type ?? '',
-        providerName: account.provider_name ?? '',
-        identity: account.identity ?? '',
-        label: account.presentation_identity ?? '',
+        id: accountProperty<string>(account, 'Id') ?? '',
+        provider: accountProperty<string>(account, 'ProviderType') ?? '',
+        providerName: accountProperty<string>(account, 'ProviderName') ?? '',
+        identity: accountProperty<string>(account, 'Identity') ?? '',
+        label: accountProperty<string>(account, 'PresentationIdentity') ?? '',
         present: {
             mail: !!object.get_mail(),
             calendar: !!object.get_calendar(),
@@ -114,10 +123,10 @@ function toAccount(object: Goa.Object): Account | undefined {
             files: !!object.get_files(),
         },
         disabled: {
-            mail: !!account.mail_disabled,
-            calendar: !!account.calendar_disabled,
-            contacts: !!account.contacts_disabled,
-            files: !!account.files_disabled,
+            mail: !!accountProperty<boolean>(account, 'MailDisabled'),
+            calendar: !!accountProperty<boolean>(account, 'CalendarDisabled'),
+            contacts: !!accountProperty<boolean>(account, 'ContactsDisabled'),
+            files: !!accountProperty<boolean>(account, 'FilesDisabled'),
         },
     });
 }
@@ -189,9 +198,10 @@ export function createGoaAccounts({
             if (isUnavailable(object)) return object;
             const service = kind === 'calendar' ? object.get_calendar() : object.get_contacts();
             if (!service) return unavailable('not-supported');
+            const owner = object.get_account();
             const settings = davSettingsFrom({
                 uri: service.uri ?? '',
-                userName: object.get_account()?.identity ?? '',
+                userName: (owner && accountProperty<string>(owner, 'Identity')) ?? '',
                 acceptSslErrors: service.accept_ssl_errors,
             });
             return settings ?? unavailable('not-supported');
