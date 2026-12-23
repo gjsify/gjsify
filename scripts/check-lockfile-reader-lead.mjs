@@ -18,37 +18,35 @@
 // `READABLE_LOCKFILE_VERSIONS`, cut a release, and only then raise
 // `LOCKFILE_VERSION`. ADR 0002 leaves this as prose; prose does not fail a PR.
 //
-// It parses the published tarball rather than a tracked ledger because a ledger
+// It reads the published tarball rather than a tracked ledger because a ledger
 // is a second copy of a fact living in someone else's artifact, updated by the
 // same commit that breaks the property.
 //
 // FAILURE POLICY, DELIBERATELY ASYMMETRIC
 //
 //   - contract unreadable (file moved, constants renamed) → HARD ERROR. A check
-//     that cannot find what it checks has stopped checking.
+//     that cannot find what it checks has stopped checking. A tarball that WAS
+//     fetched and lacks the module is this case, not the next one.
 //   - registry/network unreachable → WARN, exit 0. This runs on every PR with
 //     no `paths:` filter; an npm outage must not block the queue, and it cannot
 //     produce a false GREEN because the next reachable run re-checks.
 
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+
+import {
+    CONTRACT_BUILT,
+    CONTRACT_PKG,
+    CONTRACT_SOURCE,
+    UNREADABLE_RELEASE,
+    readLocalContract,
+    readTarballContract,
+} from './lockfile-contract.mjs';
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const CONTRACT_SOURCE = 'packages/infra/install/src/install-backend-native.ts';
 /** The bootstrap runs THIS package; its version decides which contract is asked about. */
 const PKG = '@gjsify/cli';
-/**
- * Where a published release keeps the contract, newest layout first. The installer moved
- * from the CLI into `@gjsify/install`, published at the CLI's version by the same train;
- * a CLI released before that carries the file itself.
- */
-const PUBLISHED_CONTRACTS = [
-    { pkg: '@gjsify/install', member: 'package/lib/esm/install-backend-native.js' },
-    { pkg: PKG, member: 'package/lib/utils/install-backend-native.js' },
-];
 
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(`--${name}`);
@@ -59,33 +57,6 @@ const value = (name) => {
 
 const registry = value('registry') ?? 'https://registry.npmjs.org';
 const asJson = flag('json');
-
-/**
- * `{ writes, reads }` from either the TypeScript source or its `tsc` output: the
- * two constants survive compilation verbatim, so ONE parser serves both sides —
- * a parser per side could disagree about the very thing being compared.
- *
- * `new Set([2, 3, LOCKFILE_VERSION])` keeps the identifier after compilation,
- * so the numeric constant is resolved first and substituted.
- */
-export function parseLockfileContract(text) {
-    const writesMatch = text.match(/(?:const|let|var)\s+LOCKFILE_VERSION\s*=\s*(\d+)/);
-    if (!writesMatch) return null;
-    const writes = Number(writesMatch[1]);
-    const readsMatch = text.match(/READABLE_LOCKFILE_VERSIONS\s*=\s*new Set\(\s*\[([^\]]*)\]/);
-    // No readable set is not an unparseable file — it is the pre-v0.27 contract,
-    // which accepted exactly one version. Reporting that as "cannot read the
-    // contract" would raise a tooling alarm for the strictest possible answer.
-    if (!readsMatch) return { writes, reads: [writes] };
-    const reads = readsMatch[1]
-        .split(',')
-        .map((t) => t.trim())
-        .filter(Boolean)
-        .map((t) => (t === 'LOCKFILE_VERSION' ? writes : Number(t)))
-        .filter((n) => Number.isInteger(n));
-    if (!Number.isInteger(writes) || reads.length === 0) return null;
-    return { writes, reads };
-}
 
 function fail(msg) {
     console.error(`::error::${msg}`);
@@ -106,45 +77,25 @@ async function packument(pkg) {
     return res.json();
 }
 
-/** The newest CLI version, and the tarball + member that hold ITS lockfile contract. */
-async function newestPublishedContract() {
-    const cli = await packument(PKG);
-    const version = cli?.['dist-tags']?.latest;
+/** The newest CLI version, and the installer tarball the same release train published beside it. */
+async function newestPublishedInstaller() {
+    const version = (await packument(PKG))?.['dist-tags']?.latest;
     if (!version) throw new Error(`packument of ${PKG} carries no dist-tags.latest`);
-    // The CLI's own manifest says which layout it has: only one that depends on the
-    // library reads the library's contract.
-    const usesLibrary = PUBLISHED_CONTRACTS[0].pkg in (cli.versions[version].dependencies ?? {});
-    const { pkg, member } = PUBLISHED_CONTRACTS[usesLibrary ? 0 : 1];
-    const body = pkg === PKG ? cli : await packument(pkg);
-    const tarball = body?.versions?.[version]?.dist?.tarball;
-    if (!tarball) throw new Error(`no dist.tarball for ${pkg}@${version}`);
-    return { version, pkg, member, text: await tarballMember(tarball, member) };
-}
-
-/** One file out of a published tarball, without unpacking the rest. */
-async function tarballMember(tarballUrl, member) {
-    const res = await fetch(tarballUrl);
+    const tarball = (await packument(CONTRACT_PKG))?.versions?.[version]?.dist?.tarball;
+    if (!tarball) throw new Error(`no dist.tarball for ${CONTRACT_PKG}@${version}`);
+    const res = await fetch(tarball);
     if (!res.ok) throw new Error(`tarball ${res.status} ${res.statusText}`);
-    const dir = mkdtempSync(join(tmpdir(), 'gjsify-readerlead-'));
-    try {
-        const tgz = join(dir, 'cli.tgz');
-        writeFileSync(tgz, Buffer.from(await res.arrayBuffer()));
-        // `-O` streams the one member to stdout; nothing is written to disk.
-        return execFileSync('tar', ['-xzOf', tgz, member], {
-            encoding: 'utf8',
-            maxBuffer: 64 * 1024 * 1024,
-        });
-    } finally {
-        rmSync(dir, { recursive: true, force: true });
-    }
+    return { version, tgz: Buffer.from(await res.arrayBuffer()) };
 }
 
 async function main() {
-    const local = parseLockfileContract(readFileSync(join(REPO_ROOT, CONTRACT_SOURCE), 'utf8'));
-    if (!local) {
+    let local;
+    try {
+        local = await readLocalContract();
+    } catch (err) {
         fail(
-            `check-lockfile-reader-lead: cannot read LOCKFILE_VERSION / READABLE_LOCKFILE_VERSIONS from ${CONTRACT_SOURCE}.\n` +
-                'The check is blind, which is not the same as passing. Fix the parser or the constants.',
+            `check-lockfile-reader-lead: ${CONTRACT_PKG} has no readable lockfile contract in ${CONTRACT_SOURCE}: ${err.message}\n` +
+                'The check is blind, which is not the same as passing. Fix the module.',
         );
         return;
     }
@@ -152,18 +103,9 @@ async function main() {
     const lockPath = join(REPO_ROOT, 'gjsify-lock.json');
     const committed = JSON.parse(readFileSync(lockPath, 'utf8')).lockfileVersion;
 
-    let published;
+    let installer;
     try {
-        const { version, pkg, member, text } = await newestPublishedContract();
-        const contract = parseLockfileContract(text);
-        if (!contract) {
-            fail(
-                `check-lockfile-reader-lead: ${pkg}@${version} ships no parseable lockfile contract at ${member}.\n` +
-                    'Either the file moved or the constants were renamed — update this script in the same change.',
-            );
-            return;
-        }
-        published = { version, ...contract };
+        installer = await newestPublishedInstaller();
     } catch (err) {
         // Fail-open, and say so loudly enough that a permanently broken fetch
         // cannot masquerade as a passing check.
@@ -173,6 +115,23 @@ async function main() {
         );
         if (asJson) console.log(JSON.stringify({ skipped: true, reason: err.message, local, committed }, null, 2));
         return;
+    }
+
+    const { version } = installer;
+    let published;
+    try {
+        published = { version, ...(await readTarballContract(installer.tgz)) };
+    } catch (err) {
+        fail(
+            `check-lockfile-reader-lead: ${CONTRACT_PKG}@${version} ships no readable lockfile contract at ${CONTRACT_BUILT}: ${err.message}\n` +
+                'Either the file moved or the constants were renamed — update scripts/lockfile-contract.mjs in the same change.',
+        );
+        return;
+    }
+    if (version !== UNREADABLE_RELEASE.version) {
+        console.error(
+            `::notice::${PKG}@${version} replaced ${UNREADABLE_RELEASE.version}: delete UNREADABLE_RELEASE from scripts/lockfile-contract.mjs.`,
+        );
     }
 
     if (asJson) console.log(JSON.stringify({ local, committed, published }, null, 2));
@@ -212,8 +171,4 @@ async function main() {
     }
 }
 
-// Same guard, and for the same measured reason, as `check-lockfile-current.mjs`:
-// under `node -e` / the REPL there is no `argv[1]`, and `pathToFileURL(undefined)`
-// THROWS — so importing this module (which the e2e suite does, to exercise
-// `parseLockfileContract` without the network) would crash on the guard itself.
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+await main();
