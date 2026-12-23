@@ -55,6 +55,17 @@ export default async () => {
                 expect(GLib.path_get_dirname(second)).not.toBe(dir);
             });
 
+            await it('does not write into what somebody put in the place of its directory', async () => {
+                const dir = removeDirOf(writeBlobFile(new Uint8Array([1]), '.bin'));
+                const foreign = GLib.dir_make_tmp('gjsify-foreign-XXXXXX');
+                Gio.File.new_for_path(dir).make_symbolic_link(foreign, null);
+                const path = writeBlobFile(new Uint8Array([2]), '.bin');
+                expect(GLib.path_get_dirname(path)).not.toBe(dir);
+                GLib.unlink(dir);
+                // Fails while a blob was written through the link.
+                expect(GLib.rmdir(foreign)).toBe(0);
+            });
+
             await it('still writes blobs where unix sockets do not exist', async () => {
                 removeDirOf(writeBlobFile(new Uint8Array([1]), '.bin'));
                 // Makes the sweep ask about a directory too, not only the new owner.

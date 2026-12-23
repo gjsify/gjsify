@@ -23,8 +23,9 @@ let fileCounter = 0;
 
 /** Write `bytes` to a file only this process and user can reach. `ext` includes the dot. */
 export function writeBlobFile(bytes: Uint8Array, ext: string): string {
-    // A tmp cleaner may take the directory away from a program that runs for days.
-    if (!blobDir || !GLib.file_test(blobDir.path, GLib.FileTest.IS_DIR)) {
+    // A tmp cleaner may take the directory away from a program that runs for days, and then
+    // anybody can put a directory or a link of that name there.
+    if (!blobDir || !isOwnDir(blobDir.path)) {
         blobDir?.owner?.close();
         blobDir = createBlobDir();
         removeAbandonedBlobDirs(GLib.get_tmp_dir());
@@ -77,24 +78,30 @@ export function removeAbandonedBlobDirs(tmpDir: string): void {
     }
 }
 
-/**
- * Only a refused connection counts: no socket, no permission or a full backlog prove nothing.
- *
- * And only this user's own directory: /tmp is sticky, so nobody else can swap that for a link
- * to somewhere worth deleting between this check and the removal.
- */
-function isAbandoned(dir: string): boolean {
-    let socket: Gio.Socket | null = null;
+/** A real directory, not a link, that belongs to this user. /tmp is sticky: nobody else can swap it. */
+function isOwnDir(path: string): boolean {
     try {
-        socket = Gio.Socket.new(Gio.SocketFamily.UNIX, Gio.SocketType.STREAM, Gio.SocketProtocol.DEFAULT);
-        socket.set_blocking(false);
-        const info = Gio.File.new_for_path(dir).query_info(
+        const info = Gio.File.new_for_path(path).query_info(
             'standard::type,unix::uid',
             Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS,
             null,
         );
         if (info.get_file_type() !== Gio.FileType.DIRECTORY) return false;
-        if (info.get_attribute_uint32('unix::uid') !== new Gio.Credentials().get_unix_user()) return false;
+        // Windows has no uid, and a temp directory per user.
+        if (!info.has_attribute('unix::uid')) return true;
+        return info.get_attribute_uint32('unix::uid') === new Gio.Credentials().get_unix_user();
+    } catch {
+        return false;
+    }
+}
+
+/** Only a refused connection counts: no socket, no permission or a full backlog prove nothing. */
+function isAbandoned(dir: string): boolean {
+    let socket: Gio.Socket | null = null;
+    try {
+        socket = Gio.Socket.new(Gio.SocketFamily.UNIX, Gio.SocketType.STREAM, Gio.SocketProtocol.DEFAULT);
+        socket.set_blocking(false);
+        if (!isOwnDir(dir)) return false;
         socket.connect(Gio.UnixSocketAddress.new(GLib.build_filenamev([dir, OWNER_SOCKET])), null);
         return false;
     } catch (error) {
