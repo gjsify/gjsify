@@ -6,7 +6,7 @@
 
 | Pkg | Libs | Implements |
 |-----|------|------------|
-| fetch | Soup 3.0, Gio | fetch(), Request (raw body via `set_request_body_from_bytes`), Response, Headers — **and an XHR**, `src/xhr.ts`, which is what a BUNDLED consumer of `@gjsify/xmlhttprequest` actually gets (`resolve-npm` routes that name here on gjs) |
+| fetch | Soup 3.0, Gio | fetch(), Request (raw body via `set_request_body_from_bytes`), Response, Headers — **and an XHR**, `src/xhr.ts`, which is what a BUNDLED consumer of `@gjsify/xmlhttprequest` actually gets (`resolve-npm` routes that name here on gjs). `src/utils/blob-file.ts` owns the temp file of a `blob` body for BOTH XHRs: a private directory per process, never a name in the shared tmp dir |
 | xmlhttprequest | Soup 3.0, GLib | XMLHttpRequest, full `responseType`. Backs Excalibur's asset loader. Its own class is reached only by an UNBUNDLED `lib/esm` import — the second of two implementations, see open-todos |
 | dom-events | — | Event, CustomEvent, EventTarget, UI/Mouse/Pointer/Keyboard/Wheel/FocusEvent |
 | dom-exception | — | DOMException (WebIDL) |
