@@ -7,7 +7,6 @@
 //
 // Reference: https://developer.mozilla.org/en-US/docs/Web/API/XMLHttpRequest
 
-import GLib from 'gi://GLib?version=2.0';
 import fetch from './index.js';
 // Use gjsify's OWN event classes, not whatever is on `globalThis`. This XHR runs
 // on GJS and on the `--app node` reverse bridge; on the latter `globalThis`
@@ -18,8 +17,7 @@ import fetch from './index.js';
 // every target (on GJS these ARE the globals the register installs, so no
 // behaviour change). Same pattern @gjsify/dom-elements uses for its DOM classes.
 import { Event, EventTarget, ProgressEvent } from '@gjsify/dom-events';
-
-let _blobCounter = 0;
+import { writeBlobFile } from './utils/blob-file.js';
 
 function guessBlobExt(url: string): string {
     const lower = url.toLowerCase().split('?')[0]!;
@@ -53,12 +51,6 @@ function guessBlobExt(url: string): string {
         default:
             return '.bin';
     }
-}
-
-function writeBlobToTempFile(bytes: Uint8Array, url: string): string {
-    const tmpPath = GLib.build_filenamev([GLib.get_tmp_dir(), `gjsify-blob-${_blobCounter++}${guessBlobExt(url)}`]);
-    GLib.file_set_contents(tmpPath, bytes);
-    return tmpPath;
 }
 
 export const UNSENT = 0;
@@ -196,7 +188,7 @@ export class XMLHttpRequest extends EventTarget {
                         // can hand Image / Audio / Font consumers a loadable `file://` URL.
                         const ab = await res.arrayBuffer();
                         const bytes = new Uint8Array(ab);
-                        const tmpPath = writeBlobToTempFile(bytes, this._url);
+                        const tmpPath = writeBlobFile(bytes, guessBlobExt(this._url));
                         const blob = new Blob([ab], {
                             type: this._responseHeaders.get('content-type') ?? '',
                         });

@@ -9,7 +9,16 @@ import testSuite from './index.spec.js';
 import rootRelativeSuite from './root-relative.spec.js';
 import soupSessionSuite from './soup-session.gjs.spec.js';
 import partialInputSuite from './partial-input.gjs.spec.js';
+import blobFileSuite from './blob-file.gjs.spec.js';
 import tlsAbortSuite from './tls-abort.gjs.spec.js';
 import tlsServernameSuite from './tls-servername.spec.js';
 
-run({ testSuite, rootRelativeSuite, soupSessionSuite, partialInputSuite, tlsAbortSuite, tlsServernameSuite });
+run({
+    testSuite,
+    rootRelativeSuite,
+    soupSessionSuite,
+    partialInputSuite,
+    blobFileSuite,
+    tlsAbortSuite,
+    tlsServernameSuite,
+});

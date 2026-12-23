@@ -32,6 +32,8 @@ export { XMLHttpRequest, XMLHttpRequestUpload } from './xhr.js';
 // and XHR cannot drift apart again (see utils/root-relative.ts for the pure
 // logic + utils/root-relative-system.ts for the `system`-reading wrapper).
 export { resolveRootRelativeUrl } from './utils/root-relative-system.js';
+// Shared with `@gjsify/xmlhttprequest` for the same reason: one copy.
+export { writeBlobFile } from './utils/blob-file.js';
 
 import type { SystemError } from './types/index.js';
 
