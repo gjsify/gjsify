@@ -24,7 +24,7 @@ export const CLI_ENTRY = join(MONOREPO_ROOT, 'packages', 'infra', 'cli', 'lib', 
  *
  * Not restated: both are contracts the CLI owns, and a test carrying its own copy of a contract is
  * a test that only agrees with itself. Same reason `helpers.mjs` reads `LOCKFILE_VERSION` out of
- * `scripts/check-lockfile-current.mjs` rather than hardcoding a `4`.
+ * `scripts/lockfile-contract.mjs` rather than hardcoding a `4`.
  */
 export const { STAGE_MANIFEST_FILE, STAGE_SCHEMA_VERSION } = await import(
     pathToFileURL(join(MONOREPO_ROOT, 'packages', 'infra', 'cli', 'lib', 'utils', 'ship', 'stage-manifest.js')).href
