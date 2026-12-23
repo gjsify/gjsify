@@ -15,7 +15,7 @@ const OWNER_SOCKET = 'owner';
 interface BlobDir {
     readonly path: string;
     /** Listens for as long as this process lives; the kernel closes it however the process ends. */
-    readonly owner: Gio.Socket;
+    readonly owner: Gio.Socket | null;
 }
 
 let blobDir: BlobDir | null = null;
@@ -25,7 +25,7 @@ let fileCounter = 0;
 export function writeBlobFile(bytes: Uint8Array, ext: string): string {
     // A tmp cleaner may take the directory away from a program that runs for days.
     if (!blobDir || !GLib.file_test(blobDir.path, GLib.FileTest.IS_DIR)) {
-        blobDir?.owner.close();
+        blobDir?.owner?.close();
         blobDir = createBlobDir();
         removeAbandonedBlobDirs(GLib.get_tmp_dir());
     }
@@ -37,9 +37,10 @@ export function writeBlobFile(bytes: Uint8Array, ext: string): string {
 /** `mkdtemp`: a random name, created exclusively, mode 0700. */
 function createBlobDir(): BlobDir {
     const path = GLib.dir_make_tmp(`${DIR_PREFIX}XXXXXX`);
-    const owner = Gio.Socket.new(Gio.SocketFamily.UNIX, Gio.SocketType.STREAM, Gio.SocketProtocol.DEFAULT);
+    let owner: Gio.Socket | null = null;
     const socketPath = GLib.build_filenamev([path, OWNER_SOCKET]);
     try {
+        owner = Gio.Socket.new(Gio.SocketFamily.UNIX, Gio.SocketType.STREAM, Gio.SocketProtocol.DEFAULT);
         // Renamed once it listens: a socket that is bound but not listening yet refuses
         // connections, which is what an abandoned one does.
         owner.bind(Gio.UnixSocketAddress.new(`${socketPath}~`), false);
@@ -83,9 +84,10 @@ export function removeAbandonedBlobDirs(tmpDir: string): void {
  * to somewhere worth deleting between this check and the removal.
  */
 function isAbandoned(dir: string): boolean {
-    const socket = Gio.Socket.new(Gio.SocketFamily.UNIX, Gio.SocketType.STREAM, Gio.SocketProtocol.DEFAULT);
-    socket.set_blocking(false);
+    let socket: Gio.Socket | null = null;
     try {
+        socket = Gio.Socket.new(Gio.SocketFamily.UNIX, Gio.SocketType.STREAM, Gio.SocketProtocol.DEFAULT);
+        socket.set_blocking(false);
         const info = Gio.File.new_for_path(dir).query_info(
             'standard::type,unix::uid',
             Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS,
@@ -98,7 +100,7 @@ function isAbandoned(dir: string): boolean {
     } catch (error) {
         return error instanceof GLib.Error && error.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.CONNECTION_REFUSED);
     } finally {
-        socket.close();
+        socket?.close();
     }
 }
 

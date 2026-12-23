@@ -22,6 +22,14 @@ export default async () => {
                 xhr.send();
             });
 
+        const removeDirOf = (file: string) => {
+            const dir = GLib.path_get_dirname(file);
+            const names = [...Gio.File.new_for_path(dir).enumerate_children('standard::name', 0, null)];
+            for (const info of names) GLib.unlink(GLib.build_filenamev([dir, info.get_name()]));
+            GLib.rmdir(dir);
+            return dir;
+        };
+
         await describe('XHR blob files', async () => {
             await it('puts a blob where no other program or user can reach it', async () => {
                 const { _tmpPath } = await loadBlob();
@@ -41,13 +49,33 @@ export default async () => {
 
             await it('starts a new directory when a tmp cleaner took the old one', async () => {
                 const first = writeBlobFile(new Uint8Array([1]), '.bin');
-                const dir = GLib.path_get_dirname(first);
-                const names = [...Gio.File.new_for_path(dir).enumerate_children('standard::name', 0, null)];
-                for (const info of names) GLib.unlink(GLib.build_filenamev([dir, info.get_name()]));
-                GLib.rmdir(dir);
+                const dir = removeDirOf(first);
                 const second = writeBlobFile(new Uint8Array([2]), '.bin');
                 expect(exists(second)).toBe(true);
                 expect(GLib.path_get_dirname(second)).not.toBe(dir);
+            });
+
+            await it('still writes blobs where unix sockets do not exist', async () => {
+                removeDirOf(writeBlobFile(new Uint8Array([1]), '.bin'));
+                // Makes the sweep ask about a directory too, not only the new owner.
+                const other = GLib.dir_make_tmp('gjsify-blob-XXXXXX');
+                const newSocket = Gio.Socket.new;
+                let refused = 0;
+                Gio.Socket.new = () => {
+                    refused++;
+                    throw new Error('address family not supported');
+                };
+                let paths: string[] = [];
+                try {
+                    paths = [0, 1].map((n) => writeBlobFile(new Uint8Array([n]), '.bin'));
+                } finally {
+                    Gio.Socket.new = newSocket;
+                }
+                expect(refused >= 2).toBe(true);
+                expect(paths.every(exists)).toBe(true);
+                expect(exists(other)).toBe(true);
+                GLib.rmdir(other);
+                removeDirOf(paths[0]);
             });
         });
 
