@@ -5,7 +5,7 @@ import Gio from '@girs/gio-2.0';
 import GLib from '@girs/glib-2.0';
 import { Duplex } from 'node:stream';
 import { Buffer } from 'node:buffer';
-import { createNodeError, gbytesToUint8Array } from '@gjsify/utils';
+import { createNodeError, gbytesToUint8Array, hostPlatform } from '@gjsify/utils';
 import type { DuplexOptions } from 'node:stream';
 
 export interface SocketConnectOptions {
@@ -29,6 +29,29 @@ function destroyedError(): Error {
     const err = new Error('Cannot call write after a stream was destroyed') as Error & { code: string };
     err.code = 'ERR_STREAM_DESTROYED';
     return err;
+}
+
+/** `TCP_KEEPIDLE`, `TCP_KEEPINTVL`, `TCP_KEEPCNT`: Gio has no names for them, and they differ per system. */
+const KEEPALIVE_OPTIONS: Partial<Record<string, [idle: number, interval: number, count: number]>> = {
+    linux: [4, 5, 6],
+    android: [4, 5, 6],
+    darwin: [0x10, 0x101, 0x102],
+};
+
+/** Like libuv: the first probe after `initialDelay` ms (whole seconds; 0 keeps the system's), then 10, one a second. */
+function enableKeepAlive(sock: Gio.Socket, initialDelay = 0): void {
+    sock.set_keepalive(true);
+    const seconds = Math.trunc(initialDelay / 1000);
+    const options = KEEPALIVE_OPTIONS[hostPlatform() ?? ''];
+    if (seconds < 1 || !options) return;
+    try {
+        const [idle, interval, count] = options;
+        sock.set_option(6, idle, seconds);
+        sock.set_option(6, interval, 1);
+        sock.set_option(6, count, 10);
+    } catch {
+        /* not TCP (a Unix socket): it has no such options */
+    }
 }
 
 export class Socket extends Duplex {
@@ -300,7 +323,7 @@ export class Socket extends Duplex {
 
         // Set socket options
         if ('keepAlive' in opts && opts.keepAlive) {
-            sock.set_keepalive(true);
+            enableKeepAlive(sock, opts.keepAliveInitialDelay);
         }
         if (!('noDelay' in opts) || opts.noDelay !== false) {
             // TCP_NODELAY: level=6 (IPPROTO_TCP), optname=1 (TCP_NODELAY)
@@ -643,11 +666,11 @@ export class Socket extends Duplex {
     }
 
     /** Enable/disable TCP keep-alive. */
-    setKeepAlive(enable?: boolean, _initialDelay?: number): this {
-        // No try/catch: set_keepalive is a plain property accessor with no
-        // throw path in the GIR — unlike setNoDelay's set_option below, which
-        // has `throws="1"` and genuinely needs its guard.
-        this._gioSocket()?.set_keepalive(enable ?? false);
+    setKeepAlive(enable?: boolean, initialDelay?: number): this {
+        const sock = this._gioSocket();
+        if (!sock) return this;
+        if (enable) enableKeepAlive(sock, initialDelay);
+        else sock.set_keepalive(false);
         return this;
     }
 

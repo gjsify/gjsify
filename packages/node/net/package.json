@@ -61,6 +61,14 @@
             "browser": "none",
             "nativescript": "none"
         },
+        "os": {
+            "linux": "supported",
+            "darwin": "supported",
+            "win32": "partial"
+        },
+        "osNotes": {
+            "win32": "setKeepAlive() and connect({ keepAlive }) switch keep-alive on but ignore the initial delay: the system's stays"
+        },
         "tier": 1
     },
     "license": "MIT",
