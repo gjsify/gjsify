@@ -172,7 +172,8 @@ function clearReclaimableSocket(address: string): void {
         );
     }
     try {
-        Gio.File.new_for_path(path).delete(null);
+        // The system call first: Gio's `delete` waits for gvfsd-metadata (#2869), but says why it failed.
+        if (GLib.unlink(path) !== 0) Gio.File.new_for_path(path).delete(null);
     } catch (error) {
         throw new DevtoolsPeerServerError(
             `cannot listen on ${address}: ${path} is a socket nothing listens on, but removing it failed ` +
@@ -331,10 +332,7 @@ export function writeDevtoolsAddressFile(path: string, address: string): string 
 
 /** Delete a previously published address file, so a dead address cannot be dialled. */
 export function removeDevtoolsAddressFile(path: string): void {
-    try {
-        Gio.File.new_for_path(path).delete(null);
-    } catch {
-        // Already gone, or never written; a failure here must not take an app's shutdown
-        // down with it.
-    }
+    // Not `Gio.File.delete`, which waits for gvfsd-metadata (#2869): this runs in an app's
+    // shutdown. A failure means it is already gone, or was never written.
+    GLib.unlink(path);
 }

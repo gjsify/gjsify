@@ -645,12 +645,10 @@ export class Worker extends EventEmitter {
 
     private _cleanup(): void {
         if (this._bootstrapFile) {
-            try {
-                this._bootstrapFile.delete(null);
-            } catch {
-                // The bootstrap temp file may already be gone; failing to
-                // remove it must not derail the exit path.
-            }
+            // Not `Gio.File.delete`, which waits for gvfsd-metadata (#2869). The temp file
+            // may already be gone, so the answer does not matter.
+            const bootstrapPath = this._bootstrapFile.get_path();
+            if (bootstrapPath !== null) GLib.unlink(bootstrapPath);
             this._bootstrapFile = null;
         }
         if (this._channel) {

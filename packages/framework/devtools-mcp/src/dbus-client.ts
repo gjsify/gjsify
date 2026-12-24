@@ -80,11 +80,9 @@ function readAddressFile(path: string): string | null {
  * being asked for.
  */
 function deleteAddressFile(path: string): void {
-    try {
-        Gio.File.new_for_path(path).delete(null);
-    } catch {
-        // Already gone (or never ours) — the desired state either way.
-    }
+    // Not `Gio.File.delete`, which waits for gvfsd-metadata (#2869). A failure means it is
+    // already gone (or never ours): the desired state either way.
+    GLib.unlink(path);
 }
 
 function dialPeer(address: string): Gio.DBusConnection {
