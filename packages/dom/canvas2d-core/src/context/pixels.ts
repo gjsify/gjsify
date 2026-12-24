@@ -5,7 +5,7 @@
 import Cairo from 'cairo';
 
 import type { CanvasRenderingContext2D } from '../canvas-rendering-context-2d.js';
-import { OurImageData } from '../image-data.js';
+import { OurImageData, toLong } from '../image-data.js';
 import { getCanvasPixelBridge } from '../pixel-bridge.js';
 
 export interface PixelMethods {
@@ -29,33 +29,54 @@ declare module '../canvas-rendering-context-2d.js' {
 
 const pixelMethods: PixelMethods & ThisType<CanvasRenderingContext2D> = {
     createImageData(this: CanvasRenderingContext2D, swOrImageData: number | OurImageData, sh?: number): OurImageData {
-        if (typeof swOrImageData === 'number') {
-            return new OurImageData(Math.abs(swOrImageData), Math.abs(sh!));
+        if (typeof swOrImageData !== 'object') {
+            return new OurImageData(Math.abs(toLong(swOrImageData)), Math.abs(toLong(sh)));
         }
         return new OurImageData(swOrImageData.width, swOrImageData.height);
     },
 
     getImageData(this: CanvasRenderingContext2D, sx: number, sy: number, sw: number, sh: number): OurImageData {
+        let x = toLong(sx);
+        let y = toLong(sy);
+        let width = toLong(sw);
+        let height = toLong(sh);
+        // A negative size moves the origin; the pixels keep their order.
+        if (width < 0) {
+            x += width;
+            width = -width;
+        }
+        if (height < 0) {
+            y += height;
+            height = -height;
+        }
+        // Throws IndexSizeError for a zero size; the pixels start as transparent black.
+        const image = new OurImageData(width, height);
+
         this._ensureSurface();
         this._surface.flush();
 
+        // GDK leaves what lies outside the surface undefined: read only the overlap.
+        const left = Math.max(x, 0);
+        const top = Math.max(y, 0);
+        const columns = Math.min(x + width, this._surface.getWidth()) - left;
+        const rows = Math.min(y + height, this._surface.getHeight()) - top;
+        if (columns <= 0 || rows <= 0) return image;
+
         // Cairo exposes no pixel accessor in GJS — read through the platform
         // pixel bridge (GDK's `pixbuf_get_from_surface` today).
-        const pixbuf = getCanvasPixelBridge().imageFromSurface(this._surface, sx, sy, sw, sh);
-        if (!pixbuf) {
-            return new OurImageData(sw, sh);
-        }
+        const pixbuf = getCanvasPixelBridge().imageFromSurface(this._surface, left, top, columns, rows);
+        if (!pixbuf) return image;
 
         const pixels = pixbuf.get_pixels();
         const hasAlpha = pixbuf.get_has_alpha();
         const rowstride = pixbuf.get_rowstride();
         const nChannels = pixbuf.get_n_channels();
-        const out = new Uint8ClampedArray(sw * sh * 4);
+        const out = image.data;
 
-        for (let y = 0; y < sh; y++) {
-            for (let x = 0; x < sw; x++) {
-                const srcIdx = y * rowstride + x * nChannels;
-                const dstIdx = (y * sw + x) * 4;
+        for (let row = 0; row < rows; row++) {
+            for (let column = 0; column < columns; column++) {
+                const srcIdx = row * rowstride + column * nChannels;
+                const dstIdx = ((top - y + row) * width + (left - x + column)) * 4;
                 out[dstIdx] = pixels[srcIdx]; // R
                 out[dstIdx + 1] = pixels[srcIdx + 1]; // G
                 out[dstIdx + 2] = pixels[srcIdx + 2]; // B
@@ -63,7 +84,7 @@ const pixelMethods: PixelMethods & ThisType<CanvasRenderingContext2D> = {
             }
         }
 
-        return new OurImageData(out, sw, sh);
+        return image;
     },
 
     putImageData(
@@ -76,13 +97,35 @@ const pixelMethods: PixelMethods & ThisType<CanvasRenderingContext2D> = {
         dirtyWidth?: number,
         dirtyHeight?: number,
     ): void {
-        this._ensureSurface();
+        const x0 = toLong(dx);
+        const y0 = toLong(dy);
+        let sx = toLong(dirtyX ?? 0);
+        let sy = toLong(dirtyY ?? 0);
+        let sw = toLong(dirtyWidth ?? imageData.width);
+        let sh = toLong(dirtyHeight ?? imageData.height);
 
-        // Determine the dirty region
-        const sx = dirtyX ?? 0;
-        const sy = dirtyY ?? 0;
-        const sw = dirtyWidth ?? imageData.width;
-        const sh = dirtyHeight ?? imageData.height;
+        // Normalise the dirty rectangle, then clip it to the source.
+        if (sw < 0) {
+            sx += sw;
+            sw = -sw;
+        }
+        if (sh < 0) {
+            sy += sh;
+            sh = -sh;
+        }
+        if (sx < 0) {
+            sw += sx;
+            sx = 0;
+        }
+        if (sy < 0) {
+            sh += sy;
+            sy = 0;
+        }
+        sw = Math.min(sw, imageData.width - sx);
+        sh = Math.min(sh, imageData.height - sy);
+        if (sw <= 0 || sh <= 0) return;
+
+        this._ensureSurface();
 
         const srcData = imageData.data;
         const srcWidth = imageData.width;
@@ -100,13 +143,14 @@ const pixelMethods: PixelMethods & ThisType<CanvasRenderingContext2D> = {
             }
         }
 
-        // putImageData per spec ignores compositing — always uses SOURCE operator
-        this._ctx.save();
-        this._ctx.setOperator(Cairo.Operator.SOURCE);
-        getCanvasPixelBridge().setSourcePixels(this._ctx, regionData, sw, sh, dx + sx, dy + sy);
-        this._ctx.rectangle(dx + sx, dy + sy, sw, sh);
-        this._ctx.fill();
-        this._ctx.restore();
+        // putImageData ignores transform, clip and compositing, and leaves the current
+        // path alone: write through a context of its own.
+        const cr = new Cairo.Context(this._surface);
+        cr.setOperator(Cairo.Operator.SOURCE);
+        getCanvasPixelBridge().setSourcePixels(cr, regionData, sw, sh, x0 + sx, y0 + sy);
+        cr.rectangle(x0 + sx, y0 + sy, sw, sh);
+        cr.fill();
+        cr.$dispose();
     },
 };
 
