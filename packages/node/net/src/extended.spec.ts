@@ -4,7 +4,7 @@
 // Ported from refs/node-test/parallel/test-net-*.js
 // Original: MIT license, Node.js contributors
 
-import { describe, it, expect } from '@gjsify/unit';
+import { describe, it, expect, on } from '@gjsify/unit';
 import * as net from 'node:net';
 
 export default async () => {
@@ -257,6 +257,33 @@ export default async () => {
         await it('setKeepAlive should not throw', async () => {
             const socket = new net.Socket();
             expect(() => socket.setKeepAlive(true)).not.toThrow();
+        });
+
+        await on('Gjs', async () => {
+            await it('hands the keep-alive delay to the kernel, from setKeepAlive and from connect', async () => {
+                const idleSeconds = (socket: net.Socket): number => {
+                    const { _gioSocket } = socket as unknown as {
+                        _gioSocket(): { get_option(level: number, name: number): [boolean, number] };
+                    };
+                    // TCP_KEEPIDLE on Linux, TCP_KEEPALIVE on macOS
+                    return _gioSocket.call(socket).get_option(6, process.platform === 'darwin' ? 0x10 : 4)[1];
+                };
+                const server = net.createServer((socket) => socket.resume());
+                await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+                const { port } = server.address() as net.AddressInfo;
+                const socket = net.connect({
+                    port,
+                    host: '127.0.0.1',
+                    keepAlive: true,
+                    keepAliveInitialDelay: 90_000,
+                });
+                await new Promise<void>((resolve) => socket.once('connect', () => resolve()));
+                expect(idleSeconds(socket)).toBe(90);
+                socket.setKeepAlive(true, 45_500);
+                expect(idleSeconds(socket)).toBe(45);
+                socket.destroy();
+                await new Promise<void>((resolve) => server.close(() => resolve()));
+            });
         });
 
         await it('setNoDelay should not throw', async () => {

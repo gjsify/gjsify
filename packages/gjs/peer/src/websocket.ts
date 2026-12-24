@@ -35,6 +35,7 @@ export class WsConnection extends EventEmitter {
     #parser: FrameParser;
     #closed = false;
     #closeSent = false;
+    #lastRx = Date.now();
 
     private constructor(socket: WsSocket, isClient: boolean) {
         super();
@@ -51,6 +52,11 @@ export class WsConnection extends EventEmitter {
 
     get isOpen(): boolean {
         return !this.#closed && !this.#closeSent;
+    }
+
+    /** When the last bytes arrived, epoch ms: part of a large message counts, so a slow path is not a dead one. */
+    get lastRx(): number {
+        return this.#lastRx;
     }
 
     /** Answer a client's upgrade request on `socket`. Rejects (and destroys the socket) on anything but the expected path. */
@@ -132,6 +138,7 @@ export class WsConnection extends EventEmitter {
 
     #onData(chunk: Uint8Array): void {
         if (this.#closed) return;
+        this.#lastRx = Date.now();
         try {
             for (const { opcode, payload } of this.#parser.push(chunk)) {
                 if (opcode === OP_TEXT) {

@@ -1,10 +1,10 @@
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign } from 'node:crypto';
 import type { KeyObject } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
 import { derToPem, pemToDer } from '@gjsify/crypto/asn1';
 import { base32 } from './base32.js';
 import { buildSelfSignedCertificate, certificateFingerprint } from './certificate.js';
+import { writePrivate } from './private-file.js';
 
 const KEY_FILE_VERSION = 1;
 
@@ -85,16 +85,6 @@ export function generateIdentity(now?: Date): DeviceIdentity {
 /** Sign `data` with the device's Ed25519 key. */
 export function signWithIdentity(identity: DeviceIdentity, data: Uint8Array): Uint8Array {
     return new Uint8Array(sign(null, data, createPrivateKey(identity.privateKey)));
-}
-
-function writePrivate(path: string, content: string): void {
-    const dir = dirname(path);
-    const created = mkdirSync(dir, { recursive: true, mode: 0o700 });
-    if (created) chmodSync(dir, 0o700);
-    const tmp = `${path}.${process.pid}.tmp`;
-    writeFileSync(tmp, content, { mode: 0o600 });
-    chmodSync(tmp, 0o600);
-    renameSync(tmp, path);
 }
 
 /** Write the identity to `path` as JSON, mode 0600 in a 0700 directory (created if missing). */
