@@ -5,6 +5,8 @@
 
 import { run, describe, it, expect } from '@gjsify/unit';
 
+import imagedataArgumentsSuite from './canvas-imagedata-arguments.spec.js';
+
 function makeCtx(width = 50, height = 50): CanvasRenderingContext2D {
     const canvas = document.createElement('canvas');
     canvas.width = width;
@@ -649,4 +651,5 @@ run({
             });
         });
     },
+    ImageDataArgumentsTest: () => imagedataArgumentsSuite({ makeCtx, ImageData }),
 });
