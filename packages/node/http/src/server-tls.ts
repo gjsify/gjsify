@@ -5,6 +5,7 @@
 // Lives in @gjsify/http, not @gjsify/https, because it needs Gio and the listener is created
 // here — @gjsify/https stays a runtime-neutral layer over `node:http` + `node:tls`.
 
+import GLib from '@girs/glib-2.0';
 import Gio from '@girs/gio-2.0';
 import { createSecureContext } from '@gjsify/tls';
 
@@ -79,9 +80,7 @@ export function createTrustDatabase(anchors: Gio.TlsCertificate[]): { database: 
 }
 
 export function removeFile(file: Gio.File): void {
-    try {
-        file.delete(null);
-    } catch {
-        // Already gone — nothing to clean up.
-    }
+    // Not `Gio.File.delete`, which waits for gvfsd-metadata (#2869). A failure means it is already gone.
+    const path = file.get_path();
+    if (path !== null) GLib.unlink(path);
 }

@@ -34,6 +34,7 @@ import testSuiteStatFs from './statfs.spec.js';
 import testSuiteUtimes from './utimes.spec.js';
 import testSuiteFdOps from './fd-ops.spec.js';
 import testSuiteRmSymlink from './rm-symlink.spec.js';
+import testSuiteLocalEntry from './local-entry.gjs.spec.js';
 import testSuiteFsSemantics from './fs-semantics.spec.js';
 import testSuiteCjsInterop from './cjs-interop.spec.js';
 
@@ -61,6 +62,7 @@ run({
     testSuiteUtimes,
     testSuiteFdOps,
     testSuiteRmSymlink,
+    testSuiteLocalEntry,
     testSuiteFsSemantics,
     testSuiteCjsInterop,
 });

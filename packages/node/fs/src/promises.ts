@@ -42,6 +42,7 @@ import {
 } from './fd-ops.js';
 import { FileHandle } from './file-handle.js';
 import { normalizePath } from './utils.js';
+import { tryRmdir, tryUnlink } from './local-entry.js';
 import { constants } from './constants.js';
 import type { Dirent } from './dirent.js';
 import type { Stats, BigIntStats } from './stats.js';
@@ -279,6 +280,7 @@ async function rmdir(path: PathLike, _options?: RmDirOptions): Promise<void> {
         throw createNodeError(err, 'rmdir', pathStr);
     }
     // Delete the empty directory
+    if (tryRmdir(pathStr)) return;
     await new Promise<void>((resolve, reject) => {
         file.delete_async(
             GLib.PRIORITY_DEFAULT,
@@ -297,6 +299,7 @@ async function rmdir(path: PathLike, _options?: RmDirOptions): Promise<void> {
 
 async function unlink(path: PathLike): Promise<void> {
     const pathStr = normalizePath(path);
+    if (tryUnlink(pathStr)) return;
     const file = Gio.File.new_for_path(pathStr);
     await new Promise<void>((resolve, reject) => {
         file.delete_async(
@@ -487,6 +490,7 @@ async function rm(path: PathLike, options?: RmOptions): Promise<void> {
     }
 
     if (topType === Gio.FileType.SYMBOLIC_LINK) {
+        if (tryUnlink(pathStr)) return;
         await new Promise<void>((resolve, reject) => {
             file.delete_async(
                 GLib.PRIORITY_DEFAULT,
@@ -519,6 +523,7 @@ async function rm(path: PathLike, options?: RmOptions): Promise<void> {
         }
     }
 
+    if (topType === Gio.FileType.DIRECTORY ? tryRmdir(pathStr) : tryUnlink(pathStr)) return;
     await new Promise<void>((resolve, reject) => {
         file.delete_async(
             GLib.PRIORITY_DEFAULT,

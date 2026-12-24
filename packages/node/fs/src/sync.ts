@@ -19,6 +19,7 @@ import { normalizePath, randomName } from './utils.js';
 import { isStdFd, readStdFdAll, writeStdFdSync } from './std-fd.js';
 import { normalizeMode } from './posix-flags.js';
 import { fsError, tryMkdir } from './fd-io.js';
+import { tryRename, tryRmdir, tryUnlink } from './local-entry.js';
 
 import type { OpenFlags, EncodingOption } from './types/index.js';
 import type {
@@ -354,7 +355,7 @@ export function rmdirSync(path: PathLike, _options?: RmDirOptions): void {
             const err = Object.assign(new Error(), { code: 5 }); // Gio.IOErrorEnum.NOT_EMPTY
             throw createNodeError(err, 'rmdir', pathStr);
         }
-        file.delete(null);
+        if (!tryRmdir(pathStr)) file.delete(null);
     } catch (err: unknown) {
         if ((err as { code?: unknown }).code && typeof (err as { code?: unknown }).code === 'string') throw err; // Already a Node error
         throw createNodeError(err, 'rmdir', pathStr);
@@ -363,6 +364,7 @@ export function rmdirSync(path: PathLike, _options?: RmDirOptions): void {
 
 export function unlinkSync(path: PathLike): void {
     const pathStr = normalizePath(path);
+    if (tryUnlink(pathStr)) return;
     const file = Gio.File.new_for_path(pathStr);
     try {
         file.delete(null);
@@ -427,6 +429,7 @@ export function writeFileSync(
 export function renameSync(oldPath: PathLike, newPath: PathLike): void {
     const oldStr = normalizePath(oldPath);
     const newStr = normalizePath(newPath);
+    if (tryRename(oldStr, newStr)) return;
     const src = Gio.File.new_for_path(oldStr);
     const dest = Gio.File.new_for_path(newStr);
     try {
@@ -814,6 +817,7 @@ export function rmSync(path: PathLike, options?: RmOptions): void {
     }
 
     if (topType === Gio.FileType.SYMBOLIC_LINK) {
+        if (tryUnlink(pathStr)) return;
         try {
             file.delete(null);
         } catch (err: unknown) {
@@ -835,6 +839,7 @@ export function rmSync(path: PathLike, options?: RmOptions): void {
         }
     }
 
+    if (topType === Gio.FileType.DIRECTORY ? tryRmdir(pathStr) : tryUnlink(pathStr)) return;
     try {
         file.delete(null);
     } catch (err: unknown) {
