@@ -18,7 +18,7 @@ const MAX_DELAY_MS = 60_000;
 /** Joins in a row whose device did not prove itself, before the next wait is delayed. */
 const FREE_JOINS = 3;
 /** Short, because the real device cannot reach this one meanwhile. */
-const JOIN_DELAY_MS = 5000;
+const JOIN_DELAY_MS = 1000;
 
 /** What waiting for one device at the relay came to; `failed` is tried again. */
 export type RelayStatus = { deviceId: string; state: 'waiting' } | { deviceId: string; state: 'failed'; error: Error };

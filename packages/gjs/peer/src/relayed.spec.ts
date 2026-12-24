@@ -318,7 +318,8 @@ export default async () => {
             });
             low.access = { address: lying.address, key: new Uint8Array(32) };
             await low.endpoint.startRelay();
-            await tick(1500);
+            await until(() => joins >= 4);
+            await tick(700);
             expect(joins).toBe(4);
             expect(low.endpoint.channelFor(high.id)).toBeUndefined();
             await close();

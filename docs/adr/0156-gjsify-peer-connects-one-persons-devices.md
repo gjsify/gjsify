@@ -162,7 +162,9 @@ it, so it can neither read nor change anything, and it holds no device list.
   of its side. Limits apply per key, per address (an IPv6 /64 counts as one) and in total.
   Connections without a valid key have a pool of their own. When it is full, the network (IPv4 address
   or IPv6 /48) with the most connections in it loses its oldest, so keeping the devices out takes more
-  networks than the pool has places (128).
+  networks than the pool has places (128), or fewer against a device that opens many at once.
+  Someone with a valid key who also knows the room can keep a device busy by joining and hanging up;
+  revoking that key ends it.
 - **When.** The relay is dialled when every direct attempt failed, or after 3 s; the direct attempts go
   on. Any attempt, TLS included, ends after 10 s.
 - **Direct beats relayed**, whoever dialled; the lower-id rule of § 5 decides only between two of a
