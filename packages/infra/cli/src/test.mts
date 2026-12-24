@@ -17,6 +17,7 @@ import profileSuite from './utils/profile.spec.js';
 import develIconSuite from './utils/ship/devel-icon.spec.js';
 import developSuite from './utils/ship/develop.spec.js';
 import cliExitSuite from './utils/cli-exit.spec.js';
+import blockingOutputSuite from './utils/blocking-output.spec.js';
 import shipPlanSuite from './utils/ship/plan.spec.js';
 import shipChangelogSuite from './utils/ship/changelog.spec.js';
 import shipLayoutSuite from './utils/ship/layout.spec.js';
@@ -323,6 +324,7 @@ run(
         develIconSuite,
         developSuite,
         cliExitSuite,
+        blockingOutputSuite,
         shipPlanSuite,
         shipChangelogSuite,
         shipLayoutSuite,

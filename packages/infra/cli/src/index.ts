@@ -6,10 +6,13 @@
 // This file is just the executable wrapper around `runCli`.
 import { hideBin } from 'yargs/helpers';
 import { runCli } from './cli-app.js';
+import { blockPipedOutput } from './utils/blocking-output.js';
 import { exitOnReportedFailure } from './utils/cli-exit.js';
 import { redactUrls } from '@gjsify/npm-registry';
 import { withoutLauncherSeparator } from '@gjsify/install/bin-shim';
 import { gjsExit } from '@gjsify/rolldown-plugin-gjsify/runtime';
+
+blockPipedOutput();
 
 try {
     await runCli(withoutLauncherSeparator(hideBin(process.argv)));
