@@ -91,7 +91,10 @@ export class PeerLink extends EventEmitter {
         void this.#connect();
     }
 
-    /** The device was seen nearby (a beacon): connect now, or leave the relay for a direct path. */
+    /**
+     * The device was seen nearby (a beacon): connect now, or leave the relay for a direct path. After a
+     * failed try, beacons with the same candidates are ignored for a minute.
+     */
     discovered(): void {
         const { channel } = this;
         if (!channel) this.reconnectNow('discovered');

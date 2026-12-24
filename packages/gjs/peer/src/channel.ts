@@ -247,6 +247,8 @@ export class Channel extends EventEmitter {
     }
 
     #onMessage(text: string): void {
+        // Until the other side confirms the close it may still send, a revoked device too.
+        if (this.#closed) return;
         let frame: Frame;
         try {
             frame = JSON.parse(text) as Frame;

@@ -7,9 +7,11 @@ import type { JoinRequest, RelayErrorCode } from './relay-protocol.js';
 
 /** Defaults for one person's devices; all together they stay below a process's usual 1024 descriptors. */
 export interface RelayLimits {
-    /** Connections in any state. */
+    /** Connections with a valid key, waiting or joined. */
     connections: number;
-    /** Connections of one address that have not joined a room yet. */
+    connectionsPerKey: number;
+    /** Connections without a valid key yet, counted apart so that strangers cannot use up `connections`. */
+    pending: number;
     pendingPerAddress: number;
     waiting: number;
     waitingPerKey: number;
@@ -18,6 +20,8 @@ export interface RelayLimits {
 
 export const DEFAULT_RELAY_LIMITS: RelayLimits = {
     connections: 512,
+    connectionsPerKey: 64,
+    pending: 128,
     pendingPerAddress: 16,
     waiting: 256,
     waitingPerKey: 32,
@@ -66,7 +70,8 @@ export function addressGroup(address: string): string {
 /**
  * Joins two devices that named the same room and copies bytes between them. It authenticates each
  * connection by its access key, and knows neither who the devices are nor what they say: they run
- * mutual TLS through it. Events: `error` (the key file could not be read).
+ * mutual TLS through it. Events: `error` (the key file could not be read again, so a revocation may be
+ * missed; thrown without a listener).
  */
 export class RelayServer extends EventEmitter {
     readonly #options: RelayServerOptions;
@@ -93,14 +98,13 @@ export class RelayServer extends EventEmitter {
     listen(port = DEFAULT_RELAY_PORT, host = '127.0.0.1'): Promise<number> {
         const { keys, reloadMs = 5000 } = this.#options;
         const server = createServer((socket) => this.#accept(socket));
-        server.maxConnections = this.#limits.connections;
-        this.#server = server;
-        this.#offRevoke = keys.onRevoke((id) => this.#dropKey(id));
-        this.#reload = setInterval(() => this.#reloadKeys(), reloadMs);
         return new Promise<number>((resolve, reject) => {
             server.once('error', reject);
             server.listen(port, host, () => {
                 server.removeListener('error', reject);
+                this.#server = server;
+                this.#offRevoke = keys.onRevoke((id) => this.#dropKey(id));
+                this.#reload = setInterval(() => this.#reloadKeys(), reloadMs);
                 resolve((server.address() as AddressInfo).port);
             });
         });
@@ -119,7 +123,7 @@ export class RelayServer extends EventEmitter {
         try {
             this.#options.keys.reload();
         } catch (error) {
-            if (this.listenerCount('error') > 0) this.emit('error', error);
+            this.emit('error', error);
         }
     }
 
@@ -127,17 +131,17 @@ export class RelayServer extends EventEmitter {
         for (const connection of this.#connections) if (connection.keyId === id) connection.socket.destroy();
     }
 
-    #count(matches: (connection: Connection) => boolean): number {
-        let count = 0;
-        for (const connection of this.#connections) if (matches(connection)) count++;
-        return count;
-    }
-
     #accept(socket: Socket): void {
         socket.on('error', () => socket.destroy());
         const address = addressGroup(socket.remoteAddress ?? '');
-        const pending = this.#count((c) => c.state === 'pending' && c.address === address);
-        if (pending >= this.#limits.pendingPerAddress) return void socket.destroy();
+        const pending = [...this.#connections].filter((c) => c.state === 'pending');
+        if (pending.filter((c) => c.address === address).length >= this.#limits.pendingPerAddress)
+            return void socket.destroy();
+        // A device joins within a round trip, so the oldest is the least likely to be one.
+        if (pending.length >= this.#limits.pending) {
+            this.#connections.delete(pending[0]);
+            pending[0].socket.destroy();
+        }
 
         const connection: Connection = { socket, address, state: 'pending' };
         this.#connections.add(connection);
@@ -158,8 +162,9 @@ export class RelayServer extends EventEmitter {
                 if (!request) return refuse('protocol');
                 connection.keyId = this.#options.keys.match(nonce, request, request.mac);
                 if (connection.keyId === undefined) return refuse('denied');
+                if (this.#isFull(connection, request)) return refuse('busy');
                 if (request.mode === 'wait') {
-                    if (!this.#wait(connection, request)) return refuse('busy');
+                    this.#wait(connection, request);
                     // One byte is one too many: it would reach the other device's TLS.
                     socket.once('data', () => {
                         if (connection.state === 'waiting') socket.destroy();
@@ -177,17 +182,25 @@ export class RelayServer extends EventEmitter {
         socket.write(`${RELAY_GREETING} ${nonce}\n`);
     }
 
-    #wait(connection: Connection, { room, side }: JoinRequest): boolean {
+    #isFull({ keyId, address }: Connection, { room, side, mode }: JoinRequest): boolean {
+        const limits = this.#limits;
+        // The waiter this one replaces makes room for it.
+        const older = mode === 'wait' ? this.#waiting.get(`${room} ${side}`) : undefined;
+        const others = [...this.#connections].filter((c) => c.state !== 'pending' && c !== older);
+        const ofKey = others.filter((c) => c.keyId === keyId);
+        if (others.length >= limits.connections || ofKey.length >= limits.connectionsPerKey) return true;
+        if (mode === 'dial') return false;
+        const isWaiting = (c: Connection): boolean => c.state === 'waiting';
+        return (
+            others.filter(isWaiting).length >= limits.waiting ||
+            ofKey.filter(isWaiting).length >= limits.waitingPerKey ||
+            others.filter((c) => isWaiting(c) && c.address === address).length >= limits.waitingPerAddress
+        );
+    }
+
+    #wait(connection: Connection, { room, side }: JoinRequest): void {
         const slot = `${room} ${side}`;
         const older = this.#waiting.get(slot);
-        const others = (matches: (c: Connection) => boolean): number =>
-            this.#count((c) => c.state === 'waiting' && c !== older && matches(c));
-        if (
-            others(() => true) >= this.#limits.waiting ||
-            others((c) => c.keyId === connection.keyId) >= this.#limits.waitingPerKey ||
-            others((c) => c.address === connection.address) >= this.#limits.waitingPerAddress
-        )
-            return false;
         if (older) {
             this.#stopWaiting(older);
             older.socket.destroy();
@@ -197,7 +210,6 @@ export class RelayServer extends EventEmitter {
         this.#waiting.set(slot, connection);
         connection.socket.setKeepAlive(true, this.#options.keepaliveMs ?? 600_000);
         connection.socket.write('waiting\n');
-        return true;
     }
 
     #stopWaiting(connection: Connection): void {

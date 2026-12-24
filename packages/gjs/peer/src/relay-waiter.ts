@@ -30,8 +30,8 @@ export interface RelayWaiterOptions<T> {
     now?: () => number;
     track: (socket: Socket) => void;
     upgrade: (socket: Socket, side: RelaySide) => T;
-    /** A device came through the relay. */
-    joined: (deviceId: string, upgraded: T) => void;
+    /** A device came through the relay; resolves once it has proved to be the one of this room. */
+    joined: (deviceId: string, upgraded: T) => Promise<unknown>;
     status: (status: RelayStatus) => void;
 }
 
@@ -46,6 +46,7 @@ export class RelayWaiter<T> {
     readonly #options: RelayWaiterOptions<T>;
     readonly #waits = new Map<string, Wait>();
     readonly #timer: ReturnType<typeof setInterval>;
+    #isStopped = false;
 
     constructor(options: RelayWaiterOptions<T>) {
         this.#options = options;
@@ -56,6 +57,7 @@ export class RelayWaiter<T> {
 
     /** Bring the waits in line with the date, the relay's address and key, and the devices. */
     refresh(): void {
+        if (this.#isStopped) return;
         const { devices, rooms, access: readAccess, now = Date.now } = this.#options;
         const access = readAccess();
         const wanted = new Map<string, { target: string; room: string; access: RelayAccess }>();
@@ -77,6 +79,7 @@ export class RelayWaiter<T> {
     }
 
     stop(): void {
+        this.#isStopped = true;
         clearInterval(this.#timer);
         for (const id of this.#waits.keys()) this.#stop(id);
     }
@@ -94,8 +97,22 @@ export class RelayWaiter<T> {
         let timer: ReturnType<typeof setTimeout> | undefined;
         let joining: Joining<T> | undefined;
 
+        const fail = (error: Error): void => {
+            if (!isStopped) this.#options.status({ deviceId, state: 'failed', error });
+        };
+        const retry = (): void => {
+            const delay = Math.min(MAX_DELAY_MS, BASE_DELAY_MS * 2 ** (failures - 1));
+            timer = setTimeout(() => void attempt(), delay * (1 + Math.random() * 0.25));
+        };
+        const proved = (): void => {
+            failures = 0;
+            if (timer === undefined || isStopped) return;
+            clearTimeout(timer);
+            void attempt();
+        };
         const attempt = async (): Promise<void> => {
             let waitingSince: number | undefined;
+            timer = undefined;
             try {
                 joining = joinRelay<T>({
                     access,
@@ -114,16 +131,20 @@ export class RelayWaiter<T> {
                 const upgraded = await joining.result;
                 // From here the connection is the channel's, and `stop` must not end it.
                 joining = undefined;
-                failures = 0;
-                this.#options.joined(deviceId, upgraded);
-                if (!isStopped) void attempt();
+                // A relay can say `joined` as often as it likes: until the device has proved itself, a
+                // second time in a row counts as a failure.
+                failures++;
+                this.#options.joined(deviceId, upgraded).then(proved, fail);
+                if (isStopped) return;
+                if (failures === 1) void attempt();
+                else retry();
             } catch (error) {
                 joining = undefined;
                 if (isStopped) return;
-                this.#options.status({ deviceId, state: 'failed', error: error as Error });
+                fail(error as Error);
                 if (waitingSince !== undefined && Date.now() - waitingSince > MAX_DELAY_MS) failures = 0;
-                const delay = Math.min(MAX_DELAY_MS, BASE_DELAY_MS * 2 ** failures++);
-                timer = setTimeout(() => void attempt(), delay * (1 + Math.random() * 0.25));
+                failures++;
+                retry();
             }
         };
         void attempt();

@@ -289,6 +289,100 @@ export default async () => {
             expect(server.waiting).toBe(1);
             await server.close();
         });
+
+        await it('one key cannot use up the relay by joining itself', async () => {
+            const { server, port, key, keys } = await relay({ limits: { connectionsPerKey: 4 } });
+            for (const room of ['01', '02']) {
+                await RawDevice.join(port, key, { room: room.repeat(32) });
+                const dialler = await RawDevice.join(port, key, {
+                    room: room.repeat(32),
+                    side: 'higher',
+                    mode: 'dial',
+                });
+                expect(dialler.received).toBe('joined\n');
+            }
+            expect((await RawDevice.join(port, key, {})).received).toBe('err busy\n');
+            expect((await RawDevice.join(port, keys.create('other').key, {})).received).toBe('waiting\n');
+            await server.close();
+        });
+
+        await it('silent strangers cannot keep a device out', async () => {
+            const { server, port, key } = await relay({ limits: { pending: 3, connections: 2 } });
+            const silent = [await RawDevice.open(port), await RawDevice.open(port), await RawDevice.open(port)];
+            const waiter = await RawDevice.join(port, key, {});
+            expect(waiter.received).toBe('waiting\n');
+            await until(() => silent[0].isClosed);
+            expect(silent.map((device) => device.isClosed)).toStrictEqual([true, false, false]);
+            await server.close();
+        });
+
+        await it('limits connections, waiting devices and waiting devices per address', async () => {
+            for (const limits of [{ connections: 1 }, { waiting: 1 }, { waitingPerAddress: 1 }]) {
+                const { server, port, key, keys } = await relay({ limits });
+                await RawDevice.join(port, key, {});
+                const other = keys.create('other').key;
+                expect((await RawDevice.join(port, other, { room: 'cd'.repeat(32) })).received).toBe('err busy\n');
+                // The one it replaces makes room for a newer waiter.
+                expect((await RawDevice.join(port, key, {})).received).toBe('waiting\n');
+                await server.close();
+            }
+        });
+
+        await it('closes a joined pair that stays silent', async () => {
+            const { server, port, key } = await relay({ idleTimeoutMs: 150 });
+            const waiter = await RawDevice.join(port, key, {});
+            const dialler = await RawDevice.join(port, key, { side: 'higher', mode: 'dial' });
+            await until(() => waiter.isClosed && dialler.isClosed);
+            expect(waiter.isClosed && dialler.isClosed).toBe(true);
+            await server.close();
+        });
+
+        await it('does not read ahead of a device that is slow to take the bytes', async () => {
+            const { server, port, key } = await relay();
+            const slow = await RawDevice.join(port, key, {});
+            const fast = await RawDevice.join(port, key, { side: 'higher', mode: 'dial' });
+            await until(() => slow.received.endsWith('joined\n'));
+            const start = slow.received.length;
+            slow.socket.pause();
+            const total = 48 * 1024 * 1024;
+            const chunk = Buffer.alloc(256 * 1024, 'x');
+            let sent = 0;
+            let isStuck = false;
+            while (sent < total && !isStuck) {
+                sent += chunk.length;
+                if (fast.socket.write(chunk)) continue;
+                isStuck = await Promise.race([
+                    once(fast.socket, 'drain').then(() => false),
+                    tick(500).then(() => true),
+                ]);
+            }
+            expect(isStuck).toBe(true);
+            slow.socket.resume();
+            await until(() => slow.received.length - start === sent, 10_000);
+            expect(slow.received.length - start).toBe(sent);
+            await server.close();
+        });
+
+        await it('reports a key file it cannot read, and leaves nothing running when it cannot listen', async () => {
+            const dir = mkdtempSync(join(tmpdir(), 'gjsify-relay-'));
+            const path = join(dir, 'keys.json');
+            const { server, port, keys } = await relay({ keys: new RelayKeys(path), reloadMs: 20 });
+            const errors: Error[] = [];
+            server.on('error', (error: Error) => errors.push(error));
+            writeFileSync(path, '{');
+            await until(() => errors.length > 0);
+            expect(errors.length > 0).toBe(true);
+
+            const second = new RelayServer({ keys, reloadMs: 20 });
+            const late: Error[] = [];
+            second.on('error', (error: Error) => late.push(error));
+            expect(await codeOf(second.listen(port))).toBe('EADDRINUSE');
+            late.length = 0;
+            await tick(100);
+            expect(late.length).toBe(0);
+            await server.close();
+            rmSync(dir, { recursive: true, force: true });
+        });
     });
 
     await describe('joinRelay', async () => {

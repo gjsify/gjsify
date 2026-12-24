@@ -160,12 +160,14 @@ it, so it can neither read nor change anything, and it holds no device list.
 - **Access key**, one per device, 32 random bytes, revocable alone (`RelayKeys`). The MAC covers
   nonce, room, side and mode. Only opposite sides are joined, and a newer waiter replaces an older one
   of its side. Limits apply per key, per address (an IPv6 /64 counts as one) and in total.
+  Connections without a valid key have a pool of their own, whose oldest one makes room for a new one,
+  so strangers cannot keep the devices out.
 - **When.** The relay is dialled when every direct attempt failed, or after 3 s; the direct attempts go
   on. Any attempt, TLS included, ends after 10 s.
 - **Direct beats relayed**, whoever dialled; the lower-id rule of § 5 decides only between two of a
   kind. The replaced channel takes no new request, finishes its requests and blob transfers, tells the
   other side `{t:"drained"}`, and closes when both have. A beacon or a network change makes `PeerLink`
-  try the direct paths again.
+  try the direct paths again; after a failed try, beacons with the same candidates wait a minute.
 - **No pairing over the relay.** A relayed path is checked against the device list only.
 
 Two refinements the implementation needed:

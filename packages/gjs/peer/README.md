@@ -135,6 +135,7 @@ their mutual TLS through it, so it cannot read or change anything.
 const keys = new RelayKeys('/path/to/relay-keys.json');   // mode 0600
 const { id, key } = keys.create('Phone');                 // one per device; `key` is shown once
 const relay = new RelayServer({ keys });
+relay.on('error', (error) => {});                         // the key file is unreadable: revocations wait
 await relay.listen(DEFAULT_RELAY_PORT, '::');             // 47617, plain TCP
 keys.revoke(id);                                          // drops that device's connections
 

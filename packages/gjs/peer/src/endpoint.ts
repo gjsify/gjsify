@@ -142,6 +142,7 @@ export class PeerEndpoint extends EventEmitter {
     constructor(options: PeerEndpointOptions) {
         super();
         this.#options = options;
+        // Kept after `close`: the secret of a device revoked then must go as well.
         options.devices.onRevoke((device) => {
             for (const channel of this.#open) if (channel.device.id === device.id) channel.close('revoked');
             this.#waiter?.refresh();
@@ -198,11 +199,7 @@ export class PeerEndpoint extends EventEmitter {
             now: relay.now,
             track: (socket) => this.#track(socket),
             upgrade: (socket, side) => ({ secured: this.#secureRelayed(socket, side, timeoutMs) }),
-            joined: (deviceId, { secured }) => {
-                this.#admitRelayed(deviceId, secured, 'wait').catch((error: Error) =>
-                    this.emit('relay', { deviceId, state: 'failed', error }),
-                );
-            },
+            joined: (deviceId, { secured }) => this.#admitRelayed(deviceId, secured, 'wait'),
             status: (status) => this.emit('relay', status),
         });
         this.#waiter = waiter;
