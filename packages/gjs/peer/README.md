@@ -1,7 +1,7 @@
 # @gjsify/peer
 
 Connect one person's devices: pinned identities, a QR pairing and a framed channel over mutual TLS.
-No certificate authority, no account, no server. Headless; it knows devices, not apps. What a right
+No certificate authority, no account, and no server except a relay you may run yourself. Headless; it knows devices, not apps. What a right
 means and what a message does belong to the app. Design: ADR 0156.
 
 Part of the [gjsify](https://github.com/gjsify/gjsify) project. Runs on GJS and Node.
@@ -121,3 +121,35 @@ link.on('channel', (channel, address, paths) => {});   // paths: handshake ms pe
 link.on('retry', (delayMs, error) => {});
 await link.start();    // races at 250 ms stagger; re-races on close or Gio network-changed
 ```
+
+A relayed channel (below) is left for a direct one on a network change, or when the app calls
+`link.discovered()` for a beacon of the device.
+
+## Relay
+
+For devices that share no network. The relay joins two connections and copies bytes; the devices run
+their mutual TLS through it, so it cannot read or change anything.
+
+```typescript
+// On the server
+const keys = new RelayKeys('/path/to/relay-keys.json');   // mode 0600
+const { id, key } = keys.create('Phone');                 // one per device; `key` is shown once
+const relay = new RelayServer({ keys });
+await relay.listen(DEFAULT_RELAY_PORT, '::');             // 47617, plain TCP
+keys.revoke(id);                                          // drops that device's connections
+
+// On each device
+const endpoint = new PeerEndpoint({ /* as above */ relay: {
+    access: () => ({ address: 'relay.example:47617', key: parseRelayKey(text) }),   // or undefined
+    rooms: new RoomSecrets('/path/to/room-secrets.json') } });                      // mode 0600
+await endpoint.startRelay();      // wait there; call again when the address or key changed
+endpoint.on('relay', ({ deviceId, state, error }) => {});   // state: 'waiting' | 'failed'
+channel.path;                     // 'direct' | 'relayed'
+```
+
+Two paired devices must meet directly once with `relay` set on both: they then agree on the secret
+that names their room. Pairing itself does not work through the relay. `connectDevice` and `PeerLink`
+dial the relay when all direct paths failed, or after 3 s. A direct channel that opens later replaces
+the relayed one, which takes no new request (`closed`) and closes once its requests and blobs are done.
+Events are not moved: a stream of events has to be continued on the new channel, which the endpoint
+announces with `channel`. `relay.*` request methods are reserved. Design: ADR 0156 § 7.

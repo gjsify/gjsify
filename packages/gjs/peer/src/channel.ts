@@ -9,6 +9,8 @@ import type { WsConnection } from './websocket.js';
 export const DEFAULT_HEARTBEAT_MS = 15_000;
 export const DEFAULT_DEAD_AFTER_MS = 45_000;
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+/** How long a replaced channel stays when this side never replaced it, e.g. because the new path failed here. */
+const REPLACED_GRACE_MS = 5000;
 
 /** The error a request handler throws to answer with `{t:"err"}`; anything else becomes `internal`. */
 export class RpcError extends Error {
@@ -35,12 +37,20 @@ export type Frame =
     | { t: 'err'; id: number; e: { code: string; message: string } }
     | { t: 'evt'; topic: string; d?: unknown }
     | { t: 'ping'; n: number }
-    | { t: 'pong'; n: number };
+    | { t: 'pong'; n: number }
+    /** "I start no more requests here, and all of mine are answered." */
+    | { t: 'drained' };
+
+/** How a channel reaches the other device. */
+export type ChannelPath = 'direct' | 'relayed';
 
 export interface ChannelOptions {
     heartbeatMs: number;
     deadAfterMs: number;
     requestTimeoutMs?: number;
+    path?: ChannelPath;
+    /** Answers the package's own `relay.*` methods, which never reach the app's handler. */
+    relayHandler?: RequestHandler;
 }
 
 interface Pending {
@@ -62,9 +72,15 @@ export class Channel extends EventEmitter {
     readonly #timer: ReturnType<typeof setInterval>;
     #nextId = 1;
     #nextPing = 1;
-    #lastRx = Date.now();
     #closed = false;
+    #draining = false;
+    #sentDrained = false;
+    #peerDrained = false;
+    /** `sendBlob` calls in progress: between two chunks no request is pending. */
+    #sendingBlobs = 0;
     #rtt: number | undefined;
+    /** Whether this channel goes through the relay. */
+    readonly path: ChannelPath;
     handler: RequestHandler | undefined;
 
     constructor(
@@ -78,10 +94,12 @@ export class Channel extends EventEmitter {
     ) {
         super();
         this.#conn = conn;
+        this.path = options.path ?? 'direct';
         this.#options = {
             heartbeatMs: options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS,
             deadAfterMs: options.deadAfterMs ?? DEFAULT_DEAD_AFTER_MS,
             requestTimeoutMs: options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
+            relayHandler: options.relayHandler,
         };
         conn.on('message', (text: string) => this.#onMessage(text));
         conn.on('close', (_code: number, reason: string) => this.#finish(reason || 'closed'));
@@ -92,6 +110,11 @@ export class Channel extends EventEmitter {
 
     get isOpen(): boolean {
         return !this.#closed;
+    }
+
+    /** True once a better path replaced this channel: it finishes what runs and closes. */
+    get isDraining(): boolean {
+        return this.#draining;
     }
 
     /** Last measured ping round trip in ms. */
@@ -106,10 +129,14 @@ export class Channel extends EventEmitter {
         timeoutMs = this.#options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
     ): Promise<unknown> {
         if (this.#closed) return Promise.reject(new RpcError('closed', 'channel is closed'));
+        // The chunks of a transfer that began before the replacement still go through.
+        if (this.#draining && !(this.#sendingBlobs > 0 && method.startsWith('blob.')))
+            return Promise.reject(new RpcError('closed', 'channel was replaced'));
         const id = this.#nextId++;
         return new Promise<unknown>((resolve, reject) => {
             const timer = setTimeout(() => {
                 this.#pending.delete(id);
+                this.#settleDrain();
                 reject(new RpcError('timeout', `no answer to ${method} within ${timeoutMs} ms`));
             }, timeoutMs);
             this.#pending.set(id, { resolve, reject, timer });
@@ -124,12 +151,19 @@ export class Channel extends EventEmitter {
     }
 
     /** Stream a blob to the other device (ADR 0158); resolves once it confirmed the hash. */
-    sendBlob(
+    async sendBlob(
         offer: { name: string; mime?: string; meta?: unknown; size?: number },
         source: BlobSource,
         options?: SendBlobOptions,
     ): Promise<{ tid: string }> {
-        return sendBlob(this, offer, source, options);
+        if (this.#draining) throw new RpcError('closed', 'channel was replaced');
+        this.#sendingBlobs++;
+        try {
+            return await sendBlob(this, offer, source, options);
+        } finally {
+            this.#sendingBlobs--;
+            this.#settleDrain();
+        }
     }
 
     /** The app decides per offer. Unset, every offer is refused. */
@@ -147,6 +181,31 @@ export class Channel extends EventEmitter {
         this.#send({ t: 'evt', topic, d: data });
     }
 
+    /**
+     * Retire a channel a better path replaced: it takes no new request, answers those still coming
+     * in, and closes when the requests and blob transfers of both sides have finished.
+     */
+    drain(): void {
+        if (this.#closed || this.#draining) return;
+        this.#draining = true;
+        this.#settleDrain();
+    }
+
+    /** Ask whether the other side still answers; a channel that stays silent for `timeoutMs` is closed. */
+    async checkAlive(timeoutMs: number): Promise<boolean> {
+        if (this.#closed) return false;
+        const asked = Date.now();
+        this.#ping();
+        while (!this.#closed && this.#conn.lastRx < asked) {
+            if (Date.now() - asked > timeoutMs) {
+                this.#drop();
+                break;
+            }
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        return !this.#closed;
+    }
+
     close(reason = 'closed'): void {
         if (this.#closed) return;
         this.#conn.close(reason === 'revoked' ? 1008 : 1000, reason);
@@ -161,11 +220,26 @@ export class Channel extends EventEmitter {
     }
 
     #beat(): void {
-        if (Date.now() - this.#lastRx > this.#options.deadAfterMs) {
-            this.#finish('timeout');
-            this.#conn.terminate();
-            return;
+        if (Date.now() - this.#conn.lastRx > this.#options.deadAfterMs) this.#drop();
+        else this.#ping();
+    }
+
+    #drop(): void {
+        this.#finish('timeout');
+        this.#conn.terminate();
+    }
+
+    /** Both sides send `drained` when they are done; the channel closes when both have. */
+    #settleDrain(): void {
+        if (this.#closed || !this.#draining) return;
+        if (!this.#sentDrained && this.#pending.size === 0 && this.#sendingBlobs === 0) {
+            this.#sentDrained = true;
+            this.#send({ t: 'drained' });
         }
+        if (this.#sentDrained && this.#peerDrained) this.close('replaced');
+    }
+
+    #ping(): void {
         const n = this.#nextPing++;
         this.#pings.set(n, Date.now());
         if (this.#pings.size > 8) this.#pings.delete(this.#pings.keys().next().value as number);
@@ -173,7 +247,6 @@ export class Channel extends EventEmitter {
     }
 
     #onMessage(text: string): void {
-        this.#lastRx = Date.now();
         let frame: Frame;
         try {
             frame = JSON.parse(text) as Frame;
@@ -195,6 +268,7 @@ export class Channel extends EventEmitter {
                 clearTimeout(pending.timer);
                 if (frame.t === 'res') pending.resolve(frame.r);
                 else pending.reject(new RpcError(frame.e?.code ?? 'error', frame.e?.message ?? ''));
+                this.#settleDrain();
                 break;
             }
             case 'evt':
@@ -211,6 +285,14 @@ export class Channel extends EventEmitter {
                 }
                 break;
             }
+            case 'drained':
+                this.#peerDrained = true;
+                this.#settleDrain();
+                if (!this.#draining)
+                    setTimeout(() => {
+                        if (!this.#draining) this.close('replaced');
+                    }, REPLACED_GRACE_MS).unref?.();
+                break;
             default:
                 break;
         }
@@ -221,8 +303,9 @@ export class Channel extends EventEmitter {
             let r: unknown;
             if (frame.m.startsWith('blob.')) r = await this.#blobs.handle(frame.m, frame.p);
             else {
-                if (!this.handler) throw new RpcError('no-handler', 'no request handler');
-                r = await this.handler(frame.m, frame.p, { device: this.device, channel: this });
+                const handler = frame.m.startsWith('relay.') ? this.#options.relayHandler : this.handler;
+                if (!handler) throw new RpcError('no-handler', 'no request handler');
+                r = await handler(frame.m, frame.p, { device: this.device, channel: this });
             }
             if (!this.#closed) this.#send({ t: 'res', id: frame.id, r });
         } catch (error) {

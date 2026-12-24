@@ -1,36 +1,57 @@
 import { Buffer } from 'node:buffer';
 import { EventEmitter } from 'node:events';
-import type { AddressInfo } from 'node:net';
-import { connect as tlsConnect, createServer } from 'node:tls';
-import type { Server, TLSSocket } from 'node:tls';
-import { Channel } from './channel.js';
-import type { ChannelOptions, RequestHandler } from './channel.js';
+import type { AddressInfo, Socket } from 'node:net';
+import { TLSSocket, connect as tlsConnect, createServer } from 'node:tls';
+import type { Server } from 'node:tls';
+import { Channel, RpcError } from './channel.js';
+import type { ChannelOptions, ChannelPath, RequestHandler } from './channel.js';
 import { ed25519KeyOfCertificate, normalizeFingerprint } from './certificate.js';
 import type { Device, DeviceList } from './devices.js';
 import { deviceIdOf } from './identity.js';
 import type { DeviceIdentity } from './identity.js';
+import { watchNetwork } from './network.js';
 import { createPairRequest, verifyPairReply } from './pairing.js';
 import type { PairingPayload, PairingSession } from './pairing.js';
 import { WsConnection } from './websocket.js';
 import { DEFAULT_STAGGER_MS, orderCandidates, raceCandidates, splitAddress } from './race.js';
 import type { PathResult } from './race.js';
+import type { RelayAccess } from './relay-client.js';
+import { RelayError, relaySide } from './relay-protocol.js';
+import type { RelayMode, RelaySide } from './relay-protocol.js';
+import { RelayWaiter, dialRelay } from './relay-waiter.js';
+import { parseRoomSecret } from './rooms.js';
+import type { RoomSecrets } from './rooms.js';
 
 /** A TLS path whose certificate is a paired device's, not yet upgraded to a channel. */
 interface SecuredPath {
     socket: TLSSocket;
     device: Device;
     fingerprint: string;
-    address: string;
 }
 
-interface Handshake {
-    conn: WsConnection;
+/** The authenticated other end of a channel about to open. */
+interface Peer {
     device: Device;
     fingerprint: string;
+    path: ChannelPath;
+    dialledByUs: boolean;
+}
+
+/** What `connectDevice` reached the device through. */
+export interface Connected {
+    channel: Channel;
+    /** The device's address, or the relay's when `channel.path` is `relayed`. */
     address: string;
+    paths: PathResult[];
 }
 
 const PAIR_TIMEOUT_MS = 10_000;
+const DEFAULT_ATTEMPT_TIMEOUT_MS = 10_000;
+const DEFAULT_RELAY_DELAY_MS = 3000;
+/** How long an open direct channel may take to prove itself before a relayed one takes its place. */
+export const LIVENESS_PROBE_MS = 4000;
+/** A network change comes as a burst of signals. */
+const NETWORK_SETTLE_MS = 1000;
 const CLOSE_POLICY = 1008;
 
 export class PeerError extends Error {
@@ -42,11 +63,24 @@ export class PeerError extends Error {
             | 'fingerprint-mismatch'
             | 'pairing-refused'
             | 'no-certificate'
+            | 'timeout'
             | 'closed',
         message: string,
     ) {
         super(message);
     }
+}
+
+export interface PeerRelayOptions {
+    /** The person's relay and this device's key for it; read on every attempt. Undefined means no relay. */
+    access: () => RelayAccess | undefined;
+    rooms: RoomSecrets;
+    /** Head start of the direct attempts. Default 3 s. */
+    delayMs?: number;
+    /** TCP keepalive while waiting. See `DEFAULT_RELAY_KEEPALIVE_MS`. */
+    keepaliveMs?: number;
+    /** Replaces the clock the room's date comes from (tests). */
+    now?: () => number;
 }
 
 export interface PeerEndpointOptions {
@@ -65,6 +99,10 @@ export interface PeerEndpointOptions {
     /** Close a channel after this long without a frame. Default 45 s. */
     deadAfterMs?: number;
     requestTimeoutMs?: number;
+    /** Limit for one attempt to open a channel, TLS and the relay included. Default 10 s. */
+    attemptTimeoutMs?: number;
+    /** Reach devices through a relay when no direct path works. Without it nothing leaves the direct paths. */
+    relay?: PeerRelayOptions;
 }
 
 /** The WebSocket path of an app's channel. */
@@ -84,18 +122,31 @@ function peerCertificate(socket: TLSSocket): { fingerprint: string; der: Uint8Ar
  * the device list; an unknown or revoked one is dropped before the first frame, except a
  * scanner while a pairing is open.
  *
- * Events: `channel` (Channel), `paired` (Device).
+ * With `relay`, a device no direct path reaches is reached through the relay; a direct channel that
+ * opens later takes over, and the relayed one closes when its requests have finished.
+ *
+ * Events: `channel` (Channel), `paired` (Device), `relay` (RelayStatus).
  */
 export class PeerEndpoint extends EventEmitter {
     readonly #options: PeerEndpointOptions;
     readonly #channels = new Map<string, Channel>();
-    readonly #sockets = new Set<TLSSocket>();
+    /** Every open channel, the replaced ones that still finish their requests included. */
+    readonly #open = new Set<Channel>();
+    /** Every socket, with the limit of an attempt that has not become a channel yet. */
+    readonly #sockets = new Map<Socket, ReturnType<typeof setTimeout> | undefined>();
     #server: Server | undefined;
+    #waiter: RelayWaiter<{ secured: Promise<SecuredPath> }> | undefined;
+    #stopWatch: (() => void) | undefined;
+    #isClosed = false;
 
     constructor(options: PeerEndpointOptions) {
         super();
         this.#options = options;
-        options.devices.onRevoke((device) => this.#channels.get(device.id)?.close('revoked'));
+        options.devices.onRevoke((device) => {
+            for (const channel of this.#open) if (channel.device.id === device.id) channel.close('revoked');
+            this.#waiter?.refresh();
+            options.relay?.rooms.delete(device.id);
+        });
     }
 
     get deviceId(): string {
@@ -128,9 +179,105 @@ export class PeerEndpoint extends EventEmitter {
         });
     }
 
+    /**
+     * Wait at the relay for every paired device this one shares a room secret with, until `close`.
+     * Call it again after the relay's address or key changed.
+     */
+    async startRelay(): Promise<void> {
+        const { relay, identity, devices } = this.#options;
+        if (!relay || this.#isClosed) return;
+        if (this.#waiter) return this.#waiter.refresh();
+        const timeoutMs = this.#attemptTimeoutMs;
+        const waiter = new RelayWaiter<{ secured: Promise<SecuredPath> }>({
+            ownId: identity.deviceId,
+            devices,
+            rooms: relay.rooms,
+            access: relay.access,
+            timeoutMs,
+            keepaliveMs: relay.keepaliveMs,
+            now: relay.now,
+            track: (socket) => this.#track(socket),
+            upgrade: (socket, side) => ({ secured: this.#secureRelayed(socket, side, timeoutMs) }),
+            joined: (deviceId, { secured }) => {
+                this.#admitRelayed(deviceId, secured, 'wait').catch((error: Error) =>
+                    this.emit('relay', { deviceId, state: 'failed', error }),
+                );
+            },
+            status: (status) => this.emit('relay', status),
+        });
+        this.#waiter = waiter;
+        let settle: ReturnType<typeof setTimeout> | undefined;
+        const stop = await watchNetwork(() => {
+            clearTimeout(settle);
+            settle = setTimeout(() => waiter.restart(), NETWORK_SETTLE_MS);
+        });
+        this.#stopWatch = () => {
+            clearTimeout(settle);
+            stop();
+        };
+        if (this.#isClosed) this.#stopWatch();
+    }
+
     /** Dial a paired device. Rejects when its certificate is not in the device list (or is revoked). */
     async connect(host: string, port: number, expectedDeviceId?: string): Promise<Channel> {
-        return this.#commit(await this.#upgrade(await this.#secureDevice(host, port, expectedDeviceId)));
+        return this.#commit(await this.#secureDevice(host, port, expectedDeviceId), `${host}:${port}`);
+    }
+
+    /**
+     * Reach one paired device: through its candidate addresses (see `connectDirect`) and, when all
+     * of them failed or after `relay.delayMs`, through the relay. The first channel is returned. The
+     * direct attempts go on, and one that succeeds later replaces the relayed channel.
+     */
+    async connectDevice(deviceId: string, candidates: string[], staggerMs = DEFAULT_STAGGER_MS): Promise<Connected> {
+        const { relay } = this.#options;
+        const access = relay?.access();
+        const secret = relay?.rooms.get(deviceId);
+        if (!relay || !access || !secret) return this.connectDirect(deviceId, candidates, staggerMs);
+
+        let relayed: Channel | undefined;
+        // Once the relayed channel is closed nobody waits for this attempt any more.
+        const direct = this.#raceDirect(deviceId, candidates, staggerMs, () => relayed?.isOpen ?? true);
+        const dial = { isCancelled: false, socket: undefined as Socket | undefined };
+        let headStart: ReturnType<typeof setTimeout> | undefined;
+        const viaRelay = async (): Promise<Connected> => {
+            await Promise.race([
+                new Promise((resolve) => (headStart = setTimeout(resolve, relay.delayMs ?? DEFAULT_RELAY_DELAY_MS))),
+                direct.catch(() => undefined),
+            ]);
+            clearTimeout(headStart);
+            if (dial.isCancelled) throw new RelayError('closed', 'a direct path was faster');
+            const deadline = Date.now() + this.#attemptTimeoutMs;
+            const side = relaySide(this.deviceId, deviceId);
+            const track = (socket: Socket): void => {
+                dial.socket = socket;
+                this.#track(socket);
+            };
+            const { secured } = await dialRelay({
+                access,
+                secret,
+                side,
+                deadline,
+                now: relay.now,
+                track,
+                upgrade: (socket) => ({ secured: this.#secureRelayed(socket, side, deadline - Date.now()) }),
+            });
+            relayed = await this.#admitRelayed(deviceId, secured, 'dial');
+            return { channel: relayed, address: access.address, paths: [] };
+        };
+        direct.then(
+            () => {
+                dial.isCancelled = true;
+                // A relayed channel that already opened drains instead.
+                if (!relayed) dial.socket?.destroy();
+            },
+            () => undefined,
+        );
+        const relaying = viaRelay().catch((error: Error) => {
+            if (!dial.isCancelled) this.emit('relay', { deviceId, state: 'failed', error });
+            throw error;
+        });
+        // The direct error is the one reported; the relay's went out as an event.
+        return Promise.any([direct, relaying]).catch(() => direct);
     }
 
     /**
@@ -139,11 +286,16 @@ export class PeerEndpoint extends EventEmitter {
      * once when the previous one failed. The first to finish TLS and the device-list check wins;
      * the others are closed. `paths` carries the handshake time of every attempt that finished.
      */
-    async connectDevice(
+    connectDirect(deviceId: string, candidates: string[], staggerMs = DEFAULT_STAGGER_MS): Promise<Connected> {
+        return this.#raceDirect(deviceId, candidates, staggerMs, () => true);
+    }
+
+    async #raceDirect(
         deviceId: string,
         candidates: string[],
-        staggerMs = DEFAULT_STAGGER_MS,
-    ): Promise<{ channel: Channel; address: string; paths: PathResult[] }> {
+        staggerMs: number,
+        isWanted: () => boolean,
+    ): Promise<Connected> {
         const paths: PathResult[] = [];
         const { winner, candidate } = await raceCandidates(
             orderCandidates(candidates),
@@ -159,12 +311,32 @@ export class PeerEndpoint extends EventEmitter {
             (attempt) => attempt.socket.destroy(),
             staggerMs,
         );
-        return { channel: this.#commit(await this.#upgrade(winner)), address: candidate, paths };
+        if (!isWanted()) throw this.#drop(winner.socket, new PeerError('closed', 'no longer wanted'));
+        return { channel: await this.#commit(winner, candidate), address: candidate, paths };
+    }
+
+    get #attemptTimeoutMs(): number {
+        return this.#options.attemptTimeoutMs ?? DEFAULT_ATTEMPT_TIMEOUT_MS;
     }
 
     async #secureDevice(host: string, port: number, expectedDeviceId?: string): Promise<SecuredPath> {
-        const socket = this.#dial(host, port);
-        const cert = peerCertificate(await this.#secure(socket));
+        return this.#authorize(await this.#secure(this.#dial(host, port), 'secureConnect'), expectedDeviceId);
+    }
+
+    /** Run mutual TLS over a joined relay socket. The lower device id is the client, whoever dialled. */
+    async #secureRelayed(socket: Socket, side: RelaySide, timeoutMs: number): Promise<SecuredPath> {
+        const { privateKey: key, certificate: cert } = this.#options.identity;
+        const isClient = side === 'lower';
+        const tls = isClient
+            ? tlsConnect({ socket, key, cert, rejectUnauthorized: false })
+            : new TLSSocket(socket, { isServer: true, requestCert: true, rejectUnauthorized: false, key, cert });
+        this.#track(tls, timeoutMs);
+        return this.#authorize(await this.#secure(tls, isClient ? 'secureConnect' : 'secure'));
+    }
+
+    /** The one gate of every path: the certificate TLS proved must be a paired device's. */
+    #authorize(socket: TLSSocket, expectedDeviceId?: string): SecuredPath {
+        const cert = peerCertificate(socket);
         if (!cert) throw this.#drop(socket, new PeerError('no-certificate', 'peer presented no certificate'));
         const auth = this.#options.devices.authorize(cert.fingerprint);
         if (!auth.ok)
@@ -172,21 +344,37 @@ export class PeerEndpoint extends EventEmitter {
                 socket,
                 new PeerError(auth.reason === 'revoked' ? 'revoked' : 'unknown-device', `peer is ${auth.reason}`),
             );
-        if (expectedDeviceId !== undefined && auth.device.id !== expectedDeviceId) {
+        if (expectedDeviceId !== undefined && auth.device.id !== expectedDeviceId)
             throw this.#drop(socket, new PeerError('fingerprint-mismatch', 'peer is not the device asked for'));
+        return { socket, device: auth.device, fingerprint: cert.fingerprint };
+    }
+
+    async #commit({ socket, device, fingerprint }: SecuredPath, address: string): Promise<Channel> {
+        const conn = await WsConnection.connect(socket, address, channelPath(this.#options.app));
+        const channel = this.#openChannel(conn, socket, { device, fingerprint, path: 'direct', dialledByUs: true });
+        this.#options.devices.touch(device.id, Date.now(), address);
+        return channel;
+    }
+
+    /** Open the channel of a relayed path, unless a direct one works. */
+    async #admitRelayed(deviceId: string, secured: Promise<SecuredPath>, mode: RelayMode): Promise<Channel> {
+        const { socket, device, fingerprint } = await secured;
+        if (device.id !== deviceId)
+            throw this.#drop(socket, new PeerError('fingerprint-mismatch', 'peer is not the device of this room'));
+        // The network of the other device may have changed before this side notices its channel is dead.
+        const existing = this.#channels.get(deviceId);
+        if (existing?.path === 'direct' && (await existing.checkAlive(LIVENESS_PROBE_MS))) {
+            socket.destroy();
+            return existing;
         }
-        return { socket, device: auth.device, fingerprint: cert.fingerprint, address: `${host}:${port}` };
-    }
-
-    async #upgrade(path: SecuredPath): Promise<Handshake> {
-        const conn = await WsConnection.connect(path.socket, path.address, channelPath(this.#options.app));
-        return { conn, device: path.device, fingerprint: path.fingerprint, address: path.address };
-    }
-
-    #commit(h: Handshake): Channel {
-        const channel = this.#open(h.conn, h.device, true, h.fingerprint);
-        this.#options.devices.touch(h.device.id, Date.now(), h.address);
-        return this.#channels.get(h.device.id) ?? channel;
+        const path = channelPath(this.#options.app);
+        const conn = await (this.deviceId < deviceId
+            ? WsConnection.connect(socket, 'relay', path)
+            : WsConnection.accept(socket, path));
+        const peer: Peer = { device, fingerprint, path: 'relayed', dialledByUs: mode === 'dial' };
+        const channel = this.#openChannel(conn, socket, peer);
+        this.#options.devices.touch(deviceId);
+        return channel;
     }
 
     /**
@@ -198,12 +386,10 @@ export class PeerEndpoint extends EventEmitter {
         const { identity, devices, app, name } = this.#options;
         let lastError: unknown = new PeerError('pairing-refused', 'the code carries no address');
         for (const address of payload.addresses) {
-            const at = address.lastIndexOf(':');
-            const host = address.slice(0, at).replace(/^\[|\]$/g, '');
-            const port = Number(address.slice(at + 1));
+            const { host, port } = splitAddress(address);
             const socket = this.#dial(host, port);
             try {
-                const cert = peerCertificate(await this.#secure(socket));
+                const cert = peerCertificate(await this.#secure(socket, 'secureConnect'));
                 if (!cert) throw new PeerError('no-certificate', 'peer presented no certificate');
                 if (cert.fingerprint !== normalizeFingerprint(payload.fingerprint)) {
                     throw new PeerError('fingerprint-mismatch', 'server certificate does not match the code');
@@ -249,16 +435,19 @@ export class PeerEndpoint extends EventEmitter {
             } catch (error) {
                 socket.destroy();
                 lastError = error;
-                if (error instanceof PeerError && error.code !== 'closed') throw error;
+                if (error instanceof PeerError && error.code !== 'closed' && error.code !== 'timeout') throw error;
             }
         }
         throw lastError;
     }
 
-    /** Stop listening and close every channel. */
+    /** Stop listening, leave the relay and close every channel. */
     async close(): Promise<void> {
-        for (const channel of this.#channels.values()) channel.close('endpoint closed');
-        for (const socket of this.#sockets) socket.destroy();
+        this.#isClosed = true;
+        this.#waiter?.stop();
+        this.#stopWatch?.();
+        for (const channel of this.#open) channel.close('endpoint closed');
+        for (const socket of this.#sockets.keys()) socket.destroy();
         const server = this.#server;
         this.#server = undefined;
         if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -273,19 +462,30 @@ export class PeerEndpoint extends EventEmitter {
             cert: identity.certificate,
             rejectUnauthorized: false,
         });
-        this.#track(socket);
+        this.#track(socket, this.#attemptTimeoutMs);
         return socket;
     }
 
-    #track(socket: TLSSocket): void {
-        this.#sockets.add(socket);
-        socket.once('close', () => this.#sockets.delete(socket));
+    /** Destroy `socket` with the endpoint, and after `timeoutMs` unless it became a channel. */
+    #track(socket: Socket, timeoutMs?: number): void {
+        const expire = (): void => {
+            socket.destroy(new PeerError('timeout', `no channel within ${timeoutMs} ms`));
+        };
+        this.#sockets.set(socket, timeoutMs === undefined ? undefined : setTimeout(expire, timeoutMs));
+        // Whoever waits for the socket hears of an error itself; one after that must not throw.
+        socket.on('error', () => undefined);
+        socket.once('close', () => {
+            clearTimeout(this.#sockets.get(socket));
+            this.#sockets.delete(socket);
+        });
+        if (this.#isClosed) socket.destroy();
     }
 
-    #secure(socket: TLSSocket): Promise<TLSSocket> {
+    #secure(socket: TLSSocket, event: 'secureConnect' | 'secure'): Promise<TLSSocket> {
         return new Promise((resolve, reject) => {
-            socket.once('secureConnect', () => resolve(socket));
+            socket.once(event, () => resolve(socket));
             socket.once('error', reject);
+            socket.once('close', () => reject(new PeerError('closed', 'closed before TLS finished')));
         });
     }
 
@@ -295,16 +495,21 @@ export class PeerEndpoint extends EventEmitter {
     }
 
     async #serve(socket: TLSSocket): Promise<void> {
-        this.#track(socket);
-        socket.on('error', () => socket.destroy());
+        this.#track(socket, this.#attemptTimeoutMs);
         const cert = peerCertificate(socket);
         if (!cert) return void socket.destroy();
         const { devices, pairing, app } = this.#options;
         const auth = devices.authorize(cert.fingerprint);
         if (auth.ok) {
+            const { device } = auth;
             const conn = await WsConnection.accept(socket, channelPath(app));
-            this.#open(conn, auth.device, false, cert.fingerprint);
-            devices.touch(auth.device.id);
+            this.#openChannel(conn, socket, {
+                device,
+                fingerprint: cert.fingerprint,
+                path: 'direct',
+                dialledByUs: false,
+            });
+            devices.touch(device.id);
             return;
         }
         const session = auth.reason === 'unknown' ? pairing?.() : undefined;
@@ -346,29 +551,78 @@ export class PeerEndpoint extends EventEmitter {
         });
     }
 
-    #open(conn: WsConnection, device: Device, dialledByUs: boolean, fingerprint: string): Channel {
+    /** Returns the channel to use: the new one, or the open one it lost against. */
+    #openChannel(conn: WsConnection, socket: TLSSocket, peer: Peer): Channel {
+        const { device, fingerprint, path, dialledByUs } = peer;
+        // The device may have been revoked since TLS checked it.
+        if (this.#isClosed || !this.#options.devices.authorize(fingerprint).ok) {
+            conn.terminate();
+            throw new PeerError(this.#isClosed ? 'closed' : 'revoked', 'the device is not wanted any more');
+        }
+        clearTimeout(this.#sockets.get(socket));
         const { heartbeatMs, deadAfterMs, requestTimeoutMs, handler } = this.#options;
-        const options: Partial<ChannelOptions> = { heartbeatMs, deadAfterMs, requestTimeoutMs };
+        const options: Partial<ChannelOptions> = {
+            heartbeatMs,
+            deadAfterMs,
+            requestTimeoutMs,
+            path,
+            relayHandler: this.#onRelayRequest,
+        };
         const channel = new Channel(conn, device, dialledByUs, fingerprint, options);
         channel.handler = handler;
         const existing = this.#channels.get(device.id);
-        if (existing?.isOpen) {
-            // One channel per device pair: the connection dialled by the lower device id survives.
-            const dialler = (c: Channel) => (c.dialledByUs ? this.deviceId : device.id);
-            const a = dialler(existing);
-            const b = dialler(channel);
-            const keepNew = b <= a;
-            if (!keepNew) {
-                channel.close('duplicate');
-                return existing;
-            }
-            existing.close('duplicate');
+        const replaced = existing?.isOpen ? existing : undefined;
+        if (replaced && !this.#isBetter(channel, replaced)) {
+            channel.close('duplicate');
+            return replaced;
         }
         this.#channels.set(device.id, channel);
+        this.#open.add(channel);
         channel.once('close', () => {
+            this.#open.delete(channel);
             if (this.#channels.get(device.id) === channel) this.#channels.delete(device.id);
         });
+        // First the new channel, so whoever holds the old one never sees the device as gone.
         this.emit('channel', channel);
+        if (replaced?.path === 'relayed' && path === 'direct') replaced.drain();
+        else replaced?.close('duplicate');
+        if (path === 'direct') void this.#shareRoom(channel);
         return channel;
     }
+
+    /** One channel per device pair: a direct one, and of two alike the one the lower device id dialled. */
+    #isBetter(channel: Channel, existing: Channel): boolean {
+        if (channel.path !== existing.path) return channel.path === 'direct';
+        const dialler = (c: Channel): string => (c.dialledByUs ? this.deviceId : c.device.id);
+        return dialler(channel) <= dialler(existing);
+    }
+
+    /** The lower device id makes the pair's room secret and hands it over whenever they meet directly. */
+    async #shareRoom(channel: Channel): Promise<void> {
+        const { relay } = this.#options;
+        const { id } = channel.device;
+        if (!relay || relaySide(this.deviceId, id) !== 'lower') return;
+        try {
+            const secret = Buffer.from(relay.rooms.ensure(id)).toString('base64url');
+            await channel.request('relay.room', { secret });
+            this.#waiter?.refresh();
+        } catch (error) {
+            // The next direct channel tries again.
+            this.emit('relay', { deviceId: id, state: 'failed', error });
+        }
+    }
+
+    readonly #onRelayRequest: RequestHandler = (method, params, { device, channel }) => {
+        const { relay } = this.#options;
+        const secret = parseRoomSecret((params as { secret?: unknown } | undefined)?.secret);
+        const isAllowed = channel.path === 'direct' && relaySide(this.deviceId, device.id) === 'higher';
+        if (!relay || method !== 'relay.room' || !secret || !isAllowed)
+            throw new RpcError('refused', 'no room secret is taken here');
+        const known = relay.rooms.get(device.id);
+        if (!known || !Buffer.from(known).equals(Buffer.from(secret))) {
+            relay.rooms.set(device.id, secret);
+            this.#waiter?.refresh();
+        }
+        return true;
+    };
 }

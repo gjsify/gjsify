@@ -119,7 +119,7 @@ any open channel. The app persists the list (one JSON file, `0600`); the package
   `{t:"evt", topic, d}` · `{t:"ping", n}` / `{t:"pong", n}`. Request ids multiplex any number of
   calls on one connection. A heartbeat every 15 s; 45 s without a frame closes the channel.
 - **One channel per device pair.** When both dial at once, the connection dialled by the
-  **lower device id** survives, the other closes.
+  **lower device id** survives, the other closes. A direct channel beats a relayed one first (§ 7).
 
 ### 6. Path choice
 
@@ -135,20 +135,56 @@ IPv6/IPv4; a failed attempt starts the next at once) and `PeerLink` (one channel
 close, dead heartbeat or `network-changed` it races again, backoff 1 s doubling to 60 s with up to
 25 % jitter). Deviation: the RTT kept per path is the handshake time of each attempt that finished,
 plus the channel's ping RTT afterwards; a faster path does not replace a healthy channel, a network
-change drops it and races again.
+change drops it and races again. A relayed channel is the exception to both (§ 7).
 
-### 7. Internet, later
+### 7. Internet: a relay
 
-A WebRTC DataChannel (`@gjsify/webrtc`) with STUN and an optional own TURN server is the last
-candidate, signalled over an existing channel or a rendezvous the app supplies. Own ADR when it is
-built. Without a server of one's own, a hard NAT cannot be crossed — that is stated, not hidden.
+*Amended 2026-12-24. This section first planned a WebRTC DataChannel with STUN and an optional own
+TURN server. [Lotsman](https://github.com/JumpLink/lotsman) ADR 0059 decided for a relay of one's
+own; this is what the package implements of it.*
+
+Two devices behind NATs meet at a small server the person runs, `RelayServer`. It joins two TCP
+connections that named the same room and copies bytes. The devices run the mutual TLS of § 5 through
+it, so it can neither read nor change anything, and it holds no device list.
+
+- **Preamble**, one ASCII line each (`src/relay-protocol.ts`): the relay greets with a nonce, the
+  device answers `join <room> <lower|higher> <wait|dial> <mac>`, the relay says `waiting`, `joined` or
+  `err <code>`. After `joined` the relay is silent. The higher device id sends `ready` and hands its
+  socket to TLS in the same tick; the lower one is the TLS client and speaks only after `ready`. So no
+  TLS byte can arrive while a side still reads lines, which matters because `@gjsify/tls` cannot take
+  back bytes already read. Bytes after the last line are an error, never dropped silently.
+- **Room** = `HMAC-SHA256(secret, UTC date)`. The lower id makes the 32-byte secret and sends it as
+  `relay.room` on every **direct** channel; it is refused on a relayed one. `RoomSecrets` keeps it in a
+  `0600` file, and revoking the device deletes it. A device waits in today's room and dials today's,
+  yesterday's and tomorrow's.
+- **Access key**, one per device, 32 random bytes, revocable alone (`RelayKeys`). The MAC covers
+  nonce, room, side and mode. Only opposite sides are joined, and a newer waiter replaces an older one
+  of its side. Limits apply per key, per address (an IPv6 /64 counts as one) and in total.
+- **When.** The relay is dialled when every direct attempt failed, or after 3 s; the direct attempts go
+  on. Any attempt, TLS included, ends after 10 s.
+- **Direct beats relayed**, whoever dialled; the lower-id rule of § 5 decides only between two of a
+  kind. The replaced channel takes no new request, finishes its requests and blob transfers, tells the
+  other side `{t:"drained"}`, and closes when both have. A beacon or a network change makes `PeerLink`
+  try the direct paths again.
+- **No pairing over the relay.** A relayed path is checked against the device list only.
+
+Two refinements the implementation needed:
+
+- A direct channel may be dead without this side knowing for up to 45 s, exactly when the other
+  device changed networks and comes back through the relay. So a relayed path that meets a direct
+  channel pings it first and is refused only if it answers within 4 s.
+- A waiting connection is kept open by TCP keepalive. A ping line could cross the `joined` of the
+  relay and end up in the TLS handshake. The default of 120 s is provisional: which interval mobile
+  carriers' NATs need has not been measured.
+
+WebRTC stays possible as one more candidate, if the relay's bandwidth ever becomes the limit.
 
 ## Consequences
 
 - Two apps share one pairing protocol and one audit surface.
 - `minVersion`/`ciphers` stay inert: the package relies on GnuTLS defaults (TLS 1.2+) and on the
   pinned fingerprints, not on cipher choice.
-- No CA, no account, no server: losing every device's key file means pairing again.
+- No CA, no account, and no server except the relay a person may run: losing every device's key file means pairing again.
 - The device id is visible to a peer that already paired, never to the LAN.
 
 ## Implementation
@@ -158,6 +194,7 @@ built. Without a server of one's own, a hard NAT cannot be crossed — that is s
 3. Channel: listener, dialler, frames, heartbeat, tie-break.
 4. Beacon + manual addresses.
 5. Path race and network change.
+6. Relay server and relayed path.
 
 Each step lands with GJS tests (`packages/gjs/peer/src/*.spec.ts`).
 
@@ -165,4 +202,4 @@ Each step lands with GJS tests (`packages/gjs/peer/src/*.spec.ts`).
 
 - mDNS via Avahi (issue).
 - SPKI pinning in `@gjsify/tls` as a general option (issue) — not needed here.
-- WebRTC path (own ADR).
+- The keepalive interval of a waiting connection, to be measured on a phone (§ 7).

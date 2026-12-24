@@ -43,7 +43,7 @@ export type {
     PairingState,
 } from './pairing.js';
 export { Channel, RpcError, DEFAULT_DEAD_AFTER_MS, DEFAULT_HEARTBEAT_MS } from './channel.js';
-export type { ChannelOptions, Frame, RequestContext, RequestHandler } from './channel.js';
+export type { ChannelOptions, ChannelPath, Frame, RequestContext, RequestHandler } from './channel.js';
 export { BLOB_CHUNK_BYTES, BLOB_IDLE_MS, BLOB_MAX_IN_FLIGHT, BLOB_MAX_INCOMING } from './blob.js';
 export type {
     BlobDecision,
@@ -55,7 +55,7 @@ export type {
     SendBlobOptions,
 } from './blob.js';
 export { PeerEndpoint, PeerError, channelPath } from './endpoint.js';
-export type { PeerEndpointOptions } from './endpoint.js';
+export type { Connected, PeerEndpointOptions, PeerRelayOptions } from './endpoint.js';
 export { MAX_MESSAGE_BYTES } from './frames.js';
 export { ed25519KeyOfCertificate } from './certificate.js';
 export {
@@ -77,3 +77,13 @@ export type { PathResult } from './race.js';
 export { PeerLink } from './link.js';
 export type { PeerLinkOptions } from './link.js';
 export { watchNetwork } from './network.js';
+export type { RelayAccess } from './relay-client.js';
+export { RelayKeys } from './relay-keys.js';
+export type { RelayKeyEntry } from './relay-keys.js';
+export { DEFAULT_RELAY_PORT, RelayError, formatRelayKey, parseRelayKey } from './relay-protocol.js';
+export type { RelayErrorCode } from './relay-protocol.js';
+export { DEFAULT_RELAY_LIMITS, RelayServer } from './relay-server.js';
+export type { RelayLimits, RelayServerOptions } from './relay-server.js';
+export { DEFAULT_RELAY_KEEPALIVE_MS } from './relay-waiter.js';
+export type { RelayStatus } from './relay-waiter.js';
+export { RoomSecrets } from './rooms.js';
