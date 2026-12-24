@@ -15,6 +15,10 @@ export const DEFAULT_RELAY_KEEPALIVE_MS = 120_000;
 const REFRESH_MS = 60_000;
 const BASE_DELAY_MS = 1000;
 const MAX_DELAY_MS = 60_000;
+/** Joins in a row whose device did not prove itself, before the next wait is delayed. */
+const FREE_JOINS = 3;
+/** Short, because the real device cannot reach this one meanwhile. */
+const JOIN_DELAY_MS = 5000;
 
 /** What waiting for one device at the relay came to; `failed` is tried again. */
 export type RelayStatus = { deviceId: string; state: 'waiting' } | { deviceId: string; state: 'failed'; error: Error };
@@ -94,24 +98,25 @@ export class RelayWaiter<T> {
         const side = relaySide(ownId, deviceId);
         let isStopped = false;
         let failures = 0;
+        let unproven = 0;
         let timer: ReturnType<typeof setTimeout> | undefined;
         let joining: Joining<T> | undefined;
 
         const fail = (error: Error): void => {
             if (!isStopped) this.#options.status({ deviceId, state: 'failed', error });
         };
-        const retry = (): void => {
-            const delay = Math.min(MAX_DELAY_MS, BASE_DELAY_MS * 2 ** (failures - 1));
+        const retry = (delay: number): void => {
             timer = setTimeout(() => void attempt(), delay * (1 + Math.random() * 0.25));
         };
         const proved = (): void => {
-            failures = 0;
+            unproven = 0;
             if (timer === undefined || isStopped) return;
             clearTimeout(timer);
             void attempt();
         };
         const attempt = async (): Promise<void> => {
             let waitingSince: number | undefined;
+            const hasWaitedLong = (): boolean => waitingSince !== undefined && Date.now() - waitingSince > MAX_DELAY_MS;
             timer = undefined;
             try {
                 joining = joinRelay<T>({
@@ -131,20 +136,19 @@ export class RelayWaiter<T> {
                 const upgraded = await joining.result;
                 // From here the connection is the channel's, and `stop` must not end it.
                 joining = undefined;
-                // A relay can say `joined` as often as it likes: until the device has proved itself, a
-                // second time in a row counts as a failure.
-                failures++;
+                failures = 0;
+                // A relay can say `joined` as often as it likes, so joins without proof are slowed down.
+                unproven = hasWaitedLong() ? 1 : unproven + 1;
                 this.#options.joined(deviceId, upgraded).then(proved, fail);
                 if (isStopped) return;
-                if (failures === 1) void attempt();
-                else retry();
+                if (unproven <= FREE_JOINS) void attempt();
+                else retry(JOIN_DELAY_MS);
             } catch (error) {
                 joining = undefined;
                 if (isStopped) return;
                 fail(error as Error);
-                if (waitingSince !== undefined && Date.now() - waitingSince > MAX_DELAY_MS) failures = 0;
-                failures++;
-                retry();
+                failures = hasWaitedLong() ? 1 : failures + 1;
+                retry(Math.min(MAX_DELAY_MS, BASE_DELAY_MS * 2 ** (failures - 1)));
             }
         };
         void attempt();

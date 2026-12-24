@@ -319,19 +319,21 @@ export default async () => {
             low.access = { address: lying.address, key: new Uint8Array(32) };
             await low.endpoint.startRelay();
             await tick(1500);
-            expect(joins).toBe(2);
+            expect(joins).toBe(4);
             expect(low.endpoint.channelFor(high.id)).toBeUndefined();
             await close();
             lying.server.close();
         });
 
         await it('a device revoked during the handshake gets no channel', async () => {
-            const { low, high, address, close } = await setup();
-            const line = await proxy(address, (chunk) => {
-                if (chunk.toString('latin1').includes('joined\n')) high.devices.revoke(low.id);
-                return chunk;
-            });
-            high.access = { address: line.address, key: (high.access as RelayAccess).key };
+            const { low, high, close } = await setup();
+            // TLS still finds the device allowed; it is revoked before the channel opens.
+            const authorize = high.devices.authorize.bind(high.devices);
+            high.devices.authorize = (fingerprint) => {
+                const answer = authorize(fingerprint);
+                if (answer.ok) high.devices.revoke(low.id);
+                return answer;
+            };
             await high.endpoint.startRelay();
             await until(() => high.statuses.length > 0);
             const outcome = await low.endpoint.connectDevice(high.id, [DEAD]).catch(() => undefined);
@@ -340,7 +342,6 @@ export default async () => {
             expect(high.devices.get(low.id)?.revokedAt === undefined).toBe(false);
             expect(high.endpoint.channels.length).toBe(0);
             await close();
-            line.close();
         });
 
         await it('both sides dialling at once end on one channel', async () => {

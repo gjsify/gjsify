@@ -160,8 +160,9 @@ it, so it can neither read nor change anything, and it holds no device list.
 - **Access key**, one per device, 32 random bytes, revocable alone (`RelayKeys`). The MAC covers
   nonce, room, side and mode. Only opposite sides are joined, and a newer waiter replaces an older one
   of its side. Limits apply per key, per address (an IPv6 /64 counts as one) and in total.
-  Connections without a valid key have a pool of their own, whose oldest one makes room for a new one,
-  so strangers cannot keep the devices out.
+  Connections without a valid key have a pool of their own. When it is full, the network (IPv4 address
+  or IPv6 /48) with the most connections in it loses its oldest, so keeping the devices out takes more
+  networks than the pool has places (128).
 - **When.** The relay is dialled when every direct attempt failed, or after 3 s; the direct attempts go
   on. Any attempt, TLS included, ends after 10 s.
 - **Direct beats relayed**, whoever dialled; the lower-id rule of § 5 decides only between two of a

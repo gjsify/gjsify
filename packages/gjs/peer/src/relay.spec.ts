@@ -12,7 +12,7 @@ import { joinRelay } from './relay-client.js';
 import type { JoinOptions } from './relay-client.js';
 import { formatJoin, joinMac, parseGreeting, roomFor, utcDate } from './relay-protocol.js';
 import type { JoinRequest } from './relay-protocol.js';
-import { addressGroup } from './relay-server.js';
+import { addressGroup, mostCrowded } from './relay-server.js';
 
 const ROOM = 'ab'.repeat(32);
 
@@ -172,6 +172,8 @@ export default async () => {
             expect(addressGroup('2001:db8:0:1:aaaa::1')).toBe(addressGroup('2001:db8::1:bbbb:0:0:2'));
             expect(addressGroup('2001:db8:0:2::1') === addressGroup('2001:db8:0:1::1')).toBe(false);
             expect(addressGroup('::1')).toBe('0:0:0:0');
+            expect(addressGroup('2001:db8:0:2::1', 48)).toBe(addressGroup('2001:db8:0:1::1', 48));
+            expect(addressGroup('::ffff:192.0.2.1', 48)).toBe('192.0.2.1');
         });
     });
 
@@ -314,6 +316,22 @@ export default async () => {
             await until(() => silent[0].isClosed);
             expect(silent.map((device) => device.isClosed)).toStrictEqual([true, false, false]);
             await server.close();
+        });
+
+        await it('a flood pushes out itself, not a device that has waited longer', async () => {
+            const pool = ['device', 'a', 'b', 'b', 'a'].map((network, age) => ({ network, age }));
+            expect(mostCrowded(pool).age).toBe(1);
+            expect(mostCrowded(pool.slice(0, 4)).age).toBe(2);
+        });
+
+        await it('close right after listen leaves nothing listening', async () => {
+            const server = new RelayServer({ keys: new RelayKeys() });
+            const listening = server.listen(0);
+            await server.close();
+            const port = await listening;
+            const device = await RawDevice.open(port);
+            expect(device.isClosed).toBe(true);
+            expect(device.received).toBe('');
         });
 
         await it('limits connections, waiting devices and waiting devices per address', async () => {

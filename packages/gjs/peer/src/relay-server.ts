@@ -44,13 +44,15 @@ export interface RelayServerOptions {
 interface Connection {
     socket: Socket;
     address: string;
+    /** The IPv4 address or IPv6 /48; one subscriber may own a whole /48. */
+    network: string;
     state: 'pending' | 'waiting' | 'joined';
     keyId?: string;
     slot?: string;
 }
 
-/** The unit an address limit counts: an IPv4 address, or the /64 one IPv6 host has to itself. */
-export function addressGroup(address: string): string {
+/** The unit an address limit counts: an IPv4 address, or an IPv6 network, by default the /64 one host has. */
+export function addressGroup(address: string, prefix = 64): string {
     const v4 = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
     if (v4) return v4[1];
     if (!address.includes(':')) return address;
@@ -62,16 +64,24 @@ export function addressGroup(address: string): string {
         groups.push(...after);
     }
     return groups
-        .slice(0, 4)
+        .slice(0, prefix / 16)
         .map((group) => group.replace(/^0+(?=.)/, ''))
         .join(':');
+}
+
+/** The oldest connection of the network that has the most: a flood pushes out itself, not a device elsewhere. */
+export function mostCrowded<C extends { network: string }>(connections: C[]): C {
+    const counts = new Map<string, number>();
+    for (const { network } of connections) counts.set(network, (counts.get(network) ?? 0) + 1);
+    const most = Math.max(...counts.values());
+    return connections.find(({ network }) => counts.get(network) === most) as C;
 }
 
 /**
  * Joins two devices that named the same room and copies bytes between them. It authenticates each
  * connection by its access key, and knows neither who the devices are nor what they say: they run
  * mutual TLS through it. Events: `error` (the key file could not be read again, so a revocation may be
- * missed; thrown without a listener).
+ * missed, or a connection could not be accepted; thrown without a listener).
  */
 export class RelayServer extends EventEmitter {
     readonly #options: RelayServerOptions;
@@ -80,6 +90,7 @@ export class RelayServer extends EventEmitter {
     /** By room and side. */
     readonly #waiting = new Map<string, Connection>();
     #server: Server | undefined;
+    #starting: Promise<number> | undefined;
     #reload: ReturnType<typeof setInterval> | undefined;
     #offRevoke: (() => void) | undefined;
 
@@ -98,19 +109,23 @@ export class RelayServer extends EventEmitter {
     listen(port = DEFAULT_RELAY_PORT, host = '127.0.0.1'): Promise<number> {
         const { keys, reloadMs = 5000 } = this.#options;
         const server = createServer((socket) => this.#accept(socket));
-        return new Promise<number>((resolve, reject) => {
+        this.#starting = new Promise<number>((resolve, reject) => {
             server.once('error', reject);
             server.listen(port, host, () => {
                 server.removeListener('error', reject);
+                server.on('error', (error) => this.emit('error', error));
                 this.#server = server;
                 this.#offRevoke = keys.onRevoke((id) => this.#dropKey(id));
                 this.#reload = setInterval(() => this.#reloadKeys(), reloadMs);
                 resolve((server.address() as AddressInfo).port);
             });
         });
+        return this.#starting;
     }
 
     async close(): Promise<void> {
+        // A server that is only about to listen cannot be closed yet.
+        await this.#starting?.catch(() => undefined);
         clearInterval(this.#reload);
         this.#offRevoke?.();
         const server = this.#server;
@@ -134,16 +149,17 @@ export class RelayServer extends EventEmitter {
     #accept(socket: Socket): void {
         socket.on('error', () => socket.destroy());
         const address = addressGroup(socket.remoteAddress ?? '');
+        const network = addressGroup(socket.remoteAddress ?? '', 48);
         const pending = [...this.#connections].filter((c) => c.state === 'pending');
         if (pending.filter((c) => c.address === address).length >= this.#limits.pendingPerAddress)
             return void socket.destroy();
-        // A device joins within a round trip, so the oldest is the least likely to be one.
         if (pending.length >= this.#limits.pending) {
-            this.#connections.delete(pending[0]);
-            pending[0].socket.destroy();
+            const crowded = mostCrowded(pending);
+            this.#connections.delete(crowded);
+            crowded.socket.destroy();
         }
 
-        const connection: Connection = { socket, address, state: 'pending' };
+        const connection: Connection = { socket, address, network, state: 'pending' };
         this.#connections.add(connection);
         const timer = setTimeout(() => socket.destroy(), this.#options.joinTimeoutMs ?? 10_000);
         socket.once('close', () => {
