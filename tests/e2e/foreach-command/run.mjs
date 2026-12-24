@@ -6,6 +6,7 @@
 // the workspace shortcut, asserting on the resulting filesystem state +
 // the prefixed stdout.
 
+import { spawn } from 'node:child_process';
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, existsSync, writeFileSync, mkdirSync, readFileSync } from 'node:fs';
@@ -130,6 +131,7 @@ describe('gjsify foreach + workspace (Phase D.4)', { timeout: 120_000 }, () => {
                             mark: `node -e "require('fs').writeFileSync('${markPath}', new Date().toISOString())"`,
                             fail: `node -e "process.exit(1)"`,
                             echo: `node -e "console.log('${w.name}')"`,
+                            loud: `node -e "for (let i = 0; i < 20000; i++) console.log('loud ' + i + ' ' + 'x'.repeat(80))"`,
                             // core fails, utils (its dependency) and app (its dependent) would mark.
                             partial:
                                 w.dir === 'core'
@@ -292,6 +294,24 @@ describe('gjsify foreach + workspace (Phase D.4)', { timeout: 120_000 }, () => {
         assert.match(r.stdout, /\[@test\/utils\]/);
         assert.match(r.stdout, /\[@test\/core\]/);
         assert.match(r.stdout, /\[@test\/app\]/);
+    });
+
+    // A reader slower than the run used to get one pipe buffer (64 KiB) and an
+    // ordinary exit code: `process.exit()` dropped the rest under Node.
+    it('foreach --parallel delivers all output to a reader that lags', async () => {
+        const child = spawn(process.execPath, [cliEntry, 'foreach', 'loud', '--parallel', '--include', '@test/utils'], {
+            cwd: root,
+            stdio: ['ignore', 'pipe', 'ignore'],
+        });
+        const exited = new Promise((resolve) => child.on('close', resolve));
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+        let stdout = '';
+        child.stdout.setEncoding('utf-8');
+        child.stdout.on('data', (chunk) => {
+            stdout += chunk;
+        });
+        assert.equal(await exited, 0);
+        assert.equal(stdout.match(/ loud \d+ x/g)?.length, 20000);
     });
 
     it('foreach --topological orders deps before dependents', async () => {
