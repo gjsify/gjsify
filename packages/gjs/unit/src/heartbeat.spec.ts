@@ -74,6 +74,35 @@ export default async () => {
                     GLibNs.unlink(path);
                 }
             });
+
+            await it('replaces the file without waiting for the disk', () => {
+                // `g_file_set_contents` over an existing file is an fsync, and the harness writes
+                // twice per test. Asserted by the calls, not by a clock: `/tmp` is mostly memory,
+                // where the slow way is just as fast.
+                const path = `${GLibNs.get_tmp_dir()}/gjsify-unit-heartbeat-spec-sync-${Date.now()}`;
+                const original = GLibNs.file_set_contents;
+                const overExisting: string[] = [];
+                let writes = 0;
+                GLibNs.file_set_contents = ((name: string, contents: string) => {
+                    writes++;
+                    if (GLibNs.file_test(name, GLibNs.FileTest.EXISTS)) overExisting.push(name);
+                    return original(name, contents);
+                }) as typeof original;
+                try {
+                    const hb = createHeartbeat({ GJSIFY_UNIT_HEARTBEAT: path }, 120_000);
+                    hb.noteInFlight('a suite › a test', 5_000);
+                    hb.noteSettled();
+                    hb.stop();
+                    expect(writes).toBe(4);
+                    expect(overExisting).toStrictEqual([]);
+                    const [, bytes] = GLibNs.file_get_contents(path);
+                    expect(new TextDecoder().decode(bytes)).toBe('0\t<run finished>');
+                    expect(GLibNs.file_test(`${path}.next`, GLibNs.FileTest.EXISTS)).toBe(false);
+                } finally {
+                    GLibNs.file_set_contents = original;
+                    GLibNs.unlink(path);
+                }
+            });
         }
     });
 };
