@@ -12,7 +12,8 @@ export function installKeychainDriver(): void {
         createNativeDriver({
             driver: 'keychain',
             secret: secretNamespace as NativeSecretNamespace | undefined,
-            nativePackage: '@gjsify/secret-store-native-darwin-<arch>',
+            nativePackage: '@gjsify/secret-store-native-darwin-arm64',
+            unsupported: 'Intel Macs (darwin-x64) are not supported: there is no prebuild for them.',
         }),
     );
 }

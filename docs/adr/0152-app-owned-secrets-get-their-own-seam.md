@@ -301,7 +301,9 @@ device, because that is where the two decisions above are actually load-bearing:
    `@gjsify/secret-store-native` (`GjsifySecret`: Security.framework generic passwords, wincred
    `CRED_TYPE_GENERIC`, async through GTask), no own crypto. The driver-contract vectors run against
    the real login keychain (macOS runner, GJS) and the real Credential Manager (Windows runner, Node
-   through node-gi) in `prebuilds.yml`; Windows adds the 2560-byte refusal. The Android and iOS
+   through node-gi) in `prebuilds.yml`; Windows adds the 2560-byte refusal.
+   macOS is arm64 only: darwin-x64 is deferred (no x86_64 Homebrew bottles to build it with), and the
+   driver throws there, naming the reason. The Android and iOS
    statuses are unchanged and the ADR stays Proposed.
 6. Move curlew to the package, delete `SecretStore`/`SecretFiles`, then build the Android account form.
 

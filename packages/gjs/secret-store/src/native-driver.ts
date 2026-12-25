@@ -37,6 +37,8 @@ export interface NativeDriverOptions {
     secret: NativeSecretNamespace | undefined;
     /** Which package provides the library on this OS, for the error that names the missing piece. */
     nativePackage: string;
+    /** The architecture of this OS that has no library, for the same error. */
+    unsupported?: string;
 }
 
 function asyncCall<T>(
@@ -59,7 +61,7 @@ function asyncCall<T>(
 }
 
 export function createNativeDriver(options: NativeDriverOptions): SecretStoreDriver {
-    const { driver, secret, nativePackage } = options;
+    const { driver, secret, nativePackage, unsupported } = options;
     const prefix = `@gjsify/secret-store (${driver})`;
     const info = { driver, persistent: true, encryptedAtRest: true } as const;
 
@@ -73,7 +75,7 @@ export function createNativeDriver(options: NativeDriverOptions): SecretStoreDri
                 throw new Error(
                     `${prefix}: the GjsifySecret typelib is not installed on this host. ` +
                         `It ships in ${nativePackage}, an optional dependency of @gjsify/secret-store-native; ` +
-                        `check that it is present in node_modules.`,
+                        `check that it is present in node_modules.${unsupported ? ` ${unsupported}` : ''}`,
                 );
             }
             let store: NativeStoreHandle;

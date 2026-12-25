@@ -17,6 +17,9 @@ Those names are part of what is stored: changing them orphans every saved secret
 A secret is UTF-8, never logged and never part of an error message. Windows keeps
 at most 2560 bytes and the library throws `TOO_LARGE` beyond that.
 
+macOS means Apple silicon. `darwin-x64` is deferred: Homebrew no longer has x86_64
+bottles, so CI cannot build that prebuild.
+
 On Linux the library compiles with a backend that fails every call; Linux apps use
 the `libsecret` driver.
 

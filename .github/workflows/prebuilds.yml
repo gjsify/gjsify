@@ -1773,40 +1773,6 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      # -------- @gjsify/secret-store-native (GjsifySecret, darwin + win32) --------
-      # The macOS Keychain behind a GObject API. The meson test runs the
-      # secret-store driver-contract vectors against the REAL login keychain
-      # under gjs, in a test-only namespace removed before and after.
-      - name: Build @gjsify/secret-store-native (C, Security.framework)
-        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
-        working-directory: packages/gjs/secret-store-native
-        run: |
-          meson setup build .
-          meson compile -C build
-
-      - name: Test @gjsify/secret-store-native (Keychain contract vectors, gjs)
-        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
-        working-directory: packages/gjs/secret-store-native
-        run: |
-          # Homebrew's x64 gjs does not find its own libgjs.0.dylib once
-          # DYLD_LIBRARY_PATH is set (the Gio override loads it); arm64 does.
-          export DYLD_FALLBACK_LIBRARY_PATH="$(brew --prefix gjs)/lib:$(brew --prefix)/lib"
-          meson test -C build --print-errorlogs
-
-      - name: Collect @gjsify/secret-store-native prebuilds
-        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
-        working-directory: packages/gjs/secret-store-native
-        run: node ../../../scripts/stage-prebuild.mjs . --scratch
-
-      - name: Upload @gjsify/secret-store-native prebuilds artifact
-        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: secret-store-native-prebuilds-darwin-${{ matrix.arch }}
-          path: packages/gjs/secret-store-native/prebuilds/darwin-${{ matrix.arch }}/
-          if-no-files-found: error
-          retention-days: 30
-
       # -------- @gjsify/terminal-native (GjsifyTerminal) --------
       # Plain POSIX; the only Linux dependency it had was Vala's `linux.vapi`
       # (`Linux.winsize` / `Linux.Termios.TIOCGWINSZ`), now replaced by the
@@ -3666,6 +3632,73 @@ jobs:
   # makes the leg reproducible by hand, since the script takes the whole job.
   # ----------------------------------------------------------------
   # ════════════════════════════════════════════════════════════════════════════
+  # @gjsify/secret-store-native on macOS (ADR 0152), arm64 only. Its own job and not
+  # steps in the matrixed `build-prebuilds-macos`: `parseCiPlatforms()` credits a
+  # package with every target of the job it is built in, and darwin-x64 is deferred
+  # (Homebrew has no x86_64 bottles, so no Intel leg finishes). The contract vectors
+  # run against the REAL login keychain, in a test-only namespace removed after.
+  build-prebuilds-macos-secret-store:
+    name: Build prebuilds (darwin-arm64) [secret-store-native]
+    needs: [changes]
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      PREBUILD: darwin-arm64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Install the GI toolchain and gjs
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        run: |
+          set -euo pipefail
+          brew install gobject-introspection meson ninja pkgconf gjs
+          echo "PKG_CONFIG_PATH=$(brew --prefix)/lib/pkgconfig:$(brew --prefix)/share/pkgconfig" >> "$GITHUB_ENV"
+
+      - name: Target the declared macOS floor
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        uses: ./.github/actions/darwin-deployment-target
+
+      - name: Build @gjsify/secret-store-native (C, Security.framework)
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        working-directory: packages/gjs/secret-store-native
+        run: |
+          meson setup build .
+          meson compile -C build
+
+      - name: Test @gjsify/secret-store-native (Keychain contract vectors, gjs)
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        working-directory: packages/gjs/secret-store-native
+        run: meson test -C build --print-errorlogs
+
+      - name: Collect @gjsify/secret-store-native prebuilds
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        working-directory: packages/gjs/secret-store-native
+        run: node ../../../scripts/stage-prebuild.mjs . --scratch
+
+      # The gates `build-prebuilds-macos` applies to its bridges: reproducible bytes,
+      # a `.dylib` leaf in the typelib, resolvable siblings, and a load of the STAGED set.
+      - name: Verify the staged @gjsify/secret-store-native prebuild
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        run: |
+          set -euo pipefail
+          dir="packages/gjs/secret-store-native/prebuilds/$PREBUILD"
+          node scripts/check-prebuild-reproducible.mjs --target "$PREBUILD" "$dir"
+          node scripts/check-prebuild-loader-path.mjs "$dir"
+          grep -q 'shared-library="[^"]*\.dylib"' "$dir/GjsifySecret-1.0.gir"
+          GI_TYPELIB_PATH="$PWD/$dir" DYLD_LIBRARY_PATH="$PWD/$dir" \
+            DYLD_FALLBACK_LIBRARY_PATH="$(brew --prefix)/lib:/usr/lib" gjs -c \
+            "if (typeof imports.gi.GjsifySecret.Store !== 'function') throw new Error('GjsifySecret.Store did not resolve');"
+
+      - name: Upload @gjsify/secret-store-native darwin-arm64 prebuilds artifact
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: secret-store-native-prebuilds-darwin-arm64
+          path: packages/gjs/secret-store-native/prebuilds/darwin-arm64/
+          if-no-files-found: error
+          retention-days: 30
+
   # @gjsify/secret-store-native on Windows (ADR 0152): the GIR is scanned on
   # Linux, the DLL is built with MSVC, and the driver-contract vectors run
   # against the real Credential Manager under Node through @gjsify/node-gi.
@@ -4917,7 +4950,7 @@ jobs:
     # and leaving it out of this list would mean a leg that builds a prebuild
     # every run and hands it to nobody. It satisfies the corollary above: every
     # step of it is gated individually, so it never skips as a whole job.
-    needs: [changes, build-prebuilds, build-prebuilds-qemu, build-prebuilds-macos, build-prebuilds-musl, build-prebuilds-win32, build-prebuilds-win32-webview2, build-prebuilds-win32-gamepad, secret-store-native-gir-linux, build-prebuilds-win32-secret-store, sherpa-native-prebuild, priel-native-prebuild, sherpa-tts-prebuild]
+    needs: [changes, build-prebuilds, build-prebuilds-qemu, build-prebuilds-macos, build-prebuilds-musl, build-prebuilds-win32, build-prebuilds-win32-webview2, build-prebuilds-win32-gamepad, build-prebuilds-macos-secret-store, secret-store-native-gir-linux, build-prebuilds-win32-secret-store, sherpa-native-prebuild, priel-native-prebuild, sherpa-tts-prebuild]
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     permissions:
@@ -5681,13 +5714,6 @@ jobs:
           name: gamepad-native-prebuilds-darwin-x64
           path: packages/web/gamepad-native-darwin-x64/prebuilds/darwin-x64/
 
-      - name: Download secret-store-native darwin-x64 prebuilds
-        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
-        uses: actions/download-artifact@v8
-        with:
-          name: secret-store-native-prebuilds-darwin-x64
-          path: packages/gjs/secret-store-native-darwin-x64/prebuilds/darwin-x64/
-
       # Two scratch paths, named ONCE, both OUTSIDE the repository so nothing
       # parked in them can be staged by accident. Four steps and two scripts have
       # to agree about them, and six literals would not.
@@ -6065,6 +6091,7 @@ jobs:
       - gamepad-native-uinput
       - gamepad-native-gir-linux
       - build-prebuilds-win32-gamepad
+      - build-prebuilds-macos-secret-store
       - secret-store-native-gir-linux
       - build-prebuilds-win32-secret-store
       - sherpa-native-prebuild

@@ -6,7 +6,6 @@
     "files": [],
     "gjsify": {
         "platforms": [
-            "darwin-x64",
             "darwin-arm64",
             "win32-x64"
         ],
@@ -23,7 +22,7 @@
         },
         "osNotes": {
             "linux": "Linux keeps libsecret (@gjsify/secret-store/libsecret). The library still compiles there, with a backend whose every call fails, so g-ir-scanner can emit the GIR the win32 build compiles.",
-            "darwin": "Generic passwords in the login keychain through Security.framework; the driver contract vectors run against the real keychain in CI (macOS runner, under gjs).",
+            "darwin": "Generic passwords in the login keychain through Security.framework; the driver contract vectors run against the real keychain in CI (macOS runner, under gjs). Apple silicon only: darwin-x64 is deferred, because Homebrew no longer has x86_64 bottles and CI cannot build it.",
             "win32": "Generic credentials in the Credential Manager through wincred, at most 2560 bytes per secret; the driver contract vectors run against the real store in CI under Node through @gjsify/node-gi."
         },
         "tier": 1
@@ -61,7 +60,6 @@
     "homepage": "https://github.com/gjsify/gjsify/tree/main/packages/gjs/secret-store-native#readme",
     "optionalDependencies": {
         "@gjsify/secret-store-native-darwin-arm64": "workspace:*",
-        "@gjsify/secret-store-native-darwin-x64": "workspace:*",
         "@gjsify/secret-store-native-win32-x64": "workspace:*"
     }
 }

@@ -101,6 +101,17 @@ export default async () => {
             expect(message.includes('@gjsify/secret-store-native-win32-x64')).toBe(true);
         });
 
+        await it('the error names an architecture that has no library', async () => {
+            const driver = createNativeDriver({
+                driver: 'keychain',
+                secret: undefined,
+                nativePackage: 'x',
+                unsupported: 'Intel Macs (darwin-x64) are not supported.',
+            });
+            const message = await messageOf(() => driver.open('ns'));
+            expect(message.includes('Intel Macs (darwin-x64) are not supported.')).toBe(true);
+        });
+
         await it('a library that cannot be loaded is named, with its cause', async () => {
             const secret: NativeSecretNamespace = {
                 Store: {

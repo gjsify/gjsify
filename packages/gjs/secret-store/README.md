@@ -79,6 +79,7 @@ import { openSecretStore } from '@gjsify/secret-store';
 - **`keychain`**: generic passwords in the login keychain, service `org.gjsify.SecretStore:<namespace>`, account `<key>`.
 - **`wincred`**: `CRED_TYPE_GENERIC`, target `org.gjsify.SecretStore:<namespace>/<key>` (namespace percent-encoded), `CRED_PERSIST_LOCAL_MACHINE`. Credential Manager keeps at most **2560 bytes** per secret; a longer one throws an error naming the limit, never the value.
 - Secrets are UTF-8. `clear()` removes every item of the namespace and throws if some stayed.
+- **Intel Macs (darwin-x64) are not supported.** There is no prebuild for them, and `openSecretStore` throws an error that says so.
 - A missing typelib or native library throws an error naming the driver and the cause. There is no fallback to `memory` or to a file.
 - Proof: the native package's contract test runs the driver-contract vectors (round trip, missing, replace, keys, clear, namespace isolation, non-ASCII secret and key, the Windows oversize error) against the real login keychain on macOS (GJS) and the real Credential Manager on Windows (Node through `@gjsify/node-gi`), in `prebuilds.yml`. The `native.gjs.spec.ts` suite runs the same through the TypeScript driver where a typelib is installed.
 
