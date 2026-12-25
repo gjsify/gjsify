@@ -112,7 +112,7 @@ jobs:
         run: |
           sudo podman pull -q "$FEDORA_IMAGE"
           printf '%s\n' '#!/bin/sh' \
-            "exec podman run --rm -i --network host -v /tmp:/tmp -e GIO_USE_VFS $FEDORA_IMAGE gjs \"\$@\"" \
+            "exec podman run --rm -i --network host -v /tmp:/tmp -e GIO_USE_VFS -e TMPDIR $FEDORA_IMAGE gjs \"\$@\"" \
             | sudo tee /usr/local/bin/gjs
           sudo chmod 0755 /usr/local/bin/gjs
 

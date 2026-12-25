@@ -91,7 +91,10 @@ class Device {
             runtime === 'gjs'
                 ? ['gjs', '-m', join(directory, 'device.gjs.mjs')]
                 : ['node', join(directory, 'device.node.mjs')];
-        const env = { ...process.env, GIO_USE_VFS: 'local' };
+        // Too long for the path of a Unix socket, which TLS over the WebSocket needs on GJS.
+        const TMPDIR = join(directory, 'a-session-may-nest-its-temporary-directory-deeply'.repeat(2));
+        mkdirSync(TMPDIR, { recursive: true });
+        const env = { ...process.env, GIO_USE_VFS: 'local', TMPDIR };
         device.child = spawn(command[0], [...command.slice(1), join(directory, name), name], {
             env,
             stdio: ['pipe', 'pipe', 'inherit'],
