@@ -1673,22 +1673,6 @@ jobs:
         working-directory: packages/framework/webkit-native
         run: node ../../../scripts/stage-prebuild.mjs . --scratch
 
-      # NOT optional, for two reasons that are easy to miss. Without an upload
-      # the build is thrown away, so a `ci:macos` run would prove the shim
-      # compiles and produce nothing to commit. And `changed-packages.mjs`
-      # discovers the package table from exactly these `path:` lines — a bridge
-      # with no upload step is invisible to it, so every edit under its
-      # directory is classified as "shared input changed" and rebuilds all ten
-      # other bridges on all five legs, QEMU included.
-      - name: Upload @gjsify/webkit-native prebuilds artifact
-        if: ${{ !contains(needs.changes.outputs.skip, '"webkit-native"') }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: webkit-native-prebuilds-darwin-${{ matrix.arch }}
-          path: packages/framework/webkit-native/prebuilds/darwin-${{ matrix.arch }}/
-          if-no-files-found: error
-          retention-days: 30
-
       # -------- @gjsify/gtk-quartz-native (GjsifyQuartz, darwin only) --------
       # One Objective-C file that adds the Dock-click reopen handler GTK 4.24.1's
       # application delegate lacks (ADR 0141). Same toolchain as webkit-native; it
@@ -1716,15 +1700,6 @@ jobs:
         if: ${{ !contains(needs.changes.outputs.skip, '"gtk-quartz-native"') }}
         working-directory: packages/framework/gtk-quartz-native
         run: node ../../../scripts/stage-prebuild.mjs . --scratch
-
-      - name: Upload @gjsify/gtk-quartz-native prebuilds artifact
-        if: ${{ !contains(needs.changes.outputs.skip, '"gtk-quartz-native"') }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: gtk-quartz-native-prebuilds-darwin-${{ matrix.arch }}
-          path: packages/framework/gtk-quartz-native/prebuilds/darwin-${{ matrix.arch }}/
-          if-no-files-found: error
-          retention-days: 30
 
       # -------- @gjsify/gamepad-native (GjsifyGamepad, darwin only so far) --------
       # A C shim over SDL3, which meson downloads (pinned + sha256-checked by
@@ -1765,15 +1740,6 @@ jobs:
         if: ${{ !contains(needs.changes.outputs.skip, '"gamepad-native"') }}
         working-directory: packages/web/gamepad-native
         run: node ../../../scripts/stage-prebuild.mjs . --scratch
-
-      - name: Upload @gjsify/gamepad-native prebuilds artifact
-        if: ${{ !contains(needs.changes.outputs.skip, '"gamepad-native"') }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: gamepad-native-prebuilds-darwin-${{ matrix.arch }}
-          path: packages/web/gamepad-native/prebuilds/darwin-${{ matrix.arch }}/
-          if-no-files-found: error
-          retention-days: 30
 
       # -------- @gjsify/terminal-native (GjsifyTerminal) --------
       # Plain POSIX; the only Linux dependency it had was Vala's `linux.vapi`
@@ -2148,6 +2114,42 @@ jobs:
           done < <(node .github/prebuild-toolchain/darwin-bridges.mjs rust-libs \
                      --target "$PREBUILD" --skip "${PREBUILD_SKIP:-}")
           exit $rc
+
+      # Every upload sits after every check: the Intel leg may fail without blocking
+      # `commit-prebuilds`, which commits whatever was uploaded.
+      # NOT optional, for two reasons that are easy to miss. Without an upload
+      # the build is thrown away, so a `ci:macos` run would prove the shim
+      # compiles and produce nothing to commit. And `changed-packages.mjs`
+      # discovers the package table from exactly these `path:` lines — a bridge
+      # with no upload step is invisible to it, so every edit under its
+      # directory is classified as "shared input changed" and rebuilds all ten
+      # other bridges on all five legs, QEMU included.
+      - name: Upload @gjsify/webkit-native prebuilds artifact
+        if: ${{ !contains(needs.changes.outputs.skip, '"webkit-native"') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: webkit-native-prebuilds-darwin-${{ matrix.arch }}
+          path: packages/framework/webkit-native/prebuilds/darwin-${{ matrix.arch }}/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload @gjsify/gtk-quartz-native prebuilds artifact
+        if: ${{ !contains(needs.changes.outputs.skip, '"gtk-quartz-native"') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: gtk-quartz-native-prebuilds-darwin-${{ matrix.arch }}
+          path: packages/framework/gtk-quartz-native/prebuilds/darwin-${{ matrix.arch }}/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload @gjsify/gamepad-native prebuilds artifact
+        if: ${{ !contains(needs.changes.outputs.skip, '"gamepad-native"') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: gamepad-native-prebuilds-darwin-${{ matrix.arch }}
+          path: packages/web/gamepad-native/prebuilds/darwin-${{ matrix.arch }}/
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Upload @gjsify/lightningcss-native prebuilds artifact
         if: ${{ !contains(needs.changes.outputs.skip, '"lightningcss-native"') }}
