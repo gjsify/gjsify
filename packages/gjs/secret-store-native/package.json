@@ -1,6 +1,6 @@
 {
     "name": "@gjsify/secret-store-native",
-    "version": "0.64.68",
+    "version": "0.64.75",
     "description": "The macOS Keychain and the Windows Credential Manager behind a GObject API (GjsifySecret), the native half of the keychain and wincred drivers of @gjsify/secret-store (ADR 0152). Contains no JavaScript; the prebuilt library and typelib arrive through per-target optionalDependencies.",
     "type": "module",
     "files": [],
