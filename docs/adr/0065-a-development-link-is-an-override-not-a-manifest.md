@@ -97,7 +97,9 @@ package only reached transitively counts. Copies nested below another package's 
 are linked in place too (Node resolves the nearest one), and `scanDevLinks` finds them at every
 depth so `unlink` and a narrower re-link restore them. Without the intersection
 a 200-member monorepo drops 200 directories into a consumer that uses two, and `unlink` has no
-honest answer about what to restore. An intersection that comes out empty is an error, not a
+honest answer about what to restore. Both commands work on the consumer's **workspace root**, even
+when run inside a member, and copies in members' own `node_modules` are linked too: linking one
+member left the root's hoisted registry copy in charge of its siblings. An intersection that comes out empty is an error, not a
 no-op — the rule `gjsify foreach --include` already applies to a filter that selects nothing.
 
 One measurement decided the default selector's spelling: `@gjsify/workspace`'s glob dialect

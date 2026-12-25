@@ -11,18 +11,21 @@
 // tree that no longer resolves; `--no-install` is there for the case where the next
 // step is an install anyway.
 
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import type { Argv } from 'yargs';
 
 import type { LeafCommand } from '../types/index.js';
 import {
     applyDevLinks,
+    consumerPackageDirs,
     consumerKnownNames,
     consumerNestedPlacements,
+    devLinkConsumerRoot,
     DEV_LINK_FILE,
     devLinkPath,
     type DevLink,
+    type DevLinkOverride,
     ensureLocallyIgnored,
     formatUnbuiltDevLinks,
     planDevLinks,
@@ -54,7 +57,7 @@ interface UnlinkOptions {
 export const linkCommand: LeafCommand<unknown, LinkOptions> = {
     command: 'link <checkout>',
     description:
-        'Link this project against a local gjsify checkout for development: its workspace packages replace the installed registry copies, recorded in a git-ignored .gjsify-link.json that every later `gjsify install` re-applies. Undo with `gjsify unlink`.',
+        'Link this project (the whole workspace, when run inside one) against a local gjsify checkout for development: its workspace packages replace the installed registry copies, recorded in a git-ignored .gjsify-link.json that every later `gjsify install` re-applies. Undo with `gjsify unlink`.',
     builder: (yargs) =>
         yargs
             .positional('checkout', {
@@ -75,9 +78,9 @@ export const linkCommand: LeafCommand<unknown, LinkOptions> = {
                 default: false,
             }) as Argv<LinkOptions>,
     handler: (args: LinkOptions) => {
-        const consumerRoot = process.cwd();
+        const consumerRoot = devLinkConsumerRoot(process.cwd());
         const dryRun = args['dry-run'] ?? false;
-        const checkout = resolve(consumerRoot, args.checkout);
+        const checkout = resolve(process.cwd(), args.checkout);
         const overridePath = devLinkPath(consumerRoot);
 
         // Validated BEFORE anything is written: a `.gjsify-link.json` naming a
@@ -127,10 +130,21 @@ export const linkCommand: LeafCommand<unknown, LinkOptions> = {
         // A dry run that hides the REMOVALS is the half-report this feature keeps
         // being caught by: retiring a link is the destructive half of a re-link,
         // and it is the half worth seeing before it happens.
+        // A member's own override (what `link` wrote when run there before it
+        // covered the workspace) is folded into the root's.
+        const memberOverrides = overrideDirs(consumerRoot).filter((dir) => dir !== consumerRoot);
         const sweep = sweepCheckouts(consumerRoot, checkout);
-        const keep = new Set(links.map((l) => l.name));
-        const stale = scanDevLinks(consumerRoot, sweep).filter((link) => !keep.has(link.name));
-        for (const link of stale) console.log(`  retire  ${link.name}  (no longer selected)`);
+        // Kept by PATH: what the plan writes, plus the nested links of an earlier run
+        // (the plan skips links) that already point where this one would.
+        const targets = new Map(links.map((l) => [l.name, realpathSync(l.target)]));
+        const linked = scanDevLinks(consumerRoot, sweep);
+        const keep = new Set([
+            ...links.map((l) => l.linkPath),
+            ...linked.filter((l) => targets.get(l.name) === l.target).map((l) => l.linkPath),
+        ]);
+        const stale = linked.filter((link) => !keep.has(link.linkPath));
+        for (const link of stale) console.log(`  retire  ${link.name}  (${relative(consumerRoot, link.linkPath)})`);
+        for (const dir of memberOverrides) console.log(`  retire  ${devLinkPath(dir)}`);
 
         if (dryRun) {
             console.log(`\n${label}: nothing written. Drop --dry-run to apply.`);
@@ -145,13 +159,13 @@ export const linkCommand: LeafCommand<unknown, LinkOptions> = {
         // because the new override may point somewhere else entirely.
         const retired = retireDevLinks(consumerRoot, sweep, keep);
 
-        const written = applyDevLinks(links);
-        let previousClosure: string[] = [];
-        try {
-            previousClosure = readDevLinkOverride(consumerRoot)?.closure ?? [];
-        } catch {
-            // Unreadable old override: nothing recorded to retire.
+        for (const dir of memberOverrides) {
+            removeDevLinkClosure(readOverride(dir)?.closure ?? []);
+            removeDevLinkOverride(dir);
         }
+
+        const written = applyDevLinks(links);
+        const previousClosure = readOverride(consumerRoot)?.closure ?? [];
         const closure = syncDevLinkClosure(links, checkout, previousClosure);
         writeDevLinkOverride(consumerRoot, { version: 1, checkout, packages: patterns, closure });
         const ignored = ensureLocallyIgnored(consumerRoot);
@@ -197,11 +211,12 @@ export const unlinkCommand: LeafCommand<unknown, UnlinkOptions> = {
                 default: true,
             }) as Argv<UnlinkOptions>,
     handler: async (args: UnlinkOptions) => {
-        const consumerRoot = process.cwd();
+        const consumerRoot = devLinkConsumerRoot(process.cwd());
         const dryRun = args['dry-run'] ?? false;
         const overridePath = devLinkPath(consumerRoot);
 
-        if (!existsSync(overridePath)) {
+        const linkedDirs = overrideDirs(consumerRoot);
+        if (linkedDirs.length === 0) {
             console.log(`gjsify unlink: no development link in ${consumerRoot} (no ${DEV_LINK_FILE}).`);
             return;
         }
@@ -215,23 +230,20 @@ export const unlinkCommand: LeafCommand<unknown, UnlinkOptions> = {
         // part that can fail (a checkout that has since been deleted, an unbuilt
         // one) and the checkout path is what the tree sweep below needs.
         const checkouts: string[] = [];
-        let closure: string[] = [];
-        try {
-            const override = readDevLinkOverride(consumerRoot);
+        const closure: string[] = [];
+        const links: DevLink[] = [];
+        for (const dir of linkedDirs) {
+            const override = readOverride(dir);
             if (override?.checkout) checkouts.push(override.checkout);
-            closure = override?.closure ?? [];
-        } catch {
-            // Unparseable override: the sweep finds nothing, the plan below says
-            // why, and the override is still removed.
-        }
-        let links: DevLink[] = [];
-        try {
-            links = prepareDevLinks(consumerRoot)?.links ?? [];
-        } catch (err) {
-            console.warn(
-                `gjsify unlink: ${err instanceof Error ? err.message : String(err)}\n` +
-                    `  Removing the override anyway; any dangling links are cleaned by the reinstall.`,
-            );
+            closure.push(...(override?.closure ?? []));
+            try {
+                links.push(...(prepareDevLinks(dir)?.links ?? []));
+            } catch (err) {
+                console.warn(
+                    `gjsify unlink: ${err instanceof Error ? err.message : String(err)}\n` +
+                        `  Removing the override anyway; any dangling links are cleaned by the reinstall.`,
+                );
+            }
         }
 
         const label = `gjsify unlink${dryRun ? ' (dry-run)' : ''}`;
@@ -241,7 +253,7 @@ export const unlinkCommand: LeafCommand<unknown, UnlinkOptions> = {
             for (const link of scanDevLinks(consumerRoot, checkouts)) names.add(link.name);
             for (const name of [...names].sort()) console.log(`  would remove link  ${name}`);
             for (const path of closure) console.log(`  would remove link  ${path}`);
-            console.log(`  would remove       ${overridePath}`);
+            for (const dir of linkedDirs) console.log(`  would remove       ${devLinkPath(dir)}`);
             console.log(`  would remove       ${DEV_LINK_FILE} entry from .git/info/exclude (if this module wrote it)`);
             console.log(`\n${label}: nothing changed. Drop --dry-run to apply.`);
             return;
@@ -257,11 +269,7 @@ export const unlinkCommand: LeafCommand<unknown, UnlinkOptions> = {
         // visits what the CURRENT override selects, which is exactly how the orphan
         // survived in the first place.
         const removed = removeDevLinks(links);
-        const kept = new Set(removed.map((l) => l.name));
-        for (const link of retireDevLinks(consumerRoot, checkouts, new Set())) {
-            if (kept.has(link.name)) continue;
-            removed.push(link);
-        }
+        removed.push(...retireDevLinks(consumerRoot, checkouts, new Set()));
         for (const link of removed) console.log(`  unlinked  ${link.name}`);
         for (const path of removeDevLinkClosure(closure)) console.log(`  unlinked  ${path}`);
 
@@ -279,8 +287,7 @@ export const unlinkCommand: LeafCommand<unknown, UnlinkOptions> = {
             return process.exit(1);
         }
 
-        removeDevLinkOverride(consumerRoot);
-        console.log(`  removed   ${overridePath}`);
+        for (const dir of linkedDirs) console.log(`  removed   ${removeDevLinkOverride(dir)}`);
         // The `.git/info/exclude` block is part of what `link` wrote, so it is part
         // of what `unlink` owes back. Leaving it behind made the undo incomplete in
         // a way nobody notices until they read the file and wonder what wrote it.
@@ -300,20 +307,27 @@ export const unlinkCommand: LeafCommand<unknown, UnlinkOptions> = {
     },
 };
 
+/** The override at `dir`, or `null` when there is none or it cannot be read. */
+function readOverride(dir: string): DevLinkOverride | null {
+    try {
+        return readDevLinkOverride(dir);
+    } catch {
+        // A broken override must not stop the command that replaces or removes it.
+        return null;
+    }
+}
+
+/** The workspace directories that carry an override file. */
+function overrideDirs(consumerRoot: string): string[] {
+    return consumerPackageDirs(consumerRoot).filter((dir) => existsSync(devLinkPath(dir)));
+}
+
 /**
  * Which checkouts a re-link has to sweep: the one it is about to record, plus the
  * one the CURRENT override names when that is a different directory.
  *
- * Every failure reading the old override is swallowed. A malformed or dead one
- * must not stop a fresh `gjsify link` from fixing the situation, which is usually
- * exactly why it is being run.
  */
 function sweepCheckouts(consumerRoot: string, checkout: string): string[] {
-    let previous: string | null = null;
-    try {
-        previous = readDevLinkOverride(consumerRoot)?.checkout ?? null;
-    } catch {
-        previous = null;
-    }
-    return previous && previous !== checkout ? [previous, checkout] : [checkout];
+    const previous = overrideDirs(consumerRoot).flatMap((dir) => readOverride(dir)?.checkout ?? []);
+    return [...new Set([...previous, checkout])];
 }

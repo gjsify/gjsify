@@ -191,6 +191,39 @@ export function devLinkRoot(startDir: string): string {
 }
 
 /**
+ * Which directory `gjsify link` / `unlink` work on: the workspace root around
+ * `startDir`, so that running them inside a member covers the whole workspace.
+ *
+ * Linking the member alone left the root's hoisted registry copy in charge of
+ * every sibling (measured: a stale root `@gjsify/timers` in a consumer monorepo).
+ * A project that is not a workspace member answers with `startDir` itself.
+ */
+export function devLinkConsumerRoot(startDir: string): string {
+    let dir = startDir;
+    while (!existsSync(join(dir, 'package.json')) && dirname(dir) !== dir) dir = dirname(dir);
+    return findWorkspaceRoot(dir) ?? startDir;
+}
+
+/**
+ * Every directory of the consumer that can own a `node_modules`: the root and its
+ * workspace members, where a package manager puts the copies it could not hoist.
+ */
+export function consumerPackageDirs(consumerRoot: string): string[] {
+    const dirs = new Set([consumerRoot]);
+    try {
+        for (const ws of discoverWorkspaces(consumerRoot)) dirs.add(ws.location);
+    } catch {
+        // Not a workspace, or an unreadable member: the root is all there is.
+    }
+    return [...dirs];
+}
+
+/** {@link scanPrefix} over every {@link consumerPackageDirs} entry. */
+function scanConsumer(consumerRoot: string): ReturnType<typeof scanPrefix> {
+    return consumerPackageDirs(consumerRoot).flatMap((dir) => scanPrefix(dir));
+}
+
+/**
  * The extra sentence for the ONE cause this refusal has that a developer can undo
  * with a command: a `gjsify link` development link.
  *
@@ -307,7 +340,7 @@ export function consumerKnownNames(consumerRoot: string): Set<string> {
             for (const name of Object.keys(block as Record<string, unknown>)) names.add(name);
         }
     }
-    for (const pkg of scanPrefix(consumerRoot)) names.add(pkg.name);
+    for (const pkg of scanConsumer(consumerRoot)) names.add(pkg.name);
     // The lockfile answers for a consumer that has not installed yet (or was
     // cleaned): its keys are the whole resolved closure, transitive packages
     // included, so a link made before the first install covers them too.
@@ -340,7 +373,8 @@ export interface NestedPlacement {
 }
 
 /**
- * Real (non-symlink) copies installed below `<consumer>/node_modules/<pkg>/node_modules`.
+ * Real (non-symlink) copies installed anywhere but the root's top level: below
+ * another package's `node_modules`, or in a workspace member's own.
  *
  * Node resolves the nearest copy, so a top-level link alone leaves a nested
  * registry copy in charge for everything under its parent — the same silent
@@ -351,10 +385,10 @@ export interface NestedPlacement {
 export function consumerNestedPlacements(consumerRoot: string): NestedPlacement[] {
     const top = join(consumerRoot, 'node_modules') + sep;
     const nested: NestedPlacement[] = [];
-    for (const pkg of scanPrefix(consumerRoot)) {
+    for (const pkg of scanConsumer(consumerRoot)) {
         if (pkg.linked) continue;
-        const rel = pkg.dir.startsWith(top) ? pkg.dir.slice(top.length) : '';
-        if (!rel.includes(`${sep}node_modules${sep}`)) continue;
+        const isTopLevel = pkg.dir.startsWith(top) && !pkg.dir.slice(top.length).includes(`${sep}node_modules${sep}`);
+        if (isTopLevel) continue;
         nested.push({ name: pkg.name, dir: pkg.dir });
     }
     return nested;
@@ -624,7 +658,7 @@ export function scanDevLinks(consumerRoot: string, checkouts: readonly string[])
     // Every depth: `assertNodeModulesDest` aborts on a link out of `node_modules`
     // wherever it sits, and `scanPrefix` never descends into a link itself.
     const found: DevLink[] = [];
-    for (const pkg of scanPrefix(consumerRoot)) {
+    for (const pkg of scanConsumer(consumerRoot)) {
         if (!pkg.linked) continue;
         let target: string;
         try {
@@ -651,7 +685,10 @@ function packageNameAt(consumerRoot: string, dir: string): string {
 }
 
 /**
- * Remove every dev link into `checkouts` that `keep` does not name.
+ * Remove every dev link into `checkouts` whose path `keep` does not hold.
+ *
+ * By PATH, not by name: a member-level or nested link of a still-selected package
+ * may point into the previous checkout, and no plan would ever rewrite it.
  *
  * What makes re-linking with a narrower `--packages` a RE-selection rather than an
  * addition, and what makes `unlink` leave the tree as it found it. Pass an empty
@@ -662,7 +699,7 @@ export function retireDevLinks(
     checkouts: readonly string[],
     keep: ReadonlySet<string>,
 ): DevLink[] {
-    const stale = scanDevLinks(consumerRoot, checkouts).filter((link) => !keep.has(link.name));
+    const stale = scanDevLinks(consumerRoot, checkouts).filter((link) => !keep.has(link.linkPath));
     // `scanDevLinks` already established "symlink into the checkout", dangling or
     // not, so remove directly: `removeDevLinks` re-checks through `realpath` and
     // would skip exactly the links whose target is gone.
