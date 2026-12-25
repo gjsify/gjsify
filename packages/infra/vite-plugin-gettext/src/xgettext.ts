@@ -151,7 +151,11 @@ export function xgettextPlugin(options: XGettextPluginOptions): Plugin {
 async function resolveSources(options: XGettextPluginOptions, pluginName: string): Promise<string[]> {
     const included = options.sources.filter((pattern) => !pattern.startsWith('!'));
     const ignore = options.sources.filter((pattern) => pattern.startsWith('!')).map((pattern) => pattern.slice(1));
-    const perPattern = await Promise.all(included.map((pattern) => glob(pattern, { ignore })));
+    // Sorted, because fast-glob answers in the order it walks the disk, and under
+    // GJS a directory lists its entries in the order the disk holds them. msgids
+    // are sorted later, but the translator comments of ONE msgid keep the order of
+    // the files, so the same sources wrote another POT on another machine.
+    const perPattern = await Promise.all(included.map(async (pattern) => (await glob(pattern, { ignore })).sort()));
 
     assertEverySourcePatternMatched(
         included.map((pattern, index) => ({ pattern, fileCount: perPattern[index].length })),
