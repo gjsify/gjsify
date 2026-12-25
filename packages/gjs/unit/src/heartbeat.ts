@@ -74,14 +74,21 @@ export function createHeartbeat(env: Record<string, string | undefined> | undefi
     if (!path || path.length === 0 || !GLibNs) return INERT;
 
     /**
-     * `g_file_set_contents` writes a temp file and renames it, so a reader mid-poll sees either
-     * the old line or the new one, never half of either. The catch is load-bearing rather than
-     * defensive: it throws a GError on a full or read-only `/tmp`, and a breadcrumb that cannot
-     * be written must never fail the run it is only describing.
+     * Write aside, then rename, so a reader mid-poll sees the old line or the new one, never half
+     * of either. NOT `file_set_contents(path)` directly: over an EXISTING file that waits for an
+     * fsync, twice per test — 8 ms each on ext4, and a suite of 4000 tests that takes 35 s with
+     * `TMPDIR` in memory ran into its 120 s timeout with `TMPDIR` on a disk. `next` never exists
+     * when it is written, so nothing is synced; this file has no reader after a crash.
+     *
+     * The catch is load-bearing rather than defensive: writing throws a GError on a full or
+     * read-only `/tmp`, and a breadcrumb that cannot be written must never fail the run it is
+     * only describing.
      */
+    const next = `${path}.next`;
     const write = (text: string): void => {
         try {
-            GLibNs.file_set_contents(path, text);
+            GLibNs.file_set_contents(next, text);
+            if (GLibNs.rename(next, path) !== 0) GLibNs.unlink(next);
         } catch (_e) {
             /* an unwritable breadcrumb is not a test failure — see above */
         }
