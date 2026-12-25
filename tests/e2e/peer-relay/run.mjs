@@ -337,6 +337,9 @@ describe('two devices through the relay behind nginx', { skip, timeout: 600_000 
     });
 
     it('stays connected in silence for longer than the proxy allows, and shows the proxy does cut', async () => {
+        // Joined, the home device waits anew for the next time; on a slow host only after the transfers.
+        const isWaiting = ({ state }) => state === 'waiting';
+        await home.waiting({ from: home.events.findIndex(isWaiting) + 1 });
         const from = [home.events.length, phone.events.length];
         await sleep(PROXY_TIMEOUT * 2500);
         assert.deepEqual([home.events.slice(from[0]), phone.events.slice(from[1])], [[], []]);
