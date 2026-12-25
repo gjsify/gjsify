@@ -3,7 +3,7 @@
 // The `changes` job in .github/workflows/main.yml boots
 // `packages/infra/cli/dist/affected.gjs.mjs` with `gjs -m` on a plain
 // ubuntu-latest host that only `apt install`s gjs (no Fedora image). That host
-// has the GLib/Gio/GioUnix typelibs that ship with gjs but NOT `gi://Soup` — so
+// has the GLib/Gio/GioUnix/GLibUnix typelibs that ship with gjs but NOT `gi://Soup` — so
 // if the dedicated bundle's import graph ever pulls Soup (e.g. someone makes the
 // `affected` command import a network/`@gjsify/fetch`-using module), the bundle
 // throws at module load, the classifier crashes, and main.yml fails OPEN to a
@@ -50,10 +50,10 @@ describe('dedicated affected-classifier bundle', () => {
         );
     });
 
-    it('requires only the GLib/Gio/GioUnix typelibs the host provides', () => {
+    it('requires only the GLib/Gio/GioUnix/GLibUnix typelibs the host provides', () => {
         const src = readFileSync(bundlePath, 'utf8');
         const namespaces = [...src.matchAll(/gi:\/\/([A-Za-z][A-Za-z0-9]*)\?version=/g)].map((m) => m[1]);
-        const allowed = new Set(['GLib', 'Gio', 'GioUnix']);
+        const allowed = new Set(['GLib', 'Gio', 'GioUnix', 'GLibUnix']);
         const disallowed = [...new Set(namespaces)].filter((n) => !allowed.has(n));
         assert.deepEqual(
             disallowed,

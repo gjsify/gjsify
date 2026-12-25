@@ -25,6 +25,7 @@ export const SIGNALS: Readonly<Record<string, number>> = Object.freeze({
     SIGBUS: 7,
     SIGUSR1: 10,
     SIGUSR2: 12,
+    SIGSTKFLT: 16,
     SIGCHLD: 17,
     SIGCONT: 18,
     SIGSTOP: 19,

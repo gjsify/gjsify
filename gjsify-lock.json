@@ -65,6 +65,7 @@
     "@girs/graphene-1.0@5.4.0",
     "@girs/webkit-6.0@5.4.0",
     "@girs/giounix-2.0@5.4.0",
+    "@girs/glibunix-2.0@5.4.0",
     "@girs/soup-3.0@5.4.0",
     "effect@4.0.0-rc.112",
     "@vue/runtime-core@^3.5.0",
@@ -2336,6 +2337,16 @@
       "integrity": "sha512-8n+bsqZIAPivdrZrqc1m0IaE5TXOrV3UYigqHh95saJIDRQilzVahx2iJhd9Pp/CAYSYWY7Qgg9h6kV4ymY/Xw==",
       "dependencies": {
         "@girs/gjs": "^5.4.0",
+        "@girs/gobject-2.0": "^5.4.0"
+      }
+    },
+    "node_modules/@girs/glibunix-2.0": {
+      "version": "5.4.0",
+      "resolved": "https://registry.npmjs.org/@girs/glibunix-2.0/-/glibunix-2.0-5.4.0.tgz",
+      "integrity": "sha512-LYyENe8TOdRqEa/jYlneFASMP5PJIKxi7DvaPS65wOhp4uJoa16Txw/ueX/RvO/l/f6hxLINJEGfjnq1m7t2Bg==",
+      "dependencies": {
+        "@girs/gjs": "^5.4.0",
+        "@girs/glib-2.0": "^5.4.0",
         "@girs/gobject-2.0": "^5.4.0"
       }
     },

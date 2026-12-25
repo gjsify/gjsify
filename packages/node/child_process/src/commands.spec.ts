@@ -221,6 +221,22 @@ export function sleep(ms: number): Command {
     });
 }
 
+/** Leave stdin unread for `ms` milliseconds, then print how many bytes arrive until EOF. */
+export function countStdinAfter(ms: number): Command {
+    const millis = Math.round(ms);
+    return evalSource({
+        node:
+            `setTimeout(()=>{let n=0;process.stdin.on('data',c=>n+=c.length)` +
+            `.on('end',()=>process.stdout.write(String(n)))},${millis})`,
+        gjs:
+            `imports.gi.GLib.usleep(${millis} * 1000);` +
+            'const I=imports.gi.GioUnix.InputStream.new(0,false),' +
+            'O=imports.gi.GioUnix.OutputStream.new(1,false);' +
+            'let n=0,b;while((b=I.read_bytes(65536,null)).get_size()>0)n+=b.get_size();' +
+            'O.write(String(n),null)',
+    });
+}
+
 /** Exit 0 immediately — `true`. */
 export function exitOk(): Command {
     return evalSource({ node: '', gjs: '' });

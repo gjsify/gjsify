@@ -213,11 +213,12 @@ function compareVersions(a: string, b: string): number {
  * two columns look nothing alike for the same namespace.
  */
 const TYPELIB_PACKAGES: Record<string, Record<DistroFormatId, string>> = {
-    // GLib stack — one package each side covers all four namespaces.
+    // GLib stack — one package each side covers all of them.
     'GLib-2.0': { deb: 'gir1.2-glib-2.0', rpm: 'glib2', apk: 'glib' },
     'GObject-2.0': { deb: 'gir1.2-glib-2.0', rpm: 'glib2', apk: 'glib' },
     'Gio-2.0': { deb: 'gir1.2-glib-2.0', rpm: 'glib2', apk: 'glib' },
     'GioUnix-2.0': { deb: 'gir1.2-glib-2.0', rpm: 'glib2', apk: 'glib' },
+    'GLibUnix-2.0': { deb: 'gir1.2-glib-2.0', rpm: 'glib2', apk: 'glib' },
     'GModule-2.0': { deb: 'gir1.2-glib-2.0', rpm: 'glib2', apk: 'glib' },
     // GTK4 — Gdk/Gsk/Gtk all live in the same shared object.
     'Gtk-4.0': { deb: 'gir1.2-gtk-4.0', rpm: 'gtk4', apk: 'gtk4.0' },
