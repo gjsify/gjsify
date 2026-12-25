@@ -183,6 +183,11 @@ function buttonsFromModifiers(controller: Gtk.EventController): number {
  * - EventControllerLegacy → the touchscreen: one PointerEvent stream per contact with a distinct
  *   pointerId, plus the compatibility mouse events the primary contact owes legacy code
  *
+ * No handler here captures `widget`, and `getElement` must not either: a widget holds its
+ * controllers, a controller its handler, so a handler holding the widget closes a ring through
+ * GTK that GJS cannot collect, and the widget outlives the app's last use of it. The handlers ask
+ * the controller; {@link weakElement} builds a `getElement` for a widget that owns its element.
+ *
  * @param widget The GTK widget to attach controllers to
  * @param getElement Returns the HTMLElement to dispatch events on (may be null before init)
  */
@@ -216,9 +221,10 @@ export function attachEventControllers(
     // ---- Motion controller ----
     const motionCtrl = new Gtk.EventControllerMotion();
 
-    motionCtrl.connect('motion', (_ctrl: Gtk.EventControllerMotion, x: number, y: number) => {
+    motionCtrl.connect('motion', (ctrl: Gtk.EventControllerMotion, x: number, y: number) => {
         const el = getElement();
         if (!el) return;
+        const widget = ctrl.get_widget();
         // Use widget-local coords from the signal directly. Previously we
         // pulled coords from `motionCtrl.get_current_event().get_position()`,
         // which returns SURFACE-local coords — inconsistent with `pressed`
@@ -316,7 +322,7 @@ export function attachEventControllers(
     const clickCtrl = new Gtk.GestureClick();
     clickCtrl.set_button(0); // Listen to all buttons
 
-    clickCtrl.connect('pressed', (_ctrl: Gtk.GestureClick, nPress: number, x: number, y: number) => {
+    clickCtrl.connect('pressed', (ctrl: Gtk.GestureClick, nPress: number, x: number, y: number) => {
         // A contact's press already went out from the raw stream; GestureClick's copy is the one
         // that intermittently never releases.
         if (isTouchEvent(clickCtrl.get_current_event())) return;
@@ -352,7 +358,7 @@ export function attachEventControllers(
         el.dispatchEvent(new OurMouseEvent('mousedown', init));
 
         // Grab focus on click so keyboard events work
-        widget.grab_focus();
+        ctrl.get_widget().grab_focus();
     });
 
     clickCtrl.connect('released', (_ctrl: Gtk.GestureClick, nPress: number, x: number, y: number) => {
@@ -572,7 +578,8 @@ export function attachEventControllers(
     // the contact's pointer events must precede whatever GestureClick still emits for it.
     const legacyCtrl = new Gtk.EventControllerLegacy();
 
-    legacyCtrl.connect('event', (_ctrl: Gtk.EventControllerLegacy, event: Gdk.Event) => {
+    legacyCtrl.connect('event', (ctrl: Gtk.EventControllerLegacy, event: Gdk.Event) => {
+        const widget = ctrl.get_widget();
         const type = event.get_event_type();
         const phase = TOUCH_PHASES.get(type);
         if (phase === undefined) {
@@ -610,8 +617,23 @@ export function attachEventControllers(
     // focus moved on, the contacts' TOUCH_END lands under the finger and never here — so the
     // translator ends them the way the gestures do.
     widget.connect('unmap', () => touch.cancelAll(NO_MODIFIERS));
-    widget.connect('state-flags-changed', (_w: Gtk.Widget, previous: Gtk.StateFlags) => {
+    widget.connect('state-flags-changed', (self: Gtk.Widget, previous: Gtk.StateFlags) => {
         const insensitive = Gtk.StateFlags.INSENSITIVE;
-        if (widget.get_state_flags() & insensitive && !(previous & insensitive)) touch.cancelAll(NO_MODIFIERS);
+        if (self.get_state_flags() & insensitive && !(previous & insensitive)) touch.cancelAll(NO_MODIFIERS);
     });
+}
+
+/**
+ * A `getElement` for a widget that owns its element, without holding the widget.
+ *
+ * `elementOf` must be a module-level function: closures made in one constructor share one scope,
+ * and that scope holds the widget as soon as any of them uses `this`. For the same reason call it,
+ * and `attachEventControllers`, from a method without such a closure: a bundler may inline both.
+ */
+export function weakElement<W extends object, E>(widget: W, elementOf: (widget: W) => E | null): () => E | null {
+    const ref = new WeakRef(widget);
+    return () => {
+        const alive = ref.deref();
+        return alive ? elementOf(alive) : null;
+    };
 }

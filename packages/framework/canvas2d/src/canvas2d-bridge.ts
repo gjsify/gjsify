@@ -15,7 +15,7 @@ import '@gjsify/dom-elements/register/canvas';
 // pixel interop is injected. This package already binds Gtk/Gdk, so it supplies the
 // GDK-backed implementation explicitly. Idempotent side-effect module.
 import '@gjsify/canvas2d-core/gdk';
-import { attachEventControllers } from '@gjsify/event-bridge';
+import { attachEventControllers, weakElement } from '@gjsify/event-bridge';
 import type { CanvasRenderingContext2D } from '@gjsify/canvas2d-core';
 import { Event } from '@gjsify/dom-events';
 
@@ -32,6 +32,15 @@ export type BridgeCanvas = typeof globalThis extends { HTMLCanvasElement: { prot
     : GjsifyHTMLCanvasElement;
 
 type Canvas2DReadyCallback = (canvas: BridgeCanvas, ctx: CanvasRenderingContext2D) => void;
+
+// Module-level on purpose, see `_connectToGtk`.
+function canvasOf(bridge: { _canvas: GjsifyHTMLCanvasElement | null }): GjsifyHTMLCanvasElement | null {
+    return bridge._canvas;
+}
+
+function drawCanvas(area: Gtk.DrawingArea, cr: Cairo.Context, width: number, height: number): void {
+    (area as InstanceType<typeof Canvas2DBridge>)._onDraw(area, cr, width, height);
+}
 
 /**
  * A `Gtk.DrawingArea` subclass that creates an `HTMLCanvasElement` +
@@ -63,10 +72,7 @@ export const Canvas2DBridge = GObject.registerClass(
 
         constructor(params?: Partial<Gtk.DrawingArea.ConstructorProps>) {
             super(params);
-            this.set_draw_func(this._onDraw.bind(this));
-
-            // captureKeys: stops GTK focus traversal from consuming arrow/Enter keys.
-            attachEventControllers(this, () => this._canvas, { captureKeys: true });
+            this._connectToGtk();
 
             this.connect('unrealize', () => {
                 if (this._tickCallbackId !== null) {
@@ -79,6 +85,18 @@ export const Canvas2DBridge = GObject.registerClass(
                 this._canvas = null;
                 this._ctx = null;
             });
+        }
+
+        /**
+         * What GTK keeps for as long as the widget lives. In a method without a function of its own
+         * that uses `this`: a bundler may write these calls out in place, and every function in them
+         * then holds the scope around the call, which in the constructor holds the widget.
+         */
+        _connectToGtk(): void {
+            this.set_draw_func(drawCanvas);
+
+            // captureKeys: stops GTK focus traversal from consuming arrow/Enter keys.
+            attachEventControllers(this, weakElement(this, canvasOf), { captureKeys: true });
         }
 
         /** @internal Draw function called by GTK. Blits the Cairo surface to screen. */

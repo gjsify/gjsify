@@ -23,6 +23,24 @@ import { attachEventControllers } from '@gjsify/event-bridge';
 attachEventControllers(gtkWidget, () => domElement);
 ```
 
+The second argument must not hold the widget: widget → controller → handler → widget is a ring through GTK
+that GJS cannot collect, so a widget the app dropped would stay for ever. A widget that owns its element
+passes `weakElement`, with a function from module level:
+
+```typescript
+import { attachEventControllers, weakElement } from '@gjsify/event-bridge';
+
+const canvasOf = (bridge: MyBridge) => bridge.canvas;
+
+class MyBridge extends Gtk.DrawingArea {
+  // A method of its own, not the constructor: a bundler may write a call that is used once out in
+  // place, and its functions then hold the scope around it, `this` included.
+  connectToGtk() {
+    attachEventControllers(this, weakElement(this, canvasOf));
+  }
+}
+```
+
 ### Supported Event Mappings
 
 | GTK Controller | DOM Events |
