@@ -181,91 +181,32 @@ jobs:
           # extension-less `sh` member of the trio).
           ./node_modules/.bin/gjsify --version
 
-      # `showcase` is the first thing a user runs, and the ONLY command that
-      # asks about SYSTEM dependencies. This runner has no gjs — which is
-      # exactly why the step belongs here: every Linux job has gjs installed,
-      # so "does this work without gjs" is a question they structurally cannot
-      # ask, and the environment answers it before the test can. That blind
-      # spot shipped a pre-flight demanding a gjs binary for `--runtime node`
-      # (#889) — every showcase unreachable for every Windows / plain-Node
-      # user, on the default path too.
+      # `showcase` is the first thing a user runs, and the only command that asks
+      # about SYSTEM dependencies. This runner has no gjs, so it is where "does
+      # this work without gjs" can be asked at all: every Linux job has gjs
+      # installed. A pre-flight demanding it for `--runtime node` once made every
+      # showcase unreachable on Windows and plain Node (#889).
       #
-      # Probes a gjs-ONLY showcase so the run ends at the declaration check:
-      # no bundle, no node-gi, no GTK on the runner. WHICH error comes back is
-      # the assertion — the declaration one means the runtime was resolved
-      # first, the GJS one means it was not.
-      #
-      # This job measures the PUBLISHED CLI, which necessarily lags the fix.
-      # So the EXPECTATION is bound to the installed version rather than
-      # asserted unconditionally: below the first release carrying the fix a
-      # gjs demand is a KNOWN gap — reported, not failed; from that release on
-      # it is a regression and fails. The gate therefore arms ITSELF on the
-      # release that fixes it, with no edit here and no hand-maintained
-      # "currently skipped" list to drift.
-      #
-      # TWO bounds, because this step now gates TWO fixes that shipped in
-      # DIFFERENT releases — the node-gi step below learned the same lesson the
-      # hard way ("one bound served both and therefore lied about one of them").
-      # Each is a BOUND, not a prediction of the next version number:
-      #   * LOWEST_FIXED — the runtime gate must not demand gjs for
-      #     `--runtime node`. Merged after 0.25.1, so >= 0.25.2 (#889).
-      #   * LOWEST_PREFLIGHT_FIXED — the declaration check must run BEFORE the
-      #     install, not after it. Merged after 0.31.0, so >= 0.31.1 (#1069).
-      - name: 'Showcase: --runtime node does not demand gjs'
+      # Runs a real published showcase and asks it for a page. No published one
+      # is gjs-only (#2163), so there is no refusal to probe here; that half is
+      # `tests/e2e/showcase-runtime`.
+      - name: 'Showcase: --runtime node serves without gjs'
         id: showcase
         continue-on-error: true
         working-directory: gjsify-diag
         env:
-          LOWEST_FIXED: '0.25.2'
-          LOWEST_PREFLIGHT_FIXED: '0.31.1'
+          PORT: '3917'
         run: |
           set -eux
-          out="$(npx gjsify showcase webrtc-loopback --runtime node 2>&1 || true)"
-          echo "$out"
-          INSTALLED="$(node -p "require('./node_modules/@gjsify/cli/package.json').version")"
-          # Compared in node (present by definition here); `sort -V` is not
-          # portable across git-bash and BSD userland. Values travel through
-          # the environment, never through string interpolation.
-          #
-          # One comparison, two call sites — a shell function for the same reason
-          # the node-gi step below uses one: two inline copies serving two
-          # different bounds is how the wrong fix got demanded of a release.
-          has_fix() {
-            INSTALLED="$1" BOUND="$2" node -e '
-              const parse = (v) => v.split("-")[0].split(".").map(Number);
-              const [a, b] = [process.env.INSTALLED, process.env.BOUND].map(parse);
-              const cmp = a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
-              process.stdout.write(cmp >= 0 ? "1" : "0");
-            '
-          }
-          HAS_FIX="$(has_fix "$INSTALLED" "$LOWEST_FIXED")"
-          if echo "$out" | grep -q "Missing system dependencies"; then
-            if [ "$HAS_FIX" = "1" ]; then
-              echo "::error::@gjsify/cli $INSTALLED demanded gjs for --runtime node — the runtime gate ran too early"
-              exit 1
-            fi
-            echo "::warning::@gjsify/cli $INSTALLED predates the runtime-gate fix (< $LOWEST_FIXED) — known gap, not failing"
-            exit 0
-          fi
-          echo "$out" | grep -q "does not support --runtime node"
-
-          # The error being RIGHT is not the whole property (#1069). It used to be
-          # produced only AFTER a full resolve + download of the showcase tree and
-          # the pinned native `@gjsify/node-gi` bridge — the bridge fetched
-          # BECAUSE `--runtime node` was requested, to support a runtime the
-          # package was about to refuse. The declaration is in the registry
-          # packument, so it must be answered with one metadata GET and no
-          # install. Asserting the ABSENCE of the install lines is what turns
-          # "the error is right" into "the error is right and nothing was
-          # downloaded to produce it" — the part that actually regressed.
-          if [ "$(has_fix "$INSTALLED" "$LOWEST_PREFLIGHT_FIXED")" = "1" ]; then
-            if echo "$out" | grep -q "gjsify install:"; then
-              echo "::error::@gjsify/cli $INSTALLED installed the showcase tree before the declaration check rejected the run"
-              exit 1
-            fi
-          elif echo "$out" | grep -q "gjsify install:"; then
-            echo "::warning::@gjsify/cli $INSTALLED predates the showcase pre-flight (< $LOWEST_PREFLIGHT_FIXED) — known gap, not failing"
-          fi
+          npx gjsify showcase express-webserver --runtime node > showcase.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; cat showcase.log' EXIT
+          for _ in $(seq 90); do
+            if curl -sf "http://localhost:$PORT/" > /dev/null; then exit 0; fi
+            kill -0 "$server"
+            sleep 2
+          done
+          exit 1
 
       # The PUBLISH-side question no other gate asks. `audit-runtimes --check` holds
       # "a declared target is produced by a CI job", and `node-gi.yml` genuinely
@@ -279,7 +220,7 @@ jobs:
       # Only a cross-platform job can ask it, because only here is the host triple
       # something other than linux-x64.
       #
-      # Version-bound like the showcase step below: a published version predating
+      # Version-bound, because this job measures the PUBLISHED CLI: a version predating
       # the fix reports a KNOWN gap; from the first release carrying it, the same
       # absence fails. The gate arms itself, with no edit here.
       #
@@ -591,10 +532,6 @@ jobs:
           if [ "${{ steps.run.outcome }}" != "success" ]; then FAILED=1; fi
           if [ "${{ steps.install.outcome }}" != "success" ]; then FAILED=1; fi
           if [ "${{ steps.binshim.outcome }}" != "success" ]; then FAILED=1; fi
-          # `showcase` gates like the rest. It measures the PUBLISHED CLI, so
-          # its EXPECTATION is version-bound (see the step): a gjs demand from
-          # a CLI predating the fix warns and passes; from the first release
-          # carrying it, the same demand fails. Nothing to remember later.
           if [ "${{ steps.showcase.outcome }}" != "success" ]; then FAILED=1; fi
           # The two publish-side probes gate the same way, and for the same reason
           # the others do: they are the only steps in this repository that can ask
