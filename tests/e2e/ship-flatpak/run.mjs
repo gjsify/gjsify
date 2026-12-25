@@ -130,6 +130,7 @@ describe('CLI ship --target flatpak E2E', { timeout: 20 * 60 * 1000 }, () => {
             stageDir: join(projectDir, 'ship', 'stage'),
             overlayDir,
             stageManifestFile: STAGE_MANIFEST_FILE,
+            hasSchemas: true,
         });
         module = manifest.modules[0];
     });
@@ -208,12 +209,17 @@ describe('CLI ship --target flatpak E2E', { timeout: 20 * 60 * 1000 }, () => {
         // app carry meson glue whose only job was to call `gjsify build` and
         // copy the result into a prefix.
         assert.equal(module.buildsystem, 'simple');
-        assert.deepEqual(module['build-commands'], ['mkdir -p /app', 'cp -a stage/. /app/', 'cp -a overlay/. /app/']);
+        assert.deepEqual(module['build-commands'], [
+            'mkdir -p /app',
+            'cp -a stage/. /app/',
+            'cp -a overlay/. /app/',
+            'glib-compile-schemas --strict /app/share/glib-2.0/schemas',
+        ]);
         assert.equal(manifest.command, 'ship-demo');
         assert.equal(manifest.id, APP_ID);
     });
 
-    it('installs exactly the staged payload plus the overlay', () => {
+    it('installs exactly the staged payload, the overlay and the compiled schema', () => {
         const installed = simulate(module);
         assert.deepEqual(installed, expectedInstall());
     });
@@ -234,7 +240,11 @@ describe('CLI ship --target flatpak E2E', { timeout: 20 * 60 * 1000 }, () => {
 
     it('goes RED when the trailing `/.` is dropped — the payload lands one level deep', () => {
         const broken = structuredClone(module);
-        broken['build-commands'] = broken['build-commands'].map((cmd) => cmd.replace('stage/. /app/', 'stage /app/'));
+        // Without the compile step, which stops at the missing directory before this
+        // control can look at what landed where.
+        broken['build-commands'] = broken['build-commands']
+            .filter((cmd) => !cmd.startsWith('glib-compile-schemas'))
+            .map((cmd) => cmd.replace('stage/. /app/', 'stage /app/'));
         const installed = simulate(broken);
         assert.notDeepEqual(installed, expectedInstall());
         assert.ok(
@@ -320,11 +330,12 @@ describe('CLI ship --target flatpak E2E', { timeout: 20 * 60 * 1000 }, () => {
 
     // ── helpers ───────────────────────────────────────────────────────────
 
-    /** Every payload file the module must install: the stage, minus its closure, plus the overlay. */
+    /** Every file the module must install: the stage, minus its closure, plus the overlay and the schema cache. */
     function expectedInstall() {
         const modes = new Map(stageManifest.staged.map((file) => [file.path, file.mode]));
         const entries = listPayload(join(projectDir, 'ship', 'stage')).map((path) => ({ path, mode: modes.get(path) }));
         for (const file of stageManifest.overlay.flatpak) entries.push({ path: file.path, mode: file.mode });
+        entries.push({ path: 'share/glib-2.0/schemas/gschemas.compiled', mode: 0o644 });
         // An empty expectation makes every loop over it vacuous, and tier 3's
         // per-file mode comparison is a loop over exactly this.
         assert.ok(entries.length >= 8, `the fixture stages ${entries.length} file(s) — too few to prove anything`);
@@ -358,8 +369,12 @@ describe('CLI ship --target flatpak E2E', { timeout: 20 * 60 * 1000 }, () => {
         }
         for (const command of mod['build-commands']) {
             // `/app` is the only absolute path the commands name, and the
-            // prefix deliberately does not contain that substring.
-            execFileSync('sh', ['-e', '-c', command.replaceAll('/app', prefix)], { cwd: buildDir, stdio: 'pipe' });
+            // prefix deliberately does not contain that substring. The umask is the
+            // sandbox's, not that of whoever runs the suite.
+            execFileSync('sh', ['-e', '-c', `umask 022; ${command.replaceAll('/app', prefix)}`], {
+                cwd: buildDir,
+                stdio: 'pipe',
+            });
         }
         return listFiles(prefix)
             .map((path) => ({ path, mode: statSync(join(prefix, path)).mode & 0o777 }))

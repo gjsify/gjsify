@@ -107,7 +107,7 @@ import {
 } from '../utils/ship/layout.js';
 import { isNodeRuntimeTarget, resolveNodeRuntime } from '../utils/ship/node-runtime.js';
 import { isUnder, SHARE } from '../utils/ship/share-dirs.js';
-import { compileSchemasForPayload, compileSchemasForStage } from '../utils/ship/schemas.js';
+import { compileSchemasForPayload, compileSchemasForStage, isSchemaSource } from '../utils/ship/schemas.js';
 import { buildMsi, MSI_PAYLOAD_DIR } from '../utils/ship/msi.js';
 import { buildSnap } from '../utils/ship/snap.js';
 import { buildLinuxTarball } from '../utils/ship/tarball.js';
@@ -1476,6 +1476,7 @@ async function packOne(input: PackInput): Promise<ShipArtifact> {
                 stageDir,
                 overlayDir,
                 stageManifestFile: STAGE_MANIFEST_FILE,
+                hasSchemas: payload.some((entry) => isSchemaSource(entry.path)),
                 workDir: join(outRoot, 'flatpak'),
                 target,
                 archLabel,

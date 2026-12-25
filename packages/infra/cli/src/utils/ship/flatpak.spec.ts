@@ -69,12 +69,13 @@ function packSettings(overrides: Partial<PackSettings> = {}): PackSettings {
     };
 }
 
-function manifest(settings: PackSettings = packSettings()): Record<string, unknown> {
+function manifest(settings: PackSettings = packSettings(), hasSchemas = false): Record<string, unknown> {
     return renderShipFlatpakManifest({
         settings,
         stageDir: '/out/ship/stage',
         overlayDir: '/out/ship/overlay/flatpak',
         stageManifestFile: '.gjsify-ship-stage.json',
+        hasSchemas,
     });
 }
 
@@ -107,6 +108,11 @@ export default async () => {
                 'cp -a stage/. /app/',
                 'cp -a overlay/. /app/',
             ]);
+        });
+
+        await it('compiles a settings schema once it lies in /app, because nothing else will', async () => {
+            const commands = soleModule(manifest(packSettings(), true))['build-commands'];
+            expect(commands[commands.length - 1]).toBe('glib-compile-schemas --strict /app/share/glib-2.0/schemas');
         });
 
         await it('keeps the translations inside the app, because a bundle has no Locale extension', async () => {
