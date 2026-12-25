@@ -102,6 +102,20 @@ function runLink(consumerRoot: string, args: { checkout: string; packages?: stri
     }
 }
 
+/** `gjsify unlink --no-install` through the real handler, output muted. */
+async function runUnlink(cwd: string): Promise<void> {
+    const previousCwd = process.cwd();
+    const saved = { log: console.log, warn: console.warn, error: console.error };
+    try {
+        process.chdir(cwd);
+        console.log = console.warn = console.error = (): void => {};
+        await unlinkCommand.handler({ install: false, 'dry-run': false } as never);
+    } finally {
+        Object.assign(console, saved);
+        process.chdir(previousCwd);
+    }
+}
+
 /** A consumer that declares `names` as dependencies and has a `node_modules`. */
 function makeConsumer(root: string, names: readonly string[]): string {
     writeJson(join(root, 'package.json'), {
@@ -422,6 +436,44 @@ export default async () => {
                     .map((l) => l.name)
                     .join(','),
             ).toBe('@gjsify/gtk-host');
+            rmSync(root, { recursive: true, force: true });
+        });
+    });
+
+    await describe('gjsify link inside a consumer workspace', async () => {
+        await it('REGRESSION: run in a member, it covers the root and every member', async () => {
+            // MEASURED in a consumer monorepo: `link` run in one package linked only
+            // that package, and the root's hoisted registry copy stayed in charge.
+            const root = scratch();
+            const checkout = makeCheckout(join(root, 'checkout'));
+            const consumer = join(root, 'consumer');
+            writeJson(join(consumer, 'package.json'), { name: 'consumer', workspaces: ['apps/*'] });
+            const app = join(consumer, 'apps', 'app');
+            const other = join(consumer, 'apps', 'other');
+            writeJson(join(app, 'package.json'), { name: 'app', dependencies: { '@gjsify/utils': '^1.0.0' } });
+            writeJson(join(other, 'package.json'), { name: 'other', dependencies: { '@gjsify/gtk-host': '^1.0.0' } });
+            // The stale hoisted copy, and a copy a package manager could not hoist.
+            const hoisted = join(consumer, 'node_modules', '@gjsify', 'gtk-host');
+            const unhoisted = join(other, 'node_modules', '@gjsify', 'utils');
+            writeJson(join(hoisted, 'package.json'), { name: '@gjsify/gtk-host', version: '0.1.0' });
+            writeJson(join(unhoisted, 'package.json'), { name: '@gjsify/utils', version: '0.1.0' });
+            // What the old, member-local `link` left behind.
+            writeDevLinkOverride(app, { version: 1, checkout, packages: [] });
+
+            runLink(app, { checkout: join('..', '..', '..', 'checkout') });
+
+            expect(existsSync(join(consumer, DEV_LINK_FILE))).toBe(true);
+            expect(existsSync(join(app, DEV_LINK_FILE))).toBe(false);
+            expect(realpathSync(hoisted)).toBe(join(checkout, 'packages', 'gtk-host'));
+            expect(realpathSync(unhoisted)).toBe(join(checkout, 'packages', 'utils'));
+            expect(realpathSync(join(consumer, 'node_modules', '@gjsify', 'utils'))).toBe(
+                join(checkout, 'packages', 'utils'),
+            );
+            expect(existsSync(join(app, 'node_modules'))).toBe(false);
+
+            await runUnlink(other);
+            expect(scanDevLinks(consumer, [checkout]).length).toBe(0);
+            expect(existsSync(join(consumer, DEV_LINK_FILE))).toBe(false);
             rmSync(root, { recursive: true, force: true });
         });
     });
