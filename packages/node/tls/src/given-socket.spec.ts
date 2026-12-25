@@ -34,7 +34,7 @@ import type { Server as TlsServer, TLSSocket } from 'node:tls';
 //   -subj /CN=localhost -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"`.
 // Used only as a local test fixture — never trusted as a CA. Inlined so
 // the test stays hermetic (no fixtures, no network).
-const CERT_PEM = `-----BEGIN CERTIFICATE-----
+export const CERT_PEM = `-----BEGIN CERTIFICATE-----
 MIIDJzCCAg+gAwIBAgIUclCFoWAc7RK7XBbd87uc3bCt19UwDQYJKoZIhvcNAQEL
 BQAwFDESMBAGA1UEAwwJbG9jYWxob3N0MCAXDTI2MDkyNTE2NDU0NloYDzIxMjYw
 OTAxMTY0NTQ2WjAUMRIwEAYDVQQDDAlsb2NhbGhvc3QwggEiMA0GCSqGSIb3DQEB
@@ -54,7 +54,7 @@ gtqJdmgjz3yXtZem9PBZ1KTkBZg9wdFMmp/UjwMrF9SEMaT2Oq8YXQPD0NToBmMg
 ovFq+uBSwKPB1aWLq8uZ22t1E7nv4n+G3tw7vQGG0bXXX3Ae/mxsa7BNUw==
 -----END CERTIFICATE-----
 `;
-const KEY_PEM = `-----BEGIN PRIVATE KEY-----
+export const KEY_PEM = `-----BEGIN PRIVATE KEY-----
 MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQDrXoLsjOtOT/iy
 jIFlVgVHyDPTSnD7+rHsORiJls50m76mc2YguD7N8AVAVUzXbmJD2ugOv9Mnrsa9
 Siz08uJqZ9l9x1dgZqw0gq/r9aIq0E3zFfe56ZbPTprgQPMlY6dd9h+ixKEkD6Sz

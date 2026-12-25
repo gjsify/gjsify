@@ -31,6 +31,13 @@ function destroyedError(): Error {
     return err;
 }
 
+/** Node's error for a write still waiting for a connection that never came. */
+function closedBeforeConnectionError(): Error {
+    const err = new Error('Socket closed before the connection was established') as Error & { code: string };
+    err.code = 'ERR_SOCKET_CLOSED_BEFORE_CONNECTION';
+    return err;
+}
+
 /** `TCP_KEEPIDLE`, `TCP_KEEPINTVL`, `TCP_KEEPCNT`: Gio has no names for them, and they differ per system. */
 const KEEPALIVE_OPTIONS: Partial<Record<string, [idle: number, interval: number, count: number]>> = {
     linux: [4, 5, 6],
@@ -503,6 +510,16 @@ export class Socket extends Duplex {
     }
 
     _write(chunk: unknown, encoding: string, callback: (error?: Error | null) => void): void {
+        if (this.connecting) {
+            // Node's `_writeGeneric`: what is written before 'connect' waits for it.
+            const onClose = () => callback(closedBeforeConnectionError());
+            this.once('close', onClose);
+            this.once('connect', () => {
+                this.off('close', onClose);
+                this._write(chunk, encoding, callback);
+            });
+            return;
+        }
         if (!this._outputStream) {
             callback(new Error('Socket is not connected'));
             return;
@@ -517,11 +534,12 @@ export class Socket extends Duplex {
         const outputStream = this._outputStream;
         this._pendingIo++;
         // `write_bytes_async` may accept fewer bytes than offered (a TLS stream takes one
-        // 16 KB record per call), so the remainder is written until nothing is left.
+        // 16 KB record per call), so the remainder is written until nothing is left. It shares
+        // the memory of the whole: copying it for every record made a large write quadratic.
+        const bytes = new GLib.Bytes(data);
         const writeFrom = (offset: number): void => {
-            const rest = offset === 0 ? data : data.subarray(offset);
             outputStream.write_bytes_async(
-                new GLib.Bytes(rest),
+                offset === 0 ? bytes : GLib.Bytes.new_from_bytes(bytes, offset, data.length - offset),
                 GLib.PRIORITY_DEFAULT,
                 this._cancellable,
                 (_source: Gio.OutputStream | null, asyncResult: Gio.AsyncResult) => {
@@ -549,6 +567,10 @@ export class Socket extends Duplex {
     }
 
     _final(callback: (error?: Error | null) => void): void {
+        if (this.connecting) {
+            this.once('connect', () => this._final(callback));
+            return;
+        }
         // Half-close: shutdown write side
         if (this._connection) {
             try {

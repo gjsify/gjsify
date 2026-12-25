@@ -463,6 +463,38 @@ export default async () => {
                 });
             });
 
+            // refs/node-test/parallel/test-net-connect-buffer.js: what is written before 'connect' waits.
+            await it('should send what was written and ended before the connection, in order', async () => {
+                const server = createServer((socket) => {
+                    let received = '';
+                    socket.on('data', (chunk) => (received += chunk));
+                    socket.on('end', () => socket.end(received));
+                });
+                await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+                const socket = createConnection((server.address() as { port: number }).port, '127.0.0.1');
+                let echoed = '';
+                socket.on('data', (chunk) => (echoed += chunk));
+                expect(socket.connecting).toBe(true);
+                socket.write('one ');
+                socket.write('two ');
+                socket.end('three');
+                await new Promise((resolve) => socket.on('close', resolve));
+                expect(echoed).toBe('one two three');
+                await new Promise((resolve) => server.close(resolve));
+            });
+
+            await it('should fail a write whose connection never came', async () => {
+                const server = createServer();
+                await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+                const socket = createConnection((server.address() as { port: number }).port, '127.0.0.1');
+                const failed = new Promise<NodeJS.ErrnoException | null | undefined>((resolve) => {
+                    socket.write('too early', resolve);
+                });
+                socket.destroy();
+                expect((await failed)?.code).toBe('ERR_SOCKET_CLOSED_BEFORE_CONNECTION');
+                await new Promise((resolve) => server.close(resolve));
+            });
+
             // Ported from refs/node-test/parallel/test-net-connect-buffer.js
             await it('should set socket state during connect lifecycle', async () => {
                 const server = createServer((socket) => {

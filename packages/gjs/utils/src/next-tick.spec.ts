@@ -90,6 +90,35 @@ export default async () => {
                 expect(fired).toBe(target);
             });
 
+            await it('GJS: ticks that queue the next one do not wait a millisecond each', async () => {
+                let ticks = 0;
+                let ticksAtTimer = -1;
+                setTimeout(() => (ticksAtTimer = ticks), 100);
+                await new Promise<void>((resolve) => {
+                    const step = (): void => {
+                        if (++ticks === 200) resolve();
+                        else nextTick(step);
+                    };
+                    nextTick(step);
+                });
+                await new Promise((resolve) => setTimeout(resolve, 120));
+                expect(ticksAtTimer).toBe(200);
+            });
+
+            await it('GJS: a promise continues between a tick and the one it queued', async () => {
+                const order: string[] = [];
+                await new Promise<void>((resolve) => {
+                    nextTick(() => {
+                        void Promise.resolve().then(() => order.push('promise'));
+                        nextTick(() => {
+                            order.push('tick');
+                            resolve();
+                        });
+                    });
+                });
+                expect(order).toStrictEqual(['promise', 'tick']);
+            });
+
             await it('GJS: order is preserved inside and across bursts', async () => {
                 __resetBurstStateForTests();
                 const order: number[] = [];

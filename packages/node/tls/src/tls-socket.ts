@@ -22,8 +22,10 @@ import Gio from '@girs/gio-2.0';
 import GLib from '@girs/glib-2.0';
 import { Buffer } from 'node:buffer';
 import { Socket } from 'node:net';
+import type { Duplex } from 'node:stream';
 import process from 'node:process';
 import { tlsCertToPeerCert, type PeerCertificate } from './internal/cert-utils.js';
+import { bridgeDuplex, canBridge } from './internal/duplex-bridge.js';
 import { createSecureContext, type SecureContext, type SecureContextOptions } from './secure-context.js';
 import { createSessionAccess, hasTlsSessionAccess } from './session-access.js';
 import type { NativeSessionAccess } from './session-access.js';
@@ -32,7 +34,8 @@ import { createPeerVerifier, resolveRejectUnauthorized, type PeerVerifier } from
 export interface TlsConnectOptions extends SecureContextOptions {
     host?: string;
     port?: number;
-    socket?: Socket;
+    /** Run TLS over this connection. A Duplex that is not a `net.Socket` works too, as in Node. */
+    socket?: Socket | Duplex;
     servername?: string;
     ALPNProtocols?: string[];
     /** Pre-built secure context from createSecureContext(). */
@@ -173,7 +176,7 @@ export class TLSSocket extends Socket {
      */
     private _handshakeClaim: ClaimedConnection | null = null;
 
-    constructor(socket?: Socket, options?: TlsConnectOptions) {
+    constructor(socket?: Socket | Duplex, options?: TlsConnectOptions) {
         super();
         if (socket) {
             this._startClient(socket, options ?? {});
@@ -192,16 +195,13 @@ export class TLSSocket extends Socket {
     /**
      * Claim a socket's stream fields, or destroy `this` and answer `null`.
      *
-     * Node's real `tls.connect({socket})` accepts ANY Duplex; we can only
-     * adopt a `@gjsify/net` Socket today — its Gio connection is what gets
-     * handed to Gio.TlsClientConnection, and a foreign Duplex has none.
-     * Feature-detect rather than let a bare `_claimConnection is not a
-     * function` TypeError surface three calls deep: reached in practice when
+     * Any other Duplex was given a `@gjsify/net` Socket by `_startClient`
+     * (see `bridgeDuplex`), so a miss here means `node:net` itself is not ours:
+     * reached in practice when
      * a build aliases `node:tls` to this polyfill but leaves `node:net` on a
      * runtime's own native module (e.g. `@gjsify/node-gi`'s consumer harness,
      * which forces `runtimes.node === "native"` deps onto their polyfill body
-     * but `@gjsify/net` declares `"none"`, so it stays native — see
-     * status/open-todos/README.md). Generic-Duplex support is tracked there too.
+     * but `@gjsify/net` declares `"none"`, so it stays native).
      *
      * ONE guard for every claim site: this method for the two client
      * ones, {@link claimGjsifyConnection} directly for `TLSServer`'s
@@ -219,8 +219,10 @@ export class TLSSocket extends Socket {
         return claimed;
     }
 
-    private _startClient(providedSocket: Socket, options: TlsConnectOptions): void {
+    private _startClient(given: Socket | Duplex, options: TlsConnectOptions): void {
         this.servername = options.servername || options.host || 'localhost';
+        const providedSocket = this._socketFor(given);
+        if (!providedSocket) return;
         this._adoptedSocket = providedSocket;
         this._awaitingSecure = true;
 
@@ -250,6 +252,23 @@ export class TLSSocket extends Socket {
             // listeners on the TLSSocket it just got back, mirroring
             // Node's `process.nextTick(initRead, this, socket)`.
             process.nextTick(begin);
+        }
+    }
+
+    /** `given` itself when it is a `@gjsify/net` Socket, else one that carries its bytes. */
+    private _socketFor(given: Socket | Duplex): Socket | null {
+        const isOurs = typeof (given as Partial<SocketInternals>)._claimConnection === 'function';
+        if (isOurs || !canBridge(given)) return given as Socket;
+        try {
+            const bridge = bridgeDuplex(given, (error) => this.destroy(error));
+            let hasFinished = false;
+            this.once('finish', () => (hasFinished = true));
+            this.once('close', () => bridge.release(hasFinished));
+            return bridge.socket;
+        } catch (error) {
+            this.destroy(error as Error);
+            given.destroy();
+            return null;
         }
     }
 
@@ -934,19 +953,12 @@ function _upgradeRaceError(): Error & { code: string } {
 }
 
 /**
- * Error surfaced by `TLSSocket._adoptConnection()` when `options.socket` /
- * the constructor's `socket` argument doesn't carry a `@gjsify/net` Gio
- * connection (`_claimConnection`/`_detachReader` missing). Node's real
- * `tls.connect({socket})` accepts any Duplex; adopting a foreign one needs
- * a Duplex→Gio.IOStream adapter this package doesn't have yet — tracked in
- * status/open-todos/README.md, next to the SNI-peek entry.
+ * Error for a socket that carries no Gio connection where one is needed: `node:net` is the
+ * runtime's own module instead of `@gjsify/net`, or `TLSServer` was handed something else.
  */
 export function foreignSocketError(): Error & { code: string } {
     const err = new Error(
-        'tls.connect({socket}) / new tls.TLSSocket(socket, …) can only upgrade a @gjsify/net ' +
-            "Socket today — the given socket doesn't carry the Gio connection needed to build a " +
-            "Gio.TlsClientConnection. Generic Duplex support (Node's real contract) is tracked in " +
-            'status/open-todos/README.md.',
+        'the given socket carries no Gio connection to run TLS on: node:net is not @gjsify/net here',
     ) as Error & { code: string };
     err.code = 'ERR_GJSIFY_TLS_FOREIGN_SOCKET';
     return err;

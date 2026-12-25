@@ -48,7 +48,7 @@ export class Duplex_ extends Readable_ {
     private _defaultEncoding = 'utf8';
     private _pendingWrites = 0;
     private _pendingEndCb: (() => void) | null = null;
-    private _autoClosed = false;
+    private _autoDestroy: boolean;
 
     constructor(opts?: DuplexOptions) {
         super(opts);
@@ -80,6 +80,7 @@ export class Duplex_ extends Readable_ {
         }
 
         this.allowHalfOpen = opts?.allowHalfOpen !== false;
+        this._autoDestroy = opts?.autoDestroy !== false;
         this._decodeStrings = opts?.decodeStrings !== false;
         if (opts?.write)
             this._writeImpl = opts.write as unknown as (this: Duplex_, c: unknown, e: string, cb: ErrCallback) => void;
@@ -252,14 +253,15 @@ export class Duplex_ extends Readable_ {
 
         const doFinal = () => {
             this._final((err) => {
-                this.writableFinished = true;
                 // Allow subclasses (Transform) to run post-final hooks (e.g. flush)
                 // before the 'finish' event fires.
                 this._doPrefinishHooks(() => {
                     nextTick(() => {
                         if (err) this.emit('error', err);
+                        // Not earlier: `_autoClose` takes it as "'finish' was emitted".
+                        this.writableFinished = true;
                         this.emit('finish');
-                        nextTick(() => this._closeAfterFinish());
+                        nextTick(() => this._autoClose());
                         if (callback) callback();
                     });
                 });
@@ -281,22 +283,15 @@ export class Duplex_ extends Readable_ {
     }
 
     /**
-     * Node's autoDestroy closes a Duplex only once BOTH sides are done. A Transform whose
-     * writable side finished still holds buffered output (and whatever its `_flush` pushed) until
-     * the reader consumes it; an early 'close' makes `pipe()` tear down its 'data'/'drain'
-     * listeners and strands that tail. The readable side's 'end' closes it instead.
+     * Node's autoDestroy: a Duplex is destroyed once BOTH sides are done. Behind the writable side
+     * alone, a Transform still holds output for its reader; behind the readable side alone, a
+     * half-open stream still has bytes to send. Without `destroy()` a subclass keeps what it holds
+     * (a socket its descriptor) until it is collected.
      */
-    private _closeAfterFinish(): void {
-        if (this._autoClosed) return;
-        if (!this.destroyed && !this._readableState.endEmitted && this.readable) return;
-        this._autoClosed = true;
-        this.emit('close');
-    }
-
     protected override _autoClose(): void {
-        if (this._autoClosed) return;
-        this._autoClosed = true;
-        this.emit('close');
+        const isReadable = this.readable && !this._readableState.endEmitted;
+        const isWritable = this.writable && !this.writableFinished;
+        if (this._autoDestroy && !isReadable && !isWritable) this.destroy();
     }
 
     /** Hook for subclasses to run logic between _final and 'finish'. Default: no-op. */

@@ -6,6 +6,7 @@ import testSuiteTlsGjs from './tls.gjs.spec.js';
 import testSuiteCaVerify from './ca-verify.spec.js';
 import testSuiteCaVerifyGjs from './ca-verify.gjs.spec.js';
 import testSuiteGivenSocket from './given-socket.spec.js';
+import testSuiteDuplexSocket from './duplex-socket.spec.js';
 import testSuiteStarttlsUpgrade from './starttls-upgrade.gjs.spec.js';
 import testSuiteStarttlsServer from './starttls-server.spec.js';
 import testSuiteSniParser from './internal/sni-parser.spec.js';
@@ -20,6 +21,7 @@ run({
     testSuiteCaVerify,
     testSuiteCaVerifyGjs,
     testSuiteGivenSocket,
+    testSuiteDuplexSocket,
     testSuiteStarttlsUpgrade,
     testSuiteStarttlsServer,
     testSuiteSniParser,

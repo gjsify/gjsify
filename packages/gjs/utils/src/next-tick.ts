@@ -10,16 +10,19 @@ declare const queueMicrotask: ((cb: () => void) => void) | undefined;
 // hundreds (webtorrent DHT bootstrap, streamx pipe bursts) made GLib dispatch the
 // whole batch before collecting input again — a frozen window.
 //
-// So: one module-owned FIFO queue, one drainer that takes CHUNK_SIZE callbacks per
-// iteration and, if more remain, re-arms with delay=1 ms to force a main-loop
-// iteration in between; when the queue empties the drainer goes idle. Cost is at
-// most 1 ms of latency per CHUNK_SIZE callbacks, and short bursts pay nothing.
+// So: one module-owned FIFO queue and one drainer, which after CHUNK_SIZE callbacks
+// re-arms with delay=1 ms to let everything else have a turn; when the queue empties
+// the drainer goes idle. Cost is at most 1 ms of latency per CHUNK_SIZE callbacks, and
+// short bursts pay nothing. A tick queued BY a tick waits for the next iteration, so
+// that promises and I/O get in between, but not for the 1 ms: a stream write chains two
+// or three of them, which held every write to a message per 2-3 ms.
 // `timeout_add` rather than `idle_add` keeps this to one numeric source ID for the
 // whole burst — no per-call BoxedInstance to lose to the GC race.
 const CHUNK_SIZE = 64;
 const YIELD_DELAY_MS = 1;
 const _queue: Array<() => void> = [];
 let _drainerArmed = false;
+let _sinceYield = 0;
 
 // A queued tick is pending work, like a timer: without the count, the main loop's
 // exit check (`drainIfIdle`) saw nothing pending between a child's `close` and the
@@ -35,7 +38,8 @@ function drainOnce(GLib: GLibShape): void {
     // Per-callback catch, because Node's `process.nextTick` guarantees later ticks
     // still run when an earlier one throws (it delivers the throw asynchronously via
     // 'uncaughtException'), and this keeps that contract.
-    const end = Math.min(CHUNK_SIZE, _queue.length);
+    const end = Math.min(CHUNK_SIZE - _sinceYield, _queue.length);
+    _sinceYield += end;
     for (let i = 0; i < end; i++) {
         const cb = _queue.shift()!;
         try {
@@ -56,12 +60,14 @@ function drainOnce(GLib: GLibShape): void {
         }
     }
     if (_queue.length > 0) {
-        // Re-arm with a 1 ms yield so GTK events dispatch in between.
-        GLib.timeout_add(GLib.PRIORITY_DEFAULT, YIELD_DELAY_MS, () => {
+        const isYieldDue = _sinceYield >= CHUNK_SIZE;
+        if (isYieldDue) _sinceYield = 0;
+        GLib.timeout_add(GLib.PRIORITY_DEFAULT, isYieldDue ? YIELD_DELAY_MS : 0, () => {
             drainOnce(GLib);
             return false;
         });
     } else {
+        _sinceYield = 0;
         setDrainerArmed(false);
     }
 }
@@ -99,6 +105,7 @@ function tryGLibTimeout(cb: () => void): boolean {
 /** @internal Test helper: reset burst state. */
 export function __resetBurstStateForTests(): void {
     _queue.length = 0;
+    _sinceYield = 0;
     setDrainerArmed(false);
 }
 
