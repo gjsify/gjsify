@@ -165,6 +165,26 @@ export default async () => {
             }
         });
 
+        await it('writes the comments of one msgid in the order of the file names', async () => {
+            const dir = await fixture();
+            try {
+                // Node lists a directory sorted, so only a subdirectory, which the
+                // walk comes to last, is out of order there too.
+                for (const name of ['c', 'b', 'a/a']) {
+                    await write(dir, `src/${name}.ts`, `// Translators: from ${name}\n_('Same words');\n`);
+                }
+                const output = path.join(dir, 'po', 'messages.pot');
+
+                await runBuildStart({ sources: [path.join(dir, 'src', '**', '*.ts')], output, keywords: ['_'] });
+
+                const pot = await fs.readFile(output, 'utf-8');
+                const order = [...pot.matchAll(/Translators: from (\S+)/g)].map(([, name]) => name);
+                expect(order).toStrictEqual(['a/a', 'b', 'c']);
+            } finally {
+                await fs.rm(dir, { recursive: true, force: true });
+            }
+        });
+
         await it('fails when nothing is left to extract from at all', async () => {
             // The hole the per-pattern check leaves open: every pattern declared
             // optional and every one empty. Extraction would run over no files,
