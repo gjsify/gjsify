@@ -135,3 +135,8 @@ export function signalNumber(signal: string | number | undefined): number {
     if (typeof signal === 'string' && table[signal] !== undefined) return table[signal];
     return table.SIGTERM ?? 15;
 }
+
+/** This platform's name for a signal number, `''` for one Node has no name for either (realtime signals). */
+export function signalName(signum: number): string {
+    return Object.entries(signalNumbers()).find(([, value]) => value === signum)?.[0] ?? '';
+}

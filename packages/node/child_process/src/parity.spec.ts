@@ -25,6 +25,7 @@ import {
     SHELL_IS_CMD,
     UV_ENOENT,
     cat,
+    countStdinAfter,
     echo,
     emitBytes,
     exitOk,
@@ -679,6 +680,106 @@ export default async () => {
             // ignores. Either way: no throw.
             expect(result.status === 0 || result.error !== undefined).toBeTruthy();
         });
+    });
+
+    // ==================== large stdin writes ====================
+    // Ports refs/node-test/parallel/test-child-process-stdio-big-write-end.js:
+    // more than a pipe holds must wait for the child without holding up the loop.
+
+    await describe('child.stdin — a write larger than the pipe', async () => {
+        await it('returns false, keeps the event loop running and delivers every byte', async () => {
+            const size = 1024 * 1024;
+            const child = spawn(...countStdinAfter(700));
+            let output = '';
+            child.stdout!.on('data', (chunk) => (output += String(chunk)));
+
+            let longestGap = 0;
+            let last = Date.now();
+            const ticker = setInterval(() => {
+                const now = Date.now();
+                longestGap = Math.max(longestGap, now - last);
+                last = now;
+            }, 20);
+
+            const closed = new Promise<number | null>((resolve) => child.on('close', resolve));
+            const hasRoom = child.stdin!.write(Buffer.alloc(size, 'x'));
+            child.stdin!.end();
+            const code = await closed;
+            clearInterval(ticker);
+
+            expect(hasRoom).toBe(false);
+            expect(code).toBe(0);
+            expect(output).toBe(String(size));
+            // The child reads nothing for 700 ms; a blocking write holds the loop that long.
+            expect(longestGap).toBeLessThan(400);
+        });
+
+        await it('delivers the bytes of consecutive writes in order', async () => {
+            const child = spawn(...cat());
+            const chunks: Buffer[] = [];
+            child.stdout!.on('data', (chunk: Buffer) => chunks.push(chunk));
+            const closed = new Promise<void>((resolve) => child.on('close', () => resolve()));
+            const input = Buffer.from(Array.from({ length: 300_000 }, (_, i) => (i * 31 + (i >> 8)) & 0xff));
+            child.stdin!.write(input.subarray(0, 100_001));
+            child.stdin!.write(input.subarray(100_001, 100_010));
+            child.stdin!.end(input.subarray(100_010));
+            await closed;
+            expect(Buffer.concat(chunks).equals(input)).toBe(true);
+        });
+    });
+
+    // ==================== spawn failure — stdio ====================
+
+    await describe('spawn of a missing binary — stdio', async () => {
+        await it('returns the piped streams and closes with the negative errno', async () => {
+            const child = spawn('definitely_not_a_real_binary_xyz123');
+            expect(child.stdin).toBeTruthy();
+            expect(child.stdout).toBeTruthy();
+            expect(child.stderr).toBeTruthy();
+            const events: string[] = [];
+            child.on('error', () => events.push('error'));
+            child.on('exit', () => events.push('exit'));
+            const closed = new Promise<number | null>((resolve) =>
+                child.on('close', (code) => {
+                    events.push('close');
+                    resolve(code);
+                }),
+            );
+            // Must not raise an unhandled `error` on stdin.
+            child.stdin!.end('input nobody reads');
+            expect(await closed).toBe(UV_ENOENT);
+            expect(child.exitCode).toBe(UV_ENOENT);
+            expect(events).toStrictEqual(['error', 'close']);
+        });
+
+        await it('leaves streams that were not piped null', async () => {
+            const child = spawn('definitely_not_a_real_binary_xyz123', { stdio: ['ignore', 'pipe', 'inherit'] });
+            child.on('error', () => {});
+            expect(child.stdin).toBeNull();
+            expect(child.stdout).toBeTruthy();
+            expect(child.stderr).toBeNull();
+        });
+    });
+
+    // ==================== close — the real signal ====================
+
+    await describe('close — reports the signal that ended the child', async () => {
+        for (const name of ['SIGKILL', 'SIGHUP'] as const) {
+            await it.failing(
+                `${name} sent from outside`,
+                async () => {
+                    const child = spawn(...sleep(10000));
+                    const closed = new Promise<unknown[]>((resolve) =>
+                        child.on('close', (code, signal) => resolve([code, signal])),
+                    );
+                    process.kill(child.pid!, name);
+                    expect(await closed).toStrictEqual([null, name]);
+                    expect(child.signalCode).toBe(name);
+                },
+                'Windows has no signals: a child ended from outside reports an exit code',
+                { when: isWin32() },
+            );
+        }
     });
 
     // ==================== kill — signal name handling ====================

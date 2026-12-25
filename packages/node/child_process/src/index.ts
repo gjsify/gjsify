@@ -3,18 +3,19 @@
 
 import Gio from '@girs/gio-2.0';
 import GLib from '@girs/glib-2.0';
+import GLibUnix from '@girs/glibunix-2.0';
 import { EventEmitter } from 'node:events';
 import { Buffer } from 'node:buffer';
 import { Readable, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { gbytesToUint8Array, deferEmit } from '@gjsify/utils';
+import { gbytesToUint8Array } from '@gjsify/utils';
 // SUBPATH, not the barrel: same Node-safe single-file surface `worker_threads` holds the process with.
 import { acquireMainLoop, releaseMainLoop, trackedCallback } from '@gjsify/utils/main-loop';
 import { hostExecPath } from '@gjsify/utils/core';
 import { setupNodeChannel, type NodeChannelHandle, type SendCallback } from '@gjsify/ipc-channel/node-channel';
 import { fdChannel } from '@gjsify/sab-native';
 import { communicateWithTimeout } from './communicate.js';
-import { applyArgv0, detachedPrefix, killProcess, shellArgv } from './platform/index.js';
+import { applyArgv0, detachedPrefix, killProcess, shellArgv, signalName } from './platform/index.js';
 
 class GioInputStreamReadable extends Readable {
     private _stream: Gio.InputStream;
@@ -60,6 +61,9 @@ class GioInputStreamReadable extends Readable {
  * `{ input: 'string' }` shape rides on it (`tests/integration/execa/`).
  */
 class GioOutputStreamWritable extends Writable {
+    /** Bytes copied per write: Linux' default pipe capacity, so no more than one pipe's worth is copied in vain. */
+    private static readonly PIECE_SIZE = 65536;
+
     private _stream: Gio.OutputStream;
     private _cancellable = new Gio.Cancellable();
     private _closed = false;
@@ -67,6 +71,11 @@ class GioOutputStreamWritable extends Writable {
     constructor(stream: Gio.OutputStream) {
         super();
         this._stream = stream;
+        // `Gio.Subprocess` hands out a BLOCKING fd. GIO polls it, but any free page
+        // counts as writable, and the `write(2)` that follows then blocks the main
+        // loop until the child has read all that does not fit. The flag sits on our
+        // end's file description only; the child's stdin stays blocking.
+        GLibUnix.set_fd_nonblocking((stream as unknown as { get_fd(): number }).get_fd(), true);
     }
 
     override _write(
@@ -86,24 +95,32 @@ class GioOutputStreamWritable extends Writable {
                 : chunk instanceof Uint8Array
                   ? chunk
                   : Buffer.from(chunk as unknown as ArrayLike<number>);
-        // `new GLib.Bytes(…)` copies, so the GIO pipeline owns the lifetime. Async
-        // on purpose: `write_bytes()` blocks the main loop.
+        this._writeFrom(bytes, 0, callback);
+    }
+
+    /** Write `bytes` from `offset` on; a non-blocking pipe takes only what fits, so repeat until all is out. */
+    private _writeFrom(bytes: Uint8Array, offset: number, callback: (err?: Error | null) => void): void {
+        if (offset >= bytes.length) {
+            callback();
+            return;
+        }
+        // `new GLib.Bytes(…)` copies, so the GIO pipeline owns the lifetime.
+        const piece = new GLib.Bytes(bytes.subarray(offset, offset + GioOutputStreamWritable.PIECE_SIZE));
         this._stream.write_bytes_async(
-            new GLib.Bytes(bytes),
+            piece,
             GLib.PRIORITY_DEFAULT,
             this._cancellable,
             trackedCallback((_source: unknown, result: Gio.AsyncResult) => {
+                let written: number;
                 try {
-                    this._stream.write_bytes_finish(result);
-                    callback();
+                    written = this._stream.write_bytes_finish(result);
                 } catch (err) {
-                    if (this._cancellable.is_cancelled()) {
-                        // destroy() already told downstream; finish silently.
-                        callback();
-                    } else {
-                        callback(err as Error);
-                    }
+                    // A cancelled write means destroy() already told downstream; finish silently.
+                    callback(this._cancellable.is_cancelled() ? null : (err as Error));
+                    return;
                 }
+                if (this._cancellable.is_cancelled()) callback();
+                else this._writeFrom(bytes, offset + written, callback);
             }),
         );
     }
@@ -542,6 +559,11 @@ function _capturePidAtSpawn(proc: Gio.Subprocess): number {
     return 0;
 }
 
+/** Name of the signal that ended a reaped child, `null` when it exited by itself. */
+function _termSignal(proc: Gio.Subprocess): string | null {
+    return proc.get_if_signaled() ? signalName(proc.get_term_sig()) : null;
+}
+
 /**
  * Split `exit` from `close` the way Node does: `exit` is the process, `close` is
  * the process AND its stdio.
@@ -562,9 +584,13 @@ function _capturePidAtSpawn(proc: Gio.Subprocess): number {
  */
 function _watchStdioForClose(child: ChildProcess, ipc = false): (code: number | null, signal: string | null) => void {
     const streams = [child.stdout, child.stderr].filter((s): s is Readable => s !== null);
+    // A negative code is a spawn failure: Node then emits `error` and `close`, never `exit`.
+    const emitExit = (code: number | null, signal: string | null): void => {
+        if (code === null || code >= 0) child.emit('exit', code, signal);
+    };
     if (streams.length === 0 && !ipc) {
         return (code, signal) => {
-            child.emit('exit', code, signal);
+            emitExit(code, signal);
             child.emit('close', code, signal);
         };
     }
@@ -598,7 +624,7 @@ function _watchStdioForClose(child: ChildProcess, ipc = false): (code: number | 
         exitCode = code;
         exitSignal = signal;
         hasExited = true;
-        child.emit('exit', code, signal);
+        emitExit(code, signal);
         // Node's `flushStdio`, and it cannot be optional: a stream nobody reads
         // is never pulled, so it never reaches EOF and `close` would never come
         // for a consumer that only wants the exit code. Running it after the
@@ -947,11 +973,7 @@ function _execImpl(
                 const stderr = _decodeExecOutput(stderrData, ctx.encoding);
                 const exitedNormally = proc.get_if_exited();
                 const exitStatus = exitedNormally ? proc.get_exit_status() : null;
-                const signal = proc.get_if_signaled()
-                    ? typeof ctx.killSignal === 'string'
-                        ? ctx.killSignal
-                        : 'SIGTERM'
-                    : null;
+                const signal = _termSignal(proc);
                 child.exitCode = exitStatus;
                 child.signalCode = signal;
 
@@ -1333,14 +1355,7 @@ export function spawn(
             try {
                 proc.wait_finish(result);
                 const exitStatus = proc.get_if_exited() ? proc.get_exit_status() : null;
-                // Node reports the signal NAME, but Gio hides `get_term_sig()` from
-                // JS, so the REAL signal is undecodable: report what the caller
-                // asked us to send, else SIGTERM (what Gio's own kill paths use).
-                let signal: string | null = null;
-                if (proc.get_if_signaled()) {
-                    const requested = options?.killSignal;
-                    signal = typeof requested === 'string' ? requested : 'SIGTERM';
-                }
+                const signal = _termSignal(proc);
                 child.exitCode = exitStatus;
                 child.signalCode = signal;
                 if (timeoutHandle !== null) {
@@ -1376,10 +1391,36 @@ export function spawn(
         // `command` for shell), not the wrapping `/bin/sh`.
         const spawnFile = useShell ? command : (argv[0] ?? '');
         const spawnArgs = useShell ? _args : argv.slice(1);
-        deferEmit(child, 'error', _gioErrorToNodeError(err, spawnFile, spawnArgs));
+        _failSpawn(child, stdioTriple, _gioErrorToNodeError(err, spawnFile, spawnArgs));
     }
 
     return child;
+}
+
+/**
+ * A child that never started still has its piped streams, as in Node: callers
+ * reach for `child.stdin.end()` before `error` can tell them. The outputs end
+ * empty, and what was written to `stdin` fails when it is destroyed.
+ */
+function _failSpawn(child: ChildProcess, stdio: [string, string, string], error: ExecError): void {
+    // Never calls back, so a write waits for `destroy()` instead of raising an `error` nobody listens for.
+    if (stdio[0] === 'pipe') child.stdin = new Writable({ write() {} });
+    if (stdio[1] === 'pipe') child.stdout = new Readable({ read() {} });
+    if (stdio[2] === 'pipe') child.stderr = new Readable({ read() {} });
+    const onProcessExit = _watchStdioForClose(child);
+    // Node's `exitCode` for a failed spawn is the negative errno.
+    const code = error.errno ?? -1;
+    setTimeout(() => {
+        child.exitCode = code;
+        child.stdin?.destroy();
+        child.stdout?.push(null);
+        child.stderr?.push(null);
+        try {
+            child.emit('error', error);
+        } finally {
+            onProcessExit(code, null);
+        }
+    }, 0);
 }
 
 function _codedError(Ctor: ErrorConstructor, code: string, message: string): Error {
@@ -1627,11 +1668,7 @@ export function spawnSync(
     const stderrData = decode(stderrBuf);
 
     const status = proc.get_if_exited() ? proc.get_exit_status() : null;
-    let signal: string | null = null;
-    if (proc.get_if_signaled()) {
-        const requested = options?.killSignal;
-        signal = typeof requested === 'string' ? requested : 'SIGTERM';
-    }
+    let signal = _termSignal(proc);
     // Pinned explicitly for the rare case where the child exited normally in the
     // same instant the timer fired, so `get_if_signaled()` was false.
     if (timeoutFired) {
