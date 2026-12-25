@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.64.75](https://github.com/gjsify/gjsify/compare/v0.64.74...v0.64.75) (2026-12-25)
+
+### Features
+
+* **peer:** connect devices through a relay ([#2870](https://github.com/gjsify/gjsify/issues/2870)) ([423f118](https://github.com/gjsify/gjsify/commit/423f1189f20a1c122182fd1462f4d42d5ddd56c3))
+
+### Bug Fixes
+
+* **canvas2d-core:** convert ImageData args to int ([#2866](https://github.com/gjsify/gjsify/issues/2866)) ([b18b1b2](https://github.com/gjsify/gjsify/commit/b18b1b2470b603df960b5433c98ff76291e4dd12))
+* **canvas2d-core:** measure text as it is drawn ([#2865](https://github.com/gjsify/gjsify/issues/2865)) ([42d6cf8](https://github.com/gjsify/gjsify/commit/42d6cf814a53faa0fd9df4365e2576abe0e049d4))
+* **cli:** deliver all output to a slow pipe reader ([#2867](https://github.com/gjsify/gjsify/issues/2867)) ([4aebb41](https://github.com/gjsify/gjsify/commit/4aebb415130aafc9e32e614be4e350964f1f1b87))
+* **fetch:** keep blob files private to a process ([#2862](https://github.com/gjsify/gjsify/issues/2862)) ([2379085](https://github.com/gjsify/gjsify/commit/2379085f4c77f02f80ddce21704200dbca3d48a0))
+* **fs:** rename and remove without gvfs ([#2871](https://github.com/gjsify/gjsify/issues/2871)) ([9eb9059](https://github.com/gjsify/gjsify/commit/9eb90598dd415178ce102206513a20142ff05789))
+* **install:** publish the lockfile contract as its own module ([#2863](https://github.com/gjsify/gjsify/issues/2863)) ([1fcd00b](https://github.com/gjsify/gjsify/commit/1fcd00b928bb9d44de21ac1162b89a14b3e59121)), closes [#2857](https://github.com/gjsify/gjsify/issues/2857)
+
+### Continuous Integration
+
+* **macos:** install libsoup for the install suite ([#2864](https://github.com/gjsify/gjsify/issues/2864)) ([1da5672](https://github.com/gjsify/gjsify/commit/1da56727062170fce0135b09e137f74b22f2635c))
+
 ## [0.64.74](https://github.com/gjsify/gjsify/compare/v0.64.73...v0.64.74) (2026-12-23)
 
 ### Features

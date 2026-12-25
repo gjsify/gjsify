@@ -1,6 +1,6 @@
 {
     "name": "@gjsify/iframe",
-    "version": "0.64.74",
+    "version": "0.64.75",
     "description": "HTMLIFrameElement for GJS, backed by WebKit.WebView",
     "type": "module",
     "module": "lib/esm/index.js",
