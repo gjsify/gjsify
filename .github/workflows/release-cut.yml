@@ -184,6 +184,13 @@ jobs:
       - name: Verify the committed bundles reproduce
         run: PATH="$PWD/node_modules/.bin:$PATH" node scripts/verify-committed-bundles.mjs
 
+      # Before release-it bumps anything: a cut over missing binaries publishes
+      # half a train (#2813).
+      - name: Verify the native binaries are on main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/check-release-cut-ready.mjs
+
       - name: Configure the release author
         run: |
           git config --global user.name 'gjsify-bot'
