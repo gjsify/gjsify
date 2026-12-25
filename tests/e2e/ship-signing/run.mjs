@@ -146,7 +146,7 @@ function plantSyntheticImage(project) {
     mkdirSync(join(project, 'native'), { recursive: true });
     writeFileSync(
         join(project, 'native', 'libsynthetic.dylib'),
-        signedMachO({ signature: Buffer.alloc(64, 0xaa), uuid: Buffer.alloc(16, 0x33), arch: 'x64' }),
+        signedMachO({ signature: Buffer.alloc(64, 0xaa), uuid: Buffer.alloc(16, 0x33), arch: 'arm64' }),
     );
 }
 
@@ -253,10 +253,22 @@ describe('CLI ship signing E2E', { timeout: 20 * 60 * 1000 }, () => {
         it('refuses --notarize without an identity to sign with', async () => {
             const project = scaffoldNodeApp(mkdtempSync(join(tmpDir, 'notarize-alone-')));
             const said = await shipFailing(
-                ['ship', 'darwin', '--target', 'macos-app', '--skip-build', '--arch', 'x64', '--notarize', 'profile'],
+                ['ship', 'darwin', '--target', 'macos-app', '--skip-build', '--arch', 'arm64', '--notarize', 'profile'],
                 project,
             );
             assert.match(said, /--notarize was given without an identity to sign with/);
+        });
+
+        it('refuses to pack for Intel, naming the retired target', async () => {
+            // ADR 0161: with no closure and no interpreter for darwin-x64, a pack that went
+            // through would be an app with no runtime in it.
+            const project = scaffoldNodeApp(mkdtempSync(join(tmpDir, 'intel-')));
+            const said = await shipFailing(
+                ['ship', 'darwin', '--target', 'macos-app', '--skip-build', '--arch', 'x64'],
+                project,
+            );
+            assert.match(said, /Intel macOS \(darwin-x64\) is no longer a gjsify target/);
+            assert.ok(!existsSync(join(project, 'ship', 'out', `${APP_NAME}.app`)), 'nothing was packed');
         });
 
         it('refuses --notarize for a layout Apple does not notarise', async () => {
@@ -271,7 +283,7 @@ describe('CLI ship signing E2E', { timeout: 20 * 60 * 1000 }, () => {
         it('skips loudly and exits 0 when no identity is given', async () => {
             const project = scaffoldNodeApp(mkdtempSync(join(tmpDir, 'unsigned-')));
             const result = await shipOk(
-                ['ship', 'darwin', '--target', 'macos-app', '--skip-build', '--arch', 'x64'],
+                ['ship', 'darwin', '--target', 'macos-app', '--skip-build', '--arch', 'arm64'],
                 project,
             );
             // § A13's three properties, each asserted separately because each was
@@ -290,7 +302,7 @@ describe('CLI ship signing E2E', { timeout: 20 * 60 * 1000 }, () => {
                 sign: { darwin: { identity: '' } },
             });
             const result = await shipOk(
-                ['ship', 'darwin', '--target', 'macos-app', '--skip-build', '--arch', 'x64'],
+                ['ship', 'darwin', '--target', 'macos-app', '--skip-build', '--arch', 'arm64'],
                 project,
             );
             assert.match(result.stderr, /an empty identity was set in `gjsify\.ship\.sign\.darwin\.identity`/);
@@ -308,7 +320,7 @@ describe('CLI ship signing E2E', { timeout: 20 * 60 * 1000 }, () => {
             });
             plantSyntheticImage(project);
             const said = await shipFailing(
-                ['ship', 'darwin', '--target', 'macos-app', '--skip-build', '--arch', 'x64'],
+                ['ship', 'darwin', '--target', 'macos-app', '--skip-build', '--arch', 'arm64'],
                 project,
             );
             assert.match(said, /codesign/);
@@ -326,7 +338,7 @@ describe('CLI ship signing E2E', { timeout: 20 * 60 * 1000 }, () => {
             });
             const result = await runCli(
                 CLI_ENTRY,
-                ['ship', 'darwin', '--target', 'macos-app', '--skip-build', '--arch', 'x64', '--sign', ''],
+                ['ship', 'darwin', '--target', 'macos-app', '--skip-build', '--arch', 'arm64', '--sign', ''],
                 { cwd: project, timeoutMs: 300_000 },
             );
             assert.equal(result.status, 0, `an empty --sign must skip, not fail:\n${result.stderr}`);
@@ -345,7 +357,7 @@ describe('CLI ship signing E2E', { timeout: 20 * 60 * 1000 }, () => {
             // it. This is why the signer takes `readStage`'s OUTPUT and writes to
             // scratch, and never touches the arriving stage.
             const project = scaffoldNodeApp(mkdtempSync(join(tmpDir, 'order-')));
-            await shipOk(['ship', 'darwin', '--stage', '--skip-build', '--arch', 'x64'], project);
+            await shipOk(['ship', 'darwin', '--stage', '--skip-build', '--arch', 'arm64'], project);
             const stage = join(project, 'ship', 'stage');
             appendFileSync(join(stage, `${APP_NAME}.app`, 'Contents', 'MacOS', BINARY), '\n');
             const said = await shipFailing(['ship', '--from-stage', stage, '--target', 'macos-app'], project);
@@ -677,10 +689,10 @@ describe('CLI ship signing E2E', { timeout: 20 * 60 * 1000 }, () => {
                 extraFiles: SYNTHETIC_IMAGE_FILES,
             });
             plantSyntheticImage(project);
-            // `--arch x64` matches the synthetic image's `cputype`, not the host:
+            // `--arch arm64` matches the synthetic image's `cputype`, not the host:
             // `assertPayloadMatchesArch` compares the payload with the LABEL, and
             // a label is not a claim about where the stage was assembled.
-            await shipOk(['ship', 'darwin', '--stage', '--skip-build', '--arch', 'x64'], project);
+            await shipOk(['ship', 'darwin', '--stage', '--skip-build', '--arch', 'arm64'], project);
             const said = await shipFailing(
                 [
                     'ship',

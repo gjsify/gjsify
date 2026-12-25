@@ -70,7 +70,7 @@ const FIXTURE_WHY = 'a fixture reason — the deferral text is not what this sui
 function splitPairFixture({
     pillar = 'node',
     bridge = 'tls-native',
-    target = 'darwin-x64',
+    target = 'darwin-arm64',
     /**
      * Files copied out of the REAL committed prebuild into the landing
      * directory, or `[]` for an empty one.
@@ -210,20 +210,20 @@ const readGjsify = (manifest) => JSON.parse(readFileSync(manifest, 'utf8')).gjsi
 describe('clear-committed-platform-exemptions', () => {
     it('clears an entry whose prebuild directory has arrived', () => {
         const f = fixture({
-            platforms: ['linux-x64', 'darwin-x64'],
-            uncommitted: { 'darwin-x64': 'CI builds it; not committed here yet' },
-            presentDirs: ['linux-x64', 'darwin-x64'],
+            platforms: ['linux-x64', 'darwin-arm64'],
+            uncommitted: { 'darwin-arm64': 'CI builds it; not committed here yet' },
+            presentDirs: ['linux-x64', 'darwin-arm64'],
         });
         try {
             const { cleared, paths } = clearSatisfiedExemptions(f.root);
-            assert.deepEqual(cleared, ['@gjsify/thing darwin-x64']);
+            assert.deepEqual(cleared, ['@gjsify/thing darwin-arm64']);
             assert.deepEqual(paths, ['packages/node/thing/package.json']);
             const g = readGjsify(f.manifest);
             // The object goes away with its last entry — an empty
             // `platformsUncommitted` would be a declaration promising nothing.
             assert.equal(g.platformsUncommitted, undefined);
             // The PROMISE stays: only the deferral was resolved.
-            assert.deepEqual(g.platforms, ['linux-x64', 'darwin-x64']);
+            assert.deepEqual(g.platforms, ['linux-x64', 'darwin-arm64']);
         } finally {
             f.cleanup();
         }
@@ -233,8 +233,8 @@ describe('clear-committed-platform-exemptions', () => {
         // The load-bearing half: a skipped package or a leg that did not run
         // must keep its exemption, because it still describes reality.
         const f = fixture({
-            platforms: ['linux-x64', 'darwin-x64'],
-            uncommitted: { 'darwin-x64': 'CI builds it; not committed here yet' },
+            platforms: ['linux-x64', 'darwin-arm64'],
+            uncommitted: { 'darwin-arm64': 'CI builds it; not committed here yet' },
             presentDirs: ['linux-x64'],
         });
         try {
@@ -242,7 +242,7 @@ describe('clear-committed-platform-exemptions', () => {
             assert.deepEqual(cleared, []);
             assert.deepEqual(paths, []);
             assert.deepEqual(readGjsify(f.manifest).platformsUncommitted, {
-                'darwin-x64': 'CI builds it; not committed here yet',
+                'darwin-arm64': 'CI builds it; not committed here yet',
             });
         } finally {
             f.cleanup();
@@ -251,13 +251,13 @@ describe('clear-committed-platform-exemptions', () => {
 
     it('clears only the satisfied entries of a multi-target exemption', () => {
         const f = fixture({
-            platforms: ['darwin-x64', 'win32-x64'],
-            uncommitted: { 'darwin-x64': 'arrived', 'win32-x64': 'still blocked' },
-            presentDirs: ['darwin-x64'],
+            platforms: ['darwin-arm64', 'win32-x64'],
+            uncommitted: { 'darwin-arm64': 'arrived', 'win32-x64': 'still blocked' },
+            presentDirs: ['darwin-arm64'],
         });
         try {
             const { cleared } = clearSatisfiedExemptions(f.root);
-            assert.deepEqual(cleared, ['@gjsify/thing darwin-x64']);
+            assert.deepEqual(cleared, ['@gjsify/thing darwin-arm64']);
             assert.deepEqual(readGjsify(f.manifest).platformsUncommitted, { 'win32-x64': 'still blocked' });
         } finally {
             f.cleanup();
@@ -266,14 +266,14 @@ describe('clear-committed-platform-exemptions', () => {
 
     it('does not write in dry-run mode', () => {
         const f = fixture({
-            platforms: ['darwin-x64'],
-            uncommitted: { 'darwin-x64': 'arrived' },
-            presentDirs: ['darwin-x64'],
+            platforms: ['darwin-arm64'],
+            uncommitted: { 'darwin-arm64': 'arrived' },
+            presentDirs: ['darwin-arm64'],
         });
         try {
             const before = readFileSync(f.manifest, 'utf8');
             const { cleared } = clearSatisfiedExemptions(f.root, { dryRun: true });
-            assert.deepEqual(cleared, ['@gjsify/thing darwin-x64']);
+            assert.deepEqual(cleared, ['@gjsify/thing darwin-arm64']);
             assert.equal(readFileSync(f.manifest, 'utf8'), before);
         } finally {
             f.cleanup();

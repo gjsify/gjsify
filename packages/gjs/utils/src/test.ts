@@ -9,6 +9,7 @@ import nativeLibrarySuite from './native-library.spec.js';
 import nextTickSuite from './next-tick.spec.js';
 import pathShapeSuite from './path-shape.spec.js';
 import platformNamesSuite from './platform-names.spec.js';
+import retiredTargetsSuite from './retired-targets.spec.js';
 import systemGiDirsSuite from './system-gi-dirs.spec.js';
 import xmlScanSuite from './xml-scan.spec.js';
 
@@ -23,6 +24,7 @@ run({
     nextTickSuite,
     pathShapeSuite,
     platformNamesSuite,
+    retiredTargetsSuite,
     systemGiDirsSuite,
     xmlScanSuite,
 });

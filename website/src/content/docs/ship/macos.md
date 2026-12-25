@@ -20,10 +20,12 @@ The `.app` is what a user drags into `/Applications`. The zip is what a user
 downloads, so its filename carries the version and the architecture and avoids
 the spaces a display name may contain.
 
-`--arch` takes `x64` or `arm64` and defaults to the architecture of the host you
-run it on. It labels the artifact and picks which runtime packages are staged.
-It does not cross-compile your payload, so pass the architecture your bundle was
-built for.
+`--arch` takes `arm64` and defaults to the architecture of the host you run it on,
+so pass it when you pack on an x64 machine. It labels the artifact and picks which
+runtime packages are staged. It does not cross-compile your payload.
+
+Intel builds ended with gjsify `0.64.75`. A later version refuses `--arch x64`,
+because it has no interpreter and no GTK to put into the app.
 
 ## The runtime it carries
 
@@ -39,14 +41,8 @@ Homebrew's GJS exists on a developer's Mac, not in a `.app` a stranger
 downloads, and there is no relocatable GJS to put inside a bundle. Set
 `gjsify.ship.app.darwin` to `"node"`, as
 [Ship your app](/gjsify/ship/#what-macos-and-windows-carry) shows, and install
-the interpreter for each architecture you ship, plus `@gjsify/node-gi`:
-
-- `@gjsify/node-runtime-darwin-arm64`
-- `@gjsify/node-runtime-darwin-x64`
-
-`--arch arm64` looks for the `darwin-arm64` one and nothing else. Install only
-what you ship: the arm64 interpreter unpacks to 122 MB and the x64 one to
-124 MB, because each is a whole Node build.
+the interpreter, `@gjsify/node-runtime-darwin-arm64`, plus `@gjsify/node-gi`. The
+interpreter unpacks to 122 MB, because it is a whole Node build.
 
 **Do not install `@gjsify/gtk-runtime-darwin-<arch>`.** `gjsify ship` fetches it
 for you, at the CLI's own version, into its cache (about 100 MB, once) the first

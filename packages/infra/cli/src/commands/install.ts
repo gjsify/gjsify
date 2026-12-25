@@ -1290,7 +1290,7 @@ export function buildBinShim(
         // so the gjs probe can never succeed, and leading with Node also makes the
         // `sh` shim agree with the Node-only `.cmd`/`.ps1` companions
         // {@link buildLauncherShims} writes. macOS is NOT: `@gjsify/rolldown-native`
-        // now ships darwin-arm64 + darwin-x64 prebuilds, so the original reason (no
+        // now ships a darwin-arm64 prebuild, so the original reason (no
         // bundler engine under GJS there, npm `rolldown` being a Rust napi crate GJS
         // cannot load) has expired, and only the "Homebrew gjs is an afterthought"
         // preference is left holding `darwin` in this branch.

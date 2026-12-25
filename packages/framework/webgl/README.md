@@ -75,7 +75,7 @@ manager installs the one that fits and silently skips the rest:
 @gjsify/webgl-linux-x64/prebuilds/linux-x64/         libgwebgl.so    + Gwebgl-0.1.typelib
 @gjsify/webgl-linux-arm64/…                          libgwebgl.so    + Gwebgl-0.1.typelib
 @gjsify/webgl-linux-{ppc64,s390x,riscv64}/…          libgwebgl.so    + Gwebgl-0.1.typelib
-@gjsify/webgl-darwin-{arm64,x64}/…                   libgwebgl.dylib + Gwebgl-0.1.typelib
+@gjsify/webgl-darwin-arm64/…                         libgwebgl.dylib + Gwebgl-0.1.typelib
 @gjsify/webgl-win32-x64/prebuilds/win32-x64/         gwebgl.dll      + Gwebgl-0.1.typelib
 ```
 
@@ -151,7 +151,7 @@ consumer installs only the artifact that fits its platform.
 | `linux-x64` | ✅ `libgwebgl.so` + `Gwebgl-0.1.typelib` | native runner |
 | `linux-arm64` | ✅ | native runner |
 | `linux-ppc64`, `linux-s390x`, `linux-riscv64` | ✅ | QEMU emulation |
-| `darwin-arm64` / `darwin-x64` | ✅ `libgwebgl.dylib` + `Gwebgl-0.1.typelib` | native runner — **WebGL2 via a shader-dialect rewrite, see below** |
+| `darwin-arm64` | ✅ `libgwebgl.dylib` + `Gwebgl-0.1.typelib` | native runner — **WebGL2 via a shader-dialect rewrite, see below** |
 | `win32-x64` | ✅ `gwebgl.dll` + `Gwebgl-0.1.typelib` | **two jobs** — valac does not run on Windows, so a Linux runner emits the C + GIR and a `windows-latest` runner compiles them with MSVC against gvsbuild's GTK4. Needs a GL ICD and the GTK bundle at run time, [see above](#running-gjs-apps-that-use-this-package) |
 
 **macOS renders, WebGL1 and WebGL2.** Measured on macOS 15.7.8 / x86_64 with gtk 4.22 and

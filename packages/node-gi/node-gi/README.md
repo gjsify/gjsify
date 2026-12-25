@@ -38,7 +38,7 @@ vendored as-is — gjsify ships its own dual (GJS + Node) example/test infra.
 - **No C++ toolchain on a prebuilt target.** The published tarball ships
   `prebuilds/<platform>-<arch>/node_gi.node` for every target
   `package.json#gjsify.platforms` declares — `linux-x64`, `linux-arm64`,
-  `darwin-arm64`, `darwin-x64`, `win32-x64` — and the
+  `darwin-arm64`, `win32-x64`, `win32-arm64` — and the
   `install` script (`scripts/install.mjs`) uses it instead of building: a source
   build is the FALLBACK for a host with no prebuild, not the default. Force it
   with `NODE_GI_BUILD_FROM_SOURCE=1` (or npm's `--build-from-source`); skip it
@@ -48,8 +48,8 @@ vendored as-is — gjsify ships its own dual (GJS + Node) example/test infra.
   (Fedora: `glib2-devel gobject-introspection-devel cairo-devel gcc-c++`;
    Debian/Ubuntu: `libglib2.0-dev libgirepository-2.0-dev libcairo2-dev g++`)
 - At runtime, the target libraries' typelibs must be installed (same as `gi://`
-  under GJS). A distro GTK on Linux needs no env wiring at all; on **macOS (both
-  arm64 and Intel x64) and Windows x64** a batteries-included, relocated GTK/GI
+  under GJS). A distro GTK on Linux needs no env wiring at all; on **macOS
+  (Apple silicon) and Windows** a batteries-included, relocated GTK/GI
   runtime bundle ships instead, so `gi://` works with no Homebrew/gvsbuild GTK.
   node-gi auto-detects a bundle at load and prepends its typelib dir to the
   GIRepository search path (`gtk-runtime.js`) — nothing in that loader keys on a
@@ -72,8 +72,7 @@ npm install @gjsify/node-gi
 ```
 
 **On macOS and Windows the GTK runtime bundle is a MANUAL install today.**
-[`@gjsify/gtk-runtime-darwin-arm64`](../gtk-runtime-darwin-arm64),
-[`@gjsify/gtk-runtime-darwin-x64`](../gtk-runtime-darwin-x64) and
+[`@gjsify/gtk-runtime-darwin-arm64`](../gtk-runtime-darwin-arm64) and
 [`@gjsify/gtk-runtime-win32-x64`](../gtk-runtime-win32-x64) are published, and
 node-gi finds whichever one is present in the tree — but **no package declares
 them as a dependency**, so nothing installs them for you. Install the one for
@@ -82,10 +81,13 @@ your platform alongside node-gi:
 ```bash
 npm install @gjsify/gtk-runtime-win32-x64      # Windows x64
 npm install @gjsify/gtk-runtime-darwin-arm64   # macOS Apple silicon
-npm install @gjsify/gtk-runtime-darwin-x64     # macOS Intel
 ```
 
-All three declare `os`/`cpu`, so npm/yarn/pnpm skip them off-platform.
+Each declares `os`/`cpu`, so npm/yarn/pnpm skip it off-platform.
+
+Intel macOS is not a target since
+[ADR 0161](../../../docs/adr/0161-intel-macos-is-no-longer-a-target.md): the install fails there and
+says which version still has the binaries.
 
 **This package will not declare one, and that is a decision, not a gap** —
 [ADR 0023 § 1 + § 3](../../../docs/adr/0023-gtk-source-precedence.md). Whoever

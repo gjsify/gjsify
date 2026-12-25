@@ -6,7 +6,6 @@
     "files": [],
     "gjsify": {
         "platforms": [
-            "darwin-x64",
             "darwin-arm64"
         ],
         "runtimes": {
@@ -56,7 +55,6 @@
     },
     "homepage": "https://github.com/gjsify/gjsify/tree/main/packages/framework/gtk-quartz-native#readme",
     "optionalDependencies": {
-        "@gjsify/gtk-quartz-native-darwin-arm64": "workspace:*",
-        "@gjsify/gtk-quartz-native-darwin-x64": "workspace:*"
+        "@gjsify/gtk-quartz-native-darwin-arm64": "workspace:*"
     }
 }

@@ -481,21 +481,20 @@ carries `linux-x64` and `linux-arm64` prebuild directories and each package gets
 its own architecture can load. A package that stages a native file is labelled `amd64`/`arm64`,
 never `all`.
 
-`gjsify.ship.giCompanions` is the macOS-closure twin of `bundledTypelibs`: a table keyed
-`darwin-arm64` / `darwin-x64`, each a list of `{ dir, typelib, library }`. A companion is one typelib
+`gjsify.ship.giCompanions` is the macOS-closure twin of `bundledTypelibs`: a table keyed by
+target, each a list of `{ dir, typelib, library }`. A companion is one typelib
 plus its library from one directory, staged INTO the relocated GTK closure (`girepository-1.0/` and
 `lib/`) instead of the flattened `lib/<name>/gi/`, because the library finds GTK by `@loader_path`
 from there and node-gi already searches those two directories. gjsify's own Dock-reopen bridge
 (`GjsifyQuartz`, ADR 0141) is the built-in first entry; declared entries follow it. The library must
 already be relocatable — `ship` copies, it does not rewrite. Unlike the optional bridge, a declared
 companion whose directory or file is missing fails the run, the way `bundledTypelibs` does. An app
-without the key stages exactly what it did before. Windows is not a key yet.
+without the key stages exactly what it did before. `darwin-arm64` is the only key: Windows is not one
+yet, and `darwin-x64` fails the run since ADR 0161.
 
 ```json
 { "gjsify": { "ship": { "giCompanions": {
   "darwin-arm64": [{ "dir": "../node_modules/@atoll-os/priel-darwin-arm64/prebuilds/darwin-arm64",
-                     "typelib": "Priel-0.typelib", "library": "libpriel-0.0.dylib" }],
-  "darwin-x64":   [{ "dir": "../node_modules/@atoll-os/priel-darwin-x64/prebuilds/darwin-x64",
                      "typelib": "Priel-0.typelib", "library": "libpriel-0.0.dylib" }]
 } } } }
 ```
@@ -723,14 +722,14 @@ Apple's own nested-code locations (`codesign(1)`'s bundle format, beside `Framew
 `XPCServices`) and is where `assertUsableAsHelperName` refuses a display name that cannot be a file
 name (empty, `.`, `..`, or containing `/`, `:`, `\` or a NUL byte).
 
-**All three `@gjsify/node-runtime-*` targets are published** — `darwin-arm64`, `darwin-x64`
-and `win32-x64` all went live at `0.44.0` on 2026-08-30 and track the train since. (The
+**Every `@gjsify/node-runtime-*` target is published.** `darwin-arm64` and `win32-x64` went live at
+`0.44.0` on 2026-08-30 and track the train since; `darwin-x64` ends at `0.64.75` (ADR 0161). (The
 2026-08-30 measurement this paragraph used to report, with `@gjsify/cli@0.44.0` as the
 control, caught `win32-x64` at 404 mid-bootstrap.) For every target the payload is gitignored, so an in-repo checkout resolves the package and finds no binary
 (`resolveNodeRuntime` answers `null` for exactly that, by design). `packages/node-runtime/scripts/fetch-node-runtime.mjs`
 populates one from a pinned Node release, verifying its SHA-256, and that is what
 `node-gi.yml`'s two assemble legs run. `@gjsify/gtk-runtime-win32-x64` IS published (0.44.0,
-81 250 039 B unpacked over 1 027 files), as are both darwin siblings.
+81 250 039 B unpacked over 1 027 files), as is its darwin sibling.
 
 What a publish would upload, per target — `npm pack --dry-run --json` in each package
 directory after the fetcher has run, 8 files each:
@@ -738,7 +737,6 @@ directory after the fetcher has run, 8 files each:
 | Package | packed | unpacked | interpreter | Node's `LICENSE` |
 |---|---|---|---|---|
 | `@gjsify/node-runtime-darwin-arm64` | 40 292 475 B | 122 082 467 B | `bin/node` 121 911 744 B | `bin/LICENSE` 157 609 B |
-| `@gjsify/node-runtime-darwin-x64` | 41 287 805 B | 124 456 499 B | `bin/node` 124 285 824 B | `bin/LICENSE` 157 609 B |
 | `@gjsify/node-runtime-win32-x64` | 35 796 451 B | 93 554 864 B | `bin/node.exe` 93 381 448 B | `bin/LICENSE` 160 555 B |
 
 The licence TRAVELS, and that is a `files:` property rather than a good intention:

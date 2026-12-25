@@ -1394,7 +1394,7 @@ jobs:
           node scripts/check-staged-prebuild-libc.mjs
 
   # ----------------------------------------------------------------
-  # macOS — prebuilds/darwin-arm64 (Apple silicon) + prebuilds/darwin-x64 (Intel)
+  # macOS — prebuilds/darwin-arm64 (Apple silicon; ADR 0161 dropped darwin-x64)
   #
   # Until this job existed, EVERY native bridge shipped linux-<arch> only, which
   # made the Node-free gjsify toolchain a Linux-only feature: `gjsify install -g`
@@ -1434,36 +1434,14 @@ jobs:
     needs: [changes]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
-    # The Intel leg may fail without taking the commit of every other platform with
-    # it. Homebrew stopped building x86_64 bottles (Tier 3 since September 2026), so
-    # this leg compiles its closure from source and does not finish. While it was
-    # blocking, NO platform's binaries landed (last auto-commit 2026-12-11). The
-    # price: `prebuilds/darwin-x64/` keeps its old bytes until the leg is green
-    # again, and `commit-prebuilds` warns when that happens.
-    continue-on-error: ${{ matrix.arch == 'x64' }}
-
-    # Both macOS architectures from ONE job body — the steps are identical, so a
-    # second copy would be the drift this repo keeps paying for elsewhere. A
-    # static `include:` with an explicit `arch` per entry, per the OS-axis
-    # contract in AGENTS.md: `parseCiPlatforms` reads these entries as (arch,
-    # runner) PAIRS, which is what lets it derive `darwin-x64` for the Intel leg
-    # instead of crediting it with the arm64 target.
-    #
-    # `macos-15-intel` is the only x86_64 macOS image Actions still offers
-    # (`macos-13` retired December 2025) and it is a STANDARD runner, so it is
-    # free on this public repo. It is also time-boxed: available until August
-    # 2027, after which Apple's discontinuation of x86_64 ends GitHub's support
-    # for it. A `darwin-x64` prebuild therefore has a horizon — when that leg
-    # goes away, drop the target from `gjsify.platforms` rather than letting it
-    # rot into a promise nothing produces.
+    # A one-leg `include:` with an explicit `arch`: `parseCiPlatforms` reads the entry
+    # as an (arch, runner) PAIR, which is what credits this job with `darwin-arm64`.
     strategy:
       fail-fast: false
       matrix:
         include:
           - arch: arm64
             runner: macos-latest
-          - arch: x64
-            runner: macos-15-intel
 
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
@@ -1481,9 +1459,6 @@ jobs:
 
     steps:
       - name: Install GI toolchain + per-bridge libraries (Homebrew)
-        # A STEP limit, so that running out of time is a failure the job-level
-        # `continue-on-error` covers; a job timeout is a cancellation, which it does not.
-        timeout-minutes: ${{ matrix.arch == 'x64' && 45 || 75 }}
         run: |
           set -euo pipefail
           # gobject-introspection pulls glib (glib-2.0/gobject-2.0/gio-2.0 .pc)
@@ -1570,8 +1545,8 @@ jobs:
       # The same guard the Linux and musl legs carry, for the same reason: every
       # collect step below DERIVES its target directory from the host, while
       # `PREBUILD` (and therefore every verify step, every upload path) names it
-      # literally. On a two-runner matrix that is the one place an Intel leg could
-      # stage into `darwin-arm64/` and be believed.
+      # literally. A runner image of another arch would
+      # otherwise stage into `darwin-arm64/` and be believed.
       - name: Confirm this runner resolves as ${{ env.PREBUILD }}
         run: |
           set -euo pipefail
@@ -2123,8 +2098,6 @@ jobs:
                      --target "$PREBUILD" --skip "${PREBUILD_SKIP:-}")
           exit $rc
 
-      # Every upload sits after every check: the Intel leg may fail without blocking
-      # `commit-prebuilds`, which commits whatever was uploaded.
       # NOT optional, for two reasons that are easy to miss. Without an upload
       # the build is thrown away, so a `ci:macos` run would prove the shim
       # compiles and produce nothing to commit. And `changed-packages.mjs`
@@ -3644,11 +3617,9 @@ jobs:
   # makes the leg reproducible by hand, since the script takes the whole job.
   # ----------------------------------------------------------------
   # ════════════════════════════════════════════════════════════════════════════
-  # @gjsify/secret-store-native on macOS (ADR 0152), arm64 only. Its own job and not
-  # steps in the matrixed `build-prebuilds-macos`: `parseCiPlatforms()` credits a
-  # package with every target of the job it is built in, and darwin-x64 is deferred
-  # (Homebrew has no x86_64 bottles, so no Intel leg finishes). The contract vectors
-  # run against the REAL login keychain, in a test-only namespace removed after.
+  # @gjsify/secret-store-native on macOS (ADR 0152), arm64 like every macOS target
+  # (ADR 0161). Its own job and not steps in `build-prebuilds-macos`: the contract
+  # vectors run against the REAL login keychain, in a test-only namespace removed after.
   build-prebuilds-macos-secret-store:
     name: Build prebuilds (darwin-arm64) [secret-store-native]
     needs: [changes]
@@ -5625,135 +5596,6 @@ jobs:
           name: secret-store-native-prebuilds-darwin-arm64
           path: packages/gjs/secret-store-native-darwin-arm64/prebuilds/darwin-arm64/
 
-      # -------- darwin-x64 (macOS, Intel) --------
-      # The SAME packages as the arm64 block above, because both come from
-      # the one matrixed `build-prebuilds-macos` job — the sets cannot drift.
-      - name: Download lightningcss-native darwin-x64 prebuilds
-        id: x64-1
-        continue-on-error: true
-        if: ${{ !contains(needs.changes.outputs.skip, '"lightningcss-native"') }}
-        uses: actions/download-artifact@v8
-        with:
-          name: lightningcss-native-prebuilds-darwin-x64
-          path: packages/infra/lightningcss-native-darwin-x64/prebuilds/darwin-x64/
-
-      - name: Download oxfmt-native darwin-x64 prebuilds
-        id: x64-2
-        continue-on-error: true
-        if: ${{ !contains(needs.changes.outputs.skip, '"oxfmt-native"') }}
-        uses: actions/download-artifact@v8
-        with:
-          name: oxfmt-native-prebuilds-darwin-x64
-          path: packages/infra/oxfmt-native-darwin-x64/prebuilds/darwin-x64/
-
-      - name: Download rolldown-native darwin-x64 prebuilds
-        id: x64-3
-        continue-on-error: true
-        if: ${{ !contains(needs.changes.outputs.skip, '"rolldown-native"') }}
-        uses: actions/download-artifact@v8
-        with:
-          name: rolldown-native-prebuilds-darwin-x64
-          path: packages/infra/rolldown-native-darwin-x64/prebuilds/darwin-x64/
-
-      - name: Download terminal-native darwin-x64 prebuilds
-        id: x64-4
-        continue-on-error: true
-        if: ${{ !contains(needs.changes.outputs.skip, '"terminal-native"') }}
-        uses: actions/download-artifact@v8
-        with:
-          name: terminal-native-prebuilds-darwin-x64
-          path: packages/node/terminal-native-darwin-x64/prebuilds/darwin-x64/
-
-      - name: Download tls-native darwin-x64 prebuilds
-        id: x64-5
-        continue-on-error: true
-        if: ${{ !contains(needs.changes.outputs.skip, '"tls-native"') }}
-        uses: actions/download-artifact@v8
-        with:
-          name: tls-native-prebuilds-darwin-x64
-          path: packages/node/tls-native-darwin-x64/prebuilds/darwin-x64/
-
-      - name: Download http-soup-bridge darwin-x64 prebuilds
-        id: x64-6
-        continue-on-error: true
-        if: ${{ !contains(needs.changes.outputs.skip, '"http-soup-bridge"') }}
-        uses: actions/download-artifact@v8
-        with:
-          name: http-soup-bridge-prebuilds-darwin-x64
-          path: packages/node/http-soup-bridge-darwin-x64/prebuilds/darwin-x64/
-
-      - name: Download http2-native darwin-x64 prebuilds
-        id: x64-7
-        continue-on-error: true
-        if: ${{ !contains(needs.changes.outputs.skip, '"http2-native"') }}
-        uses: actions/download-artifact@v8
-        with:
-          name: http2-native-prebuilds-darwin-x64
-          path: packages/node/http2-native-darwin-x64/prebuilds/darwin-x64/
-
-      - name: Download sqlite-native darwin-x64 prebuilds
-        id: x64-8
-        continue-on-error: true
-        if: ${{ !contains(needs.changes.outputs.skip, '"sqlite-native"') }}
-        uses: actions/download-artifact@v8
-        with:
-          name: sqlite-native-prebuilds-darwin-x64
-          path: packages/node/sqlite-native-darwin-x64/prebuilds/darwin-x64/
-
-      - name: Download sab-native darwin-x64 prebuilds
-        id: x64-9
-        continue-on-error: true
-        if: ${{ !contains(needs.changes.outputs.skip, '"sab-native"') }}
-        uses: actions/download-artifact@v8
-        with:
-          name: sab-native-prebuilds-darwin-x64
-          path: packages/node/sab-native-darwin-x64/prebuilds/darwin-x64/
-
-      - name: Download webrtc-native darwin-x64 prebuilds
-        id: x64-10
-        continue-on-error: true
-        if: ${{ !contains(needs.changes.outputs.skip, '"webrtc-native"') }}
-        uses: actions/download-artifact@v8
-        with:
-          name: webrtc-native-prebuilds-darwin-x64
-          path: packages/web/webrtc-native-darwin-x64/prebuilds/darwin-x64/
-
-      - name: Download webgl darwin-x64 prebuilds
-        id: x64-11
-        continue-on-error: true
-        if: ${{ !contains(needs.changes.outputs.skip, '"webgl"') }}
-        uses: actions/download-artifact@v8
-        with:
-          name: webgl-prebuilds-darwin-x64
-          path: packages/framework/webgl-darwin-x64/prebuilds/darwin-x64/
-
-      - name: Download webkit-native darwin-x64 prebuilds
-        id: x64-12
-        continue-on-error: true
-        if: ${{ !contains(needs.changes.outputs.skip, '"webkit-native"') }}
-        uses: actions/download-artifact@v8
-        with:
-          name: webkit-native-prebuilds-darwin-x64
-          path: packages/framework/webkit-native-darwin-x64/prebuilds/darwin-x64/
-
-      - name: Download gtk-quartz-native darwin-x64 prebuilds
-        id: x64-13
-        continue-on-error: true
-        if: ${{ !contains(needs.changes.outputs.skip, '"gtk-quartz-native"') }}
-        uses: actions/download-artifact@v8
-        with:
-          name: gtk-quartz-native-prebuilds-darwin-x64
-          path: packages/framework/gtk-quartz-native-darwin-x64/prebuilds/darwin-x64/
-
-      - name: Download gamepad-native darwin-x64 prebuilds
-        id: x64-14
-        continue-on-error: true
-        if: ${{ !contains(needs.changes.outputs.skip, '"gamepad-native"') }}
-        uses: actions/download-artifact@v8
-        with:
-          name: gamepad-native-prebuilds-darwin-x64
-          path: packages/web/gamepad-native-darwin-x64/prebuilds/darwin-x64/
-
       # Two scratch paths, named ONCE, both OUTSIDE the repository so nothing
       # parked in them can be staged by accident. Four steps and two scripts have
       # to agree about them, and six literals would not.
@@ -5769,16 +5611,6 @@ jobs:
       # load reports the PR as GREEN": it is not a PR check, so `gh pr checks` does
       # not show it. `tests/e2e/prebuild-change-gate` now fails a `runner`/`steps`
       # reference in any job-level `env:` block, since the file cannot self-check.
-      # ADR 0101: a tolerated gap is reported, never silent.
-      - name: Report darwin-x64 binaries that did not arrive
-        env:
-          OUTCOMES: '${{ steps.x64-1.outcome }} ${{ steps.x64-2.outcome }} ${{ steps.x64-3.outcome }} ${{ steps.x64-4.outcome }} ${{ steps.x64-5.outcome }} ${{ steps.x64-6.outcome }} ${{ steps.x64-7.outcome }} ${{ steps.x64-8.outcome }} ${{ steps.x64-9.outcome }} ${{ steps.x64-10.outcome }} ${{ steps.x64-11.outcome }} ${{ steps.x64-12.outcome }} ${{ steps.x64-13.outcome }} ${{ steps.x64-14.outcome }}'
-        run: |
-          if [[ " $OUTCOMES " == *" failure "* ]]; then
-            echo "::warning::darwin-x64 artifacts are missing; the committed prebuilds/darwin-x64/ of those packages are STALE"
-            echo "> :warning: darwin-x64 was not rebuilt; its committed prebuilds are stale." >> "$GITHUB_STEP_SUMMARY"
-          fi
-
       - name: Name this run's scratch paths
         run: |
           set -euo pipefail
@@ -6210,9 +6042,8 @@ jobs:
               echo
               echo 'A green result above therefore does not extend to those. On a pull request the'
               echo 'skipped legs that matter are `build-prebuilds-macos` — every Linux target in'
-              echo '`package.json#gjsify.platforms` is built, neither `darwin-arm64` nor'
-              echo '`darwin-x64` is (both are legs of that one matrixed job). Label the PR'
-              echo '`ci:macos` to add them. (`commit-prebuilds` is main-only by'
+              echo '`package.json#gjsify.platforms` is built, `darwin-arm64` is not. Label the PR'
+              echo '`ci:macos` to add it. (`commit-prebuilds` is main-only by'
               echo 'design. `build-prebuilds-musl` is neither: it runs here like the glibc legs'
               echo 'and, like them, never skips as a whole job — the `changes` decision reaches'
               echo 'it through `PREBUILD_SKIP` and the upload gates, never a job-level `if:`. So'

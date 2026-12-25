@@ -12,7 +12,7 @@
 // Pure over its inputs (platform, decided GTK source, target are parameters), so
 // the Windows and macOS wording is assertable from a Linux host. Neither has ever
 // been printed by a job in this repository.
-import { hostTarget } from './native-paths.js';
+import { hostTarget, retiredTargetNotice } from './native-paths.js';
 import { gtkSource } from './gtk-runtime.js';
 
 /**
@@ -98,6 +98,10 @@ export function describeAddonLoadFailure(addonPath, err, ctx = {}) {
         `  cause: ${reason}`,
         '',
     ];
+
+    // No bundle exists to advise installing: the addon that failed is a local build.
+    const retired = retiredTargetNotice(target);
+    if (retired) return [...lines, retired].join('\n');
 
     if (platform === 'win32' || platform === 'darwin') {
         const libs = platform === 'win32' ? 'DLLs' : 'dylibs';

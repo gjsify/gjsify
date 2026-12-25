@@ -40,7 +40,6 @@ const { auditMediaCapabilities, collectMediaBundles, createContext, gstPluginBas
 /** The three published bundles, spelled once. */
 const BUNDLE_PACKAGES = [
     '@gjsify/gtk-runtime-darwin-arm64',
-    '@gjsify/gtk-runtime-darwin-x64',
     '@gjsify/gtk-runtime-win32-arm64',
     '@gjsify/gtk-runtime-win32-x64',
 ];
@@ -381,7 +380,6 @@ describe('media-capabilities — the three published bundles, in this tree', () 
             assert.ok(!gapFormats(name).includes('MP3'), `${name} declares MP3 as a gap again`);
         }
         assert.equal(decoderFor('@gjsify/gtk-runtime-darwin-arm64', 'MP3'), 'mpg123audiodec');
-        assert.equal(decoderFor('@gjsify/gtk-runtime-darwin-x64', 'MP3'), 'mpg123audiodec');
         assert.equal(decoderFor('@gjsify/gtk-runtime-win32-x64', 'MP3'), 'mfmp3dec');
         assert.equal(decoderFor('@gjsify/gtk-runtime-win32-arm64', 'MP3'), 'mfmp3dec');
         const winGaps = byName.get('@gjsify/gtk-runtime-win32-x64').capabilities.gaps;

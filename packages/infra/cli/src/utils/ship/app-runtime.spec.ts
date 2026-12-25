@@ -194,7 +194,7 @@ export default async () => {
             // Linux takes GTK from the distribution — `DEFAULT_GTK_PREFERENCE` in
             // `gtk-runtime.js` states it per OS precisely so that a future Linux
             // bundle cannot silently flip an existing platform's behaviour.
-            expect([...GTK_RUNTIME_TARGETS]).toStrictEqual(['darwin-arm64', 'darwin-x64', 'win32-x64', 'win32-arm64']);
+            expect([...GTK_RUNTIME_TARGETS]).toStrictEqual(['darwin-arm64', 'win32-x64', 'win32-arm64']);
             expect(isGtkRuntimeTarget('linux-x64')).toBe(false);
             expect(gtkRuntimePackageName('darwin-arm64')).toBe('@gjsify/gtk-runtime-darwin-arm64');
         });
@@ -269,7 +269,7 @@ export default async () => {
         await it('returns null, never throws, when nothing is installed', async () => {
             const cwd = scratch('empty');
             try {
-                expect(resolveGtkRuntime('darwin-x64', { cwd, env: {} })).toBe(null);
+                expect(resolveGtkRuntime('win32-x64', { cwd, env: {} })).toBe(null);
             } finally {
                 rmSync(cwd, { recursive: true, force: true });
             }
@@ -287,7 +287,7 @@ export default async () => {
                 expect(found?.source).toBe('@gjsify/node-gi');
                 expect(found?.addonPath.endsWith(join('darwin-arm64', 'node_gi.node'))).toBe(true);
                 // The target it was NOT built for is absent, not silently the same file.
-                expect(resolveNodeGiAddon('darwin-x64', { cwd, env: {} })).toBe(null);
+                expect(resolveNodeGiAddon('win32-x64', { cwd, env: {} })).toBe(null);
             } finally {
                 rmSync(cwd, { recursive: true, force: true });
             }
@@ -572,7 +572,7 @@ export default async () => {
             if (typelib) put(cwd, `vendor/${target}/Priel-0.typelib`, 'typelib');
             if (library) put(cwd, `vendor/${target}/libpriel-0.0.dylib`, 'dylib');
         };
-        const declaration = (target: 'darwin-arm64' | 'darwin-x64'): GiCompanionTable => ({
+        const declaration = (target: 'darwin-arm64'): GiCompanionTable => ({
             [target]: [{ dir: `vendor/${target}`, typelib: 'Priel-0.typelib', library: 'libpriel-0.0.dylib' }],
         });
 
@@ -604,42 +604,34 @@ export default async () => {
             }
         });
 
-        for (const target of ['darwin-arm64', 'darwin-x64'] as const) {
-            await it(`stages a declared companion for ${target} into the closure, beside the bridge`, () => {
-                const cwd = consumerWithNodeGi(target);
-                try {
-                    addQuartzBridge(cwd, target);
-                    addCompanion(cwd, 'darwin-arm64');
-                    addCompanion(cwd, 'darwin-x64');
-                    const gtkDir = gtkDirOf(target);
-                    const staged = stage(cwd, target, {
-                        'darwin-arm64': declaration('darwin-arm64')['darwin-arm64']!,
-                        'darwin-x64': declaration('darwin-x64')['darwin-x64']!,
-                    });
-                    const typelib = staged.files.find((f) => f.path === `${gtkDir}/girepository-1.0/Priel-0.typelib`);
-                    const dylib = staged.files.find((f) => f.path === `${gtkDir}/lib/libpriel-0.0.dylib`);
-                    expect(typelib?.mode).toBe(0o644);
-                    expect(dylib?.mode).toBe(0o755);
-                    expect(dylib?.source).toStrictEqual({
-                        kind: 'file',
-                        path: join(cwd, 'vendor', target, 'libpriel-0.0.dylib'),
-                    });
-                    // Only this target's entry, and the built-in bridge is still there.
-                    expect(staged.files.filter((f) => f.path.includes('Priel-0')).length).toBe(1);
-                    expect(staged.files.some((f) => f.path.endsWith(QUARTZ_BRIDGE_LIBRARY))).toBe(true);
-                    expect(staged.missing).toStrictEqual([]);
-                } finally {
-                    rmSync(cwd, { recursive: true, force: true });
-                }
-            });
-        }
+        await it('stages a declared companion into the closure, beside the bridge', () => {
+            const target = 'darwin-arm64';
+            const cwd = consumerWithNodeGi(target);
+            try {
+                addQuartzBridge(cwd, target);
+                addCompanion(cwd, target);
+                const gtkDir = gtkDirOf(target);
+                const staged = stage(cwd, target, declaration(target));
+                const typelib = staged.files.find((f) => f.path === `${gtkDir}/girepository-1.0/Priel-0.typelib`);
+                const dylib = staged.files.find((f) => f.path === `${gtkDir}/lib/libpriel-0.0.dylib`);
+                expect(typelib?.mode).toBe(0o644);
+                expect(dylib?.mode).toBe(0o755);
+                expect(dylib?.source).toStrictEqual({
+                    kind: 'file',
+                    path: join(cwd, 'vendor', target, 'libpriel-0.0.dylib'),
+                });
+                expect(staged.files.some((f) => f.path.endsWith(QUARTZ_BRIDGE_LIBRARY))).toBe(true);
+                expect(staged.missing).toStrictEqual([]);
+            } finally {
+                rmSync(cwd, { recursive: true, force: true });
+            }
+        });
 
-        await it('does not stage an entry declared for another target', () => {
+        await it('refuses a leftover Intel entry by name instead of ignoring it', () => {
             const cwd = consumerWithNodeGi('darwin-arm64');
             try {
-                addCompanion(cwd, 'darwin-x64');
-                const staged = stage(cwd, 'darwin-arm64', declaration('darwin-x64'));
-                expect(staged.files.some((f) => f.path.includes('Priel-0'))).toBe(false);
+                const table = { 'darwin-x64': [{ dir: 'x', typelib: 'A.typelib', library: 'a.dylib' }] };
+                expect(() => stage(cwd, 'darwin-arm64', table as never)).toThrow('Intel macOS is no longer');
             } finally {
                 rmSync(cwd, { recursive: true, force: true });
             }

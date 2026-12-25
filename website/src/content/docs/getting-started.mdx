@@ -28,8 +28,8 @@ On macOS and Windows the Node, Bun and Deno route brings its own GTK, so there i
 nothing to install by hand.
 
 <MoreInfo title="Where GTK comes from on macOS and Windows">
-`@gjsify/gtk-runtime-darwin-arm64`, `-darwin-x64` and `-win32-x64` carry it, and
-`@gjsify/node-gi` loads `gi://` out of them. Windows has no `gjs` binary at all, so
+`@gjsify/gtk-runtime-darwin-arm64` and `-win32-x64` carry it, and `@gjsify/node-gi`
+loads `gi://` out of them. On macOS that means Apple silicon. Windows has no `gjs` binary at all, so
 take Node, Bun or Deno there. macOS has one from Homebrew, but nobody verifies the
 GJS route end to end, which is why [Platform Support](/gjsify/platform-support/)
 calls that column partial.

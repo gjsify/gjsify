@@ -22,12 +22,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 
 import { describeAddonLoadFailure } from '../load-diagnostics.js';
-import { nativeCandidates } from '../native-paths.js';
+import { nativeCandidates, retiredTargetNotice } from '../native-paths.js';
 
 const dlopenError = new Error('Das angegebene Modul wurde nicht gefunden.');
 const addon = 'C:\\app\\node_modules\\@gjsify\\node-gi\\prebuilds\\win32-x64\\node_gi.node';
@@ -118,6 +118,17 @@ describe('describeAddonLoadFailure', () => {
         assert.match(msg, /dylibs/);
         assert.match(msg, /@gjsify\/gtk-runtime-darwin-arm64/);
         assert.doesNotMatch(msg, /vcruntime140/, 'the MSVC hint is win32-only');
+    });
+
+    it('does not send an Intel Mac after a bundle that no longer ships (ADR 0161)', () => {
+        const msg = describeAddonLoadFailure('/app/node_gi.node', dlopenError, {
+            platform: 'darwin',
+            source: 'none',
+            target: 'darwin-x64',
+        });
+        assert.match(msg, /no longer a gjsify target/);
+        assert.match(msg, /0\.64\.75/);
+        assert.doesNotMatch(msg, /npm install/);
     });
 
     it('points a linux user at their package manager, not at a bundle we do not ship', () => {
@@ -263,5 +274,23 @@ describe('describeAddonLoadFailure discriminates the CAUSE', () => {
         assert.match(msg, /dependency closure/);
         assert.match(msg, /likely incomplete/);
         assert.doesNotMatch(msg, /could not be RESOLVED/);
+    });
+});
+
+describe('the retired-target notice', () => {
+    it('speaks for darwin-x64 only', () => {
+        assert.match(retiredTargetNotice('darwin-x64') ?? '', /Intel macOS/);
+        for (const target of ['darwin-arm64', 'linux-x64', 'win32-x64'])
+            assert.equal(retiredTargetNotice(target), null);
+    });
+
+    it('is the text @gjsify/utils prints, which this package cannot import', () => {
+        const source = readFileSync(new URL('../../../gjs/utils/src/retired-targets.ts', import.meta.url), 'utf8');
+        const [, host, instead, lastVersion] =
+            /'darwin-x64': \{ host: '([^']+)', instead: '([^']+)', lastVersion: '([^']+)' \}/.exec(source) ?? [];
+        const notice = (retiredTargetNotice('darwin-x64') ?? '').toLowerCase();
+        for (const part of [host, instead, lastVersion]) {
+            assert.ok(part && notice.includes(part.toLowerCase()), `node-gi's notice lacks "${part}"`);
+        }
     });
 });

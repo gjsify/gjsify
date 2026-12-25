@@ -58,6 +58,7 @@ which a bundle of unloadable binaries passes.
    `linux-arm64`, `darwin-x64`, `darwin-arm64`, `win32-x64`. Anything outside it
    (the QEMU-emulated `linux-{ppc64,s390x,riscv64}` legs) is *build-verified
    only* and says so — it is not part of the three-platform claim.
+   *(Amended by [ADR 0161](0161-intel-macos-is-no-longer-a-target.md): `darwin-x64` left the set.)*
 
 2. **New declaration `gjsify.os`** — per OS, what the package's CODE claims:
 

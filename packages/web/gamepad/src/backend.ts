@@ -34,7 +34,7 @@
 // {@link NODE_GI_BRIDGE}.
 
 import type Manette from '@girs/manette-0.2';
-import { hostEnv, hostOs, type TargetOs } from '@gjsify/utils/core';
+import { hostEnv, hostOs, retiredTargetError, type TargetOs } from '@gjsify/utils/core';
 
 import type { GjsifyGamepadNamespace } from './sdl-namespace.js';
 import type { GamepadSource } from './source.js';
@@ -334,6 +334,11 @@ async function probeGi(
         // The one operation that genuinely fails per host: GI resolving a typelib that may
         // not exist (absent), may not load (fault), or is out of reach because the node-gi
         // bridge is not installed (absent).
+        // ADR 0161: on a target gjsify used to ship the shim for, its absence is a fault.
+        const retired = backend.status === 'sdl' ? retiredTargetError('[@gjsify/gamepad] GjsifyGamepad', error) : null;
+        if (retired) {
+            return { status: 'failed', module: null, error: retired, diagnostic: retired.message, shadow: null };
+        }
         const { status, diagnostic } = _diagnoseGiLoadError(error, backend);
         return { status, module: null, error, diagnostic, shadow: null };
     }

@@ -2,7 +2,7 @@
 // @gjsify/node-gi/gtk-runtime — locate + activate a batteries-included, relocated
 // GTK/GObject-Introspection runtime bundle so gi:// namespaces load with NO system
 // or Homebrew GTK (Phase 2 of cross-platform node-gi). Bundles ship for darwin-arm64,
-// darwin-x64 and win32-x64 (@gjsify/gtk-runtime-<platform>-<arch>); NOTHING below
+// win32-x64 and win32-arm64 (@gjsify/gtk-runtime-<platform>-<arch>); NOTHING below
 // keys on a specific target — the tag is derived from the running process, so a new
 // bundle is found by the mechanism that found the first. This is a no-op on every
 // platform without a bundle, and harmless when no bundle is present (the addon then

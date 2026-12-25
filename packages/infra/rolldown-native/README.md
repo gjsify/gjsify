@@ -72,7 +72,6 @@ the lock — regenerate it in the same commit as the submodule pin and the npm `
 | `linux-arm64` | ✅ | native runner |
 | `linux-ppc64`, `linux-s390x`, `linux-riscv64` | ❌ | not built — the rolldown crate graph is too slow under QEMU |
 | macOS (`darwin-arm64`) | ✅ `.dylib` + `.gir` + `.typelib` | native runner |
-| macOS (`darwin-x64`) | ✅ | native runner |
 | Windows | ❌ | — no Vala/GI bridge in this repo targets Windows |
 
 All prebuilds are produced by [`.github/workflows/prebuilds.yml`](../../../.github/workflows/prebuilds.yml)

@@ -114,8 +114,8 @@ export const HOST_TARGET = `${process.platform}-${process.arch}`;
  *   - `build-gtk-runtime-darwin.mjs` refuses a bundled Homebrew image newer than it.
  *
  * 15.0, not lower, because the Homebrew-built GTK runtime cannot go lower: a bottle's
- * `minos` is its bottle tag's OS, and the x64 bundle comes from `macos-15-intel`, the last
- * x86_64 image Actions offers. Every API in use is older (WKContentWorld 11.0,
+ * `minos` is its bottle tag's OS, and the bundle comes from `macos-15`, the oldest arm64
+ * image Actions offers. Every API in use is older (WKContentWorld 11.0,
  * os_sync_wait_on_address 14.4). This file is a shared input of `prebuilds.yml`, so
  * changing the number rebuilds every darwin prebuild.
  */
