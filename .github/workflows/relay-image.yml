@@ -1,0 +1,195 @@
+# The image of @gjsify/peer's relay: proves it with two devices behind a proxy, and publishes it.
+#
+#   - PULL REQUEST that touches the relay: build and prove, never push.
+#   - Called by release.yml for a full release: the same, then ghcr.io/gjsify/relay for amd64 and
+#     arm64 and `gjsify-relay.mjs` as a release asset.
+#
+# No single host has both halves of the suite: the Fedora image has the GJS it needs and no Podman,
+# the runner has Podman and an old GJS. So one job bundles, and the next runs the bundles on the
+# runner, with GJS from the Fedora image.
+name: Relay image
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'packages/gjs/peer/**'
+      - 'packages/node/tls/**'
+      - 'tests/e2e/peer-relay/**'
+      - '.github/workflows/relay-image.yml'
+  workflow_call:
+    inputs:
+      ref:
+        description: 'The released tag: what is built, and the release that gets the program.'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('relay-image-pr-{0}', github.ref) || format('relay-image-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  FEDORA_IMAGE: ghcr.io/gjsify/ci-fedora:44
+
+jobs:
+  bundle:
+    name: Bundle the relay and two devices
+    if: ${{ github.event.pull_request.draft != true }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    timeout-minutes: 60
+    container:
+      image: ghcr.io/gjsify/ci-fedora:44
+      options: --ulimit nofile=1048576:1048576
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - uses: ./.github/actions/gjsify-setup
+        with:
+          fedora-version: 44
+
+      - name: Bootstrap the build toolchain (cold trees only)
+        run: |
+          if [ ! -f packages/infra/cli/lib/index.js ]; then
+            su testuser -c "XDG_CACHE_HOME='$PWD/.gjsify-cache' gjs -m '$GJSIFY_BOOTSTRAP' run build:infra"
+          fi
+
+      # The polyfills are what `--app gjs` injects into a bundle without the source naming them.
+      - name: Build @gjsify/peer and what a bundle of it needs
+        run: |
+          su testuser -c 'PATH="$PWD/node_modules/.bin:$PATH" gjsify foreach build -tp --no-private \
+            --include @gjsify/peer --include @gjsify/node-polyfills --include @gjsify/web-polyfills \
+            --with-dependencies --exclude "@girs/*"'
+
+      - name: Bundle
+        run: |
+          su testuser -c 'set -e
+            export PATH="$PWD/node_modules/.bin:$PATH"
+            mkdir -p relay-bundles
+            for app in gjs node; do
+              gjsify build tests/e2e/peer-relay/device.ts --app $app --outfile relay-bundles/device.$app.mjs
+            done
+            cd packages/gjs/peer
+            gjsify run build:relay
+            cp dist/gjsify-relay.mjs ../../../relay-bundles/'
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: relay-bundles
+          path: relay-bundles
+          if-no-files-found: error
+          retention-days: 3
+
+  prove:
+    name: Two devices through relay and proxy
+    needs: bundle
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26.x
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: relay-bundles
+          path: relay-bundles
+
+      - name: Provide a current GJS
+        run: |
+          sudo podman pull -q "$FEDORA_IMAGE"
+          printf '%s\n' '#!/bin/sh' \
+            "exec podman run --rm -i --network host -v /tmp:/tmp -e GIO_USE_VFS $FEDORA_IMAGE gjs \"\$@\"" \
+            | sudo tee /usr/local/bin/gjs
+          sudo chmod 0755 /usr/local/bin/gjs
+
+      # Root's Podman, because the runner has no session that may set a memory limit.
+      - name: Run the suite
+        run: |
+          sudo env PATH="$PATH" GJSIFY_E2E_REQUIRE=peer-relay GJSIFY_RELAY_BUNDLES="$PWD/relay-bundles" \
+            node --test tests/e2e/peer-relay/run.mjs
+
+  publish:
+    name: Publish the image and the program
+    needs: prove
+    if: ${{ github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: relay-bundles
+          path: packages/gjs/peer/dist
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Name the versions
+        id: version
+        env:
+          TAG: ${{ inputs.ref }}
+        run: |
+          if ! echo "$TAG" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::$TAG is no release tag"
+            exit 1
+          fi
+          version=${TAG#v}
+          {
+            echo "tags<<END"
+            echo "ghcr.io/gjsify/relay:$version"
+            echo "ghcr.io/gjsify/relay:${version%.*}"
+            echo "ghcr.io/gjsify/relay:latest"
+            echo END
+            echo "version=$version"
+            echo "revision=$(git rev-parse HEAD)"
+          } >> "$GITHUB_OUTPUT"
+
+      # No emulation: the Containerfile unpacks the other architecture and runs nothing of it.
+      - name: Build and push
+        id: push
+        uses: docker/build-push-action@v6
+        with:
+          context: packages/gjs/peer
+          file: packages/gjs/peer/container/Containerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.version.outputs.tags }}
+          labels: |
+            org.opencontainers.image.version=${{ steps.version.outputs.version }}
+            org.opencontainers.image.revision=${{ steps.version.outputs.revision }}
+
+      - name: Attach the program to the release
+        working-directory: packages/gjs/peer/dist
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.ref }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          sha256sum gjsify-relay.mjs > gjsify-relay.mjs.sha256
+          gh release upload "$TAG" gjsify-relay.mjs gjsify-relay.mjs.sha256 --clobber
+          echo "\`ghcr.io/gjsify/relay:${TAG#v}@$DIGEST\`" >> "$GITHUB_STEP_SUMMARY"

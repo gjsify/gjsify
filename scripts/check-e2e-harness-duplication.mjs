@@ -64,6 +64,11 @@ const ALLOWED = [
         rule: 'registry-server',
         why: 'not a registry and not run by the harness: the `createServer` call is the SOURCE of a fixture app built for GJS, a `node:net` TCP echo the app talks to after its child has closed — the assertion is that a socket round trip started after the last child closed still completes. No HTTP, no packument, no tarball.',
     },
+    {
+        suite: 'peer-relay',
+        rule: 'registry-server',
+        why: 'not a registry: the `createServer` is a `node:net` TCP forwarder between a device and the relay that changes one byte on the way, to show that the devices notice. No HTTP, no packument, no tarball.',
+    },
 ];
 
 const RULES = [

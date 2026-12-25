@@ -231,6 +231,7 @@ export default defineConfig({
                                 { slug: 'guides/devtools' },
                                 { slug: 'guides/vite-plugin' },
                                 { slug: 'guides/webrtc' },
+                                { slug: 'guides/relay' },
                                 { slug: 'guides/browser-extensions' },
                             ],
                         },
