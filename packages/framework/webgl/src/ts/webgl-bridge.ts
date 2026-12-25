@@ -11,7 +11,7 @@ import { HTMLCanvasElement as OurHTMLCanvasElement, deviceScale, snapToDevicePix
 // Value imports: `installGlobals()` puts both constructors on globalThis.
 import { WebGLRenderingContext as OurWebGLRenderingContext } from './webgl-rendering-context.js';
 import { WebGL2RenderingContext as OurWebGL2RenderingContext } from './webgl2-rendering-context.js';
-import { attachEventControllers } from '@gjsify/event-bridge';
+import { attachEventControllers, weakElement } from '@gjsify/event-bridge';
 import { Event } from '@gjsify/dom-events';
 import { notifyElementResize } from '@gjsify/dom-elements';
 import { isSoftwareRenderer } from './software-renderer.js';
@@ -19,6 +19,19 @@ import { isSoftwareRenderer } from './software-renderer.js';
 // Typed with lib.dom's `HTMLCanvasElement` so callers can hand the canvas straight to
 // WebGL demos; `_canvas` is ours and is cast at the API boundary.
 type WebGLReadyCallback = (canvas: globalThis.HTMLCanvasElement, gl: globalThis.WebGLRenderingContext) => void;
+
+// Module-level on purpose: GTK keeps both for as long as the widget lives, and a closure made in the
+// constructor would hold the widget in return (see `attachEventControllers`).
+function canvasOf(bridge: { _canvas: OurHTMLCanvasElement | null }): OurHTMLCanvasElement | null {
+    return bridge._canvas;
+}
+
+function renderPending(area: Gtk.Widget): boolean {
+    if ((area as Gtk.GLArea & { _frameCallback: FrameRequestCallback | null })._frameCallback !== null) {
+        (area as Gtk.GLArea).queue_render();
+    }
+    return GLib.SOURCE_CONTINUE;
+}
 
 /**
  * A `Gtk.GLArea` subclass that negotiates the GL context, wraps it in an
@@ -86,17 +99,12 @@ export const WebGLBridge = GObject.registerClass(
 
             // captureKeys: consume key events, so GTK focus traversal (arrow keys) cannot
             // steal focus from the game canvas.
-            attachEventControllers(this, () => this._canvas, { captureKeys: true });
+            attachEventControllers(this, weakElement(this, canvasOf), { captureKeys: true });
 
             // One persistent tick callback for the widget's lifetime instead of a
             // GLib.Source per rAF, and it renders only with a callback pending, so an idle
             // loop costs no GPU wakeups.
-            this._tickCallbackId = this.add_tick_callback((_widget: Gtk.Widget, _frameClock: Gdk.FrameClock) => {
-                if (this._frameCallback !== null) {
-                    this.queue_render();
-                }
-                return GLib.SOURCE_CONTINUE;
-            });
+            this._tickCallbackId = this.add_tick_callback(renderPending);
 
             // One-shot init handler: bootstraps context + canvas, then installs the
             // persistent frame handler.
@@ -208,6 +216,8 @@ export const WebGLBridge = GObject.registerClass(
                 this._lastFrameCallback = null;
                 this._lastFrameTime = 0;
                 this._replaying = false;
+                // The document is process-wide, and the canvas holds this widget.
+                this._canvas?.parentNode?.removeChild(this._canvas);
                 this._canvas = null;
             });
         }

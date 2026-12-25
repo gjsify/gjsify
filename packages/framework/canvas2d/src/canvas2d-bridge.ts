@@ -15,7 +15,7 @@ import '@gjsify/dom-elements/register/canvas';
 // pixel interop is injected. This package already binds Gtk/Gdk, so it supplies the
 // GDK-backed implementation explicitly. Idempotent side-effect module.
 import '@gjsify/canvas2d-core/gdk';
-import { attachEventControllers } from '@gjsify/event-bridge';
+import { attachEventControllers, weakElement } from '@gjsify/event-bridge';
 import type { CanvasRenderingContext2D } from '@gjsify/canvas2d-core';
 import { Event } from '@gjsify/dom-events';
 
@@ -32,6 +32,16 @@ export type BridgeCanvas = typeof globalThis extends { HTMLCanvasElement: { prot
     : GjsifyHTMLCanvasElement;
 
 type Canvas2DReadyCallback = (canvas: BridgeCanvas, ctx: CanvasRenderingContext2D) => void;
+
+// Module-level on purpose: GTK keeps both for as long as the widget lives, and a closure made in the
+// constructor would hold the widget in return (see `attachEventControllers`).
+function canvasOf(bridge: { _canvas: GjsifyHTMLCanvasElement | null }): GjsifyHTMLCanvasElement | null {
+    return bridge._canvas;
+}
+
+function drawCanvas(area: Gtk.DrawingArea, cr: Cairo.Context, width: number, height: number): void {
+    (area as InstanceType<typeof Canvas2DBridge>)._onDraw(area, cr, width, height);
+}
 
 /**
  * A `Gtk.DrawingArea` subclass that creates an `HTMLCanvasElement` +
@@ -63,10 +73,10 @@ export const Canvas2DBridge = GObject.registerClass(
 
         constructor(params?: Partial<Gtk.DrawingArea.ConstructorProps>) {
             super(params);
-            this.set_draw_func(this._onDraw.bind(this));
+            this.set_draw_func(drawCanvas);
 
             // captureKeys: stops GTK focus traversal from consuming arrow/Enter keys.
-            attachEventControllers(this, () => this._canvas, { captureKeys: true });
+            attachEventControllers(this, weakElement(this, canvasOf), { captureKeys: true });
 
             this.connect('unrealize', () => {
                 if (this._tickCallbackId !== null) {

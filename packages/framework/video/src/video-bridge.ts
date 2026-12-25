@@ -10,7 +10,7 @@ import GObject from 'gi://GObject?version=2.0';
 import GLib from 'gi://GLib?version=2.0';
 import Gtk from 'gi://Gtk?version=4.0';
 import type Gst from 'gi://Gst?version=1.0';
-import { attachEventControllers } from '@gjsify/event-bridge';
+import { attachEventControllers, weakElement } from '@gjsify/event-bridge';
 import { Event } from '@gjsify/dom-events';
 import { BridgeEnvironment } from '@gjsify/bridge-types';
 import type { BridgeWindowHost } from '@gjsify/bridge-types';
@@ -38,6 +38,11 @@ function formatTime(seconds: number): string {
     const m = Math.floor(seconds / 60);
     const s = Math.floor(seconds % 60);
     return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
+// Module-level on purpose, see `weakElement`.
+function videoOf(bridge: { _video: HTMLVideoElement }): HTMLVideoElement {
+    return bridge._video;
 }
 
 /**
@@ -121,7 +126,7 @@ export const VideoBridge = GObject.registerClass(
             this._environment = new BridgeEnvironment(host);
             this._environment.document.body.appendChild(this._video);
 
-            attachEventControllers(this, () => this._video);
+            attachEventControllers(this, weakElement(this, videoOf));
 
             this._video.addEventListener('srcobjectchange', () => this._onSrcObjectChange());
             this._video.addEventListener('srcchange', () => this._onSrcChange());

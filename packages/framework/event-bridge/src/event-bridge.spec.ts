@@ -19,9 +19,17 @@ import { describe, it, expect, on } from '@gjsify/unit';
 import Gtk from 'gi://Gtk?version=4.0';
 import Gdk from 'gi://Gdk?version=4.0';
 import GLib from 'gi://GLib?version=2.0';
+import System from 'system';
 
 import type { Event as OurEvent } from '@gjsify/dom-events';
-import { attachEventControllers, isTouchEvent, pointerTypeOf, sequenceKey, surfaceToWidget } from './event-bridge.js';
+import {
+    attachEventControllers,
+    isTouchEvent,
+    pointerTypeOf,
+    sequenceKey,
+    surfaceToWidget,
+    weakElement,
+} from './event-bridge.js';
 
 /** Pointer/Mouse event shape the bridge dispatches — the union of fields the tests read. */
 type FakeBridgeEvent = OurEvent & {
@@ -84,6 +92,32 @@ function waitFor(done: () => boolean): void {
         ctx.iteration(true);
     }
 }
+
+/** A turn of the main loop; a `WeakRef` keeps its target until the running job ends. */
+function turn(ms: number): Promise<void> {
+    return new Promise((resolve) => {
+        GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+            resolve();
+            return GLib.SOURCE_REMOVE;
+        });
+    });
+}
+
+/** How many of ten widgets survive losing their last user. */
+async function survivors(make: () => Gtk.Widget): Promise<number> {
+    const refs: WeakRef<Gtk.Widget>[] = [];
+    for (let i = 0; i < 10; i++) {
+        refs.push(new WeakRef(make()));
+        await turn(1);
+    }
+    for (let i = 0; i < 4; i++) {
+        System.gc();
+        await turn(10);
+    }
+    return refs.filter((ref) => ref.deref()).length;
+}
+
+const canvasOf = (owner: { canvas: ReturnType<typeof makeFakeCanvas> }) => owner.canvas;
 
 // Allocate the widget a real size so `get_allocated_width()`/`get_allocated_height()`
 // used by the motion handler's clamp return non-zero values. Without this the
@@ -359,6 +393,25 @@ export default async () => {
                 expect(Math.abs(y - 7.5)).toBeLessThan(1e-6);
 
                 win.destroy();
+            });
+        });
+
+        await describe('attachEventControllers — lifetime', async () => {
+            await it('does not keep a widget the app dropped', async () => {
+                // widget → controller → handler → widget runs through GTK, where GJS cannot see it.
+                const alive = await survivors(() => {
+                    const widget = Object.assign(new Gtk.DrawingArea(), { canvas: makeFakeCanvas() });
+                    attachEventControllers(widget, weakElement(widget, canvasOf));
+                    return widget;
+                });
+                expect(alive).toBe(0);
+            });
+
+            await it('weakElement answers with the element while the widget lives', async () => {
+                const widget = Object.assign(new Gtk.DrawingArea(), { canvas: makeFakeCanvas() });
+                attachEventControllers(widget, weakElement(widget, canvasOf));
+                getMotionController(widget)!.emit('leave');
+                expect(widget.canvas.events.length).toBeGreaterThan(0);
             });
         });
     });
