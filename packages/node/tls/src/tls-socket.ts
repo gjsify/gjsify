@@ -12,11 +12,9 @@
 // Phase 2 (session resumption + channel binding): getFinished() /
 // getPeerFinished() / getSession() / setSession() / isSessionReused()
 // + the 'session' event delegate to a `NativeSessionAccess` wrapper
-// from `@gjsify/tls-native`. The native side currently throws
-// "not supported" — see `session-access.ts` and
-// `docs/poc/tls-phase2-session-access.md` for the open question.
-// The TLSSocket methods translate that throw into a `Buffer | undefined`
-// return (Node's contract for "session feature unavailable").
+// from `@gjsify/tls-native` (`session-access.ts`). The native side throws
+// where a session is unsupported or not there yet; the TLSSocket methods
+// translate that into a `Buffer | undefined` return.
 
 import Gio from '@girs/gio-2.0';
 import GLib from '@girs/glib-2.0';
@@ -598,22 +596,37 @@ export class TLSSocket extends Socket {
         this._setupTlsStreams(tlsConn);
         this.alpnProtocol = this.getAlpnProtocol();
 
+        // Under TLS 1.3 the session arrives as a ticket after the handshake, and the
+        // first read may already take it off the wire, so watch before reading.
+        const isTicketPending = this.getProtocol() === 'TLSv1.3';
+        if (isTicketPending) this._watchSessionTickets();
+
         const internals = this as unknown as SocketInternals;
         internals._reading = false;
         internals._startReading();
 
-        // Phase 2: emit 'session' after the handshake so consumers can cache
-        // the session blob for the next connect call. No-op when the native
-        // bridge is unavailable (`getSession()` returns undefined).
-        if (hasTlsSessionAccess()) {
-            const session = this.getSession();
-            if (session) {
-                this.emit('session', session);
-            }
-        }
-
+        if (!isTicketPending) this._emitSession();
         this.emit('secureConnect');
         this._flushAfterSecure();
+    }
+
+    private _emitSession(): void {
+        const session = this.destroyed ? undefined : this.getSession();
+        if (session) this.emit('session', session);
+    }
+
+    /** Emit 'session' for every ticket a TLS 1.3 server sends; never fires without the native bridge. */
+    private _watchSessionTickets(): void {
+        if (!hasTlsSessionAccess()) return;
+        const access = this._getSessionAccess();
+        if (!access) return;
+        try {
+            access.connect('ticket-received', () => this._emitSession());
+            access.watch_tickets();
+        } catch {
+            // An installed prebuild older than `ticket-received`: no 'session'
+            // event, rather than a `getSession()` that blocks on the ticket.
+        }
     }
 
     override _write(chunk: unknown, encoding: BufferEncoding, callback: (error?: Error | null) => void): void {
@@ -835,8 +848,9 @@ export class TLSSocket extends Socket {
      * Get the serialized session for resumption. Suitable for caching
      * and feeding back into a future `tls.connect({session})` call.
      *
-     * Returns `undefined` when the native session-access bridge is
-     * not available.
+     * Returns `undefined` when the native session-access bridge is not
+     * available, and on a TLS 1.3 client until the server's session ticket has
+     * arrived: like Node's, this never waits. The 'session' event says when.
      */
     getSession(): Buffer | undefined {
         if (!hasTlsSessionAccess()) return undefined;

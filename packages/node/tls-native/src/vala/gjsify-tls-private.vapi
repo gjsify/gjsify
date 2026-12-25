@@ -15,7 +15,8 @@ namespace GjsifyTlsPrivate {
     [CCode (cname = "GjsifyTlsPrivateError", cprefix = "GJSIFY_TLS_PRIVATE_ERROR_", has_type_id = false)]
     public errordomain Error {
         NOT_SUPPORTED,
-        GNUTLS_FAILED;
+        GNUTLS_FAILED,
+        NOT_READY;
         public static GLib.Quark quark ();
     }
 
@@ -30,6 +31,9 @@ namespace GjsifyTlsPrivate {
 
     [CCode (cname = "gjsify_tls_private_get_session_data")]
     public GLib.Bytes get_session_data (GLib.TlsConnection conn) throws GjsifyTlsPrivate.Error;
+
+    [CCode (cname = "gjsify_tls_private_watch_tickets")]
+    public bool watch_tickets (GLib.TlsConnection conn, GLib.Object target) throws GjsifyTlsPrivate.Error;
 
     [CCode (cname = "gjsify_tls_private_set_session_data")]
     public bool set_session_data (GLib.TlsConnection conn, GLib.Bytes data) throws GjsifyTlsPrivate.Error;

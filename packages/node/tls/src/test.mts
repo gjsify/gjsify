@@ -11,6 +11,7 @@ import testSuiteStarttlsServer from './starttls-server.spec.js';
 import testSuiteSniParser from './internal/sni-parser.spec.js';
 import testSuiteLargeWrite from './large-write.spec.js';
 import testSuiteTransformEnd from './transform-end.spec.js';
+import testSuiteSessionTicket from './session-ticket.spec.js';
 import testSuiteSessionAccess from './session-access.gjs.spec.js';
 
 run({
@@ -24,6 +25,7 @@ run({
     testSuiteStarttlsServer,
     testSuiteSniParser,
     testSuiteSessionAccess,
+    testSuiteSessionTicket,
     testSuiteLargeWrite,
     testSuiteTransformEnd,
 });

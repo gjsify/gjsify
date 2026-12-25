@@ -82,13 +82,14 @@ async function openTlsConnection(
             capturedSession ??= s;
         });
         sock.once('secureConnect', () => {
-            // If 'session' fires synchronously we may already have it.
-            // Otherwise pull it via getSession() — same value, just a
-            // different surface.
-            const session = capturedSession ?? sock.getSession() ?? undefined;
+            // TLS 1.2 has the session now. GJS cannot pin the version (Gio has no
+            // knob for it) and negotiates 1.3, where it comes with a ticket after
+            // the handshake: 'session' has fired by 'close' at the latest.
+            const atSecure = capturedSession ?? sock.getSession() ?? undefined;
             const reused = sock.isSessionReused();
             sock.end();
             sock.on('close', () => {
+                const session = atSecure ?? capturedSession;
                 resolve({ session: session ? Buffer.from(session) : undefined, reused });
             });
         });
