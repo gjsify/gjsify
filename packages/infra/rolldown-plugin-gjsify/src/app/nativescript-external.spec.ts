@@ -60,7 +60,7 @@ export default async () => {
             for (const entry of external) expect(typeof entry).toBe('string');
         });
 
-        await it('installs the missing Node globals before any module (setImmediate)', async () => {
+        await it('installs the missing globals before any module', async () => {
             // No free-identifier scan: a dependency in node_modules may be the only caller.
             const shim = resolveNativescriptGlobalsShim();
             expect(existsSync(shim)).toBe(true);

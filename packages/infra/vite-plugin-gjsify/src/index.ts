@@ -555,7 +555,7 @@ function nativescriptEngineFirstPlugin(platform: NativescriptPlatform | undefine
 }
 
 /**
- * Install the Node globals NativeScript's runtime lacks (`setImmediate` / `clearImmediate`)
+ * Install the globals NativeScript's runtime lacks (listed in the shim)
  * before ANY module evaluates, the dependencies in `node_modules` included.
  *
  * The same ordering reason as {@link nativescriptEngineFirstPlugin}: the generated entry

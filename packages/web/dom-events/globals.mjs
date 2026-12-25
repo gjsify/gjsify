@@ -6,6 +6,7 @@
 export const Event = globalThis.Event;
 export const EventTarget = globalThis.EventTarget;
 export const CustomEvent = globalThis.CustomEvent;
+export const DOMException = globalThis.DOMException;
 export const UIEvent = globalThis.UIEvent;
 export const MouseEvent = globalThis.MouseEvent;
 export const PointerEvent = globalThis.PointerEvent;
