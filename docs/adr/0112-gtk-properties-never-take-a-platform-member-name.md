@@ -33,12 +33,15 @@ clash, `AdwToggle.name`, came from our own `GtkWidgetLayoutMembers.name` (a `str
    `button.direction = …` reaches the platform member, as on any other view.
 2. **One table.** `SHADOWED_PROPERTIES` in `widgets/shadowed-properties.ts` decides each name:
    - **routed**: the port implements the property behind the verbs (`AdwSplitButton.direction`,
-     `AdwBottomSheet.modal`, `AdwDataGrid.rows`/`columns`);
+     `AdwBottomSheet.modal`, `AdwDataGrid.rows`/`columns`, and `GtkWidget.css-classes` on every widget,
+     whose pair is on the layout mixin they share);
    - **refused**: the port does not implement it, and a write is an error that names the platform
-     member (`GtkWindow.modal`, `GtkMenuButton.direction`, `GtkEntry.visibility`,
-     `GtkWidget.css-classes`);
+     member (`GtkWindow.modal`, `GtkMenuButton.direction`, `GtkEntry.visibility`);
    - **shared** (`SHARED_PROPERTIES`): the platform member means the same thing, so it is the door
      (`margin-top`, `margin-bottom`, `opacity`, `orientation`).
+   The verbs of every OTHER property are derived from its accessor the first time a class is constructed
+   (`widgets/property-verbs.ts`), so `row.title` and `row.set_title()` are both there and no class
+   writes the pair by hand. A shared name gets them too.
    `gtkPropertyDoor` is the one router: the builder, `applyConstructProps`, `get_property` /
    `set_property` and `bind` all go through it.
 3. **The gate measures, it does not trust.** `scripts/check-gtk-host-member-clashes.mjs` intersects

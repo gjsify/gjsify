@@ -86,7 +86,10 @@ import { installProvidedNameSelector } from '../name-selector.js';
 import { nsAlignment } from './construct-props.js';
 import { lengthValue, type NsLength } from './ns-length.js';
 import { gtkBuilderInteger, xmlBoolean } from './xml-values.js';
-import { insertActionGroup } from './actions.js';
+import { activateWidgetAction, insertActionGroup } from './actions.js';
+import { replaceClasses } from './chrome.js';
+import { gtypeNames } from './shadowed-properties.js';
+import { type AdwStyleClassesInput, normalizeStyleClasses, withCssClass, withoutCssClass } from './style-classes.js';
 import { focusView, isViewFocused } from '../window-source.js';
 import { applyNativeTooltip } from './native-tooltip.js';
 import { isMapped } from './widget-mapping.js';
@@ -103,6 +106,7 @@ interface LaidOut {
     marginRight: NsLength;
     visibility: string;
     isEnabled: boolean;
+    className?: string | null;
     id: string | undefined;
     minWidth: NsLength;
     minHeight: NsLength;
@@ -152,6 +156,7 @@ function viewOf(target: object): LaidOut | null {
 interface TreeNode {
     parent?: TreeNode | null;
     eachChildView?(callback: (child: TreeNode) => boolean): void;
+    removeChild?(child: TreeNode): void;
     style?: { direction?: string };
     getLocationInWindow?(): { x: number; y: number };
     getActualSize?(): { width: number; height: number };
@@ -282,6 +287,7 @@ const NAMES = new WeakMap<object, string>();
 const TOOLTIPS = new WeakMap<object, string>();
 const FOCUSABLE = new WeakMap<object, boolean>();
 const FOCUS_ON_CLICK = new WeakMap<object, boolean>();
+const STYLE_CLASSES = new WeakMap<object, readonly string[]>();
 
 /** The per-instance expand flags, kept off the instance so the mixin adds no own property. */
 const EXPAND = new WeakMap<object, { h: boolean; v: boolean }>();
@@ -406,6 +412,31 @@ export declare abstract class GtkWidgetLayoutMembers {
     set_focus_on_click(focusOnClick: boolean): void;
     /** `gtk_widget_grab_focus`: asks the platform to move focus here; answers whether it now holds it. */
     grab_focus(): boolean;
+    /** `gtk_widget_has_focus`: whether this very widget holds the input focus. */
+    has_focus(): boolean;
+    /** `GtkWidget:css-classes` under the port's name (`style-classes.ts`), for a widget with no list of its own. */
+    get styleClasses(): string[];
+    set styleClasses(value: AdwStyleClassesInput);
+    /** `gtk_widget_add_css_class`. */
+    add_css_class(name: string): void;
+    /** `gtk_widget_remove_css_class`. */
+    remove_css_class(name: string): void;
+    /** `gtk_widget_has_css_class`. */
+    has_css_class(name: string): boolean;
+    /** `gtk_widget_get_css_classes`. */
+    get_css_classes(): string[];
+    /** `gtk_widget_set_css_classes`. */
+    set_css_classes(names: readonly string[]): void;
+    /** `gtk_widget_get_root`: the window the widget is in, or `null`. */
+    get_root(): object | null;
+    /** `gtk_widget_unparent`: leaves the parent; nothing happens without one. */
+    unparent(): void;
+    /** `gtk_widget_set_size_request`: both minimum sizes at once, `-1` for unset. */
+    set_size_request(width: number, height: number): void;
+    /** `gtk_widget_get_size_request`: `[width, height]`. */
+    get_size_request(): [number, number];
+    /** `gtk_widget_activate_action`: looks `group.name` up from here outwards; false when nothing answers. */
+    activate_action(name: string, parameter?: unknown): boolean;
 }
 
 /**
@@ -677,6 +708,84 @@ export function withGtkWidgetLayout<TBase extends ObservableConstructor>(
         /** `gtk_widget_set_tooltip_text`. */
         set_tooltip_text(text: string): void {
             this.tooltipText = text;
+        }
+
+        /** `gtk_widget_has_focus`. */
+        has_focus(): boolean {
+            return viewOf(this) !== null && isViewFocused(this as unknown as Parameters<typeof isViewFocused>[0]);
+        }
+
+        // THE STYLE CLASSES OF A WIDGET THAT KEEPS NO LIST ITSELF. Every GtkWidget has `css-classes`;
+        // the classes with a `styleClasses` of their own override all six members together. The
+        // rest wear theirs beside the class they gave themselves, so only what a caller added
+        // is ever taken away again.
+        get styleClasses(): string[] {
+            return [...(STYLE_CLASSES.get(this) ?? [])];
+        }
+
+        set styleClasses(value: AdwStyleClassesInput) {
+            this._wear(normalizeStyleClasses(value));
+        }
+
+        /** `gtk_widget_add_css_class`. */
+        add_css_class(name: string): void {
+            this._wear(withCssClass(this.styleClasses, name));
+        }
+
+        /** `gtk_widget_remove_css_class`. */
+        remove_css_class(name: string): void {
+            this._wear(withoutCssClass(this.styleClasses, name));
+        }
+
+        /** `gtk_widget_has_css_class`. */
+        has_css_class(name: string): boolean {
+            return this.styleClasses.includes((name ?? '').trim());
+        }
+
+        /** `gtk_widget_get_css_classes`. */
+        get_css_classes(): string[] {
+            return this.styleClasses;
+        }
+
+        /** `gtk_widget_set_css_classes`. */
+        set_css_classes(names: readonly string[]): void {
+            this._wear(normalizeStyleClasses([...names].join(' ')));
+        }
+
+        private _wear(classes: readonly string[]): void {
+            const view = laidOut(this, 'cssClasses');
+            view.className = replaceClasses(view.className, STYLE_CLASSES.get(this) ?? [], classes);
+            STYLE_CLASSES.set(this, classes);
+        }
+
+        /** `gtk_widget_get_root`: the window the widget is in, or `null`. */
+        get_root(): object | null {
+            for (let at: TreeNode | null = this as unknown as TreeNode; at !== null; at = at.parent ?? null) {
+                if (gtypeNames(at).includes('GtkWindow')) return at;
+            }
+            return null;
+        }
+
+        /** `gtk_widget_unparent`. */
+        unparent(): void {
+            const parent = (this as unknown as TreeNode).parent;
+            parent?.removeChild?.(this as unknown as TreeNode);
+        }
+
+        /** `gtk_widget_set_size_request`. */
+        set_size_request(width: number, height: number): void {
+            this.widthRequest = width;
+            this.heightRequest = height;
+        }
+
+        /** `gtk_widget_get_size_request`. */
+        get_size_request(): [number, number] {
+            return [this.widthRequest, this.heightRequest];
+        }
+
+        /** `gtk_widget_activate_action`. */
+        activate_action(name: string, parameter: unknown = null): boolean {
+            return activateWidgetAction(this as unknown as Parameters<typeof activateWidgetAction>[0], name, parameter);
         }
 
         get widthRequest(): number {

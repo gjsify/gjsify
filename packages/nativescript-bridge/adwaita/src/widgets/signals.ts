@@ -175,6 +175,7 @@ import {
 } from '@gjsify/adwaita-core';
 
 import { ENGINE_TARGET } from '../engine-target.js';
+import { installPropertyVerbs } from './property-verbs.js';
 import { camelProperty, readGtkProperty, writeGtkProperty } from './shadowed-properties.js';
 import { withGtkWidgetLayout } from './widget-layout.js';
 import { watchMapping, WIDGET_SIGNALS } from './widget-mapping.js';
@@ -1132,7 +1133,9 @@ function installPureNotify(declaration: Declaration): void {
  * class adds properties with {@link withProperties} instead.
  */
 export function withSignals<TBase extends ObservableConstructor>(Base: TBase, meta?: DeclaredClassMeta) {
-    abstract class WithSignals extends withGtkWidgetLayout(Base) implements GObjectSignals {
+    const Layout = withGtkWidgetLayout(Base);
+    const LAYOUT = Layout.prototype as object;
+    abstract class WithSignals extends Layout implements GObjectSignals {
         /**
          * What every widget emits; a class's own list adds to it (`emittedSignalsOf`). A
          * declared property's `notify::` and a declared signal are emitted by the seam itself,
@@ -1144,6 +1147,7 @@ export function withSignals<TBase extends ObservableConstructor>(Base: TBase, me
         constructor(...args: any[]) {
             super(...args);
             realizeChain(new.target);
+            installPropertyVerbs(new.target, LAYOUT);
         }
 
         /** Refuses a declared member's name; see the header. Covers `on` and `once` with it. */

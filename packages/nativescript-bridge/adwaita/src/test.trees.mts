@@ -61,6 +61,7 @@ import { AdwRegisterBarrelNsTest } from './register-barrel.spec.js';
 import { AdwBreakpointBinNsTest } from './adw-breakpoint-bin.spec.js';
 import { AdwParamValuesNsTest } from './param-values.spec.js';
 import { AdwShadowedPropertiesNsTest } from './shadowed-properties.spec.js';
+import { AdwPropertyVerbsNsTest } from './property-verbs.spec.js';
 import { AdwSharedTreesNsTest } from './shared-trees.spec.js';
 import { AdwValueListsNsTest } from './value-lists.spec.js';
 import { AdwViewSwitcherStackNsTest } from './view-switcher-stack.spec.js';
@@ -156,6 +157,7 @@ run({
     AdwBreakpointBinNsTest,
     AdwParamValuesNsTest,
     AdwShadowedPropertiesNsTest,
+    AdwPropertyVerbsNsTest,
     AdwGalleryBlueprintsNsTest,
     Canvas2DBridgeNsTest,
 });

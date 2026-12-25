@@ -76,6 +76,8 @@ const WEB_OVERLAPS = {
         'hovering the element shows the title natively. Known divergence (ADR 0112).',
 };
 
+const NS_WIDGET_MIXIN = NS_TABLE.replace('shadowed-properties', 'widget-layout');
+
 const rootFlag = process.argv.indexOf('--root');
 const ROOT = rootFlag === -1 ? join(dirname(fileURLToPath(import.meta.url)), '..') : process.argv[rootFlag + 1];
 
@@ -138,6 +140,16 @@ if (table !== null) {
     let routed = 0;
     for (const [prop, entry] of table.shadowed) {
         for (const gtype of entry.routed) {
+            if (gtype === 'GtkWidget') {
+                // Every widget: the pair is on the mixin they all share, and no port class of its own.
+                const mixin = read(NS_WIDGET_MIXIN);
+                for (const verb of [`get_${snake(prop)}`, `set_${snake(prop)}`]) {
+                    if (!new RegExp(`^ {8}${verb}\\(`, 'm').test(mixin))
+                        failures.push(`${NS_WIDGET_MIXIN}: GtkWidget routes ${prop} but the mixin has no ${verb}().`);
+                }
+                routed++;
+                continue;
+            }
             const cls = byGtype.get(gtype);
             if (cls === undefined) {
                 failures.push(`${NS_TABLE}: ${prop} is routed for ${gtype}, which no port class registers.`);

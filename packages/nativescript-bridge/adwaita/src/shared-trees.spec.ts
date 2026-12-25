@@ -62,6 +62,7 @@
 // reaches, which block is declared to reach none, whether an expectation's address exists at
 // all: those are facts about the CORPUS, asserted once in `adwaita-core`'s own suite.
 
+import type { AdwClamp } from './widgets/adw-clamp.js';
 import { describe, expect, it } from '@gjsify/unit';
 
 import { parseBlueprint, projectToSharedNode } from '@gjsify/blueprint';
@@ -328,8 +329,10 @@ export const AdwSharedTreesNsTest = async () => {
             expect(image.iconColor).toBe('#123456');
         });
 
-        await it('a widget without a class list refuses them BY NAME', () => {
-            expect(() => build({ tag: 'AdwClamp', styleClasses: ['card'] })).toThrow('takes no style classes');
+        await it('a widget without a list of its own wears them beside its own class', () => {
+            const clamp = build({ tag: 'AdwClamp', styleClasses: ['card'] }) as unknown as AdwClamp;
+            expect(clamp.className).toBe('adw-clamp card');
+            expect(clamp.get_css_classes()).toStrictEqual(['card']);
         });
     });
 

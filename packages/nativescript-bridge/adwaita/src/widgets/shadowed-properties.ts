@@ -46,9 +46,9 @@ export const SHADOWED_PROPERTIES = {
     },
     cssClasses: {
         nativeScript: "ViewBase.cssClasses — the Set the view's own class list lives in",
-        routed: [],
-        // `styles [...]` and `styleClasses` are the port's door to the class list.
-        refused: ['GtkWidget'],
+        // Every widget has the pair (`widget-layout.ts`), over the list `styleClasses` names.
+        routed: ['GtkWidget'],
+        refused: [],
     },
     direction: {
         nativeScript: "ViewCommon.direction — the CSS layout direction ('ltr' | 'rtl') margins resolve by",
@@ -109,7 +109,7 @@ export type GtkPropertyDoor =
     | { readonly kind: 'absent' };
 
 /** The GType names along `target`'s prototype chain, nearest first. */
-function gtypeNames(target: object): string[] {
+export function gtypeNames(target: object): string[] {
     const names: string[] = [];
     for (
         let proto: object | null = Object.getPrototypeOf(target);
@@ -143,7 +143,7 @@ export function gtkPropertyDoor(target: object, prop: string): GtkPropertyDoor {
     if (!Object.hasOwn(SHADOWED_PROPERTIES, prop)) return prop in target ? { kind: 'accessor' } : { kind: 'absent' };
     const entry: ShadowedProperty = SHADOWED_PROPERTIES[prop as ShadowedName];
     const chain = gtypeNames(target);
-    const owner = entry.routed.find((gtype) => chain.includes(gtype));
+    const owner = entry.routed.find((gtype) => gtype === 'GtkWidget' || chain.includes(gtype));
     const get = `get_${snake(prop)}`;
     const set = `set_${snake(prop)}`;
     const verbs = target as Record<string, unknown>;
@@ -183,7 +183,9 @@ export function readGtkProperty(target: object, prop: string): unknown {
 export function writeGtkProperty(target: object, prop: string, value: unknown): void {
     const door = gtkPropertyDoor(target, prop);
     if (door.kind === 'verbs') {
-        (target as Record<string, (value: unknown) => void>)[door.set](value);
+        // A tree and a `.ui` file carry the string list `css-classes` as one text.
+        const list = prop === 'cssClasses' && typeof value === 'string' ? value.split(/\s+/) : value;
+        (target as Record<string, (value: unknown) => void>)[door.set](list);
         return;
     }
     if (door.kind === 'refused') throw new TypeError(door.why);
