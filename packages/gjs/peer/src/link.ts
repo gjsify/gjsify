@@ -22,10 +22,10 @@ export interface PeerLinkOptions {
 
 /**
  * Keeps one channel to one paired device: races the candidates, and when the channel closes (a
- * dead heartbeat included) or the network changes, races again with backoff. In-flight requests
- * are not replayed. A channel the other device opened, or a direct one that replaced a relayed one,
- * is taken over as it is. Events: `channel` (Channel, address, paths; the address is undefined for a
- * channel taken over), `retry` (delayMs, error?).
+ * dead heartbeat included), or a network change leaves it unable to answer, races again with
+ * backoff. In-flight requests are not replayed. A channel the other device opened, or a direct one
+ * that replaced a relayed one, is taken over as it is. Events: `channel` (Channel, address, paths;
+ * the address is undefined for a channel taken over), `retry` (delayMs, error?).
  */
 export class PeerLink extends EventEmitter {
     readonly #options: PeerLinkOptions;
@@ -61,7 +61,7 @@ export class PeerLink extends EventEmitter {
         if (this.#running) return;
         this.#running = true;
         this.endpoint.on('channel', this.#onChannel);
-        const stopWatch = await (this.#options.watch ?? watchNetwork)(() => this.#onNetworkChange());
+        const stopWatch = await (this.#options.watch ?? watchNetwork)(() => void this.#onNetworkChange());
         if (!this.#running) return stopWatch();
         this.#stopWatch = stopWatch;
         const open = this.endpoint.channelFor(this.deviceId);
@@ -101,12 +101,20 @@ export class PeerLink extends EventEmitter {
         else if (channel.path === 'relayed') void this.#tryDirect();
     }
 
-    #onNetworkChange(): void {
+    /**
+     * Keep a channel that still answers and race again only when it does not: Gio's monitor fires on
+     * every address change (a VPN, IPv6 privacy addresses), and dropping a healthy channel each time
+     * made it swap every few seconds. A relayed one also gets a try at a direct path.
+     */
+    async #onNetworkChange(): Promise<void> {
         const { channel } = this;
-        if (channel?.path !== 'relayed') return this.reconnectNow('network-changed');
-        this.#directFailure = undefined;
-        void channel.checkAlive(LIVENESS_PROBE_MS);
-        void this.#tryDirect();
+        if (!channel) return this.reconnectNow('network-changed');
+        const isAlive = channel.checkAlive(LIVENESS_PROBE_MS);
+        if (channel.path === 'relayed') {
+            this.#directFailure = undefined;
+            void this.#tryDirect();
+        }
+        if (!(await isAlive) && !this.channel) this.reconnectNow('network-changed');
     }
 
     /** Race the direct paths beside a relayed channel; the endpoint replaces it when one works. */
