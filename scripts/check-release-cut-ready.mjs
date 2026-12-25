@@ -63,7 +63,9 @@ export function newestCommittingRun(runs, repository) {
 
 function newestPrebuildRun(repository) {
     const path = `repos/${repository}/actions/workflows/prebuilds.yml/runs?branch=main&per_page=100`;
-    const { workflow_runs } = JSON.parse(execFileSync('gh', ['api', path], { encoding: 'utf8' }));
+    // A page of full run objects is over the 1 MB default buffer.
+    const response = execFileSync('gh', ['api', path], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const { workflow_runs } = JSON.parse(response);
     return newestCommittingRun(workflow_runs, repository);
 }
 
