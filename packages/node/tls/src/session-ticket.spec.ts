@@ -6,7 +6,6 @@
 import { describe, it, expect } from '@gjsify/unit';
 import tls from 'node:tls';
 import net from 'node:net';
-import process from 'node:process';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -131,10 +130,10 @@ async function startSlowProxy(target: number, onDelayOver: () => void): Promise<
 
 /**
  * A server that issues TLS 1.3 tickets: Node's own does. GIO's never does and has no switch for
- * it, so GJS talks to `openssl s_server`.
+ * it, so `@gjsify/tls`, on whichever runtime, talks to `openssl s_server`.
  */
 async function startTicketServer(): Promise<TestServer> {
-    if (!process.versions.gjs) return startServer();
+    if (!('_getSessionAccess' in tls.TLSSocket.prototype)) return startServer();
     const dir = mkdtempSync(join(tmpdir(), 'gjsify-tls-ticket-'));
     const cert = join(dir, 'cert.pem');
     const key = join(dir, 'key.pem');

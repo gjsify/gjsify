@@ -20,6 +20,13 @@
 #include <glib-unix.h>
 #endif
 
+#if NODE_GI_HAS_LIBUV && defined(__linux__)
+#include <cerrno>
+
+#include <sys/epoll.h>
+#include <unistd.h>
+#endif
+
 #if !NODE_GI_HAS_LIBUV && defined(__ANDROID__)
 // The libuv-less half of the auto-pump rides the thread's ALooper instead of a
 // uv loop, with a timerfd carrying GLib's next deadline. ALooper_* comes from
@@ -547,19 +554,33 @@ static void PumpReleaseContext() {
 // Main-thread only, armed once by StartMainLoop (Node only — Bun/Deno have no
 // usable libuv; they keep the L1 startMainContextPump timer pump).
 
-struct PumpPoll {
-  uv_poll_t handle;
-  int fd;
-  int events;        // currently-subscribed uv event mask
-  gboolean seen;     // mark/sweep flag for SyncPumpPolls
-  gboolean started;  // whether the watcher is currently armed (see PumpPollCb)
-};
+// libuv keeps its watchers by fd NUMBER, and GLib closes the fds it polls without
+// telling anybody. If a uv_poll_t is still registered for such an fd when Node
+// opens another one under the same number, the two share one slot in libuv, and
+// taking down the stale watcher silences Node's handle: a child's stdout that
+// never delivers a byte. So a GLib fd must not be registered with libuv while JS
+// can run:
+//   • Linux: the fds go into an epoll set of the pump's own, and libuv watches
+//     only that set. The kernel drops a closed fd from it, and it keeps no file
+//     open (a dup() would, and hold back the FIN of a socket GLib closed).
+//   • elsewhere: libuv cannot watch a kqueue (uv_poll_init needs FIONBIO), so
+//     the per-fd watchers live from the prepare to the check phase only. JS that
+//     runs from libuv's own poll phase can still meet one there.
+// Regression `test/pump-fd-reuse.test.mjs`.
+#ifdef __linux__
+static int g_pump_epoll = -1;
+static uv_poll_t g_pump_epoll_watch;
+#else
+static std::vector<uv_poll_t*> g_pump_polls;
+#endif
+// TRUE only while the prepare callback arms the wake-ups. No JS runs between that
+// and libuv's poll, so this is the one moment the queried fds are sure to be open.
+static gboolean g_pump_before_poll = FALSE;
 
 static uv_prepare_t g_pump_prepare;
 static uv_check_t g_pump_check;
 static uv_timer_t g_pump_timer;
 static gboolean g_pump_timer_reffed = FALSE;
-static std::unordered_map<int, PumpPoll*>* g_pump_polls = nullptr;
 static gboolean g_pump_prepare_reffed = FALSE;
 static gboolean g_pump_poll_warned = FALSE;
 
@@ -581,21 +602,31 @@ static void PumpTimerCb(uv_timer_t* /*t*/) {}
 // have cleared the GLib side, but it no-ops at `g_main_depth() > 0` — exactly
 // where a foreign nested iteration runs. Regression
 // `test/foreign-context-drain.test.mjs`.
+#ifdef __linux__
+// Every fd is registered EPOLLONESHOT; reporting it here is what disarms it.
+static void PumpEpollCb(uv_poll_t* /*p*/, int /*status*/, int /*events*/) {
+  struct epoll_event fired[64];
+  while (epoll_wait(g_pump_epoll, fired, 64, 0) == 64) {
+  }
+}
+#else
 static void PumpPollCb(uv_poll_t* p, int /*status*/, int /*events*/) {
-  PumpPoll* pp = reinterpret_cast<PumpPoll*>(p->data);
   uv_poll_stop(p);
-  pp->started = FALSE;
 }
 
-static void PumpPollCloseCb(uv_handle_t* h) {
-  delete reinterpret_cast<PumpPoll*>(h->data);
+static void PumpClosePolls() {
+  for (uv_poll_t* p : g_pump_polls) {
+    uv_close(reinterpret_cast<uv_handle_t*>(p),
+             [](uv_handle_t* h) { delete reinterpret_cast<uv_poll_t*>(h); });
+  }
+  g_pump_polls.clear();
 }
+#endif  // __linux__
 
-// Mirror the queried GLib poll fds into uv_poll watchers (mark/sweep diff — the
-// set rarely changes). Duplicate fds are merged; fds with no events (e.g. uv's
-// own backend fd, masked by the parked UvLoopSource) are skipped. On a watcher
-// failure (fd not pollable / already watched elsewhere in this loop) fall back
-// to a short timer so readiness is still discovered, just later.
+// Mirror the queried GLib poll fds into libuv. Duplicate fds are merged; fds with
+// no events (e.g. uv's own backend fd, masked by the parked UvLoopSource) are
+// skipped. On a failure (fd not pollable) fall back to a short timer so readiness
+// is still discovered, just later.
 static gboolean SyncPumpPolls(int nfds) {
 #ifdef _WIN32
   // uv_poll requires a SOCKET on Windows, but GLib's queried poll fds are HANDLEs
@@ -607,75 +638,49 @@ static gboolean SyncPumpPolls(int nfds) {
   (void)nfds;
   return FALSE;
 #else
-  gboolean all_ok = TRUE;
-  for (auto& it : *g_pump_polls) it.second->seen = FALSE;
-
+  if (!g_pump_before_poll) return TRUE;
   // Merge events per fd first (a context can poll one fd from several sources).
   std::unordered_map<int, int> wanted;
   for (int i = 0; i < nfds; i++) {
     const GPollFD& p = (*g_pump_fds)[i];
-    if (p.fd < 0 || p.events == 0) continue;
+    if (p.fd >= 0 && p.events != 0) wanted[p.fd] |= p.events;
+  }
+  gboolean all_ok = TRUE;
+#ifdef __linux__
+  // Arm all of them each time: nothing says whether a number still names the same
+  // file. An fd GLib no longer asks for stays armed for at most one more wake-up.
+  for (const auto& [fd, events] : wanted) {
+    struct epoll_event event = {};
+    event.events = EPOLLONESHOT;
+    if (events & (G_IO_IN | G_IO_HUP | G_IO_ERR)) event.events |= EPOLLIN;
+    if (events & G_IO_OUT) event.events |= EPOLLOUT;
+    if (events & G_IO_PRI) event.events |= EPOLLPRI;
+    if (epoll_ctl(g_pump_epoll, EPOLL_CTL_MOD, fd, &event) == 0) continue;
+    if (errno != ENOENT || epoll_ctl(g_pump_epoll, EPOLL_CTL_ADD, fd, &event) != 0) all_ok = FALSE;
+  }
+#else
+  PumpClosePolls();
+  for (const auto& [fd, events] : wanted) {
     int ev = 0;
-    if (p.events & (G_IO_IN | G_IO_HUP | G_IO_ERR)) ev |= UV_READABLE;
-    if (p.events & G_IO_OUT) ev |= UV_WRITABLE;
-    if (p.events & G_IO_PRI) ev |= UV_PRIORITIZED;
-    if (ev != 0) wanted[p.fd] |= ev;
-  }
-
-  for (const auto& [fd, ev] : wanted) {
-    auto it = g_pump_polls->find(fd);
-    if (it != g_pump_polls->end()) {
-      PumpPoll* pp = it->second;
-      pp->seen = TRUE;
-      // Re-arm a watcher that disarmed itself on its last fire, as well as one
-      // whose event mask changed.
-      if (pp->events != ev || !pp->started) {
-        if (uv_poll_start(&pp->handle, ev, PumpPollCb) == 0) {
-          pp->events = ev;
-          pp->started = TRUE;
-          uv_unref(reinterpret_cast<uv_handle_t*>(&pp->handle));
-        } else {
-          all_ok = FALSE;
-        }
-      }
-      continue;
-    }
-    PumpPoll* pp = new PumpPoll();
-    pp->fd = fd;
-    pp->events = ev;
-    pp->seen = TRUE;
-    pp->handle.data = pp;
-    uv_loop_t* loop = g_pump_prepare.loop;
-    if (uv_poll_init(loop, &pp->handle, fd) != 0) {
-      delete pp;
+    if (events & (G_IO_IN | G_IO_HUP | G_IO_ERR)) ev |= UV_READABLE;
+    if (events & G_IO_OUT) ev |= UV_WRITABLE;
+    if (events & G_IO_PRI) ev |= UV_PRIORITIZED;
+    uv_poll_t* poll = new uv_poll_t();
+    if (uv_poll_init(g_pump_prepare.loop, poll, fd) != 0) {
+      delete poll;
       all_ok = FALSE;
       continue;
     }
-    if (uv_poll_start(&pp->handle, ev, PumpPollCb) != 0) {
-      uv_close(reinterpret_cast<uv_handle_t*>(&pp->handle), PumpPollCloseCb);
-      all_ok = FALSE;
-      continue;
-    }
-    pp->started = TRUE;
-    uv_unref(reinterpret_cast<uv_handle_t*>(&pp->handle));
-    (*g_pump_polls)[fd] = pp;
+    g_pump_polls.push_back(poll);
+    uv_unref(reinterpret_cast<uv_handle_t*>(poll));
+    if (uv_poll_start(poll, ev, PumpPollCb) != 0) all_ok = FALSE;
   }
-
-  for (auto it = g_pump_polls->begin(); it != g_pump_polls->end();) {
-    if (it->second->seen) {
-      ++it;
-      continue;
-    }
-    PumpPoll* pp = it->second;
-    uv_poll_stop(&pp->handle);
-    uv_close(reinterpret_cast<uv_handle_t*>(&pp->handle), PumpPollCloseCb);
-    it = g_pump_polls->erase(it);
-  }
+#endif
   return all_ok;
 #endif  // _WIN32
 }
 
-// Mirror GLib's queried deadline + fds into the uv timer / uv_poll watchers, so
+// Mirror GLib's queried deadline + fds into the uv timer and fd watch, so
 // libuv's poll sleep ends exactly when GLib next has work.
 static void PumpArmWakeups() {
   gint timeout = -1;
@@ -685,7 +690,7 @@ static void PumpArmWakeups() {
   if (!SyncPumpPolls(nfds)) {
     // Degraded wake path: poll at a short cadence instead of on readiness. This is
     // the ALWAYS case on Windows (GLib's poll fds are HANDLEs, not uv_poll-able) and
-    // an occasional one on Linux (an fd that isn't uv_poll-able). Force the cadence
+    // an occasional one elsewhere (an fd that isn't pollable). Force the cadence
     // ONLY while async work is in-flight — its completion arrives on an fd we can't
     // watch, so we must poll to catch it. When nothing is pending, keep the query's
     // own timeout (-1 when GLib is idle) so the loop goes to sleep / the process
@@ -731,10 +736,15 @@ static void PumpArmWakeups() {
 
 static void PumpPrepareCb(uv_prepare_t* /*h*/) {
   PumpDrainContext();
+  g_pump_before_poll = TRUE;
   PumpArmWakeups();
+  g_pump_before_poll = FALSE;
 }
 
 static void PumpCheckCb(uv_check_t* /*h*/) {
+#ifndef __linux__
+  PumpClosePolls();
+#endif
   PumpDrainContext();
   // Re-arm after the drain: the dispatched callbacks may have added/removed
   // sources, and a due-now source must schedule another loop turn (the 0-ms
@@ -744,7 +754,6 @@ static void PumpCheckCb(uv_check_t* /*h*/) {
 
 static void PumpInit(uv_loop_t* loop) {
   if (g_pump_inited) return;
-  g_pump_polls = new std::unordered_map<int, PumpPoll*>();
   PumpAcquireContext();
 
   uv_prepare_init(loop, &g_pump_prepare);
@@ -758,6 +767,17 @@ static void PumpInit(uv_loop_t* loop) {
   uv_timer_init(loop, &g_pump_timer);
   uv_unref(reinterpret_cast<uv_handle_t*>(&g_pump_timer));
 
+#ifdef __linux__
+  g_pump_epoll = epoll_create1(EPOLL_CLOEXEC);
+  if (g_pump_epoll >= 0 && uv_poll_init(loop, &g_pump_epoll_watch, g_pump_epoll) == 0) {
+    uv_poll_start(&g_pump_epoll_watch, UV_READABLE, PumpEpollCb);
+    uv_unref(reinterpret_cast<uv_handle_t*>(&g_pump_epoll_watch));
+  } else if (g_pump_epoll >= 0) {
+    close(g_pump_epoll);
+    g_pump_epoll = -1;  // every epoll_ctl then fails: the timed fallback
+  }
+#endif
+
   g_pump_inited = TRUE;
 }
 
@@ -769,14 +789,15 @@ static void PumpShutdownPlatform() {
   uv_close(reinterpret_cast<uv_handle_t*>(&g_pump_prepare), nullptr);
   uv_close(reinterpret_cast<uv_handle_t*>(&g_pump_check), nullptr);
   uv_close(reinterpret_cast<uv_handle_t*>(&g_pump_timer), nullptr);
-  if (g_pump_polls != nullptr) {
-    for (auto& it : *g_pump_polls) {
-      uv_poll_stop(&it.second->handle);
-      uv_close(reinterpret_cast<uv_handle_t*>(&it.second->handle), PumpPollCloseCb);
-    }
-    delete g_pump_polls;
-    g_pump_polls = nullptr;
+#ifdef __linux__
+  if (g_pump_epoll >= 0) {
+    uv_close(reinterpret_cast<uv_handle_t*>(&g_pump_epoll_watch), nullptr);
+    close(g_pump_epoll);
+    g_pump_epoll = -1;
   }
+#else
+  PumpClosePolls();
+#endif
 }
 
 #elif defined(__ANDROID__)
