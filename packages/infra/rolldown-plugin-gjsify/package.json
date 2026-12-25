@@ -70,7 +70,11 @@
     ],
     "license": "MIT",
     "dependencies": {
+        "@gjsify/abort-controller": "workspace:^",
         "@gjsify/console": "workspace:^",
+        "@gjsify/dom-events": "workspace:^",
+        "@gjsify/dom-exception": "workspace:^",
+        "@gjsify/node-globals": "workspace:^",
         "@gjsify/resolve-npm": "workspace:^",
         "@gjsify/rolldown-plugin-deepkit": "workspace:^",
         "@gjsify/rolldown-plugin-pnp": "workspace:^",

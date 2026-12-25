@@ -101,8 +101,8 @@ const nativescriptCoreExternalPlugin = (): RolldownPluginOption => ({
 });
 
 /**
- * The module that installs the Node globals NativeScript's runtime lacks
- * (`setImmediate` / `clearImmediate`). Both `--app nativescript` paths evaluate it first:
+ * The module that installs the globals NativeScript's runtime lacks (the list is in
+ * the shim). Both `--app nativescript` paths evaluate it first:
  * a free-identifier scan of the app would miss a global only a dependency in
  * `node_modules` uses, and there is no runtime to fall back on once it is missing.
  */

@@ -26,6 +26,9 @@
         "./register/process": {
             "default": "./lib/esm/register/process.js"
         },
+        "./register/process-nativescript": {
+            "default": "./lib/esm/register/process-nativescript.js"
+        },
         "./register/buffer": {
             "default": "./lib/esm/register/buffer.js"
         },
