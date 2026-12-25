@@ -46,6 +46,10 @@ export default async () => {
                     expect(file.bytes > 0).toBe(true);
                     expect(/^[0-9a-f]{64}$/.test(file.sha256)).toBe(true);
                     expect(file.url.startsWith('https://')).toBe(true);
+                    // A branch can be rewritten under the digest; a commit cannot.
+                    expect(/^https:\/\/huggingface\.co\/[^/]+\/[^/]+\/resolve\/[0-9a-f]{40}\//.test(file.url)).toBe(
+                        true,
+                    );
                 }
                 for (const role of [model.encoder, model.decoder, model.joiner, model.tokens]) {
                     expect(model.files.some((f) => f.file === role)).toBe(true);
@@ -108,6 +112,31 @@ export default async () => {
                 const ok = await SpeechRecognition.install({ langs: ['de'], fetchImpl: refuse as any });
                 expect(ok).toBe(false);
                 expect(await SpeechRecognition.available({ langs: ['de'] })).toBe('downloadable');
+            });
+        });
+
+        await it('hands the reason of a failed download to onError, and says nothing of an abort', async () => {
+            if (!hasRecognitionBackend()) return;
+            await withTempCache(async () => {
+                const refuse = async () => ({ ok: false, status: 503, headers: { get: () => null } });
+                const reasons: unknown[] = [];
+                // The offline model: a provider on the host's session bus never stands in for it.
+                const options = {
+                    langs: ['de'],
+                    kind: 'offline' as const,
+                    quality: 'conversation' as const,
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                    fetchImpl: refuse as any,
+                    onError: (error: unknown) => void reasons.push(error),
+                };
+                expect(await SpeechRecognition.install(options)).toBe(false);
+                expect(reasons.length).toBe(1);
+                expect(String((reasons[0] as Error).message).includes('HTTP 503')).toBe(true);
+
+                const controller = new AbortController();
+                controller.abort();
+                expect(await SpeechRecognition.install({ ...options, signal: controller.signal })).toBe(false);
+                expect(reasons.length).toBe(1);
             });
         });
     });
