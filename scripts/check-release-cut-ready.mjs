@@ -49,9 +49,22 @@ export function prebuildRunFinding(run) {
     return `the newest prebuilds.yml run on main is "${state}", so its binaries may not be committed: ${run.html_url}`;
 }
 
+/**
+ * The newest run that can commit binaries. `branch=main` alone also matches a pull request
+ * from a fork whose branch is called `main`, which would let anyone turn the gate green.
+ */
+export function newestCommittingRun(runs, repository) {
+    return runs.find(
+        (run) =>
+            (run.event === 'push' || run.event === 'workflow_dispatch') &&
+            run.head_repository?.full_name === repository,
+    );
+}
+
 function newestPrebuildRun(repository) {
-    const path = `repos/${repository}/actions/workflows/prebuilds.yml/runs?branch=main&per_page=1`;
-    return JSON.parse(execFileSync('gh', ['api', path], { encoding: 'utf8' })).workflow_runs[0];
+    const path = `repos/${repository}/actions/workflows/prebuilds.yml/runs?branch=main&per_page=100`;
+    const { workflow_runs } = JSON.parse(execFileSync('gh', ['api', path], { encoding: 'utf8' }));
+    return newestCommittingRun(workflow_runs, repository);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

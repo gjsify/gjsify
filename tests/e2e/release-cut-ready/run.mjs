@@ -6,7 +6,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 
-import { emptyPrebuildPackages, prebuildRunFinding } from '../../../scripts/check-release-cut-ready.mjs';
+import {
+    emptyPrebuildPackages,
+    newestCommittingRun,
+    prebuildRunFinding,
+} from '../../../scripts/check-release-cut-ready.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'gjsify-release-cut-ready-'));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -46,5 +50,15 @@ describe('prebuildRunFinding', () => {
         assert.match(prebuildRunFinding(run('completed', 'cancelled')), /"cancelled"/);
         assert.match(prebuildRunFinding(run('in_progress', null)), /"in_progress"/);
         assert.match(prebuildRunFinding(undefined), /no prebuilds\.yml run/);
+    });
+});
+
+describe('newestCommittingRun', () => {
+    const run = (event, full_name) => ({ event, head_repository: { full_name } });
+
+    it('skips pull requests and forks that call their branch main', () => {
+        const ours = run('workflow_dispatch', 'gjsify/gjsify');
+        const runs = [run('pull_request', 'someone/gjsify'), run('push', 'someone/gjsify'), ours];
+        assert.equal(newestCommittingRun(runs, 'gjsify/gjsify'), ours);
     });
 });
