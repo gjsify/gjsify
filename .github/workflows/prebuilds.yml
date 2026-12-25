@@ -1426,6 +1426,13 @@ jobs:
     needs: [changes]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
+    # The Intel leg may fail without taking the commit of every other platform with
+    # it. Homebrew stopped building x86_64 bottles (Tier 3 since September 2026), so
+    # this leg compiles its closure from source and does not finish. While it was
+    # blocking, NO platform's binaries landed (last auto-commit 2026-12-11). The
+    # price: `prebuilds/darwin-x64/` keeps its old bytes until the leg is green
+    # again, and `commit-prebuilds` warns when that happens.
+    continue-on-error: ${{ matrix.arch == 'x64' }}
 
     # Both macOS architectures from ONE job body — the steps are identical, so a
     # second copy would be the drift this repo keeps paying for elsewhere. A
@@ -1466,6 +1473,9 @@ jobs:
 
     steps:
       - name: Install GI toolchain + per-bridge libraries (Homebrew)
+        # A STEP limit, so that running out of time is a failure the job-level
+        # `continue-on-error` covers; a job timeout is a cancellation, which it does not.
+        timeout-minutes: ${{ matrix.arch == 'x64' && 45 || 75 }}
         run: |
           set -euo pipefail
           # gobject-introspection pulls glib (glib-2.0/gobject-2.0/gio-2.0 .pc)
@@ -1663,22 +1673,6 @@ jobs:
         working-directory: packages/framework/webkit-native
         run: node ../../../scripts/stage-prebuild.mjs . --scratch
 
-      # NOT optional, for two reasons that are easy to miss. Without an upload
-      # the build is thrown away, so a `ci:macos` run would prove the shim
-      # compiles and produce nothing to commit. And `changed-packages.mjs`
-      # discovers the package table from exactly these `path:` lines — a bridge
-      # with no upload step is invisible to it, so every edit under its
-      # directory is classified as "shared input changed" and rebuilds all ten
-      # other bridges on all five legs, QEMU included.
-      - name: Upload @gjsify/webkit-native prebuilds artifact
-        if: ${{ !contains(needs.changes.outputs.skip, '"webkit-native"') }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: webkit-native-prebuilds-darwin-${{ matrix.arch }}
-          path: packages/framework/webkit-native/prebuilds/darwin-${{ matrix.arch }}/
-          if-no-files-found: error
-          retention-days: 30
-
       # -------- @gjsify/gtk-quartz-native (GjsifyQuartz, darwin only) --------
       # One Objective-C file that adds the Dock-click reopen handler GTK 4.24.1's
       # application delegate lacks (ADR 0141). Same toolchain as webkit-native; it
@@ -1706,15 +1700,6 @@ jobs:
         if: ${{ !contains(needs.changes.outputs.skip, '"gtk-quartz-native"') }}
         working-directory: packages/framework/gtk-quartz-native
         run: node ../../../scripts/stage-prebuild.mjs . --scratch
-
-      - name: Upload @gjsify/gtk-quartz-native prebuilds artifact
-        if: ${{ !contains(needs.changes.outputs.skip, '"gtk-quartz-native"') }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: gtk-quartz-native-prebuilds-darwin-${{ matrix.arch }}
-          path: packages/framework/gtk-quartz-native/prebuilds/darwin-${{ matrix.arch }}/
-          if-no-files-found: error
-          retention-days: 30
 
       # -------- @gjsify/gamepad-native (GjsifyGamepad, darwin only so far) --------
       # A C shim over SDL3, which meson downloads (pinned + sha256-checked by
@@ -1755,15 +1740,6 @@ jobs:
         if: ${{ !contains(needs.changes.outputs.skip, '"gamepad-native"') }}
         working-directory: packages/web/gamepad-native
         run: node ../../../scripts/stage-prebuild.mjs . --scratch
-
-      - name: Upload @gjsify/gamepad-native prebuilds artifact
-        if: ${{ !contains(needs.changes.outputs.skip, '"gamepad-native"') }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: gamepad-native-prebuilds-darwin-${{ matrix.arch }}
-          path: packages/web/gamepad-native/prebuilds/darwin-${{ matrix.arch }}/
-          if-no-files-found: error
-          retention-days: 30
 
       # -------- @gjsify/terminal-native (GjsifyTerminal) --------
       # Plain POSIX; the only Linux dependency it had was Vala's `linux.vapi`
@@ -2138,6 +2114,42 @@ jobs:
           done < <(node .github/prebuild-toolchain/darwin-bridges.mjs rust-libs \
                      --target "$PREBUILD" --skip "${PREBUILD_SKIP:-}")
           exit $rc
+
+      # Every upload sits after every check: the Intel leg may fail without blocking
+      # `commit-prebuilds`, which commits whatever was uploaded.
+      # NOT optional, for two reasons that are easy to miss. Without an upload
+      # the build is thrown away, so a `ci:macos` run would prove the shim
+      # compiles and produce nothing to commit. And `changed-packages.mjs`
+      # discovers the package table from exactly these `path:` lines — a bridge
+      # with no upload step is invisible to it, so every edit under its
+      # directory is classified as "shared input changed" and rebuilds all ten
+      # other bridges on all five legs, QEMU included.
+      - name: Upload @gjsify/webkit-native prebuilds artifact
+        if: ${{ !contains(needs.changes.outputs.skip, '"webkit-native"') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: webkit-native-prebuilds-darwin-${{ matrix.arch }}
+          path: packages/framework/webkit-native/prebuilds/darwin-${{ matrix.arch }}/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload @gjsify/gtk-quartz-native prebuilds artifact
+        if: ${{ !contains(needs.changes.outputs.skip, '"gtk-quartz-native"') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: gtk-quartz-native-prebuilds-darwin-${{ matrix.arch }}
+          path: packages/framework/gtk-quartz-native/prebuilds/darwin-${{ matrix.arch }}/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload @gjsify/gamepad-native prebuilds artifact
+        if: ${{ !contains(needs.changes.outputs.skip, '"gamepad-native"') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: gamepad-native-prebuilds-darwin-${{ matrix.arch }}
+          path: packages/web/gamepad-native/prebuilds/darwin-${{ matrix.arch }}/
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Upload @gjsify/lightningcss-native prebuilds artifact
         if: ${{ !contains(needs.changes.outputs.skip, '"lightningcss-native"') }}
@@ -5370,6 +5382,8 @@ jobs:
       # The SAME packages as the arm64 block above, because both come from
       # the one matrixed `build-prebuilds-macos` job — the sets cannot drift.
       - name: Download lightningcss-native darwin-x64 prebuilds
+        id: x64-1
+        continue-on-error: true
         if: ${{ !contains(needs.changes.outputs.skip, '"lightningcss-native"') }}
         uses: actions/download-artifact@v8
         with:
@@ -5377,6 +5391,8 @@ jobs:
           path: packages/infra/lightningcss-native-darwin-x64/prebuilds/darwin-x64/
 
       - name: Download oxfmt-native darwin-x64 prebuilds
+        id: x64-2
+        continue-on-error: true
         if: ${{ !contains(needs.changes.outputs.skip, '"oxfmt-native"') }}
         uses: actions/download-artifact@v8
         with:
@@ -5384,6 +5400,8 @@ jobs:
           path: packages/infra/oxfmt-native-darwin-x64/prebuilds/darwin-x64/
 
       - name: Download rolldown-native darwin-x64 prebuilds
+        id: x64-3
+        continue-on-error: true
         if: ${{ !contains(needs.changes.outputs.skip, '"rolldown-native"') }}
         uses: actions/download-artifact@v8
         with:
@@ -5391,6 +5409,8 @@ jobs:
           path: packages/infra/rolldown-native-darwin-x64/prebuilds/darwin-x64/
 
       - name: Download terminal-native darwin-x64 prebuilds
+        id: x64-4
+        continue-on-error: true
         if: ${{ !contains(needs.changes.outputs.skip, '"terminal-native"') }}
         uses: actions/download-artifact@v8
         with:
@@ -5398,6 +5418,8 @@ jobs:
           path: packages/node/terminal-native-darwin-x64/prebuilds/darwin-x64/
 
       - name: Download tls-native darwin-x64 prebuilds
+        id: x64-5
+        continue-on-error: true
         if: ${{ !contains(needs.changes.outputs.skip, '"tls-native"') }}
         uses: actions/download-artifact@v8
         with:
@@ -5405,6 +5427,8 @@ jobs:
           path: packages/node/tls-native-darwin-x64/prebuilds/darwin-x64/
 
       - name: Download http-soup-bridge darwin-x64 prebuilds
+        id: x64-6
+        continue-on-error: true
         if: ${{ !contains(needs.changes.outputs.skip, '"http-soup-bridge"') }}
         uses: actions/download-artifact@v8
         with:
@@ -5412,6 +5436,8 @@ jobs:
           path: packages/node/http-soup-bridge-darwin-x64/prebuilds/darwin-x64/
 
       - name: Download http2-native darwin-x64 prebuilds
+        id: x64-7
+        continue-on-error: true
         if: ${{ !contains(needs.changes.outputs.skip, '"http2-native"') }}
         uses: actions/download-artifact@v8
         with:
@@ -5419,6 +5445,8 @@ jobs:
           path: packages/node/http2-native-darwin-x64/prebuilds/darwin-x64/
 
       - name: Download sqlite-native darwin-x64 prebuilds
+        id: x64-8
+        continue-on-error: true
         if: ${{ !contains(needs.changes.outputs.skip, '"sqlite-native"') }}
         uses: actions/download-artifact@v8
         with:
@@ -5426,6 +5454,8 @@ jobs:
           path: packages/node/sqlite-native-darwin-x64/prebuilds/darwin-x64/
 
       - name: Download sab-native darwin-x64 prebuilds
+        id: x64-9
+        continue-on-error: true
         if: ${{ !contains(needs.changes.outputs.skip, '"sab-native"') }}
         uses: actions/download-artifact@v8
         with:
@@ -5433,6 +5463,8 @@ jobs:
           path: packages/node/sab-native-darwin-x64/prebuilds/darwin-x64/
 
       - name: Download webrtc-native darwin-x64 prebuilds
+        id: x64-10
+        continue-on-error: true
         if: ${{ !contains(needs.changes.outputs.skip, '"webrtc-native"') }}
         uses: actions/download-artifact@v8
         with:
@@ -5440,6 +5472,8 @@ jobs:
           path: packages/web/webrtc-native-darwin-x64/prebuilds/darwin-x64/
 
       - name: Download webgl darwin-x64 prebuilds
+        id: x64-11
+        continue-on-error: true
         if: ${{ !contains(needs.changes.outputs.skip, '"webgl"') }}
         uses: actions/download-artifact@v8
         with:
@@ -5447,6 +5481,8 @@ jobs:
           path: packages/framework/webgl-darwin-x64/prebuilds/darwin-x64/
 
       - name: Download webkit-native darwin-x64 prebuilds
+        id: x64-12
+        continue-on-error: true
         if: ${{ !contains(needs.changes.outputs.skip, '"webkit-native"') }}
         uses: actions/download-artifact@v8
         with:
@@ -5454,6 +5490,8 @@ jobs:
           path: packages/framework/webkit-native-darwin-x64/prebuilds/darwin-x64/
 
       - name: Download gtk-quartz-native darwin-x64 prebuilds
+        id: x64-13
+        continue-on-error: true
         if: ${{ !contains(needs.changes.outputs.skip, '"gtk-quartz-native"') }}
         uses: actions/download-artifact@v8
         with:
@@ -5461,6 +5499,8 @@ jobs:
           path: packages/framework/gtk-quartz-native-darwin-x64/prebuilds/darwin-x64/
 
       - name: Download gamepad-native darwin-x64 prebuilds
+        id: x64-14
+        continue-on-error: true
         if: ${{ !contains(needs.changes.outputs.skip, '"gamepad-native"') }}
         uses: actions/download-artifact@v8
         with:
@@ -5482,6 +5522,16 @@ jobs:
       # load reports the PR as GREEN": it is not a PR check, so `gh pr checks` does
       # not show it. `tests/e2e/prebuild-change-gate` now fails a `runner`/`steps`
       # reference in any job-level `env:` block, since the file cannot self-check.
+      # ADR 0101: a tolerated gap is reported, never silent.
+      - name: Report darwin-x64 binaries that did not arrive
+        env:
+          OUTCOMES: '${{ steps.x64-1.outcome }} ${{ steps.x64-2.outcome }} ${{ steps.x64-3.outcome }} ${{ steps.x64-4.outcome }} ${{ steps.x64-5.outcome }} ${{ steps.x64-6.outcome }} ${{ steps.x64-7.outcome }} ${{ steps.x64-8.outcome }} ${{ steps.x64-9.outcome }} ${{ steps.x64-10.outcome }} ${{ steps.x64-11.outcome }} ${{ steps.x64-12.outcome }} ${{ steps.x64-13.outcome }} ${{ steps.x64-14.outcome }}'
+        run: |
+          if [[ " $OUTCOMES " == *" failure "* ]]; then
+            echo "::warning::darwin-x64 artifacts are missing; the committed prebuilds/darwin-x64/ of those packages are STALE"
+            echo "> :warning: darwin-x64 was not rebuilt; its committed prebuilds are stale." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Name this run's scratch paths
         run: |
           set -euo pipefail
