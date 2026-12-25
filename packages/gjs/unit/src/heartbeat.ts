@@ -25,6 +25,7 @@
 // observed.
 
 import type GLib from '@girs/glib-2.0';
+import { hostPid } from '@gjsify/utils/core';
 
 /** GJS runtime bootstrap shape read here — same spelling as `@gjsify/utils/main-loop`. */
 interface _GjsImports {
@@ -35,15 +36,23 @@ interface _GjsImports {
 const glib = (): typeof GLib | undefined => (globalThis as unknown as _GjsImports).imports?.gi?.GLib;
 
 /**
- * One line: `<deadline-epoch-ms>\t<label>`. Tabs and newlines are stripped from the label
- * because the reader splits on the first tab and reads one line — a test name containing
+ * One line: `<deadline-epoch-ms>\t<writer's pid>\t<label>`. Tabs and newlines are stripped from
+ * the label because the reader splits on the tabs and reads one line — a test name containing
  * either would otherwise silently truncate the parse.
+ *
+ * The pid is there because the variable is inherited: a test run started somewhere below the
+ * watched program writes into the same file. Without a known pid it is left out, and the reader
+ * then takes the line for nobody's.
  *
  * `deadlineMs <= 0` means "no deadline" (`{ timeout: 0 }` disables the per-test timeout, and a
  * guard must not invent one the harness itself declined to set).
  */
-export const formatHeartbeat = (deadlineMs: number, label: string): string =>
-    `${Math.max(0, Math.round(deadlineMs))}\t${label.replace(/[\t\r\n]+/g, ' ').trim()}`;
+export const formatHeartbeat = (deadlineMs: number, pid: number | undefined, label: string): string =>
+    [
+        Math.max(0, Math.round(deadlineMs)),
+        ...(pid === undefined ? [] : [pid]),
+        label.replace(/[\t\r\n]+/g, ' ').trim(),
+    ].join('\t');
 
 export interface Heartbeat {
     /** Announce the test about to run, with the deadline its own timeout gives it. */
@@ -94,14 +103,16 @@ export function createHeartbeat(env: Record<string, string | undefined> | undefi
         }
     };
 
+    const pid = hostPid();
     // The deadline in force between tests — the run's own. Restored whenever a test settles,
     // so a hang in a suite BODY is still covered, by the run timeout rather than the test one.
-    const baseLine = formatHeartbeat(runTimeoutMs > 0 ? Date.now() + runTimeoutMs : 0, '<test run>');
+    const baseLine = formatHeartbeat(runTimeoutMs > 0 ? Date.now() + runTimeoutMs : 0, pid, '<test run>');
     write(baseLine);
 
     return {
-        noteInFlight: (label, timeoutMs) => write(formatHeartbeat(timeoutMs > 0 ? Date.now() + timeoutMs : 0, label)),
+        noteInFlight: (label, timeoutMs) =>
+            write(formatHeartbeat(timeoutMs > 0 ? Date.now() + timeoutMs : 0, pid, label)),
         noteSettled: () => write(baseLine),
-        stop: () => write(formatHeartbeat(0, '<run finished>')),
+        stop: () => write(formatHeartbeat(0, pid, '<run finished>')),
     };
 }

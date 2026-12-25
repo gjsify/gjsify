@@ -211,8 +211,8 @@ export async function runGjsBundle(
     // died in. Anything that is not a unit run never writes the file, so the watchdog stays
     // inert; see `utils/hang-watchdog.ts`. The path is fresh per spawn, and `heartbeatEnv`
     // REMOVES an inherited one when this spawn mints none, so two runs can never write into
-    // one file — but a bundle that spawns a unit run without going through this function still
-    // hands it whatever it inherited, so route such a spawn here.
+    // one file. A bundle that spawns a unit run without going through this function still hands
+    // it whatever it inherited; the pid in each line keeps the watchdog off that one's deadlines.
     const execve = options.exec ? hostExecve() : undefined;
     const graceMs = hangGraceMs(process.env);
     // Under exec nothing would be left to poll the heartbeat, and nothing to remove the dir.
@@ -273,6 +273,7 @@ export async function runGjsBundle(
                       return null;
                   }
               },
+              childPid: () => child?.pid,
               graceMs,
               onHang: (heartbeat, overdueMs) => {
                   const pid = child?.pid;

@@ -8,7 +8,7 @@
 // 34945600666 burned 90 minutes that way and arrived as an unexplained red on an unrelated PR.
 // The full measurement is in `packages/gjs/unit/src/heartbeat.ts`.
 //
-// So the child writes `<deadline-epoch-ms>\t<label>` before each test, and this polls that
+// So the child writes `<deadline-epoch-ms>\t<pid>\t<label>` before each test, and this polls that
 // file. Past the deadline plus a grace margin this names the test, grabs a native backtrace
 // while the wedge is still standing, and kills the child.
 //
@@ -24,6 +24,12 @@
 // Inert by construction: a bundle that is not an `@gjsify/unit` run writes no heartbeat, so
 // `parseHeartbeat` returns `null` forever and a GUI launched through `gjsify run` is never
 // touched. That is why this needs no flag to be safe.
+//
+// The pid keeps that true for a program that runs unit tests somewhere below itself. INCIDENT
+// (2026-12-25): a GUI under `gjsify run` was killed for the deadline of a test bundle that one of
+// its grandchildren had started, because that bundle inherited the variable. So only a line of the
+// child itself counts. A line without a pid, from an older `@gjsify/unit`, counts as nobody's: a
+// missed hang costs a CI job's time limit, a wrong kill costs a running program and its data.
 
 import { spawnSync } from 'node:child_process';
 
@@ -31,6 +37,8 @@ import { spawnSync } from 'node:child_process';
 export interface Heartbeat {
     /** Epoch ms the in-flight work is due by; `0` means the harness set no deadline. */
     deadlineMs: number;
+    /** Who wrote it; absent in lines of an older `@gjsify/unit`. */
+    pid?: number;
     /** `<suite> › <test>`, or `<test run>` between tests. */
     label: string;
 }
@@ -93,9 +101,11 @@ export function parseHeartbeat(text: string | null | undefined): Heartbeat | nul
     if (tab < 0) return null;
     const deadlineMs = Number(line.slice(0, tab));
     if (!Number.isFinite(deadlineMs) || deadlineMs < 0) return null;
-    const label = line.slice(tab + 1).trim();
+    // The writer strips tabs from labels, so a second one can only end a pid.
+    const [, pid, named] = /^(\d+)\t(.*)$/.exec(line.slice(tab + 1)) ?? [];
+    const label = (named ?? line.slice(tab + 1)).trim();
     if (label.length === 0) return null;
-    return { deadlineMs, label };
+    return pid === undefined ? { deadlineMs, label } : { deadlineMs, pid: Number(pid), label };
 }
 
 /**
@@ -169,6 +179,8 @@ export function captureNativeBacktrace(pid: number, maxLines = 40): string | und
 export interface HangWatchdogDeps {
     /** Read the heartbeat file; `null` when it is absent or unreadable. */
     read: () => string | null;
+    /** The process this guard may kill; only its own lines count. */
+    childPid: () => number | undefined;
     /** Injected for the spec, which drives a fake clock rather than waiting 30 s. */
     now?: () => number;
     graceMs?: number;
@@ -202,6 +214,7 @@ export function createHangWatchdog(deps: HangWatchdogDeps): HangWatchdog {
         // the window after the run finished). Enforcing one it declined to set is exactly the
         // false positive that would make this guard get turned off.
         if (!hb || hb.deadlineMs <= 0) return;
+        if (hb.pid === undefined || hb.pid !== deps.childPid()) return;
         const overdueMs = now() - (hb.deadlineMs + graceMs);
         if (overdueMs < 0) return;
         fired = true;
