@@ -205,11 +205,13 @@ export class PeerEndpoint extends EventEmitter {
             clearTimeout(settle);
             settle = setTimeout(() => waiter.restart(), NETWORK_SETTLE_MS);
         });
-        this.#stopWatch = () => {
+        const stopWatch = (): void => {
             clearTimeout(settle);
             stop();
         };
-        if (this.#isClosed) this.#stopWatch();
+        // It may have been closed meanwhile.
+        if (this.#isClosed) stopWatch();
+        else this.#stopWatch = stopWatch;
     }
 
     /** Dial a paired device. Rejects when its certificate is not in the device list (or is revoked). */
@@ -458,6 +460,7 @@ export class PeerEndpoint extends EventEmitter {
         this.#isClosed = true;
         this.#waiter?.stop();
         this.#stopWatch?.();
+        this.#stopWatch = undefined;
         for (const channel of this.#open) channel.close('endpoint closed');
         for (const socket of this.#sockets.keys()) socket.destroy();
         const server = this.#server;
