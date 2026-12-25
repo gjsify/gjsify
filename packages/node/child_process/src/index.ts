@@ -1009,7 +1009,9 @@ function _execImpl(
                     error.stdout = stdout;
                     error.stderr = stderr;
                     error.cmd = ctx.cmd;
-                } else if (signal) {
+                } else if (signal !== null) {
+                    // Not a truthiness check: a realtime signal is `''` here. Node reports exit code 0
+                    // for one and so calls the command a success, which a killed command is not.
                     error = new Error(`Command failed: ${ctx.cmd}`) as ExecError;
                     error.killed = true;
                     error.signal = signal;

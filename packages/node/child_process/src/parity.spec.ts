@@ -782,6 +782,27 @@ export default async () => {
         }
     });
 
+    await describe('exec — a command ended by an uncommon signal has failed', async () => {
+        const run = (command: string): Promise<(Error & { signal?: string | null }) | null> =>
+            new Promise((resolve) => exec(command, (err) => resolve(err as Error & { signal?: string | null })));
+
+        if (process.platform === 'linux') {
+            await it('SIGSTKFLT, which only Linux has', async () => {
+                const err = await run('kill -16 $$');
+                expect(err?.signal).toBe('SIGSTKFLT');
+            });
+        }
+
+        await it.failing(
+            'a realtime signal, which has no name',
+            async () => {
+                expect(await run('kill -40 $$')).not.toBeNull();
+            },
+            'Node reads a signal it has no name for as exit code 0',
+            { when: process.platform === 'linux' && !process.versions.gjs },
+        );
+    });
+
     // ==================== kill — signal name handling ====================
 
     await describe('ChildProcess.kill — signal coercion', async () => {
