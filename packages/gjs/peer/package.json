@@ -1,7 +1,7 @@
 {
     "name": "@gjsify/peer",
     "version": "0.64.75",
-    "description": "Connect one person's devices: pinned Ed25519/X.509 identities, a QR pairing with single-use secrets, and a framed request/event channel over mutual TLS. Headless.",
+    "description": "Connect one person's devices: pinned Ed25519/X.509 identities, a QR pairing with single-use secrets, a framed request/event channel over mutual TLS, and a relay of one's own for devices that cannot reach each other. Headless.",
     "type": "module",
     "module": "lib/esm/index.js",
     "types": "lib/types/index.d.ts",
@@ -10,6 +10,10 @@
         ".": {
             "types": "./lib/types/index.d.ts",
             "default": "./lib/esm/index.js"
+        },
+        "./relay": {
+            "types": "./lib/types/relay/index.d.ts",
+            "default": "./lib/esm/relay/index.js"
         }
     },
     "files": [
@@ -17,11 +21,12 @@
         "!lib/types/**/*.spec.d.ts"
     ],
     "scripts": {
-        "clear": "gjsify clear lib tsconfig.tsbuildinfo tsconfig.types.tsbuildinfo test.gjs.mjs test.node.mjs",
+        "clear": "gjsify clear lib dist tsconfig.tsbuildinfo tsconfig.types.tsbuildinfo test.gjs.mjs test.node.mjs",
         "check": "gjsify tsc --noEmit",
         "build": "gjsify run build:gjsify && gjsify run build:types",
         "build:gjsify": "gjsify build --library 'src/**/*.{ts,js}' --exclude 'src/**/*.spec.{mts,ts}' 'src/test.{mts,ts}'",
         "build:types": "gjsify tsc",
+        "build:relay": "gjsify build src/relay/main.ts --app node --outfile dist/gjsify-relay.mjs --shebang --no-minify",
         "build:test": "gjsify run build:test:gjs && gjsify run build:test:node",
         "build:test:gjs": "gjsify build src/test.mts --app gjs --outfile test.gjs.mjs",
         "build:test:node": "gjsify build src/test.mts --app node --outfile test.node.mjs",
@@ -43,11 +48,14 @@
         "@gjsify/dgram": "workspace:^",
         "@gjsify/events": "workspace:^",
         "@gjsify/fs": "workspace:^",
+        "@gjsify/http": "workspace:^",
         "@gjsify/net": "workspace:^",
         "@gjsify/os": "workspace:^",
         "@gjsify/path": "workspace:^",
         "@gjsify/process": "workspace:^",
-        "@gjsify/tls": "workspace:^"
+        "@gjsify/stream": "workspace:^",
+        "@gjsify/tls": "workspace:^",
+        "@gjsify/url": "workspace:^"
     },
     "devDependencies": {
         "@gjsify/cli": "workspace:^",

@@ -77,13 +77,17 @@ export type { PathResult } from './race.js';
 export { PeerLink } from './link.js';
 export type { PeerLinkOptions } from './link.js';
 export { watchNetwork } from './network.js';
-export type { RelayAccess } from './relay-client.js';
-export { RelayKeys } from './relay-keys.js';
-export type { RelayKeyEntry } from './relay-keys.js';
-export { DEFAULT_RELAY_PORT, RelayError, formatRelayKey, parseRelayKey } from './relay-protocol.js';
+export {
+    enrolAtRelay,
+    loadRelayAccess,
+    parseRelayInvite,
+    parseRelayUrl,
+    probeRelay,
+    saveRelayAccess,
+} from './relay-client.js';
+export type { RelayAccess, RelayAddress } from './relay-client.js';
+export { DEFAULT_RELAY_PORT, RelayError } from './relay-protocol.js';
 export type { RelayErrorCode } from './relay-protocol.js';
-export { DEFAULT_RELAY_LIMITS, RelayServer } from './relay-server.js';
-export type { RelayLimits, RelayServerOptions } from './relay-server.js';
-export { DEFAULT_RELAY_KEEPALIVE_MS } from './relay-waiter.js';
 export type { RelayStatus } from './relay-waiter.js';
-export { RoomSecrets } from './rooms.js';
+export { RelayRooms } from './rooms.js';
+export type { RelayRoom } from './rooms.js';

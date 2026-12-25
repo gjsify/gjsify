@@ -12,6 +12,7 @@ import beaconSuite from './beacon.spec.js';
 import beaconProcessSuite, { CHILD_ENV } from './beacon.gjs.spec.js';
 import raceSuite from './race.spec.js';
 import relaySuite from './relay.spec.js';
+import relayServerSuite from './relay/server.spec.js';
 import relayedSuite from './relayed.spec.js';
 import { beaconChild } from './beacon-child.js';
 
@@ -32,6 +33,7 @@ if (child) {
         beaconProcessSuite,
         raceSuite,
         relaySuite,
+        relayServerSuite,
         relayedSuite,
     });
 }

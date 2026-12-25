@@ -1,7 +1,7 @@
 # 156. `@gjsify/peer` connects one person's devices: pinned identities, a QR pairing, a framed channel over mutual TLS
 
 - Status: **Accepted** (2026-12-12)
-- Date: 2026-12-12
+- Date: 2026-12-12, § 7 amended 2026-12-25
 - Deciders: Pascal Garber
 - Related: [ADR 0152](0152-app-owned-secrets-get-their-own-seam.md) (where an app keeps a secret),
   `packages/node/tls`, `packages/node/ws`, `packages/node/dgram`, `packages/node/crypto`,
@@ -139,32 +139,49 @@ change drops it and races again. A relayed channel is the exception to both (§ 
 
 ### 7. Internet: a relay
 
-*Amended 2026-12-24. This section first planned a WebRTC DataChannel with STUN and an optional own
-TURN server. [Lotsman](https://github.com/JumpLink/lotsman) ADR 0059 decided for a relay of one's
-own; this is what the package implements of it.*
+*Amended 2026-12-24: a relay of one's own instead of a WebRTC DataChannel with STUN and TURN, after
+[Lotsman](https://github.com/JumpLink/lotsman) ADR 0059. Amended 2026-12-25: the relay speaks
+WebSocket, keeps public keys only and is a program anybody can run. The raw TCP relay of 0.64.75 had no
+user and is gone.*
 
-Two devices behind NATs meet at a small server the person runs, `RelayServer`. It joins two TCP
-connections that named the same room and copies bytes. The devices run the mutual TLS of § 5 through
-it, so it can neither read nor change anything, and it holds no device list.
+Two devices behind NATs meet at a small server the person runs, `RelayServer`. It joins two
+connections that named the same room and passes their bytes on. The devices run the mutual TLS of § 5
+through it, so it can neither read nor change anything. It holds no device list and opens no
+connection.
 
-- **Preamble**, one ASCII line each (`src/relay-protocol.ts`): the relay greets with a nonce, the
-  device answers `join <room> <lower|higher> <wait|dial> <mac>`, the relay says `waiting`, `joined` or
-  `err <code>`. After `joined` the relay is silent. The higher device id sends `ready` and hands its
-  socket to TLS in the same tick; the lower one is the TLS client and speaks only after `ready`. So no
-  TLS byte can arrive while a side still reads lines, which matters because `@gjsify/tls` cannot take
-  back bytes already read. Bytes after the last line are an error, never dropped silently.
+- **One way in: WebSocket over plain HTTP**, one port (47617). Behind a reverse proxy it is `wss://` on 443,
+  which hotel and office networks let through; without a domain `ws://address:port` is as safe, because
+  the TLS that counts runs inside. There is no default address and no hosted service.
+- **Text controls, binary carries.** The relay greets with `hello {v, nonce, beat}`; the device answers
+  with one `join` or `enrol`; the relay says `waiting`, `joined`, `enrolled` or `err`. From `joined` on
+  only binary messages count, and they pass unread. The message type separates the two, so the first
+  TLS byte may follow `joined` in the same packet. An empty binary message ends one direction; a
+  connection that closes without it was cut off.
+- **TLS over any Duplex.** `@gjsify/tls` runs on a WebSocket through a private Unix socket pair. A
+  `Gio.IOStream` written in JS cannot do it: glib-networking uses its base stream on a thread of its own.
+- **Access key**: Ed25519, made by the device for this relay alone. The relay stores the public half, so
+  a copy of its state lets nobody in. The device signs nonce, room, side and mode, and names its key as
+  `SHA-256(nonce, key)`, by which nobody on the way can recognise it. To enrol, it proves a one-time code
+  (80 bits, 15 min, stored as a digest) with an HMAC over nonce and key; the code is never sent. Secrets
+  are never in a URL, because proxies log those. One file per device, so the running relay and its
+  commands need no lock; revoking deletes the file and closes the device's connections within 2 s.
 - **Room** = `HMAC-SHA256(secret, UTC date)`. The lower id makes the 32-byte secret and sends it as
-  `relay.room` on every **direct** channel; it is refused on a relayed one. `RoomSecrets` keeps it in a
-  `0600` file, and revoking the device deletes it. A device waits in today's room and dials today's,
-  yesterday's and tomorrow's.
-- **Access key**, one per device, 32 random bytes, revocable alone (`RelayKeys`). The MAC covers
-  nonce, room, side and mode. Only opposite sides are joined, and a newer waiter replaces an older one
-  of its side. Limits apply per key, per address (an IPv6 /64 counts as one) and in total.
-  Connections without a valid key have a pool of their own. When it is full, the network (IPv4 address
-  or IPv6 /48) with the most connections in it loses its oldest, so keeping the devices out takes more
-  networks than the pool has places (128), or fewer against a device that opens many at once.
-  Someone with a valid key who also knows the room can keep a device busy by joining and hanging up;
-  revoking that key ends it.
+  `relay.room` on every **direct** channel; it is refused on a relayed one. A device waits in today's room
+  and dials today's, yesterday's and tomorrow's.
+- **The relay learns no identity, even a dishonest one.** It could answer the handshake itself, and the
+  TLS server shows its certificate first. So a relayed path uses a certificate of its own, whose
+  fingerprint `relay.room` exchanges along with the secret. `RelayRooms` keeps both in a `0600` file.
+- **Limits** per key, per address (IPv6: /64) and in total, for connections and waiting ones; bytes per
+  connection; 64 KiB per message, and a slow receiver stops the sender. Connections without a proven key
+  have a pool of their own. When it is full the oldest one goes, of the same address or of the network
+  (IPv4 address, IPv6 /48) that has the most: refusing the newest would let a flood keep the devices
+  out. `X-Forwarded-For` counts only from configured proxies.
+- **Heartbeat** 50 s, sent by the relay, configurable. nginx cuts a silent WebSocket after 60.0 s with its
+  defaults, Caddy 2 and Traefik 3 did not within 200 s (measured 2026-12-25). Mobile carriers' TCP
+  timeouts are minutes (Wang et al., SIGCOMM 2011), and every ping wakes a phone. Both sides give up
+  after 2.5 missed beats.
+- **Shipped** as `ghcr.io/gjsify/relay` and as one file per release. Node on Alpine, copied into an empty
+  image: 76 MB, against 84 MB and three times the packages for GJS.
 - **When.** The relay is dialled when every direct attempt failed, or after 3 s; the direct attempts go
   on. Any attempt, TLS included, ends after 10 s.
 - **Direct beats relayed**, whoever dialled; the lower-id rule of § 5 decides only between two of a
@@ -173,14 +190,9 @@ it, so it can neither read nor change anything, and it holds no device list.
   try the direct paths again; after a failed try, beacons with the same candidates wait a minute.
 - **No pairing over the relay.** A relayed path is checked against the device list only.
 
-Two refinements the implementation needed:
-
-- A direct channel may be dead without this side knowing for up to 45 s, exactly when the other
-  device changed networks and comes back through the relay. So a relayed path that meets a direct
-  channel pings it first and is refused only if it answers within 4 s.
-- A waiting connection is kept open by TCP keepalive. A ping line could cross the `joined` of the
-  relay and end up in the TLS handshake. The default of 120 s is provisional: which interval mobile
-  carriers' NATs need has not been measured.
+A direct channel may be dead without this side knowing for up to 45 s, exactly when the other
+device changed networks and comes back through the relay. So a relayed path that meets a direct
+channel pings it first and is refused only if it answers within 4 s.
 
 WebRTC stays possible as one more candidate, if the relay's bandwidth ever becomes the limit.
 
@@ -207,4 +219,6 @@ Each step lands with GJS tests (`packages/gjs/peer/src/*.spec.ts`).
 
 - mDNS via Avahi (issue).
 - SPKI pinning in `@gjsify/tls` as a general option (issue) — not needed here.
-- The keepalive interval of a waiting connection, to be measured on a phone (§ 7).
+- What the heartbeat of a waiting connection costs a phone's battery, to be measured on one (§ 7).
+- Android (NativeScript) as a dialling side: the protocol needs WebSocket, Ed25519 and TLS over it, nothing
+  Node-specific, but nobody has built it.

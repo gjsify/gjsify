@@ -1,0 +1,36 @@
+# The relay of @gjsify/peer as an image: Node, the libraries it links and one file. No shell, no
+# package manager. Build it with this package as context, after `gjsify run build:relay`:
+#
+#     podman build -f container/Containerfile -t gjsify-relay .
+
+# On the building machine's own architecture: apk unpacks packages of any other without running them.
+FROM --platform=$BUILDPLATFORM docker.io/library/alpine:3.23 AS system
+ARG TARGETARCH
+# Installed into an empty root, so nothing of the build image comes along. The apk database stays:
+# with it, scanners can tell which versions are inside. ca-certificates brings a shell nobody needs.
+RUN case "$TARGETARCH" in amd64) arch=x86_64 ;; arm64) arch=aarch64 ;; *) echo "no image for $TARGETARCH"; exit 1 ;; esac \
+    && mkdir -p /image/etc/apk/keys \
+    && cp /usr/share/apk/keys/"$arch"/* /image/etc/apk/keys/ \
+    && cp /etc/apk/repositories /image/etc/apk/ \
+    && apk add --root /image --arch "$arch" --initdb --no-cache --no-scripts nodejs \
+    && rm -rf /image/var/cache /image/etc/apk/keys /image/dev /image/proc \
+    && rm -f /image/bin/sh /image/bin/busybox /image/usr/bin/ssl_client \
+    && install -d -m 0700 -o 65532 -g 65532 /image/var/lib/gjsify-relay
+COPY dist/gjsify-relay.mjs /image/usr/bin/gjsify-relay
+# There is no `env` in the image, so the program names Node itself.
+RUN sed -i '1s|.*|#!/usr/bin/node --max-semi-space-size=1|' /image/usr/bin/gjsify-relay \
+    && chmod 0755 /image/usr/bin/gjsify-relay
+
+FROM scratch
+COPY --from=system /image /
+ENV RELAY_HOST=all RELAY_STATE=/var/lib/gjsify-relay PATH=/usr/bin
+USER 65532:65532
+EXPOSE 47617
+VOLUME /var/lib/gjsify-relay
+ENTRYPOINT ["/usr/bin/gjsify-relay"]
+CMD ["serve"]
+HEALTHCHECK --interval=5m --timeout=10s --start-period=5s CMD ["/usr/bin/gjsify-relay", "check"]
+LABEL org.opencontainers.image.title="gjsify-relay" \
+      org.opencontainers.image.description="Lets a person's own devices reach each other over the internet; sees no content" \
+      org.opencontainers.image.source="https://github.com/gjsify/gjsify" \
+      org.opencontainers.image.licenses="MIT"
