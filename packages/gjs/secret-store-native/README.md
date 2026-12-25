@@ -11,7 +11,7 @@ There is no JavaScript here; the library and typelib come from the per-target
 | OS | Store | Item |
 |---|---|---|
 | macOS | Keychain, generic password | service `org.gjsify.SecretStore:<namespace>`, account `<key>` |
-| Windows | Credential Manager, `CRED_TYPE_GENERIC`, `CRED_PERSIST_LOCAL_MACHINE` | target `org.gjsify.SecretStore:<namespace>/<key>` |
+| Windows | Credential Manager, `CRED_TYPE_GENERIC`, `CRED_PERSIST_LOCAL_MACHINE` | target `org.gjsify.SecretStore:<namespace>/<key>` (namespace percent-encoded) |
 
 Those names are part of what is stored: changing them orphans every saved secret.
 A secret is UTF-8, never logged and never part of an error message. Windows keeps

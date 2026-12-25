@@ -13,9 +13,11 @@ export async function runContract(makeStore, { windows }) {
     const run = `gjsify-secret-test-${Date.now()}`;
     const a = makeStore(`${run}-a`);
     const b = makeStore(`${run}-b`);
+    const nested = makeStore(`${run}-a/sub`);
     try {
         await a.clear();
         await b.clear();
+        await nested.clear();
 
         // round trip, missing -> null
         assert((await a.get('absent')) === null, 'a missing key reads null');
@@ -37,6 +39,11 @@ export async function runContract(makeStore, { windows }) {
         assert((await b.keys()).length === 0, 'another namespace lists nothing');
         await b.set('imap', 'other');
         assert((await a.get('imap')) === 'second', 'a write in b does not touch a');
+
+        // a '/' in a namespace or a key does not make two items one
+        await nested.set('key', 'nested');
+        assert((await a.get('sub/key')) === null, 'a slash in a key does not reach another namespace');
+        assert(!(await a.keys()).includes('sub/key'), 'a nested namespace is not listed by its parent');
 
         // non-ASCII secret and key
         await a.set('schlüssel-ü-日本', 'pässwörd-🔑-日本語');
@@ -65,8 +72,10 @@ export async function runContract(makeStore, { windows }) {
         await a.clear();
         assert((await a.keys()).length === 0, 'clear empties the namespace');
         assert((await b.get('imap')) === 'other', 'clear leaves other namespaces alone');
+        assert((await nested.get('key')) === 'nested', 'clear leaves a nested namespace alone');
     } finally {
         await a.clear().catch(() => {});
         await b.clear().catch(() => {});
+        await nested.clear().catch(() => {});
     }
 }

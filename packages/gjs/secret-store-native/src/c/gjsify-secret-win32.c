@@ -1,5 +1,5 @@
 /* Windows backend: Credential Manager generic credentials (wincred).
- * TargetName = "org.gjsify.SecretStore:<namespace>/<key>". */
+ * TargetName = "org.gjsify.SecretStore:<namespace>/<key>", the namespace escaped. */
 
 #include "gjsify-secret.h"
 #include "gjsify-secret-backend.h"
@@ -8,9 +8,14 @@
 #include <wincred.h>
 #include <string.h>
 
+/* One string carries both parts, so a '/' in the namespace is escaped: otherwise
+ * ("a", "b/c") and ("a/b", "c") are one item, and clearing "a" empties "a/b". */
 static gchar *target_for(const gchar *name_space, const gchar *key)
 {
-    return g_strconcat(GJSIFY_SECRET_SERVICE_PREFIX, name_space, "/", key, NULL);
+    gchar *escaped = g_uri_escape_string(name_space, NULL, TRUE);
+    gchar *target = g_strconcat(GJSIFY_SECRET_SERVICE_PREFIX, escaped, "/", key, NULL);
+    g_free(escaped);
+    return target;
 }
 
 static void win_error(GError **error, const char *op, DWORD code)
@@ -55,8 +60,10 @@ gboolean gjsify_secret_backend_get(const gchar *name_space, const gchar *key, gc
         return FALSE;
     }
     gchar *text = g_strndup((const gchar *)cred->CredentialBlob, cred->CredentialBlobSize);
+    SecureZeroMemory(cred->CredentialBlob, cred->CredentialBlobSize);
     CredFree(cred);
     if (!g_utf8_validate(text, -1, NULL)) {
+        SecureZeroMemory(text, strlen(text));
         g_free(text);
         g_set_error_literal(error, GJSIFY_SECRET_STORE_ERROR, GJSIFY_SECRET_STORE_ERROR_INVALID,
             "the stored value is not valid UTF-8");
@@ -115,7 +122,7 @@ gboolean gjsify_secret_backend_delete(const gchar *name_space, const gchar *key,
 
 gchar **gjsify_secret_backend_keys(const gchar *name_space, GError **error)
 {
-    gchar *prefix = g_strconcat(GJSIFY_SECRET_SERVICE_PREFIX, name_space, "/", NULL);
+    gchar *prefix = target_for(name_space, "");
     gsize prefix_len = strlen(prefix);
     gchar *filter = g_strconcat(prefix, "*", NULL);
     wchar_t *wfilter = to_wide(filter, error);
