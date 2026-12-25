@@ -31,7 +31,14 @@ passes `weakElement`, with a function from module level:
 import { attachEventControllers, weakElement } from '@gjsify/event-bridge';
 
 const canvasOf = (bridge: MyBridge) => bridge.canvas;
-attachEventControllers(bridge, weakElement(bridge, canvasOf));
+
+class MyBridge extends Gtk.DrawingArea {
+  // A method of its own, not the constructor: a bundler may write a call that is used once out in
+  // place, and its functions then hold the scope around it, `this` included.
+  connectToGtk() {
+    attachEventControllers(this, weakElement(this, canvasOf));
+  }
+}
 ```
 
 ### Supported Event Mappings

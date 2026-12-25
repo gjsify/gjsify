@@ -20,8 +20,7 @@ import { isSoftwareRenderer } from './software-renderer.js';
 // WebGL demos; `_canvas` is ours and is cast at the API boundary.
 type WebGLReadyCallback = (canvas: globalThis.HTMLCanvasElement, gl: globalThis.WebGLRenderingContext) => void;
 
-// Module-level on purpose: GTK keeps both for as long as the widget lives, and a closure made in the
-// constructor would hold the widget in return (see `attachEventControllers`).
+// Module-level on purpose, see `_connectToGtk`.
 function canvasOf(bridge: { _canvas: OurHTMLCanvasElement | null }): OurHTMLCanvasElement | null {
     return bridge._canvas;
 }
@@ -97,14 +96,7 @@ export const WebGLBridge = GObject.registerClass(
             this.set_has_depth_buffer(true);
             this.set_has_stencil_buffer(true);
 
-            // captureKeys: consume key events, so GTK focus traversal (arrow keys) cannot
-            // steal focus from the game canvas.
-            attachEventControllers(this, weakElement(this, canvasOf), { captureKeys: true });
-
-            // One persistent tick callback for the widget's lifetime instead of a
-            // GLib.Source per rAF, and it renders only with a callback pending, so an idle
-            // loop costs no GPU wakeups.
-            this._tickCallbackId = this.add_tick_callback(renderPending);
+            this._connectToGtk();
 
             // One-shot init handler: bootstraps context + canvas, then installs the
             // persistent frame handler.
@@ -220,6 +212,22 @@ export const WebGLBridge = GObject.registerClass(
                 this._canvas?.parentNode?.removeChild(this._canvas);
                 this._canvas = null;
             });
+        }
+
+        /**
+         * What GTK keeps for as long as the widget lives. In a method without a function of its own
+         * that uses `this`: a bundler may write these calls out in place, and every function in them
+         * then holds the scope around the call, which in the constructor holds the widget.
+         */
+        _connectToGtk(): void {
+            // captureKeys: consume key events, so GTK focus traversal (arrow keys) cannot
+            // steal focus from the game canvas.
+            attachEventControllers(this, weakElement(this, canvasOf), { captureKeys: true });
+
+            // One persistent tick callback for the widget's lifetime instead of a
+            // GLib.Source per rAF, and it renders only with a callback pending, so an idle
+            // loop costs no GPU wakeups.
+            this._tickCallbackId = this.add_tick_callback(renderPending);
         }
 
         /** Fires every resize consumer: DOM event, ResizeObserver, `onResize`, rAF re-arm. */

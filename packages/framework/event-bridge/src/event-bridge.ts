@@ -627,7 +627,8 @@ export function attachEventControllers(
  * A `getElement` for a widget that owns its element, without holding the widget.
  *
  * `elementOf` must be a module-level function: closures made in one constructor share one scope,
- * and that scope holds the widget as soon as any of them uses `this`.
+ * and that scope holds the widget as soon as any of them uses `this`. For the same reason call it,
+ * and `attachEventControllers`, from a method without such a closure: a bundler may inline both.
  */
 export function weakElement<W extends object, E>(widget: W, elementOf: (widget: W) => E | null): () => E | null {
     const ref = new WeakRef(widget);

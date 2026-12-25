@@ -40,7 +40,7 @@ function formatTime(seconds: number): string {
     return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
-// Module-level on purpose, see `weakElement`.
+// Module-level on purpose, see `_connectToGtk`.
 function videoOf(bridge: { _video: HTMLVideoElement }): HTMLVideoElement {
     return bridge._video;
 }
@@ -126,7 +126,7 @@ export const VideoBridge = GObject.registerClass(
             this._environment = new BridgeEnvironment(host);
             this._environment.document.body.appendChild(this._video);
 
-            attachEventControllers(this, weakElement(this, videoOf));
+            this._connectToGtk();
 
             this._video.addEventListener('srcobjectchange', () => this._onSrcObjectChange());
             this._video.addEventListener('srcchange', () => this._onSrcChange());
@@ -161,6 +161,15 @@ export const VideoBridge = GObject.registerClass(
                 this._stopPositionTimer();
                 this._resizeCallbacks = [];
             });
+        }
+
+        /**
+         * What GTK keeps for as long as the widget lives. In a method without a function of its own
+         * that uses `this`: a bundler may write these calls out in place, and every function in them
+         * then holds the scope around the call, which in the constructor holds the widget.
+         */
+        _connectToGtk(): void {
+            attachEventControllers(this, weakElement(this, videoOf));
         }
 
         get element(): HTMLVideoElement {
