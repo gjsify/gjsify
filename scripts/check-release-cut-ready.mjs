@@ -13,8 +13,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const holdsAFile = (dir) =>
-    existsSync(dir) &&
-    readdirSync(dir, { recursive: true }).some((entry) => statSync(join(dir, entry)).isFile());
+    existsSync(dir) && readdirSync(dir, { recursive: true }).some((entry) => statSync(join(dir, entry)).isFile());
 
 /**
  * Public per-target packages (`os` + `cpu` + `gjsify.prebuilds`) with nothing to deliver.
