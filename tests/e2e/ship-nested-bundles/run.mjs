@@ -79,6 +79,9 @@ function plantFakeHelper(project, { arch = 'x64' } = {}) {
 }
 
 /**
+ * No `-arch` for `cc`: the signing suite runs on the host it signs for, and clang
+ * spells the Intel one `x86_64`, not Node's `x64`.
+ *
  * A REAL `.appex`-shaped tree for the SIGNING assertions. `codesign` refuses a
  * synthetic Mach-O outright ("invalid or unsupported format for signature") —
  * measured on the first run of this suite — because the writer in `macho.mjs`
@@ -97,12 +100,12 @@ function plantFakeHelper(project, { arch = 'x64' } = {}) {
  * real `.appex`'s `Info.plist` always declares this key (Apple's extension-point
  * template does), so the fixture has to as well.
  */
-function compileRealAppex(project, { arch = process.arch } = {}) {
+function compileRealAppex(project) {
     const root = join(project, 'extension', 'Ext.appex');
     mkdirSync(join(root, 'Contents', 'MacOS'), { recursive: true });
     const source = join(project, 'extension-demo.c');
     writeFileSync(source, 'int main(void) { return 0; }\n');
-    execFileSync('cc', ['-arch', arch, '-o', join(root, 'Contents', 'MacOS', 'Ext'), source], { stdio: 'pipe' });
+    execFileSync('cc', ['-o', join(root, 'Contents', 'MacOS', 'Ext'), source], { stdio: 'pipe' });
     writeFileSync(
         join(root, 'Contents', 'Info.plist'),
         '<?xml version="1.0"?><plist><dict>' +
@@ -114,11 +117,11 @@ function compileRealAppex(project, { arch = process.arch } = {}) {
 }
 
 /** A REAL helper executable for the SIGNING assertions — same reason as {@link compileRealAppex}. */
-function compileRealHelper(project, { arch = process.arch } = {}) {
+function compileRealHelper(project) {
     const path = join(project, 'helper-bin');
     const source = join(project, 'helper-demo.c');
     writeFileSync(source, 'int main(void) { return 0; }\n');
-    execFileSync('cc', ['-arch', arch, '-o', path, source], { stdio: 'pipe' });
+    execFileSync('cc', ['-o', path, source], { stdio: 'pipe' });
     return path;
 }
 
@@ -337,7 +340,7 @@ describe('CLI ship nested bundles / helper executables E2E', { timeout: 10 * 60 
                     '',
                 ].join('\n'),
             );
-            execFileSync('cc', ['-arch', process.arch, '-o', join(project, 'main-bin'), source], { stdio: 'pipe' });
+            execFileSync('cc', ['-o', join(project, 'main-bin'), source], { stdio: 'pipe' });
 
             await shipOk(['ship', 'darwin', '--stage', '--skip-build', '--arch', process.arch], project);
             await shipOk(
