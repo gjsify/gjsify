@@ -1185,6 +1185,10 @@ Each of these had a plausible wrong answer and flatpak-builder reports none of t
 5. **flatpak-builder installs the dereferenced manifest at `/app/manifest.json` itself.** That file
    is its addition, not a leak from the payload, and `tests/e2e/ship-flatpak` asserts it so nobody
    removes it as one.
+6. **Nothing compiles a settings schema by itself.** The module copies the stage, which carries
+   `*.gschema.xml` only, and meson's `gnome.post_install()` left with meson. The installed app then
+   finds no schema. So the module ends with `glib-compile-schemas --strict` when the stage holds one,
+   in the sandbox, where the SDK always has the tool.
 
 The real oracle is `flatpak build-import-bundle` into a FRESH ostree repo plus `ostree ls -R`,
 which prints a path, a mode and a size per file — ostree parses a static delta this tree never

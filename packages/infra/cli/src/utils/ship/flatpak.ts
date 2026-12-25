@@ -10,6 +10,8 @@
 //     buildsystem: simple
 //     build-commands: mkdir -p /app; cp -a stage/. /app/; cp -a overlay/. /app/
 //
+// plus `glib-compile-schemas` when the app has a settings schema,
+//
 // and meson leaves the sandbox. Nothing else about the payload changes — the
 // launcher derives its own prefix at runtime (§ 3), which is exactly why one
 // staged tree can be `/usr` in a `.deb` and `/app` here.
@@ -27,6 +29,8 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describeExit, spawnToCompletion } from '../spawn.js';
+import { SCHEMA_COMPILER } from './schemas.js';
+import { SHARE } from './share-dirs.js';
 import type { PackSettings } from './types.js';
 
 export interface FlatpakManifestInput {
@@ -37,6 +41,8 @@ export interface FlatpakManifestInput {
     overlayDir: string;
     /** The stage's own closure file, which is not payload and must not be copied into `/app`. */
     stageManifestFile: string;
+    /** Whether the stage holds a GSettings schema source (`isSchemaSource`). */
+    hasSchemas: boolean;
 }
 
 /**
@@ -81,6 +87,14 @@ export function renderShipFlatpakManifest(input: FlatpakManifestInput): Record<s
     }
     if (flatpak.cleanup.length > 0) manifest.cleanup = flatpak.cleanup;
 
+    // `/app` has no install step: a `.deb` compiles in its postinst, and meson's
+    // `gnome.post_install()` did it for a Flatpak until this module replaced meson.
+    // Without the cache the installed app dies at its first `Gio.Settings.new()`.
+    // In the sandbox and not on the host, because the SDK always brings the tool.
+    // `--strict` for the reason `schemas.ts` measured: a broken schema is skipped
+    // at exit 0 without it.
+    const compileSchemas = input.hasSchemas ? [`${SCHEMA_COMPILER} --strict /app/${SHARE.schemas}`] : [];
+
     manifest.modules = [
         {
             name: settings.binaryName,
@@ -91,7 +105,7 @@ export function renderShipFlatpakManifest(input: FlatpakManifestInput): Record<s
             // free. `stage/.` and not `stage` — `cp -a stage /app/` would
             // create `/app/stage`, which installs cleanly and puts the whole
             // payload one directory too deep.
-            'build-commands': ['mkdir -p /app', 'cp -a stage/. /app/', 'cp -a overlay/. /app/'],
+            'build-commands': ['mkdir -p /app', 'cp -a stage/. /app/', 'cp -a overlay/. /app/', ...compileSchemas],
             sources: [
                 { type: 'dir', path: stageDir, dest: 'stage', skip: [input.stageManifestFile] },
                 { type: 'dir', path: overlayDir, dest: 'overlay' },
