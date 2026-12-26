@@ -5,7 +5,7 @@
 import { ControlType, type StoryMeta } from '@gjsify/stories';
 
 export const revealerMeta: StoryMeta = {
-    title: 'Layout/Revealer',
+    title: 'More/Revealer',
     description:
         'Gtk.Revealer — shows and hides its child with an animation. The transition is one of ' +
         'fourteen nicks and it is not only an opacity change: a slide scales the box along one ' +

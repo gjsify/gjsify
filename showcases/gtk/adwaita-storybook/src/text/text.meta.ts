@@ -5,7 +5,7 @@
 import { ControlType, type StoryMeta } from '@gjsify/stories';
 
 export const textMeta: StoryMeta = {
-    title: 'Text/Text',
+    title: 'More/Text',
     description:
         'Gtk.Text — the single-line text widget every Gtk.Entry is built on. Standalone it is a ' +
         'field with a placeholder and a length limit; visibility=false masks it, propagate-text-width ' +

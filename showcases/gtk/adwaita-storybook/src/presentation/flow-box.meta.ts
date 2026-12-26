@@ -5,7 +5,16 @@
 import { ControlType, type StoryMeta } from '@gjsify/stories';
 
 /** The cells both renderings build — more than a full line, so the reflow is visible. */
-export const FLOW_BOX_CELLS = ['Red', 'Orange', 'Yellow', 'Green', 'Blue', 'Purple', 'Teal', 'Grey'] as const;
+export const FLOW_BOX_CELLS = [
+    '🔴 Red',
+    '🟠 Orange',
+    '🟡 Yellow',
+    '🟢 Green',
+    '🔵 Blue',
+    '🟣 Purple',
+    '🟤 Brown',
+    '⚪ White',
+] as const;
 
 /** The four `Gtk.SelectionMode` values, under the nicks the shared selection module uses. */
 export const FLOW_BOX_SELECTION_MODES = [

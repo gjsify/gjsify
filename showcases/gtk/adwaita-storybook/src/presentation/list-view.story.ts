@@ -30,7 +30,13 @@ export class ListViewStory extends StoryWidget {
         // it can RECYCLE rows while scrolling.
         const factory = new Gtk.SignalListItemFactory();
         factory.connect('setup', (_factory, item: GObject.Object) => {
-            (item as Gtk.ListItem).child = new Gtk.Label({ xalign: 0 });
+            (item as Gtk.ListItem).child = new Gtk.Label({
+                xalign: 0,
+                marginTop: 10,
+                marginBottom: 10,
+                marginStart: 12,
+                marginEnd: 12,
+            });
         });
         factory.connect('bind', (_factory, item: GObject.Object) => {
             const listItem = item as Gtk.ListItem;
@@ -39,7 +45,13 @@ export class ListViewStory extends StoryWidget {
         });
 
         this._view = new Gtk.ListView({ factory, vexpand: true });
-        const scroller = new Gtk.ScrolledWindow({ child: this._view, heightRequest: 200, hexpand: true });
+        const scroller = new Gtk.ScrolledWindow({
+            child: this._view,
+            heightRequest: 230,
+            widthRequest: 360,
+            halign: Gtk.Align.CENTER,
+        });
+        scroller.add_css_class('card');
         this._apply();
         this.addContent(scroller);
     }

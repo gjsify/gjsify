@@ -13,7 +13,7 @@ export const levelBarMeta: StoryMeta = {
         'colours it and how an application adds a colour of its own.',
     controls: [
         { name: 'value', label: 'Value', type: ControlType.RANGE, min: 0, max: 1, step: 0.05, defaultValue: 0.8 },
-        { name: 'maxValue', label: 'Max value', type: ControlType.RANGE, min: 1, max: 5, step: 1, defaultValue: 5 },
+        { name: 'maxValue', label: 'Max value', type: ControlType.RANGE, min: 1, max: 5, step: 1, defaultValue: 1 },
         {
             name: 'mode',
             label: 'Mode',

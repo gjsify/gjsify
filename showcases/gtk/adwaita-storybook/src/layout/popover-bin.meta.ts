@@ -13,7 +13,7 @@ export const POPOVER_BIN_ITEMS = [
 ] as const;
 
 export const popoverBinMeta: StoryMeta = {
-    title: 'Layout/Popover Bin',
+    title: 'More/Popover Bin',
     description:
         'Gtk.PopoverBin — GTK 4.22’s one-child container with a popover, for the place where "any ' +
         'part of this window can offer a menu" is the answer. `menu-model` builds the popover for ' +

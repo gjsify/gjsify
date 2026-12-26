@@ -5,7 +5,7 @@
 import { ControlType, type StoryMeta } from '@gjsify/stories';
 
 export const multiLayoutViewMeta: StoryMeta = {
-    title: 'Layout/Multi Layout View',
+    title: 'More/Multi Layout View',
     description:
         'Adw.MultiLayoutView holds one set of children and several arrangements of them: each ' +
         'child has an id, each layout has slots with ids, and switching layouts re-inserts ' +

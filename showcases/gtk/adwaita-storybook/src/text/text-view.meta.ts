@@ -15,7 +15,8 @@ export const textViewMeta: StoryMeta = {
             name: 'text',
             label: 'Text',
             type: ControlType.TEXT,
-            defaultValue: 'A text view holds as many lines as it is given.\nTab inserts a tab character.',
+            defaultValue:
+                'Meeting notes\n\n• Ship the storybook polish\n• Check the GTK twin of every story\n\nTab inserts a tab character.',
         },
         {
             name: 'wrapMode',
@@ -27,7 +28,7 @@ export const textViewMeta: StoryMeta = {
                 { label: 'Word', value: 'word' },
                 { label: 'Word or char', value: 'word-char' },
             ],
-            defaultValue: 'none',
+            defaultValue: 'word',
         },
         {
             name: 'justification',

@@ -1,7 +1,7 @@
 // Browser port of the Picture story. Shares metadata with picture.story.ts.
 
 import { StoryElement, type StoryArgs, type StoryMeta, type WebStoryModule } from '@gjsify/adwaita-storybook';
-import { pictureMeta } from '../../media/picture.meta.js';
+import { PICTURE_SVG, pictureMeta } from '../../media/picture.meta.js';
 
 export class PictureWebStory extends StoryElement {
     private _picture: HTMLElement | null = null;
@@ -17,14 +17,8 @@ export class PictureWebStory extends StoryElement {
     initialize(): void {
         this._picture = document.createElement('gtk-picture');
         // The light DOM carries the content, because `GdkPaintable` is not a thing a document
-        // has and `<gtk-picture>` is defined as the box that FITS one. A 320×180 inline SVG
-        // gives the same non-square intrinsic ratio the GTK story's memory texture does.
-        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.setAttribute('viewBox', '0 0 320 180');
-        svg.setAttribute('width', '320');
-        svg.setAttribute('height', '180');
-        svg.innerHTML =
-            '<rect width="320" height="90" fill="rgb(48 64 160)"/><rect y="90" width="320" height="90" fill="rgb(144 192 160)"/>';
+        // has and `<gtk-picture>` is defined as the box that FITS one.
+        const svg = new DOMParser().parseFromString(PICTURE_SVG, 'image/svg+xml').documentElement;
         this._picture.appendChild(svg);
         this._apply();
         this.addContent(this._picture);

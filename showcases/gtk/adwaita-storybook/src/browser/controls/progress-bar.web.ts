@@ -16,6 +16,7 @@ export class ProgressBarWebStory extends StoryElement {
 
     initialize(): void {
         this._bar = document.createElement('gtk-progress-bar');
+        this._bar.style.width = '320px';
         this._apply();
         this.addContent(this._bar);
     }

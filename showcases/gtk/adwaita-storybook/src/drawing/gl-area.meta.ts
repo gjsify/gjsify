@@ -5,7 +5,7 @@
 import { ControlType, type StoryMeta } from '@gjsify/stories';
 
 export const glAreaMeta: StoryMeta = {
-    title: 'Drawing/GL Area',
+    title: 'More/GL Area',
     description:
         'Gtk.GLArea — a widget whose contents are drawn on a GPU. GTK emits `::resize` before the first ' +
         '`::render` and the render flag is cleared AFTER the signal, so a handler may queue another frame ' +

@@ -201,6 +201,7 @@ export class AdwApplicationWindow extends GtkApplicationWindow {
                 // A link is a menu the user OPENS — a button with that menu on it,
                 // which is the whole of what a Gtk.PopoverMenuBar row is.
                 const button = document.createElement('gtk-menu-button');
+                button.setAttribute('label', node.label);
                 button.setAttribute('menu-title', node.label);
                 (button as unknown as { menuModel: AdwMenuModel | null }).menuModel = buildMenu(node.items);
                 bar.appendChild(button);

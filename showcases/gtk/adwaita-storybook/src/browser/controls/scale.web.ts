@@ -16,7 +16,7 @@ export class ScaleWebStory extends StoryElement {
 
     initialize(): void {
         this._scale = document.createElement('gtk-scale');
-        this._scale.style.width = '260px';
+        this._scale.style.width = '320px';
         this._apply();
         this.addContent(this._scale);
     }

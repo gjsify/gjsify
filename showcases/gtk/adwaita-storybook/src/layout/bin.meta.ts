@@ -4,7 +4,7 @@
 import { ControlType, type StoryMeta } from '@gjsify/stories';
 
 export const binMeta: StoryMeta = {
-    title: 'Layout/Bin',
+    title: 'More/Bin',
     description:
         'Adw.Bin — a widget with exactly one child. It draws nothing of its own and gives the child its whole ' +
         'allocation; setting a new child replaces the old one.',

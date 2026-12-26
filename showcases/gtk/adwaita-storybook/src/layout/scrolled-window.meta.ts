@@ -10,7 +10,7 @@
 import { ControlType, type StoryMeta } from '@gjsify/stories';
 
 export const scrolledWindowMeta: StoryMeta = {
-    title: 'Layout/ScrolledWindow',
+    title: 'More/ScrolledWindow',
     description:
         'Gtk.ScrolledWindow — one child, two adjustments, and a scrollbar per edge that can ' +
         'actually scroll. The policies decide whether a bar appears, window-placement which ' +

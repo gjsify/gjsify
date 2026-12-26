@@ -5,7 +5,7 @@
 import { ControlType, type StoryMeta } from '@gjsify/stories';
 
 export const overlayMeta: StoryMeta = {
-    title: 'Layout/Overlay',
+    title: 'More/Overlay',
     description:
         'Gtk.Overlay — widgets stacked on top of one main child. The main child sizes the overlay; ' +
         'every other child is placed by its own halign/valign, which is what ' +

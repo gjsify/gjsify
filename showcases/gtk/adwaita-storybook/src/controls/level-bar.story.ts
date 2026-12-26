@@ -41,7 +41,7 @@ export class LevelBarStory extends StoryWidget {
         if (!this._bar) return;
         const vertical = this.args.orientation === 'vertical';
         this._bar.orientation = vertical ? Gtk.Orientation.VERTICAL : Gtk.Orientation.HORIZONTAL;
-        this._bar.widthRequest = vertical ? 0 : 200;
+        this._bar.widthRequest = vertical ? 0 : 320;
         this._bar.heightRequest = vertical ? 120 : 0;
         // The ORDER is the C's: a new `max-value` drags `value` down and clamps every
         // offset into the new interval (gtklevelbar.c:1229-1234), so `value` goes second.

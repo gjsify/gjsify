@@ -31,6 +31,8 @@ export class TextViewWebStory extends StoryElement {
         // element's light-DOM seed reads — the same door the GTK story's buffer text takes.
         this._view.text = this.args.text as string;
         this._apply();
+        this._view.style.width = '420px';
+        this._view.style.height = '180px';
         this.addContent(this._view);
     }
 

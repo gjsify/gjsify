@@ -5,7 +5,7 @@
 import { ControlType, type StoryMeta } from '@gjsify/stories';
 
 export const windowHandleMeta: StoryMeta = {
-    title: 'Presentation/WindowHandle',
+    title: 'More/WindowHandle',
     description:
         'Gtk.WindowHandle — the titlebar strip. Dragging it moves the window; a double click, ' +
         'a middle click and a right click raise the window actions the compositor (or, here, the ' +
