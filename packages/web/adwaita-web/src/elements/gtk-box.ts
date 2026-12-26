@@ -31,6 +31,7 @@
 // Reference: refs/gtk/gtk/gtkbox.c (the three properties, the `box` CSS name)
 // Copyright (c) The GTK Team. LGPLv2.1+.
 
+import { GTK_ORIENTATIONS, enumNick } from '@gjsify/adwaita-core';
 import {
     normalizeBoxOrientation,
     normalizeBoxSpacing,
@@ -62,8 +63,8 @@ export class GtkBox extends WidgetElement {
         return normalizeBoxOrientation(this.getAttribute('orientation'));
     }
 
-    set orientation(value: BoxOrientation) {
-        this.setAttribute('orientation', value);
+    set orientation(value: BoxOrientation | number) {
+        this.setAttribute('orientation', enumNick(value, GTK_ORIENTATIONS));
     }
 
     /** `Gtk.Box:spacing` — the gap between children, in px. Defaults to 0. */

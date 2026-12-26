@@ -90,6 +90,8 @@ const ROOT = rootFlag === -1 ? join(dirname(fileURLToPath(import.meta.url)), '..
  * would be work" is not a reason; those get a story.
  */
 const NO_STORY_OF_ITS_OWN = {
+    'list-box-row':
+        'Every boxed-list story shows rows: a row is only ever inside a list, and alone it is an empty rectangle.',
     button: 'Buttons/Button Styles IS the button story — its `component` is `Gtk.Button.$gtype`, and it renders the plain button beside .pill/.circular/.suggested-action/.destructive-action/.flat. A second story would show the same widget with fewer states.',
     'toast-overlay':
         'Feedback/Toast renders it. The overlay is only ever the surface a toast appears on, so the story is named after the thing the reader is looking for.',
@@ -207,10 +209,6 @@ const ONE_RENDERER_ONLY = {
         decision:
             "`.card` is a libadwaita STYLE CLASS (stylesheet/widgets/_misc.scss:197) with no Adw type behind it. `<adw-card>` is a style class packaged as an element — its whole body is `classList.add('adw-card')` — and a NativeScript view sets `className` directly (showcases/dom/adwaita-storybook-nativescript/src/view-switching/carousel.ns.ts:28 already does), so a widget class there would carry no behaviour at all. The LOOK was a separate gap and is closed: `.card, .adw-card` is now a rule in packages/nativescript-bridge/adwaita/src/theme/adwaita.css, both spellings on one selector the way `.boxed-list` already carries the same surface. It rendered NOTHING until then, and scripts/check-nativescript-theme-classes.mjs could not see it either — that reader saw only the package's own widget sources, never an app's.",
     },
-    'center-box': {
-        only: 'web',
-        gap: 'open-todos: Adwaita renderer asymmetries with no verdict',
-    },
     // The four Gtk buttons of page gtk/buttons that libadwaita ships NO type behind, so
     // this is one bullet in the open-todos section above covering all four; the reasons
     // below say what each NativeScript substitute would have to BE, which is the whole of
@@ -265,10 +263,6 @@ const ONE_RENDERER_ONLY = {
         decision:
             "`GtkInscription` sizes itself in CHARACTERS and LINES (gtkinscription.c:338-349, :370-391) and its defaults are the opposite of GtkLabel's — `min-chars` 3, `xalign` 0, `wrap-mode` WORD_CHAR (gtkinscription.c:59-69, :738-740). `@nativescript/core` ships no such widget, and neither of the port's two text primitives measures in those units: a NativeScript `Label` asks its content for a size, which is GtkLabel's half of the pair and not this one.",
     },
-    'level-bar': {
-        only: 'web',
-        gap: 'open-todos: Adwaita renderer asymmetries with no verdict',
-    },
     notebook: {
         only: 'web',
         gap: 'open-todos: Adwaita renderer asymmetries with no verdict',
@@ -300,19 +294,10 @@ const ONE_RENDERER_ONLY = {
         only: 'web',
         gap: 'open-todos: Adwaita renderer asymmetries with no verdict',
     },
-    'password-entry': {
-        only: 'web',
-        gap: 'open-todos: Adwaita renderer asymmetries with no verdict',
-    },
     'media-controls': {
         only: 'web',
         decision:
             "`GtkMediaControls` holds exactly ONE property and it is an OBJECT — `media-stream` (gtkmediacontrols.c:296-306) — so there is no scalar surface for a port to mirror; the widget is a pure view of a stream the backend owns. `@nativescript/core` has `Video` and no transport bar, and the port's `Video` is the play surface itself rather than a bar drawn over it, so the widget has nowhere to live there.",
-    },
-    picture: {
-        only: 'web',
-        decision:
-            "`GtkPicture` draws a `GdkPaintable` fitted by `content-fit`, and the four enum members ARE the four CSS `object-fit` values including `scale-down` (gtkpicture.c:146-205, :520-531) — an exact mapping rather than an approximation. `@nativescript/core` has an `Image` with its own `stretch` modes, which are that widget's property and not this one: fitting an image is the port's existing job, and there is no second widget to hold the fit.",
     },
     'preferences-row': {
         only: 'web',
@@ -335,11 +320,6 @@ const ONE_RENDERER_ONLY = {
         only: 'web',
         decision:
             '`AdwWrapBox.addChild` takes a plain view and `AdwWrapBox.orientation` picks the wrap axis, so the NativeScript port HAS a wrapping container and nothing a cell could be selected BY. The browser element exists because a `GtkFlowBox` wraps every child in one upstream (gtkflowbox.c:571-572) and an authored tree has to name it — the same target role `action-bar` and `label` get below, and for the same reason. It has no story of ITS own either: Presentation/Flow Box builds the box around eight of them, since a cell carries one property and no state of its own (gtkflowbox.c:542-543).',
-    },
-    'list-box-row': {
-        only: 'web',
-        decision:
-            'The NativeScript port has `GtkBox`, whose `addChild` appends eagerly, and no row that can be selected inside it: `AdwSwitchRow` extends `AdwActionRow` and installs a title and a boolean. The browser element exists because a `GtkListBox` wraps every child in one upstream (gtklistbox.c:3954) and an authored tree has to name it — the same target role `action-bar` and `label` get below, and for the same reason. It has no story of ITS own either: Presentation/List Box builds the box around three of them, since a row alone is a label with an `activatable` flag and no list to belong to.',
     },
     'grid-view': {
         only: 'web',
@@ -374,10 +354,6 @@ const ONE_RENDERER_ONLY = {
         gap: 'open-todos: Adwaita renderer asymmetries with no verdict',
     },
     scrollbar: {
-        only: 'web',
-        gap: 'open-todos: Adwaita renderer asymmetries with no verdict',
-    },
-    viewport: {
         only: 'web',
         gap: 'open-todos: Adwaita renderer asymmetries with no verdict',
     },
@@ -431,10 +407,6 @@ const ONE_RENDERER_ONLY = {
         decision:
             '`AdwTabPage` is declared against GObject, not GtkWidget (adw-tab-view.h) — it is DATA, held on NativeScript by `TabViewState` and projected through tab-view-state.ts. The browser element is that descriptor in markup, and doubles as the page panel the tab reveals.',
     },
-    text: {
-        only: 'web',
-        gap: 'open-todos: Adwaita renderer asymmetries with no verdict',
-    },
     'tree-expander': {
         only: 'web',
         gap: 'open-todos: Adwaita renderer asymmetries with no verdict',
@@ -458,11 +430,6 @@ const ONE_RENDERER_ONLY = {
         only: 'web',
         decision:
             '`GtkVideo` is a play SURFACE with a `GtkMediaStream` behind it and no transport of its own (gtkvideo.c:400-445, ui/gtkvideo.ui) — the three overlay nodes over the frames are the whole widget. `@nativescript/core` ships a `Video`, but it is the frames alone: there is no widget for the overlay icon and the self-hiding controls bar, and the port has no `GtkMediaStream` to drive one from. The browser element takes a real `<video>` for exactly that reason.',
-    },
-    'shortcuts-dialog': {
-        only: 'web',
-        decision:
-            "The generic-dialog half is the `dialog` entry's, and the shortcuts half is a platform fact rather than an unwritten port: a touch target has no keyboard, so there is no accelerator to list. `AdwShortcutsDialog` is libadwaita 1.8 and its sections are AdwShortcutsSection GObjects added with `add()`, which no markup spells — the port's whole shortcut surface is `AdwShortcutLabel`, one keycap.",
     },
     'shortcuts-section': {
         only: 'web',

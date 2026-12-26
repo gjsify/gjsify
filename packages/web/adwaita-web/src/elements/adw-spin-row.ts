@@ -35,6 +35,7 @@
 //   title/subtitle text column added to match Adw.SpinRow; the adjustment state
 //   machine composed from @gjsify/adwaita-core.
 
+import type { DispatchedSignals } from '../signals.js';
 import { SpinState, deriveRowLabels, normalizeAdjustment, parseAdjustment } from '@gjsify/adwaita-core';
 import type { AdwAdjustment, AdwAdjustmentInput } from '@gjsify/adwaita-core';
 import { attributeOf } from '@gjsify/adwaita-core/tags';
@@ -65,6 +66,8 @@ function authoredAdjustment(node: Node): AdwAdjustmentInput {
 }
 
 export class AdwSpinRow extends TooltipElement {
+    static readonly signals: DispatchedSignals = { 'notify::value': 'notify::value' };
+
     private _input!: HTMLInputElement;
     /** The label column — kept for `tooltip-text`, which the browser reads off a PART. */
     private _textEl!: HTMLDivElement;

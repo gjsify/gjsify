@@ -91,6 +91,7 @@
 // Copyright (c) The GTK Team. LGPLv2.1+.
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web.
 
+import { GTK_STACK_TRANSITIONS, enumNick } from '@gjsify/adwaita-core';
 import type { DispatchedSignals } from '../signals.js';
 import { STACK_PAGE_ATTRIBUTES, pageChildOf } from './gtk-stack-page.js';
 import { WidgetElement } from '../widget-element.js';
@@ -283,8 +284,8 @@ export class GtkStack extends WidgetElement {
         return raw !== null && TRANSITION_TYPES.includes(raw) ? (raw as StackTransitionType) : 'none';
     }
 
-    set transitionType(v: StackTransitionType) {
-        this._write('transition-type', v);
+    set transitionType(v: StackTransitionType | number) {
+        this._write('transition-type', enumNick(v, GTK_STACK_TRANSITIONS));
     }
 
     /** `Gtk.Stack:transition-duration` in milliseconds. `0` disables the animation. */

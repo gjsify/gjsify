@@ -15,10 +15,13 @@ import {
 } from '@gjsify/adwaita-core';
 
 import { safIntentSpec, type SafIntentSpec } from './file-chooser-intent.js';
-import { pickPlatformDocument } from './file-chooser-source.js';
+import { pickPlatformDocuments } from './file-chooser-source.js';
 
-/** Picks one document for an intent; `null` when the user backed out. */
-export type DocumentSource = (intent: SafIntentSpec, request: FileChooserRequest) => Promise<FileChooserHandle | null>;
+/** Picks the documents an intent asks for, one unless `intent.multiple`; `null` when the user backed out. */
+export type DocumentSource = (
+    intent: SafIntentSpec,
+    request: FileChooserRequest,
+) => Promise<FileChooserHandle | readonly FileChooserHandle[] | null>;
 
 let replacement: DocumentSource | null = null;
 
@@ -27,16 +30,22 @@ export function useDocumentSource(source: DocumentSource | null): void {
     replacement = source;
 }
 
-async function pick(kind: 'open' | 'save', request: FileChooserRequest): Promise<FileChooserHandle> {
+async function pick(
+    kind: 'open' | 'open-multiple' | 'save',
+    request: FileChooserRequest,
+): Promise<readonly FileChooserHandle[]> {
     const intent = safIntentSpec(kind, request);
-    const handle = await (replacement ? replacement(intent, request) : pickPlatformDocument(intent));
-    if (handle === null) throw dismissedError();
-    return handle;
+    const picked = await (replacement ? replacement(intent, request) : pickPlatformDocuments(intent));
+    const handles = picked === null ? [] : 'basename' in picked ? [picked] : picked;
+    if (handles.length === 0) throw dismissedError();
+    return handles;
 }
 
+// No `selectFolder`: a tree picked on Android has no path a `Gio.File` could list, so the core refuses it.
 export const nativeFileChooserDriver: FileChooserDriver = {
-    open: (request) => pick('open', request),
-    save: (request) => pick('save', request),
+    open: async (request) => (await pick('open', request))[0]!,
+    openMultiple: (request) => pick('open-multiple', request),
+    save: async (request) => (await pick('save', request))[0]!,
 };
 
 registerFileChooserDriver(nativeFileChooserDriver);

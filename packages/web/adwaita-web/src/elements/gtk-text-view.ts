@@ -47,6 +47,8 @@
 // Copyright (c) The GTK Team, GNOME contributors. LGPLv2.1+.
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web.
 
+import { GtkTextBuffer, type TextSurface } from '@gjsify/adwaita-core';
+import { GTK_WRAP_MODES, LABEL_JUSTIFICATIONS, enumNick } from '@gjsify/adwaita-core';
 import { normalizeLabelJustify, type LabelJustification } from '@gjsify/adwaita-core';
 
 import { JUSTIFY_TEXT_ALIGN } from './justification.js';
@@ -76,17 +78,10 @@ const WRAP_WHITE_SPACE: Record<TextViewWrapMode, string> = {
     char: 'pre-wrap',
 };
 
-/** The members of `Gtk.TextBuffer` this element has: text in and out, and the insertion cursor. */
-export interface GtkTextBufferSubset {
-    readonly cursor_position: number;
-    insert_at_cursor(text: string, len?: number): void;
-    set_text(text: string, len?: number): void;
-    get_text(): string;
-}
-
 export class GtkTextView extends WidgetElement {
     private _area!: HTMLTextAreaElement;
     private _initialized = false;
+    private _buffer: GtkTextBuffer | null = null;
 
     static get observedAttributes() {
         return [
@@ -128,8 +123,8 @@ export class GtkTextView extends WidgetElement {
         return normalizeWrapMode(this.getAttribute('wrap-mode'));
     }
 
-    set wrapMode(value: TextViewWrapMode) {
-        this.setAttribute('wrap-mode', value);
+    set wrapMode(value: TextViewWrapMode | number) {
+        this.setAttribute('wrap-mode', enumNick(value, GTK_WRAP_MODES));
     }
 
     /** `Gtk.TextView:justification` — how the lines align with each other. Defaults `left`. */
@@ -137,8 +132,8 @@ export class GtkTextView extends WidgetElement {
         return normalizeLabelJustify(this.getAttribute('justification'));
     }
 
-    set justification(value: LabelJustification) {
-        this.setAttribute('justification', value);
+    set justification(value: LabelJustification | number) {
+        this.setAttribute('justification', enumNick(value, LABEL_JUSTIFICATIONS));
     }
 
     /** `Gtk.TextView:monospace` — whether the text is drawn in a monospace font. */
@@ -205,34 +200,46 @@ export class GtkTextView extends WidgetElement {
     }
 
     /**
-     * `gtk_text_view_get_buffer`: the part of `Gtk.TextBuffer` a program writes through. The text
-     * stays the element's own, so the buffer is a view onto it: the cursor is the textarea's caret,
-     * and a length of -1 means "the whole string", as in GTK.
+     * `Gtk.TextView:buffer`. The text stays the element's own, so a buffer this view holds reads and
+     * writes it here: the cursor is the textarea's caret.
      */
-    get buffer(): GtkTextBufferSubset {
+    get buffer(): GtkTextBuffer {
+        if (this._buffer === null) {
+            this._buffer = new GtkTextBuffer();
+            GtkTextBuffer.bind(this._buffer, this._surface());
+        }
+        return this._buffer;
+    }
+
+    set buffer(buffer: GtkTextBuffer) {
+        if (buffer === this._buffer) return;
+        const text = buffer.text;
+        if (this._buffer !== null) GtkTextBuffer.bind(this._buffer, null);
+        this._buffer = buffer;
+        GtkTextBuffer.bind(buffer, this._surface());
+        this.text = text;
+    }
+
+    /** `gtk_text_view_set_buffer`. */
+    set_buffer(buffer: GtkTextBuffer): void {
+        this.buffer = buffer;
+    }
+
+    private _surface(): TextSurface {
         return {
-            cursor_position: this._area ? (this._area.selectionEnd ?? this._area.value.length) : this.text.length,
-            insert_at_cursor: (text: string, len = -1) => {
-                const piece = len < 0 ? text : text.slice(0, len);
-                const area = this._area;
-                if (!area) {
-                    this.text = this.text + piece;
-                    return;
-                }
-                const at = area.selectionEnd ?? area.value.length;
-                area.setRangeText(piece, at, at, 'end');
-                this._emitChanged();
+            text: () => this.text,
+            write: (text) => {
+                const changed = text !== this.text;
+                this.text = text;
+                if (changed) this._emitChanged();
             },
-            set_text: (text: string, len = -1) => {
-                this.text = len < 0 ? text : text.slice(0, len);
-                if (this._area) this._emitChanged();
-            },
-            get_text: () => this.text,
-        } as GtkTextBufferSubset;
+            cursor: () => (this._area ? (this._area.selectionEnd ?? this._area.value.length) : this.text.length),
+            place: (cursor) => this._area?.setSelectionRange(cursor, cursor),
+        };
     }
 
     /** `gtk_text_view_get_buffer`. */
-    get_buffer(): GtkTextBufferSubset {
+    get_buffer(): GtkTextBuffer {
         return this.buffer;
     }
 
@@ -306,7 +313,8 @@ export class GtkTextView extends WidgetElement {
      * this widget has to re-emit.
      */
     private _emitChanged(): void {
-        this.dispatchEvent(new CustomEvent('changed', { bubbles: true, detail: { text: this._area.value } }));
+        if (this._buffer !== null) GtkTextBuffer.changed(this._buffer);
+        this.dispatchEvent(new CustomEvent('changed', { bubbles: true, detail: { text: this.text } }));
     }
 
     /** A boolean pspec read the way its default decides an attribute can spell it. */

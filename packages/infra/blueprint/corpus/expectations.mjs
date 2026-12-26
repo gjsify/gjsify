@@ -503,12 +503,16 @@ export const RULE_EXPECTATIONS = [
             tag: 'AdwBreakpointBin',
             props: { 'width-request': 200, 'height-request': 200 },
             breakpoints: [
-                { condition: 'max-width: 400px', setters: [{ object: 'labelOne', property: 'visible', value: false }] },
+                {
+                    id: 'narrow',
+                    condition: 'max-width: 400px',
+                    setters: [{ object: 'labelOne', property: 'visible', value: false }],
+                },
             ],
             children: [{ tag: 'GtkLabel', id: 'labelOne' }],
         },
         lost: [],
-        note: 'Written to settle a case `14-breakpoint.blp` leaves open: a bracket and a refused construct on the same child. The bracket wins nothing: the breakpoint is carried on the PARENT as `breakpoints` (ADR 0093), never as a child, so it has no slot to keep.',
+        note: 'Written to settle a case `14-breakpoint.blp` leaves open: a bracket and a refused construct on the same child. The bracket wins nothing: the breakpoint is carried on the PARENT as `breakpoints` (ADR 0093), never as a child, so it has no slot to keep. Its id goes with it, because a template child may name the breakpoint.',
     },
     {
         file: '26-one-line-members.blp',

@@ -164,9 +164,43 @@ const KNOWN_GAPS = {
         gaps: ['showMenubar'],
         why: 'The window brings the `win.` ActionMap and nothing else: a menubar strip is a desktop-window idea, and the Android activity has no menubar to show (gtk-application-window.ts).',
     },
+    'gtk-center-box': {
+        gaps: ['baselinePosition', 'shrinkCenterLast'],
+        why: 'Nothing in @nativescript/core measures a text baseline, and `shrink-center-last` decides which child gives way first in the size negotiation a `GridLayout` does not run: its centre column takes what the two ends leave.',
+    },
+    'gtk-level-bar': {
+        gaps: ['inverted', 'mode'],
+        why: 'One continuous fill from the start edge. The discrete blocks and the filling from the other end have no user yet.',
+    },
+    'gtk-password-entry': {
+        gaps: ['activatesDefault'],
+        why: "The answer of the 'gtk-entry' row: a default widget is a toplevel concept, and this surface has none.",
+    },
+    'gtk-picture': {
+        gaps: ['isolateContents', 'keepAspectRatio'],
+        why: '`isolate-contents` is about blend modes in a GSK snapshot, which NativeScript has none of. `keep-aspect-ratio` is deprecated since GTK 4.8 in favour of `content-fit`, which is here.',
+    },
+    'gtk-text': {
+        gaps: [
+            'activatesDefault',
+            'enableEmojiCompletion',
+            'imModule',
+            'invisibleChar',
+            'invisibleCharSet',
+            'overwriteMode',
+            'propagateTextWidth',
+            'truncateMultiline',
+            'visibility',
+        ],
+        why: "The entry of this port without its frame (gtk-text.ts), so the 'gtk-entry' row answers here too; hidden text is `Gtk.PasswordEntry`'s.",
+    },
+    'gtk-viewport': {
+        gaps: ['scrollToFocus'],
+        why: "Android's scroll view brings the focused field into view itself, with no switch for it.",
+    },
     'gtk-popover': {
-        gaps: ['cascadePopdown', 'hasArrow', 'mnemonicsVisible'],
-        why: 'The card is placed beside its anchor with no arrow (`pointing-to` is not accepted either), so `has-arrow` has nothing to switch; `cascade-popdown` closes a chain of submenu popovers and `mnemonics-visible` underlines accelerator letters, and this surface has neither a keyboard nor nested popovers.',
+        gaps: ['cascadePopdown', 'mnemonicsVisible'],
+        why: 'The card is placed beside its anchor with no arrow (`pointing-to` is not accepted either), so `has-arrow` is held and read back; `cascade-popdown` closes a chain of submenu popovers and `mnemonics-visible` underlines accelerator letters, and this surface has neither a keyboard nor nested popovers.',
     },
     'gtk-progress-bar': {
         gaps: ['ellipsize'],
@@ -179,10 +213,6 @@ const KNOWN_GAPS = {
     'adw-about-dialog': {
         gaps: ['appdataResourcePath', 'debugInfoFilename', 'otherAppsTitle'],
         why: 'Credits, support, issue, acknowledgements and legal render as plain-text labels on the card. Still absent: the debug-info file name (no Save As on a card), the other-apps list and its title (`add_other_app` is left out), and the appdata resource path (`new_from_appdata` is refused by name). `<adw-about-dialog>` declares the same three names on the web surface.',
-    },
-    'adw-action-row': {
-        gaps: ['subtitleLines', 'subtitleSelectable', 'titleLines'],
-        why: '`icon-name` closed: it fills the prefix slot with an image, and throws when `add_prefix` already filled it (adw-action-row.ts). The three label knobs are Pango properties of the GTK label — line counts and selectable text — and a NativeScript `Label` exposes neither. `<adw-action-row>` declares these three and `icon-name` on the web surface.',
     },
     'adw-alert-dialog': {
         gaps: ['bodyUseMarkup', 'headingUseMarkup', 'preferWideLayout'],
@@ -201,27 +231,16 @@ const KNOWN_GAPS = {
         why: "Every size in this port is a DIP: `clampAllocationFor` is evaluated against the container's real width in DIPs on `layoutChanged` (adw-clamp.ts, FIDELITY). `Adw.LengthUnit` chooses between px, pt and sp, and a port with one unit has no second one to name. `<adw-clamp>` declares the same gap on the web surface.",
     },
     'adw-combo-row': {
-        gaps: ['enableSearch', 'searchMatchMode', 'useSubtitle'],
-        why: 'The chooser is the platform `action()` sheet (adw-combo-row.ts:4-6), which has no search field to enable and no match mode to set. `use-subtitle` puts the selected item into the row\'s subtitle instead of the suffix, and this port renders the value inline in the suffix — "the suffix shows the SELECTED value inline plus a small down-chevron" — so the alternative it switches to does not exist.',
+        gaps: ['enableSearch', 'searchMatchMode'],
+        why: 'The chooser is the platform `action()` sheet (adw-combo-row.ts:4-6), which has no search field to enable and no match mode to set.',
     },
     'adw-entry-row': {
         gaps: ['enableEmojiCompletion'],
         why: 'An emoji picker is an input-method feature a NativeScript `TextField` has no switch for (input-method.ts lists EMOJI/NO_EMOJI as held, not applied). `input-purpose` and `input-hints` ARE mapped, onto `keyboardType` / `autocapitalizationType` / `autocorrect` / `secure` by the one shared `input-method.ts`. `<adw-entry-row>` declares all three on the web surface.',
     },
-    'adw-expander-row': {
-        gaps: ['subtitleLines', 'titleLines'],
-        why: "The two label line-counts inherit `AdwActionRow`'s answer above, and so does its closed `icon-name`. `enable-expansion` and `show-enable-switch` were listed here while the disclosure had no enable switch; both are now declared GObject properties with the switch the `.ui` puts in the header (adw-expander-row.ts).",
-    },
     'adw-header-bar': {
-        gaps: [
-            'centeringPolicy',
-            'decorationLayout',
-            'showBackButton',
-            'showEndTitleButtons',
-            'showStartTitleButtons',
-            'showTitle',
-        ],
-        why: "Five of the six are WINDOW CHROME, and a NativeScript app has none: there is no window to decorate, no close/minimise/maximise triple to lay out and no navigation stack owning a back button at this level (the port's navigation views own theirs). `show-title` and `centering-policy` belong to the title-centring machinery `Adw.HeaderBar` runs against those buttons; this bar centres its title widget in a three-column grid unconditionally. Same six names as `<adw-header-bar>` on the web surface.",
+        gaps: ['centeringPolicy', 'decorationLayout'],
+        why: 'Title, back button and close button follow the page, dialog or window around the bar (header-bar-ancestry.ts). `centering-policy` chooses between a title centred on the bar and one centred in the room left over; this bar always centres on the bar, which is the default `loose` as long as the title fits. `decoration-layout` orders the buttons of a window manager, and a window here has none: the only button is the close button of a dialog, at the end.',
     },
     'adw-inline-view-switcher': {
         gaps: ['canShrink', 'homogeneous'],
@@ -256,8 +275,8 @@ const KNOWN_GAPS = {
         why: "A drag-and-drop hover behaviour: whether hovering a drag over an item selects it. The port's rows are tappable labels with no drop target and no drag protocol (adw-sidebar.ts, FIDELITY), so there is no hover-during-drag to gate. `<adw-sidebar>` declares the same gap.",
     },
     'adw-spin-row': {
-        gaps: ['climbRate', 'digits', 'numeric', 'snapToTicks', 'updatePolicy', 'wrap'],
-        why: "All six are `GtkSpinButton` knobs that `Adw.SpinRow` re-exposes, and this row has no spin button: it installs a `[−] value [+]` triplet of two Buttons and a Label in the suffix slot (adw-spin-row.ts:3-8). There is no press-and-hold acceleration, no editable text field to parse or restrict, and no tick snapping — the buttons step by the adjustment's increment and clamp. `<adw-spin-row>` declares the same six.",
+        gaps: ['climbRate', 'snapToTicks', 'updatePolicy', 'wrap'],
+        why: "`digits` and `numeric` closed with the typed field (adw-spin-row.ts). What remains is `GtkSpinButton` behaviour this row does not have: no press-and-hold acceleration for `climb-rate`, no wrap-around at the ends, no snapping of typed text to the step, and one update policy — text that is no number reads as 0, GTK's `always`. `<adw-spin-row>` declares all six.",
     },
     'adw-tab-view': {
         gaps: ['shortcuts'],
@@ -284,16 +303,8 @@ const KNOWN_GAPS = {
         why: 'The port HAS this control and not under this name: `AdwViewSwitcherBase` declares a PROTECTED `policy` getter for the button orientation and exposes the settable door as `switcherPolicy` beside it (view-switcher-base.ts:89-99). So the GIR name is taken by a port-owned member, which ADR 0034 § Amendment 11 records as a question about that member rather than a reason the name cannot converge — the getter is internal and could be renamed. Listed here because until it is, the widget does not answer to `policy`.',
     },
     'gtk-scrolled-window': {
-        gaps: [
-            'kineticScrolling',
-            'maxContentHeight',
-            'maxContentWidth',
-            'minContentHeight',
-            'minContentWidth',
-            'overlayScrolling',
-            'windowPlacement',
-        ],
-        why: "The port wraps a NativeScript `ScrollView` (gtk-scrolled-window.ts), which owns its own physics, scrollbar and sizing: kinetic and overlay scrolling are the platform's behaviour with no switch, and `window-placement` moves a scrollbar the port does not draw. The four content-size bounds size the scrolled window from its child, which needs the size-negotiation protocol a `GridLayout` cell does not have — the same absence the `gtk-box` row declares for `homogeneous`. `has-frame` and `propagate-natural-width` are held and read back but draw nothing, so they are set here and not listed: a `ScrollView` under a non-fixed parent already takes its content's width, which is GTK's TRUE case (the FALSE case, a width that ignores the child, has no `ScrollView` spelling). `propagate-natural-height` is enforced: TRUE releases the `height-request` pin.",
+        gaps: ['kineticScrolling', 'maxContentWidth', 'minContentWidth', 'windowPlacement'],
+        why: "The port wraps a NativeScript `ScrollView` (gtk-scrolled-window.ts), which owns its own physics, scrollbar and sizing: kinetic and overlay scrolling are the platform's behaviour with no switch, and `window-placement` moves a scrollbar the port does not draw. `min-content-height` pins the height and `max-content-height` is held; the two width bounds size the scrolled window from its child, which needs the size-negotiation protocol a `GridLayout` cell does not have — the same absence the `gtk-box` row declares for `homogeneous`. `has-frame` and `propagate-natural-width` are held and read back but draw nothing, so they are set here and not listed: a `ScrollView` under a non-fixed parent already takes its content's width, which is GTK's TRUE case (the FALSE case, a width that ignores the child, has no `ScrollView` spelling). `propagate-natural-height` is enforced: TRUE releases the `height-request` pin.",
     },
     'adw-window': {
         gaps: ['adaptivePreview'],
@@ -338,10 +349,6 @@ const KNOWN_GAPS = {
     'gtk-box': {
         gaps: ['baselineChild', 'baselinePosition'],
         why: "The box is a one-axis `GridLayout` (gtk-box.ts, box-layout.ts) and adds what the platform has no word for — the gap, a `pixel` track between children because `Style` carries no `columnGap`/`rowGap`, the spare space an expanding child is handed (`*` tracks), and GTK's child verbs. The two baseline properties are the same absence `gtk-align.ts` already declares for `Gtk.Align`'s three baseline members: nothing in @nativescript/core measures a text baseline, so there is no allocation for a baseline child or a baseline position to change. `homogeneous` is set as equal `*` tracks, which is equal but not minimal (GTK gives every child the largest child's size); that approximation is declared in box-layout.ts, not listed here.",
-    },
-    'gtk-label': {
-        gaps: ['singleLineMode', 'wrapMode', 'yalign'],
-        why: "`ellipsize`, `lines`, `xalign` and `justify` closed. `ellipsize`/`lines`: a NativeScript `Label` DOES have `textOverflow` ('clip'|'ellipsis') and `maxLines` (a plain int cap), measured in `@nativescript/core`'s own `index.android.js` rather than assumed absent (gtk-label.ts's header). `xalign`: `textAlignment` has three EXACT positions GTK's own continuum also takes, at 0/0.5/1, so it is mapped there and refused everywhere else rather than snapped (gtk-label.ts). `width-chars`, `max-width-chars` and `natural-wrap-mode` are HELD and read back (normalised as core does) but draw nothing: they are a character-width REQUEST and a size-negotiation hint, this port sizes everything in DIPs with `width-request` already owning `minWidth`, NativeScript has no max-width or character unit, and a `GridLayout` cell runs no natural-size pass (gtk-label.ts). What remains has no platform counterpart: `wrap-mode` (Pango's break-opportunity choice) has no NativeScript equivalent — `textWrap` wraps at word boundaries or not at all, no character-break option. `single-line-mode` is a GTK size-negotiation hint over a protocol this port does not run. `selectable` is closed: an Android `Label` IS a `TextView`, so it reaches `setTextIsSelectable` (gtk-label.ts). `yalign` is the sharpest of the rest: a CONTINUUM in [0,1] where `verticalAlignment` has four positions, and `Gtk.Align` already answers to it on every widget (gtk-align.ts) — a second claim would report a snap as agreement twice. `justify` closed: it aligns the LINES where `xalign` places the BLOCK, so both resolve onto `textAlignment` together — exact when they name the same edge or the label can only show one line, `fill` as Android's inter-word justification (API 26) — and only a several-line label with a written `xalign` and a non-default `justify` on different edges is refused (gtk-label.ts).",
     },
     'gtk-button': {
         gaps: ['canShrink', 'hasFrame'],
@@ -389,8 +396,8 @@ const KNOWN_GAPS = {
         why: 'The port renders ONE source: an Adwaita symbolic SVG resolved by name through `renderSymbolicIcon` (gtk-image.ts:14-17), so `file`, `resource` and the icon-theme `use-fallback` name loading paths it does not have. `pixel-size` was the fourth entry here, and it is the one this ledger is worth re-reading for: the property was not MISSING, it was present under the wrong name. The widget answered to `iconSize` as "the icon size in DIPs" where `Gtk.Image:icon-size` is a `GtkIconSize` ENUM, so the port carried GTK\'s `pixel-size` under GTK\'s `icon-size` name — a false friend no name comparison can see, counted as agreement by this gate and by `check-vocabulary-alignment` alike. #1584 split the two apart: `pixelSize` is the number and `iconSize` is the three-member enum, so the gap closed by being NAMED rather than by being added. `<gtk-image>` declares five on the web surface, `icon-size` among them.',
     },
     'gtk-menu-button': {
-        gaps: ['active', 'alwaysShowArrow', 'canShrink', 'direction', 'hasFrame', 'label', 'useUnderline'],
-        why: 'The menu is the platform `action()` sheet, not a popover (gtk-menu-button.ts, FIDELITY), so `active` — whether the popover is shown — has no state to hold, and the arrow that `always-show-arrow` and `direction` position is not drawn. The button itself extends `AdwImageButton`: it is an ICON button, so `label` and the mnemonic underline have nothing to label, and `has-frame`/`can-shrink` are the GTK chrome and size-negotiation properties this port does not model. `primary` is closed: it marks the app menu for the F10 accelerator, and with no key events on a phone holding the flag is all GTK would do here (gtk-menu-button.ts). `<gtk-menu-button>` declares these seven and `primary` on the web surface.',
+        gaps: ['alwaysShowArrow', 'canShrink', 'direction', 'hasFrame', 'label', 'useUnderline'],
+        why: 'A `menu-model` opens the native `PopupMenu`, not a popover (gtk-menu-button.ts, FIDELITY), and `active` answers for a button with a `popover` alone (the menu reports no state). The arrow that `always-show-arrow` and `direction` position is not drawn. The button itself extends `AdwImageButton`: it is an ICON button, so `label` and the mnemonic underline have nothing to label, and `has-frame`/`can-shrink` are the GTK chrome and size-negotiation properties this port does not model. `primary` is closed: it marks the app menu for the F10 accelerator, and with no key events on a phone holding the flag is all GTK would do here (gtk-menu-button.ts). `<gtk-menu-button>` declares these six, `active` and `primary` on the web surface.',
     },
 };
 

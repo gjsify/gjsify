@@ -14,6 +14,7 @@
 // Reference: refs/libadwaita/src/stylesheet/widgets/_views.scss (textview)
 // Copyright (c) The GTK Team and GNOME contributors. LGPLv2.1+.
 
+import { GtkTextBuffer, type TextSurface } from '@gjsify/adwaita-core';
 import { GridLayout, ItemSpec, TextView, type EventData } from '@nativescript/core';
 import { GTK_WRAP_MODES } from './gtk-enums.js';
 import { classNameWith } from './style-classes.js';
@@ -26,15 +27,6 @@ export const NOTIFY_TEXT_VIEW_TEXT = 'notify::text';
 
 export { GTK_WRAP_MODES };
 export type GtkWrapModeNick = (typeof GTK_WRAP_MODES)[number];
-
-/** The part of `Gtk.TextBuffer` the port carries (see {@link GtkTextView.buffer}). */
-export interface GtkTextBufferSubset {
-    text: string;
-    readonly cursor_position: number;
-    get_text(): string;
-    set_text(text: string, len?: number): void;
-    insert_at_cursor(text: string, len?: number): void;
-}
 
 export class GtkTextView extends withSignals(GridLayout) {
     static readonly GTypeName: string = 'GtkTextView';
@@ -67,6 +59,7 @@ export class GtkTextView extends withSignals(GridLayout) {
         this._text = next;
         const data: EventData = { eventName: NOTIFY_TEXT_VIEW_TEXT, object: this };
         this.notify(data);
+        if (this._buffer !== undefined) GtkTextBuffer.changed(this._buffer);
     }
 
     /** The whole text — the port's stand-in for the `Gtk.TextBuffer`. */
@@ -158,43 +151,47 @@ export class GtkTextView extends withSignals(GridLayout) {
     }
 
     /**
-     * `Gtk.TextView:buffer` — a SUBSET of `Gtk.TextBuffer` over the widget's own string: `text`,
-     * `cursor_position`, `insert_at_cursor`, `set_text` and `get_text`. No marks, tags or iters.
-     * The cursor is the insert mark's offset; programmatic inserts advance it, as in GTK.
+     * `Gtk.TextView:buffer`. The text stays the widget's own, so a buffer this view holds reads and
+     * writes it here. The cursor is the insert mark's offset; programmatic inserts advance it.
      */
-    get buffer(): GtkTextBufferSubset {
-        return (this._buffer ??= this._makeBuffer());
+    get buffer(): GtkTextBuffer {
+        if (this._buffer === undefined) {
+            this._buffer = new GtkTextBuffer();
+            GtkTextBuffer.bind(this._buffer, this._surface());
+        }
+        return this._buffer;
     }
 
-    private _buffer?: GtkTextBufferSubset;
+    set buffer(buffer: GtkTextBuffer) {
+        if (buffer === this._buffer) return;
+        const text = buffer.text;
+        if (this._buffer !== undefined) GtkTextBuffer.bind(this._buffer, null);
+        this._buffer = buffer;
+        GtkTextBuffer.bind(buffer, this._surface());
+        this._applyText(text);
+        this._cursor = text.length;
+    }
+
+    /** `gtk_text_view_set_buffer`. */
+    set_buffer(buffer: GtkTextBuffer): void {
+        this.buffer = buffer;
+    }
+
+    /** `gtk_text_view_get_buffer`. */
+    get_buffer(): GtkTextBuffer {
+        return this.buffer;
+    }
+
+    private _buffer?: GtkTextBuffer;
     private _cursor = 0;
 
-    private _makeBuffer(): GtkTextBufferSubset {
-        const read = (): string => this._text;
-        const cursor = (): number => Math.min(this._cursor, this._text.length);
-        const clip = (text: string, len: number): string => (len < 0 ? (text ?? '') : (text ?? '').slice(0, len));
-        const set_text = (text: string, len = -1): void => {
-            const next = clip(text, len);
-            this._applyText(next);
-            this._cursor = next.length;
-        };
+    private _surface(): TextSurface {
         return {
-            get text(): string {
-                return read();
-            },
-            set text(value: string) {
-                set_text(value, -1);
-            },
-            get cursor_position(): number {
-                return cursor();
-            },
-            get_text: read,
-            set_text,
-            insert_at_cursor: (text: string, len = -1): void => {
-                const piece = clip(text, len);
-                const at = cursor();
-                this._applyText(this._text.slice(0, at) + piece + this._text.slice(at));
-                this._cursor = at + piece.length;
+            text: () => this._text,
+            write: (text) => this._applyText(text),
+            cursor: () => this._cursor,
+            place: (cursor) => {
+                this._cursor = cursor;
             },
         };
     }

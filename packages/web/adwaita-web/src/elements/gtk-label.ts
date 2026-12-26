@@ -68,6 +68,7 @@
 // Reference: refs/libadwaita/src/stylesheet/widgets/_labels.scss (`label {}`)
 // Copyright (c) The GTK Team, GNOME contributors. LGPLv2.1+.
 
+import { LABEL_JUSTIFICATIONS, enumNick } from '@gjsify/adwaita-core';
 import {
     labelActivateLink,
     labelDisplayText,
@@ -208,8 +209,8 @@ export class GtkLabel extends WidgetElement {
         return normalizeLabelJustify(this.getAttribute('justify'));
     }
 
-    set justify(value: LabelJustification) {
-        this.setAttribute('justify', value);
+    set justify(value: LabelJustification | number) {
+        this.setAttribute('justify', enumNick(value, LABEL_JUSTIFICATIONS));
     }
 
     /** `Gtk.Label:xalign` — where the text sits in the label's box, 0…1. Defaults to 0.5. */
@@ -255,8 +256,8 @@ export class GtkLabel extends WidgetElement {
         return normalizeLabelWrapMode(this.getAttribute('wrap-mode'));
     }
 
-    set wrapMode(value: LabelWrapMode) {
-        this.setAttribute('wrap-mode', value);
+    set wrapMode(value: LabelWrapMode | number) {
+        this.setAttribute('wrap-mode', normalizeLabelWrapMode(value));
     }
 
     /**
@@ -269,8 +270,8 @@ export class GtkLabel extends WidgetElement {
         return normalizeLabelEllipsize(this.getAttribute('ellipsize'));
     }
 
-    set ellipsize(value: LabelEllipsizeMode) {
-        this.setAttribute('ellipsize', value);
+    set ellipsize(value: LabelEllipsizeMode | number) {
+        this.setAttribute('ellipsize', normalizeLabelEllipsize(value));
     }
 
     /**

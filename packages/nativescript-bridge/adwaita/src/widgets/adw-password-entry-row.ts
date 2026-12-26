@@ -9,9 +9,7 @@
 // drives its parent through the private `adw_entry_row_set_show_indicator` hook. Two
 // rules that follow: peeking suppresses the caps-lock warning, and so does losing focus.
 //
-// The peek toggle is installed through {@link AdwEntryRow.add_suffix}, which appends, rather than
-// `AdwActionRow`'s one-slot `add_suffix`, so a consumer suffix cannot detach it and leave
-// `_peekButton` pointing at a view that is no longer in the tree.
+// The peek toggle is installed through {@link AdwEntryRow.add_suffix}, before any suffix of a consumer.
 //
 // COMPROMISE: NativeScript exposes no keyboard modifier state, so nothing on
 // this port can OBSERVE Caps Lock. {@link setCapsLockOn} is the seam a host with

@@ -28,7 +28,14 @@ const THEME = join(ROOT, 'packages/nativescript-bridge/adwaita/src/theme/adwaita
 const TABLE = join(ROOT, 'packages/nativescript-bridge/adwaita/src/widgets/accent-theme.ts');
 
 /** The literals the theme uses for the accent, and the role each stands for. */
-const ACCENT_LITERALS = { '#3584e4': 'fill', '#1c71d8': 'shade', '#78aeed': 'standalone-dark' };
+const ACCENT_LITERALS = {
+    '#3584e4': 'fill',
+    '#1c71d8': 'shade',
+    '#78aeed': 'standalone-dark',
+    // The derivation's own products for blue, which `.accent` carries.
+    '#0461be': 'shade',
+    '#81d0ff': 'standalone-dark',
+};
 
 /**
  * Every OTHER opaque colour the theme is allowed to contain, with the reason.
@@ -58,13 +65,20 @@ const NON_ACCENT_LITERALS = {
         'light visited link label (.adw-button.link.visited), a fixed literal that does not follow the runtime accent yet',
     '#93bef1':
         'dark visited link label (.ns-dark .adw-button.link.visited), a fixed literal that does not follow the runtime accent yet',
-    '#3a3a40': 'dark banner strip — neutral by design, not an accent',
+    '#d4d4d7': 'light banner strip: 30% of #7d7d83 over the window background',
+    '#3d3d42': 'dark banner strip: 30% of #7d7d83 over the window background',
+    '#007c3d': 'light standalone success (.success)',
+    '#905400': 'light standalone warning (.warning)',
+    '#c30000': 'light standalone error (.error)',
+    '#78e9ab': 'dark standalone success (.ns-dark .success)',
+    '#ffc252': 'dark standalone warning (.ns-dark .warning)',
+    '#ff938c': 'dark standalone error (.ns-dark .error)',
     '#45454c': 'dark separator/border',
     '#505053': 'libadwaita $toast_bg_color (_colors.scss:296), the same in both schemes',
     '#c01c28': 'libadwaita $destructive_bg (red_4)',
-    '#9a9996': 'neutral grey thumb of an unchecked switch (.adw-switch.off), no accent',
-    '#deddda': 'neutral grey track of an unchecked switch (.adw-switch.off), no accent',
-    '#5e5c64': 'neutral dark-grey track of an unchecked switch (.ns-dark .adw-switch.off), no accent',
+    '#e1e1e1': 'neutral grey track of an unchecked switch (.adw-switch.off), no accent',
+    '#535357': 'neutral dark-grey track of an unchecked switch (.ns-dark .adw-switch.off), no accent',
+    '#d2d2d3': 'grey knob of an unchecked switch (.ns-dark .adw-switch.off), no accent',
     '#ff7b80': 'libadwaita destructive foreground on dark',
 };
 

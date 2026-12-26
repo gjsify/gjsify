@@ -5,7 +5,9 @@
 // `wrap-policy` all map onto `FlexboxLayout`'s own knobs, off the SAME
 // `@gjsify/adwaita-core` decision the browser element uses.
 //
-// FIDELITY: approximated in three places, all in `wrap-box-layout.ts` — the spacing
+// FIDELITY: on Android a horizontal box gets its lines from the core's `wrapBoxLines` and is exact
+// (`flex-view.android.ts`). Elsewhere it is approximated in four places: only the whole box, not a line,
+// knows which children take the leftover, and in `wrap-box-layout.ts` the spacing
 // comes out of child margins (no NS layout has a gap property), `align` snaps to
 // flexbox's three positions rather than C's continuum, and the final-line rule reaches
 // only the single-child case, because NS offers no `:only-child` selector and no
@@ -38,6 +40,7 @@ import {
     normalizeWrapPolicy,
     resolveWrapBoxChildOrder,
     wrapBoxLengthToPx,
+    wrapBoxLines,
     type AdwLengthUnit,
     type AdwWrapBoxJustify,
     type AdwWrapBoxOrientation,
@@ -54,8 +57,11 @@ import {
     wrapBoxSpacingChanges,
     type WrapBoxFlexInput,
 } from './wrap-box-layout.js';
+import { createFlexView, type FlexRules } from './flex-view.js';
 import { xmlBoolean, xmlNumber } from './xml-values.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
+import { ADW_JUSTIFY_MODES } from './adw-enums.js';
+import { transitionNick } from './transition-type.js';
 import { withSignals } from './signals.js';
 
 /** Every `notify::` an `Adw.WrapBox` emits (adw-wrap-box.c:284-497). */
@@ -102,11 +108,36 @@ export class AdwWrapBox extends withSignals(FlexboxLayout) {
         applyConstructProps(this, props);
     }
 
+    override createNativeView(): object {
+        const rules: FlexRules = {
+            gaps: () =>
+                this._orientation === 'horizontal'
+                    ? {
+                          column: wrapBoxLengthToPx(this._childSpacing, this._childSpacingUnit),
+                          row: wrapBoxLengthToPx(this._lineSpacing, this._lineSpacingUnit),
+                      }
+                    : null,
+            lines: (items, room, gap) =>
+                wrapBoxLines(items, room, gap, {
+                    justify: this._justify,
+                    justifyLastLine: this._justifyLastLine,
+                    wrapPolicy: this._wrapPolicy,
+                }),
+            sameHeight: () => false,
+        };
+        return createFlexView(this, rules) ?? super.createNativeView();
+    }
+
     // --- child list ---
 
     /** Append a child — `adw_wrap_box_append` (adw-wrap-box.c:1344-1352). */
     append(view: View): void {
         this.addChild(view);
+    }
+
+    /** Put a child first — `adw_wrap_box_prepend`. */
+    prepend(view: View): void {
+        this.insert_child_after(view, null);
     }
 
     /** Remove a previously-added child — `adw_wrap_box_remove` (:1387-1395). */
@@ -244,7 +275,10 @@ export class AdwWrapBox extends withSignals(FlexboxLayout) {
     }
 
     set justify(value: AdwWrapBoxJustify) {
-        const next = normalizeWrapBoxJustify(value);
+        const next =
+            typeof (value as unknown) === 'number'
+                ? transitionNick(value, ADW_JUSTIFY_MODES, 'Adw.JustifyMode')
+                : normalizeWrapBoxJustify(value);
         if (next === this._justify) return;
         this._justify = next;
         this._applyLayout();

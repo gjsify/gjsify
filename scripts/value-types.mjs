@@ -259,6 +259,56 @@ export const CONSTRUCTIBLE_VALUES = [
         why: "GJS writes `new Gtk.EventControllerKey()`, `widget.add_controller(c)` and `c.connect('key-pressed', …)`; the ports carry `key-pressed` / `key-released` with GTK's return-value rule. A GObject, not a widget.",
     },
     {
+        member: 'Adw.Breakpoint',
+        gir: 'Breakpoint',
+        why: 'A template names its breakpoints and code compares them with `window.current_breakpoint`; the port hands out the same object. A GObject, not a widget.',
+    },
+    {
+        member: 'Adw.ShortcutsItem',
+        gir: 'ShortcutsItem',
+        why: 'One row of an `Adw.ShortcutsDialog`: `section.add(new Adw.ShortcutsItem({ title, accelerator }))`. A GObject, not a widget.',
+    },
+    {
+        member: 'Adw.ShortcutsSection',
+        gir: 'ShortcutsSection',
+        why: 'What `Adw.ShortcutsDialog.add` takes: a title and its items. A GObject, not a widget.',
+    },
+    {
+        member: 'Gtk.EventControllerFocus',
+        gir: 'EventControllerFocus',
+        why: '`enter` / `leave` when the keyboard focus moves into or out of a widget, attached with `add_controller`. A GObject, not a widget.',
+    },
+    {
+        member: 'Gtk.GestureDrag',
+        gir: 'GestureDrag',
+        why: '`drag-begin` / `drag-update` / `drag-end` with the offset from the start, for a drawing one can move things in. A GObject, not a widget.',
+    },
+    {
+        member: 'Gtk.DropTarget',
+        gir: 'DropTarget',
+        why: 'A window that takes dropped files attaches one; the port keeps it quiet where nothing can be dropped, so the same window code runs. A GObject, not a widget.',
+    },
+    {
+        member: 'Gtk.UriLauncher',
+        gir: 'UriLauncher',
+        why: "`Gtk.show_uri` as an async/finish pair, GTK 4.10's replacement for it. A GObject, not a widget.",
+    },
+    {
+        member: 'Gtk.FileLauncher',
+        gir: 'FileLauncher',
+        why: 'Opens a file in the application that shows its type; the port hands the path to the platform. A GObject, not a widget.',
+    },
+    {
+        member: 'Gtk.TextBuffer',
+        gir: 'TextBuffer',
+        why: 'The text of a `Gtk.TextView`: `buffer: Gtk.TextBuffer id {};`, `set_text`, `get_text`, `changed`. A GObject, not a widget.',
+    },
+    {
+        member: 'Gtk.SizeGroup',
+        gir: 'SizeGroup',
+        why: 'Widgets that ask for one size: `new Gtk.SizeGroup({ mode })`, `add_widget`. A GObject, not a widget.',
+    },
+    {
         member: 'Gtk.show_uri',
         gir: 'show_uri',
         kind: 'function',

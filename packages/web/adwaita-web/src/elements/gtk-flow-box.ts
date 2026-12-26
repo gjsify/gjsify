@@ -49,6 +49,7 @@
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web; the selection rules
 // composed from @gjsify/adwaita-core.
 
+import { GTK_ORIENTATIONS, GTK_SELECTION_MODES, enumNick } from '@gjsify/adwaita-core';
 import {
     listBoxSelect,
     listBoxSelectAll,
@@ -99,8 +100,8 @@ export class GtkFlowBox extends WidgetElement {
         return normalizeBoxSelectionMode(this.getAttribute('selection-mode'));
     }
 
-    set selectionMode(value: AdwBoxSelectionMode) {
-        this.setAttribute('selection-mode', value);
+    set selectionMode(value: AdwBoxSelectionMode | number) {
+        this.setAttribute('selection-mode', enumNick(value, GTK_SELECTION_MODES));
     }
 
     /** Default TRUE (gtkflowbox.c:3723), so the attribute is the OFF switch. */
@@ -168,8 +169,8 @@ export class GtkFlowBox extends WidgetElement {
         return this.getAttribute('orientation') === 'vertical' ? 'vertical' : 'horizontal';
     }
 
-    set orientation(value: AdwFlowBoxOrientation) {
-        this.setAttribute('orientation', value);
+    set orientation(value: AdwFlowBoxOrientation | number) {
+        this.setAttribute('orientation', enumNick(value, GTK_ORIENTATIONS));
     }
 
     /**

@@ -35,6 +35,7 @@
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web; the range state
 //   composed from @gjsify/adwaita-core.
 
+import { GTK_ORIENTATIONS, enumNick } from '@gjsify/adwaita-core';
 import {
     SpinState,
     glibClamp,
@@ -125,8 +126,8 @@ export class GtkScale extends WidgetElement {
         return normalizeBoxOrientation(this.getAttribute('orientation'));
     }
 
-    set orientation(value: BoxOrientation) {
-        this.setAttribute('orientation', value);
+    set orientation(value: BoxOrientation | number) {
+        this.setAttribute('orientation', enumNick(value, GTK_ORIENTATIONS));
     }
 
     /** The numeric range — `Gtk.Range:adjustment`, as the portable value. Writes MERGE. */

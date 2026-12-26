@@ -35,6 +35,7 @@ import {
     ADW_COMBO_NO_SELECTION,
     ComboState,
     GjsifyOptionList,
+    GtkStringList,
     ListModel,
     TYPE_OBJECT,
     readModelWrite,
@@ -119,6 +120,12 @@ export class GtkDropDown extends withSignals(StackLayout, {
 
     /** The button label — the selected option. */
     protected readonly _label: Label;
+
+    /** `gtk_drop_down_new_from_strings`. */
+    static new_from_strings(strings: readonly string[]): GtkDropDown {
+        return new GtkDropDown({ model: GtkStringList.new([...strings]) as unknown as ComboWatchableModel });
+    }
+
     /** The down-chevron — a real Adwaita `pan-down-symbolic` icon. */
     protected readonly _chevron: GtkImage;
     /** The headless options list + selectedIndex↔selectedValue state machine (ADR 0004). */

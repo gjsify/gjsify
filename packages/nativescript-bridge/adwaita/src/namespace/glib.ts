@@ -20,10 +20,25 @@
 // `Variant` is the ADR 0118 subset (`b i u d s` and arrays of them) `Gio.Settings` stores array
 // keys with, re-exported from the core's `glib-variant.ts`.
 //
-// A TRUE SUBSET: everything else in GLib (`MainLoop`, `Source`, `timeout_add_seconds`,
+// `get_monotonic_time`, `DateTime`, `random_int`, `base64_decode`, `VariantType`, `format_size` and
+// `markup_escape_text` are the core's `glib-time.ts`, `glib-random.ts`, `glib-base64.ts`,
+// `glib-variant.ts` and `glib-text.ts`. `getenv` answers `null`: the host has no environment.
+//
+// A TRUE SUBSET: everything else in GLib (`MainLoop`,
 // `get_home_dir`, …) is absent, and the `gi://GLib` arm refuses it by name.
 
-export { GLibBytes as Bytes, GLibError as Error, GLibVariant as Variant } from '@gjsify/adwaita-core';
+export {
+    GLibBytes as Bytes,
+    GLibDateTime as DateTime,
+    GLibError as Error,
+    GLibVariant as Variant,
+    GLibVariantType as VariantType,
+    base64Decode as base64_decode,
+    formatSize as format_size,
+    getMonotonicTime as get_monotonic_time,
+    markupEscapeText as markup_escape_text,
+    randomInt as random_int,
+} from '@gjsify/adwaita-core';
 
 import {
     buildFilenamev,
@@ -49,6 +64,8 @@ export const SOURCE_CONTINUE = glib.SOURCE_CONTINUE;
 export const idle_add = glib.idle_add;
 export const timeout_add = glib.timeout_add;
 export const source_remove = glib.source_remove;
+export const timeout_add_seconds = glib.timeout_add_seconds;
+export const Source = glib.Source;
 
 export const MAXUINT32 = GLIB_MAXUINT32;
 export const build_filenamev = buildFilenamev;
@@ -57,3 +74,5 @@ export const get_system_data_dirs = getSystemDataDirs;
 export const get_language_names = (): string[] => languageNamesFromTags(hostLanguageTags());
 export const uri_escape_string = uriEscapeString;
 export const unichar_isalpha = unicharIsalpha;
+
+export const getenv = (_variable: string): string | null => null;
