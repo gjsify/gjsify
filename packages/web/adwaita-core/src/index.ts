@@ -520,7 +520,14 @@ export {
     resources_get_info,
 } from './gio-resource.js';
 export { Bytes as GLibBytes } from './glib-bytes.js';
-export { Variant as GLibVariant } from './glib-variant.js';
+export { Variant as GLibVariant, VariantType as GLibVariantType } from './glib-variant.js';
+export { GLibDateTime, getMonotonicTime } from './glib-time.js';
+export { randomInt } from './glib-random.js';
+export { base64Decode } from './glib-base64.js';
+export { formatSize, markupEscapeText } from './glib-text.js';
+export { constantName, nickOf, tableOf } from './enum-table.js';
+export type { EnumTable } from './enum-table.js';
+export { EllipsizeMode as PangoEllipsizeMode, Weight as PangoWeight, WrapMode as PangoWrapMode } from './pango.js';
 export {
     FileDialog as GtkFileDialog,
     FileFilter as GtkFileFilter,

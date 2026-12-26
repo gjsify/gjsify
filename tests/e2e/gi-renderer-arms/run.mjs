@@ -61,6 +61,7 @@ const ARMS = [
             GLib: '2.0',
             Gdk: '4.0',
             Graphene: '1.0',
+            Pango: '1.0',
             GtkSource: '5',
         },
     },
@@ -75,6 +76,7 @@ const ARMS = [
             GLib: '2.0',
             Gdk: '4.0',
             Graphene: '1.0',
+            Pango: '1.0',
             GtkSource: '5',
         },
     },
@@ -299,6 +301,15 @@ describe('gjsify build --gi-renderer: the gi:// arms', { timeout: 15 * 60 * 1000
             assert.equal(report.kind, 'function', 'Graphene.Point.zero is not a function');
             assert.equal(report.applicationError, undefined, `the run failed: ${report.applicationError}`);
             assert.deepEqual(report.application, { zero: [0, 0], made: [3, -4], refusesRect: true });
+        });
+
+        it(`--app ${app} --gi-renderer answers gi://Pango?version=1.0 and the desktop members of GLib`, () => {
+            const built = build('pango-glib.ts', app, { name: 'pango-glib' });
+            assert.equal(built.status, 0, `build failed\n${built.output}`);
+            const report = evaluate(built.outFile, app, 'application');
+            assert.equal(report.error, null, `bundle failed to evaluate: ${report.error}`);
+            assert.equal(report.applicationError, undefined, `the run failed: ${report.applicationError}`);
+            assert.deepEqual(report.application, { end: 3, decoded: [104, 105], type: 's', refusesLayout: true });
         });
 
         it(`--app ${app} --gi-renderer opens, reads and saves through Gtk.FileDialog`, () => {

@@ -461,7 +461,6 @@ export const GLIB_VARIANT_VECTORS: readonly GLibVariantVector[] = [
                 'get_int32',
                 'get_uint32',
                 'get_double',
-                'get_string',
                 'get_strv',
                 'n_children',
                 'get_child_value',
@@ -470,7 +469,7 @@ export const GLIB_VARIANT_VECTORS: readonly GLibVariantVector[] = [
                 'hash',
                 'compare',
             ];
-            const statics = ['parse', 'new_int32', 'new_string', 'new_strv', 'new_array'];
+            const statics = ['parse', 'new_int32', 'new_strv', 'new_array'];
             const names = (fn: () => unknown, name: string) =>
                 ((outcome(fn) as { message?: string }).message ?? '').includes(name);
             return [
@@ -478,7 +477,7 @@ export const GLIB_VARIANT_VECTORS: readonly GLibVariantVector[] = [
                 ...statics.map((name) => names(() => statics_[name](), name)),
             ];
         },
-        shows: [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true],
+        shows: [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true],
     },
 ];
 
