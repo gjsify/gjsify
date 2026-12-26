@@ -14,7 +14,7 @@
 import GLib from 'gi://GLib?version=2.0';
 import { Event, EventTarget } from '@gjsify/dom-events';
 import { tryEnsureGstInit, Gst } from './gst-init.js';
-import { stopPipeline, trackPipeline } from './gst-teardown.js';
+import { stopPipeline, trackPipeline, watchPipeline } from './gst-teardown.js';
 import type { MediaElementAudioSourceNode } from './media-element-audio-source-node.js';
 import type Gst1 from '@girs/gst-1.0';
 
@@ -46,6 +46,13 @@ function toUri(src: string): string {
     }
 }
 
+/**
+ * Elements that must live although nobody holds them: one that plays, seeks or still loads has
+ * events to fire. Every other one may be collected, and its pipeline goes with it.
+ */
+const BUSY_ELEMENTS = new Set<HTMLAudioElement>();
+const FORGOTTEN_ELEMENTS = new FinalizationRegistry<Gst1.Element>((pipeline) => stopPipeline(pipeline));
+
 export class HTMLAudioElement extends EventTarget {
     paused = true;
     duration = NaN;
@@ -62,6 +69,8 @@ export class HTMLAudioElement extends EventTarget {
 
     private _pipeline: Gst1.Element | null = null;
     private _metadataLoaded = false;
+    /** From the first look at the file until its metadata or an error arrived. */
+    private _loading = false;
     private _seeking = false;
     private _segmentMode = false;
     private _timeUpdateId: number | null = null;
@@ -123,6 +132,7 @@ export class HTMLAudioElement extends EventTarget {
         if (!this._pipeline || !this._metadataLoaded) return;
         this._ended = false;
         this._seeking = true;
+        this._holdWhileBusy();
         this.dispatchEvent(new Event('seeking'));
         this._seek(Math.max(0, Number(seconds) || 0));
     }
@@ -145,6 +155,7 @@ export class HTMLAudioElement extends EventTarget {
         }
         const wasPaused = this.paused;
         this.paused = false;
+        this._holdWhileBusy();
         if (this._metadataLoaded) this._ensureSegmentMode();
         pipeline.set_state(Gst.State.PLAYING);
         this._startTimeUpdate();
@@ -158,6 +169,7 @@ export class HTMLAudioElement extends EventTarget {
         if (this._pipeline) this._pipeline.set_state(Gst.State.PAUSED);
         if (!this.paused) {
             this.paused = true;
+            this._holdWhileBusy();
             this.dispatchEvent(new Event('pause'));
         }
     }
@@ -228,10 +240,14 @@ export class HTMLAudioElement extends EventTarget {
         pipeline.set_property('uri', toUri(this._src));
         this._applyVolume();
 
-        pipeline.get_bus().add_watch(GLib.PRIORITY_DEFAULT, (_bus: Gst1.Bus, msg: Gst1.Message) => {
-            if (this._pipeline === pipeline) this._onMessage(msg);
-            return GLib.SOURCE_CONTINUE;
+        const self = new WeakRef(this);
+        watchPipeline(pipeline, (msg) => {
+            const element = self.deref();
+            if (element?._pipeline === pipeline) element._onMessage(msg);
         });
+        FORGOTTEN_ELEMENTS.register(this, pipeline, this);
+        this._loading = true;
+        this._holdWhileBusy();
         // PAUSED prerolls: metadata (duration, readyState) arrives with ASYNC_DONE.
         pipeline.set_state(Gst.State.PAUSED);
     }
@@ -257,6 +273,9 @@ export class HTMLAudioElement extends EventTarget {
                 );
                 this._stopTimeUpdate();
                 this.paused = true;
+                this._loading = false;
+                this._seeking = false;
+                this._holdWhileBusy();
                 this.dispatchEvent(new Event('error'));
                 break;
             }
@@ -266,6 +285,8 @@ export class HTMLAudioElement extends EventTarget {
     private _onAsyncDone(): void {
         if (!this._metadataLoaded) {
             this._metadataLoaded = true;
+            this._loading = false;
+            this._holdWhileBusy();
             this._updateDuration();
             this.readyState = 1;
             this.dispatchEvent(new Event('loadedmetadata'));
@@ -276,6 +297,7 @@ export class HTMLAudioElement extends EventTarget {
             if (!this.paused) this._ensureSegmentMode();
         } else if (this._seeking) {
             this._seeking = false;
+            this._holdWhileBusy();
             this.dispatchEvent(new Event('timeupdate'));
             this.dispatchEvent(new Event('seeked'));
         }
@@ -343,9 +365,15 @@ export class HTMLAudioElement extends EventTarget {
         this.dispatchEvent(new Event('timeupdate'));
         if (!this.paused) {
             this.paused = true;
+            this._holdWhileBusy();
             this.dispatchEvent(new Event('pause'));
         }
         this.dispatchEvent(new Event('ended'));
+    }
+
+    private _holdWhileBusy(): void {
+        if (!this.paused || this._loading || this._seeking) BUSY_ELEMENTS.add(this);
+        else BUSY_ELEMENTS.delete(this);
     }
 
     private _startTimeUpdate(): void {
@@ -367,9 +395,11 @@ export class HTMLAudioElement extends EventTarget {
         const pipeline = this._pipeline;
         this._pipeline = null;
         if (pipeline) {
-            pipeline.get_bus().remove_watch();
+            FORGOTTEN_ELEMENTS.unregister(this);
             stopPipeline(pipeline);
         }
+        BUSY_ELEMENTS.delete(this);
+        this._loading = false;
         this._metadataLoaded = false;
         this._seeking = false;
         this._segmentMode = false;

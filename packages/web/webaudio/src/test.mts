@@ -1,5 +1,6 @@
 import { run } from '@gjsify/unit';
 
+import testSuiteLifetime from './lifetime.gjs.spec.js';
 import testSuiteWebaudio from './webaudio.spec.js';
 
-run({ testSuiteWebaudio });
+run({ testSuiteLifetime, testSuiteWebaudio });
