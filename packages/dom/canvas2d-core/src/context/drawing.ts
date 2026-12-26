@@ -47,11 +47,22 @@ declare module '../canvas-rendering-context-2d.js' {
     interface CanvasRenderingContext2D extends DrawingMethods {}
 }
 
-function getDrawImageSource(image: unknown): { pixbuf: CanvasImageHandle; imgWidth: number; imgHeight: number } | null {
+interface DrawImageSource {
+    /** Install the image as `cr`'s source, its top-left at the origin, in image pixels. */
+    apply(cr: Cairo.Context): void;
+    imgWidth: number;
+    imgHeight: number;
+}
+
+function pixbufSource(pixbuf: CanvasImageHandle, imgWidth: number, imgHeight: number): DrawImageSource {
+    return { apply: (cr) => getCanvasPixelBridge().setSourceImage(cr, pixbuf, 0, 0), imgWidth, imgHeight };
+}
+
+function getDrawImageSource(image: unknown): DrawImageSource | null {
     // HTMLImageElement (GdkPixbuf-backed)
     if (isPixbufImageSource(image)) {
         const pixbuf = image._pixbuf;
-        return { pixbuf, imgWidth: pixbuf.get_width(), imgHeight: pixbuf.get_height() };
+        return pixbufSource(pixbuf, pixbuf.get_width(), pixbuf.get_height());
     }
 
     // HTMLCanvasElement with a 2D context
@@ -68,12 +79,24 @@ function getDrawImageSource(image: unknown): { pixbuf: CanvasImageHandle; imgWid
         if (ctx2d && typeof ctx2d._getSurface === 'function') {
             const surface = ctx2d._getSurface();
             surface.flush();
+            // A scaled canvas keeps its resolution: its own surface already draws in canvas
+            // pixels, so the snapshot is a copy of that and not a pixbuf at canvas resolution.
+            const scale = ctx2d._deviceScale ?? 1;
+            if (scale !== 1) {
+                const snapshot = new Cairo.ImageSurface(Cairo.Format.ARGB32, surface.getWidth(), surface.getHeight());
+                snapshot.setDeviceScale(scale, scale);
+                const copy = new Cairo.Context(snapshot);
+                copy.setSourceSurface(surface, 0, 0);
+                copy.paint();
+                copy.$dispose();
+                return { apply: (cr) => cr.setSourceSurface(snapshot, 0, 0), imgWidth: w, imgHeight: h };
+            }
             // Snapshot the source surface rather than using it as the Cairo
             // source directly: `drawImage(canvas, …)` may draw a canvas onto
             // ITSELF, and Cairo forbids a surface being its own source.
             const pixbuf = getCanvasPixelBridge().imageFromSurface(surface, 0, 0, w, h);
             if (pixbuf) {
-                return { pixbuf, imgWidth: w, imgHeight: h };
+                return pixbufSource(pixbuf, w, h);
             }
         }
     }
@@ -247,7 +270,7 @@ const drawingMethods: DrawingMethods & ThisType<CanvasRenderingContext2D> = {
         // Get source surface/pixbuf
         const sourceInfo = getDrawImageSource(image);
         if (!sourceInfo) return;
-        const { pixbuf, imgWidth, imgHeight } = sourceInfo;
+        const { imgWidth, imgHeight } = sourceInfo;
 
         if (a3 === undefined) {
             // drawImage(image, dx, dy)
@@ -321,9 +344,9 @@ const drawingMethods: DrawingMethods & ThisType<CanvasRenderingContext2D> = {
         this._ctx.scale(dw / sw, dh / sh);
         this._ctx.translate(-sx, -sy);
 
-        getCanvasPixelBridge().setSourceImage(this._ctx, pixbuf, 0, 0);
+        sourceInfo.apply(this._ctx);
 
-        // The bridge call above installs a fresh pattern carrying Cairo's default filter (GOOD, a
+        // The call above installs a fresh pattern carrying Cairo's default filter (GOOD, a
         // smoothing one), so setFilter MUST come between it and paint — otherwise Excalibur's
         // pixel-art mode (imageSmoothingEnabled=false) renders blurry.
         //

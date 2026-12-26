@@ -19,6 +19,7 @@ import canvasImagedataSuite from './canvas-imagedata.spec.js';
 import imagedataArgumentsSuite from './canvas-imagedata-arguments.spec.js';
 import canvasCompositeSuite from './canvas-composite.spec.js';
 import canvasColorSuite from './canvas-color.spec.js';
+import canvasDeviceScaleSuite from './canvas-device-scale.spec.js';
 import pixelBridgeSuite from './pixel-bridge.spec.js';
 
 run({
@@ -37,4 +38,5 @@ run({
         }),
     canvasCompositeSuite,
     canvasColorSuite,
+    canvasDeviceScaleSuite,
 });

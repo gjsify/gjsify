@@ -47,6 +47,10 @@ export interface CanvasImageSource extends CanvasLike {
 export interface CanvasContext2DLike {
     /** @internal */
     _getSurface?(): Cairo.ImageSurface;
+    /** @internal */
+    _canvasSurface?(): Cairo.ImageSurface;
+    /** @internal Surface pixels per canvas pixel. */
+    _deviceScale?: number;
 }
 
 export function isPixbufImageSource(value: unknown): value is PixbufImageSource {
