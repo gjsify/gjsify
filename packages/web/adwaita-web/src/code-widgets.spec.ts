@@ -186,7 +186,41 @@ export const CodeWidgetsTest = async () => {
 
         await it('refuses a property no member answers, by name', () => {
             expect(() => new Gtk.Box({ baselineChild: 1 })).toThrow('No property baselineChild');
-            expect(() => new Adw.ActionRow({ useMarkup: true })).toThrow('use-markup');
+        });
+    });
+
+    await describe('adwaita-web: `use-markup` on rows', async () => {
+        const title = (row: Element) => row.querySelector('.adw-row-title')!;
+        const subtitle = (row: Element) => row.querySelector('.adw-row-subtitle')!;
+
+        await it('draws markup in title and subtitle unless it is turned off, as GTK does', () => {
+            for (const Row of [Adw.ActionRow, Adw.SwitchRow, Adw.ExpanderRow, Adw.SpinRow, Adw.ComboRow]) {
+                const row = new Row({ title: '<b>Net</b> &amp; tax', subtitle: '<i>due</i>' });
+                document.body.append(row);
+                expect(row.get_use_markup()).toBe(true);
+                expect(title(row).textContent).toBe('Net & tax');
+                expect(title(row).querySelector('b')!.textContent).toBe('Net');
+                expect(subtitle(row).querySelector('i')!.textContent).toBe('due');
+                row.set_use_markup(false);
+                expect(title(row).textContent).toBe('<b>Net</b> &amp; tax');
+                expect(subtitle(row).textContent).toBe('<i>due</i>');
+                row.useMarkup = true;
+                expect(title(row).textContent).toBe('Net & tax');
+                row.remove();
+            }
+        });
+
+        await it('keeps the text of a title that is no markup, and takes `false` at construction', () => {
+            const plain = new Adw.ActionRow({ title: 'A & B < C' });
+            const literal = new Adw.ActionRow({ title: '<b>x</b>', useMarkup: false });
+            const button = new Adw.ButtonRow({ title: '<b>Go</b>' });
+            document.body.append(plain, literal, button);
+            expect(title(plain).textContent).toBe('A & B < C');
+            expect(title(literal).textContent).toBe('<b>x</b>');
+            expect(button.querySelector('.adw-button-row-title')!.textContent).toBe('Go');
+            plain.remove();
+            literal.remove();
+            button.remove();
         });
     });
 
@@ -287,6 +321,24 @@ export const CodeWidgetsTest = async () => {
             view.set_collapsed(false);
             expect(seen.join(' ')).toBe('true false');
             view.remove();
+        });
+
+        await it('keeps the widgets of a size group a tree declares at one width', async () => {
+            const { root } = buildWithSiblings({
+                tag: 'GtkBox',
+                props: { orientation: 'vertical', halign: 'start' },
+                children: [
+                    { tag: 'GtkButton', id: 'short', props: { label: 'a', halign: 'start' } },
+                    { tag: 'GtkButton', id: 'long', props: { label: 'a much longer label', halign: 'start' } },
+                ],
+                siblings: [{ tag: 'GtkSizeGroup', extensions: { widgets: ['short', 'long'] } }],
+            });
+            document.body.append(root);
+            const width = (id: string) => rect(root.querySelector(`#${id}`)!).width;
+            // The group shares whole layout pixels.
+            expect(await until(() => Math.abs(width('short') - width('long')) < 1)).toBe(true);
+            expect(width('short') > 0).toBe(true);
+            root.remove();
         });
 
         await it('runs a key controller a tree declares', () => {

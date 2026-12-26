@@ -110,7 +110,7 @@ const SIGNALS =
     "- signals?: { name: string; detail?: string; handler: string; object?: string; flags?: ('swapped' | " +
     "'after' | 'not-swapped')[]; }[]";
 const EXTENSIONS =
-    '- extensions?: { strings?: { value: string; translatable?: { context?: string } }[]; responses?: ' +
+    '- extensions?: { strings?: { value: string; translatable?: { context?: string } }[]; widgets?: string[]; responses?: ' +
     "{ id: string; label: string; translatable?: { context?: string }; appearance?: 'suggested' | " +
     "'destructive'; enabled?: boolean; }[]; }";
 
@@ -486,6 +486,7 @@ export interface SharedTreeNode {
     styleClasses?: readonly string[];
     extensions?: {
         strings?: { value: string; translatable?: { context?: string } }[];
+        widgets?: string[];
         responses?: {
             id: string;
             label: string;
@@ -545,6 +546,7 @@ const VECTORS = [
     page?: { label?: string; name?: string };
     extensions?: {
         strings?: { value: string; translatable?: { context?: string } }[];
+        widgets?: string[];
         responses?: {
             id: string;
             label: string;
@@ -598,6 +600,7 @@ const VECTORS = [
     page?: { label?: string; name?: string };
     extensions?: {
         strings?: { value: string; translatable?: { context?: string } }[];
+        widgets?: string[];
         responses?: {
             id: string;
             label: string;
@@ -680,6 +683,7 @@ const VECTORS = [
     page?: { label?: string; name?: string };
     extensions?: {
         strings?: { value: string; translatable?: { context?: string } }[];
+        widgets?: string[];
         responses?: {
             id: string;
             label: string;
@@ -734,6 +738,7 @@ const VECTORS = [
     page?: { label?: string; name?: string };
     extensions?: {
         strings?: { value: string; translatable?: { context?: string } }[];
+        widgets?: string[];
         responses?: {
             id: string;
             label: string;
@@ -787,6 +792,7 @@ const VECTORS = [
     page?: { label?: string; name?: string };
     extensions?: {
         strings?: { value: string; translatable?: { context?: string } }[];
+        widgets?: string[];
         responses?: {
             id: string;
             label: string;

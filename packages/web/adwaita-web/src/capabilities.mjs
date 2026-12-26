@@ -8,6 +8,7 @@ export const capabilities = {
     accessibility: 'implemented',
     strings: 'implemented',
     responses: 'implemented',
+    widgets: 'implemented',
     page: 'implemented',
     extern: 'implemented',
     signal: 'implemented',

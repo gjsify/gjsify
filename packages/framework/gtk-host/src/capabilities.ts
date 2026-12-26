@@ -21,6 +21,10 @@ export const capabilities: ConstructCapabilities = {
         refused:
             "gtk-host's host builds widgets and a dialog's responses have no door in it (ADR 0072); load the .blp through Gtk.Builder instead",
     },
+    widgets: {
+        refused:
+            "gtk-host's tree builder resolves no references between objects, so a Gtk.SizeGroup would group nothing; load the .blp through Gtk.Builder instead",
+    },
     page: 'implemented',
     extern: {
         refused:

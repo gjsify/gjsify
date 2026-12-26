@@ -26,6 +26,7 @@ export const CONSTRUCT_KINDS = [
     'accessibility',
     'strings',
     'responses',
+    'widgets',
     'page',
     'extern',
     'signal',
@@ -84,6 +85,7 @@ function collectUses(root: SharedTreeNode, address: string, found: ConstructUse[
         if (node.accessibility !== undefined) found.push({ kind: 'accessibility', path });
         if (node.extensions?.strings !== undefined) found.push({ kind: 'strings', path });
         if (node.extensions?.responses !== undefined) found.push({ kind: 'responses', path });
+        if (node.extensions?.widgets !== undefined) found.push({ kind: 'widgets', path });
         if (node.page !== undefined) found.push({ kind: 'page', path });
         if (node.extern === true) found.push({ kind: 'extern', path });
         node.signals?.forEach(() => found.push({ kind: 'signal', path }));
@@ -228,6 +230,19 @@ export const CONSTRUCT_VECTORS: readonly ConstructVector[] = [
             { id: 'cancel', label: 'Cancel', appearance: 'default', enabled: true },
             { id: 'delete', label: 'Delete', appearance: 'destructive', enabled: false },
         ],
+    },
+    {
+        kind: 'widgets',
+        rule: '`widgets [ ]` adds each object it names to a Gtk.SizeGroup, in source order',
+        tree: {
+            tag: 'GtkBox',
+            children: [
+                { tag: 'GtkButton', id: 'first' },
+                { tag: 'GtkButton', id: 'second' },
+            ],
+            siblings: [{ tag: 'GtkSizeGroup', id: 'group', extensions: { widgets: ['first', 'second'] } }],
+        },
+        shows: ['first', 'second'],
     },
     {
         kind: 'page',

@@ -168,7 +168,11 @@ path that creates an element for a name the parser did not recognise, and a
 `<span>` attribute becomes a CSS declaration (or is dropped), never a DOM
 attribute.
 
-Without `use-markup` every one of these strings is literal text — that is
+A boxed-list row (`<adw-action-row>` and the rows like it) draws its `title` and
+`subtitle` as markup unless `use-markup="false"`, the libadwaita default: set it for
+text that comes from data.
+
+Without `use-markup` every one of the strings above is literal text — that is
 `Adw.Banner:use-markup`'s deliberate departure from the libadwaita default of
 `TRUE`, documented in `src/elements/adw-banner.ts`.
 `scripts/check-adwaita-no-markup-sinks.mjs` holds the no-`innerHTML` rule for

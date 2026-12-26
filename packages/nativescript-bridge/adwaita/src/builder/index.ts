@@ -202,6 +202,8 @@ interface PendingReference {
 
 /** What one {@link build} call collects while it walks the tree. */
 interface BuildContext {
+    /** The size groups to fill once every id exists. */
+    readonly groups: { group: SizeGroupDoor; ids: readonly string[] }[];
     ids: Map<string, View>;
     pending: PendingReference[];
     /** The `bindings` of every node, resolved once every id exists (a source may be built after its target). */
@@ -418,6 +420,7 @@ function buildTree(
     const context: BuildContext = {
         ids: new Map(),
         pending: [],
+        groups: [],
         binds: [],
         breakpointHosts: [],
         observeSize: options.observeSize,
@@ -430,12 +433,21 @@ function buildTree(
     const root = buildNode(node, context, existing);
     const siblings = new Map<string, object>();
     for (const sibling of node.siblings ?? []) {
-        if (sibling.id === undefined) {
+        // A size group acts on its widgets, so it needs no id to be of use.
+        if (sibling.id === undefined && sibling.extensions?.widgets === undefined) {
             throw new Error(
                 `the sibling \`${sibling.tag}\` has no id, so nothing could ever ask for it: give it one in the .blp.`,
             );
         }
-        siblings.set(sibling.id, buildNode(sibling, context));
+        const built = buildNode(sibling, context);
+        if (sibling.id !== undefined) siblings.set(sibling.id, built);
+    }
+    for (const { group, ids } of context.groups) {
+        for (const id of ids) {
+            const widget = context.ids.get(id);
+            if (widget === undefined) throw new Error(`\`widgets\` names '${id}', which no object of this tree has.`);
+            group.add_widget(widget);
+        }
     }
     for (const { view, element, prop, id } of context.pending) {
         const target = context.ids.get(id);
@@ -971,6 +983,17 @@ function buildValue(node: SharedTreeNode, element: Element, probe: object, conte
     }
     const built = new element.ctor(bag);
     applyResponses(built, element, node, context);
+    const widgets = node.extensions?.widgets;
+    if (widgets !== undefined) {
+        const group = built as Partial<ExtensionDoors>;
+        if (typeof group.add_widget !== 'function') {
+            throw new Error(
+                `<${element.xmlName}> takes no widgets: \`${node.tag}\` has no \`add_widget\`, so ` +
+                    `[${widgets.join(', ')}] would be dropped.`,
+            );
+        }
+        context.groups.push({ group: built as SizeGroupDoor, ids: widgets });
+    }
     if (node.id !== undefined && context.values !== undefined) {
         if (context.values.has(node.id) || context.ids.has(node.id)) {
             throw new Error(`Two nodes of this tree carry the id '${node.id}'; GtkBuilder refuses a duplicate id.`);
@@ -984,7 +1007,10 @@ function buildValue(node: SharedTreeNode, element: Element, probe: object, conte
 interface ExtensionDoors {
     append(string: string): void;
     add_response(id: string, label: string, options?: { appearance?: string; enabled?: boolean }): void;
+    add_widget(widget: object): void;
 }
+
+type SizeGroupDoor = Pick<ExtensionDoors, 'add_widget'>;
 
 /**
  * ADR 0072's `responses`, written through `adw_alert_dialog_add_response` with the appearance

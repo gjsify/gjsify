@@ -20,12 +20,12 @@ const host: SizeGroupHost<HTMLElement> = {
     },
 };
 
-export class SizeGroup extends CoreSizeGroup<HTMLElement> {
+export class GtkSizeGroup extends CoreSizeGroup<HTMLElement> {
     constructor(props: { mode?: SizeGroupModeNick | number } = {}) {
         super(host, props);
     }
 
-    static new(mode: SizeGroupModeNick | number): SizeGroup {
-        return new SizeGroup({ mode });
+    static new(mode: SizeGroupModeNick | number): GtkSizeGroup {
+        return new GtkSizeGroup({ mode });
     }
 }

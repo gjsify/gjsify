@@ -56,6 +56,8 @@ import { dispatchedSignalsOf } from './signals.js';
 import { slottedChildrenOf } from './slotted-children.js';
 import { templateTagFor } from './template-classes.js';
 import { isWritable, writeProp } from './write-prop.js';
+import { GtkSizeGroup } from './namespace/size-group.js';
+import type { SizeGroupModeNick } from '@gjsify/adwaita-core';
 
 export { writeProp };
 
@@ -74,6 +76,8 @@ interface ExtendedNode {
 
 /** What one build collects for the checks that can only run once the tree is connected. */
 interface BuildRecord {
+    /** The size groups to fill once every id exists. */
+    readonly groups: { group: GtkSizeGroup; ids: readonly string[] }[];
     placed: PlacedChild[];
     extended: ExtendedNode[];
     /** Every authored id and the element it built, which a `bind` source is looked up in. */
@@ -201,17 +205,46 @@ export function buildWithSiblings(node: SharedTreeNode, options: BuildOptions = 
 }
 
 function refuseSiblings(node: SharedTreeNode, door: string): void {
-    if ((node.siblings?.length ?? 0) === 0) return;
+    // A size group with no id is nothing a caller could ask for, so it is not lost.
+    const asked = (node.siblings ?? []).filter((sibling) => !isSizeGroup(sibling) || sibling.id !== undefined);
+    if (asked.length === 0) return;
     throw new Error(
-        `\`${node.tag}\` carries ${node.siblings!.length} sibling object(s), and \`${door}\` returns one object ` +
+        `\`${node.tag}\` carries ${asked.length} sibling object(s), and \`${door}\` returns one object ` +
             'so they would be built and lost. Use `buildWithSiblings`, which hands them back by id.',
     );
+}
+
+/** A `Gtk.SizeGroup` beside the root: it acts on its widgets, so it needs no id to be of use. */
+const isSizeGroup = (node: SharedTreeNode): boolean =>
+    node.tag === 'GtkSizeGroup' && node.extensions?.widgets !== undefined;
+
+/** Builds one size group; its widgets are added once every id of the file exists. */
+function buildSizeGroup(node: SharedTreeNode, record: BuildRecord): GtkSizeGroup {
+    const group = new GtkSizeGroup(node.props as { mode?: SizeGroupModeNick });
+    record.groups.push({ group, ids: node.extensions?.widgets ?? [] });
+    return group;
+}
+
+function fillSizeGroups(record: BuildRecord): void {
+    for (const { group, ids } of record.groups) {
+        for (const id of ids) {
+            const widget = record.ids.get(id);
+            if (widget === undefined) throw new Error(`\`widgets\` names '${id}', which no object of this tree has.`);
+            group.add_widget(widget);
+        }
+    }
 }
 
 /** The sibling objects of `node` built in `record`'s id scope, by id; each has to have one, or nothing could ask for it. */
 function buildSiblings(node: SharedTreeNode, record: BuildRecord): Map<string, HTMLElement> {
     const siblings = new Map<string, HTMLElement>();
     for (const sibling of node.siblings ?? []) {
+        if (isSizeGroup(sibling)) {
+            const group = buildSizeGroup(sibling, record) as unknown as HTMLElement;
+            // Named in `objects`, and not among the siblings: it is no element a caller could place.
+            if (sibling.id !== undefined) record.ids.set(sibling.id, group);
+            continue;
+        }
         if (sibling.id === undefined) {
             throw new Error(
                 `the sibling \`${sibling.tag}\` has no id, so nothing could ever ask for it: give it one in the .blp.`,
@@ -230,6 +263,7 @@ function buildTree(node: SharedTreeNode, record: BuildRecord): BuiltTree {
     if (node.menus !== undefined) record.menus = node.menus;
     const root = buildNode(node, record);
     const siblings = buildSiblings(node, record);
+    fillSizeGroups(record);
     for (const bind of record.binds) bindProperty(bind, record);
     for (const host of record.breakpointHosts) bindBreakpoints(host.el, host.node, record);
     return { root, siblings, objects: new Map(record.ids) };
@@ -243,6 +277,7 @@ function newRecord(
 ): BuildRecord {
     return {
         placed: [],
+        groups: [],
         extended: [],
         ids: new Map(),
         binds: [],
@@ -612,6 +647,7 @@ export function buildTemplateTree(tree: SharedTreeNode, scope: TemplateScope, ho
     bindSignals(host, tree, record);
     const children = buildChildren(host, tree, record);
     buildSiblings(tree, record);
+    fillSizeGroups(record);
     for (const connect of record.connects ?? []) connect();
     for (const bind of record.binds) bindProperty(bind, record);
     for (const breakpointHost of record.breakpointHosts) {

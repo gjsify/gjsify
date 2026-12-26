@@ -375,8 +375,9 @@ two patterns — `<class name="…"/>` inside a `<style>` block, and the NEWLINE
 `<property name="css-classes">` — and that newline is what decided the field is a list: a joined
 string would have to pick one join and could not be held where the oracle picked the other.
 
-Two value-carrying extensions joined them under ADR 0072, in one field, `extensions`: a
-`Gtk.StringList`'s `strings [ ]` and an `Adw.AlertDialog`'s `responses [ ]`. Until then the
+Value-carrying extensions joined them under ADR 0072, in one field, `extensions`: a
+`Gtk.StringList`'s `strings [ ]`, an `Adw.AlertDialog`'s `responses [ ]` and, as object ids, a
+`Gtk.SizeGroup`'s `widgets [ ]`. Until then the
 first projected an EMPTY list model, which renders as a legitimate empty dropdown. Each item
 keeps its `_()` marking beside it, and a response carries the `appearance` and `enabled` its
 flags stand for. The arm reads the golden's `<item>` elements inside a `GtkStringList` (only

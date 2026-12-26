@@ -41,6 +41,10 @@ function observe(vector: ConstructVector): unknown {
             }),
         };
     }
+    if (vector.kind === 'widgets') {
+        const group = buildWithSiblings(vector.tree).objects.get('group') as unknown as { get_widgets(): Element[] };
+        return group.get_widgets().map((widget) => widget.id);
+    }
     if (vector.kind === 'layout') {
         // CSS Grid lines count from 1, GTK cells from 0: `2 / span 2` is column 1, columnSpan 2.
         const start = (line: string) => Number(line.split(' / ')[0]) - 1;

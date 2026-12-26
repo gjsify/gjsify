@@ -78,13 +78,15 @@ export interface SharedNode {
      */
     styleClasses?: string[];
     /**
-     * The extension blocks that carry plain values: `strings [ ]` on a `Gtk.StringList` and
-     * `responses [ ]` on an `Adw.AlertDialog`, in source order, each string with its `_()`
+     * The extension blocks that carry plain values: `strings [ ]` on a `Gtk.StringList`,
+     * `widgets [ ]` on a `Gtk.SizeGroup` and `responses [ ]` on an `Adw.AlertDialog`, in source order, each string with its `_()`
      * marking beside it (ADR 0072). A response's flags become `appearance` and `enabled`, the
      * two attributes GtkBuilder writes for them. Every other extension stays a named loss.
      */
     extensions?: {
         strings?: { value: string; translatable?: { context?: string } }[];
+        /** `widgets [ ]` of a `Gtk.SizeGroup`: the ids of the objects it groups. */
+        widgets?: string[];
         responses?: {
             id: string;
             label: string;
