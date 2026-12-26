@@ -502,7 +502,28 @@ export class Socket extends Duplex {
         }
     }
 
+    /** Run `op` once connected, as Node does for a write or end() issued before; `abort` if that never happens. */
+    private _onceConnected(op: () => void, abort: () => void): void {
+        const onConnect = (): void => {
+            this.removeListener('close', onClose);
+            op();
+        };
+        const onClose = (): void => {
+            this.removeListener('connect', onConnect);
+            abort();
+        };
+        this.once('connect', onConnect);
+        this.once('close', onClose);
+    }
+
     _write(chunk: unknown, encoding: string, callback: (error?: Error | null) => void): void {
+        if (this.connecting) {
+            this._onceConnected(
+                () => this._write(chunk, encoding, callback),
+                () => callback(destroyedError()),
+            );
+            return;
+        }
         if (!this._outputStream) {
             callback(new Error('Socket is not connected'));
             return;
@@ -549,6 +570,14 @@ export class Socket extends Duplex {
     }
 
     _final(callback: (error?: Error | null) => void): void {
+        if (this.connecting) {
+            // Node never runs `_final` after destroy; nothing to call back.
+            this._onceConnected(
+                () => this._final(callback),
+                () => {},
+            );
+            return;
+        }
         // Half-close: shutdown write side
         if (this._connection) {
             try {

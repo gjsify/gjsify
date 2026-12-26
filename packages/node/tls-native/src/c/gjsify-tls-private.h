@@ -31,6 +31,8 @@ typedef enum {
     /* The GnuTLS API returned a non-zero error code. The GError
      * message includes `gnutls_strerror()` output. */
     GJSIFY_TLS_PRIVATE_ERROR_GNUTLS_FAILED,
+    /* A TLS 1.3 client has not received a session ticket yet. */
+    GJSIFY_TLS_PRIVATE_ERROR_NOT_READY,
 } GjsifyTlsPrivateError;
 
 /* True when glib-networking's GnuTLS backend is the active TLS
@@ -52,6 +54,10 @@ gboolean gjsify_tls_private_is_session_reused(GTlsConnection *conn, GError **err
  * a GBytes for later resumption. The caller takes ownership of the
  * returned GBytes (free with g_bytes_unref). */
 GBytes *gjsify_tls_private_get_session_data(GTlsConnection *conn, GError **error);
+
+/* Emit "ticket-received" on @target, on the default main context, for every
+ * session ticket the client @conn receives from now on. Holds only a weak reference to @target. */
+gboolean gjsify_tls_private_watch_tickets(GTlsConnection *conn, GObject *target, GError **error);
 
 /* `gnutls_session_set_data()` — inject a previously-serialized
  * session blob to attempt resumption on the next handshake. Call
