@@ -345,7 +345,9 @@ describe('two devices through the relay behind nginx', { skip, timeout: 600_000 
         await home.waiting({ from: home.events.findIndex(isWaiting) + 1 });
         const from = [home.events.length, phone.events.length];
         await sleep(PROXY_TIMEOUT * 2500);
-        assert.deepEqual([home.events.slice(from[0]), phone.events.slice(from[1])], [[], []]);
+        // A cut says `failed` or `closed`. Only a network change of the host makes a device wait anew without.
+        const cuts = [home.events.slice(from[0]), phone.events.slice(from[1])].flat().filter((it) => !isWaiting(it));
+        assert.deepEqual(cuts, []);
         await asks(phone, 'home');
         // Waiting connections through the impatient port are cut before the first ping.
         const at = home.events.length;
