@@ -96,7 +96,8 @@ export {
     DropTarget,
     GtkEventControllerFocus as EventControllerFocus,
     EventSequenceState,
-    GestureDrag,
+    GtkEventControllerKey as EventControllerKey,
+    GtkGestureDrag as GestureDrag,
 } from '@gjsify/adwaita-core';
 export { ApplicationInhibitFlags } from '@gjsify/adwaita-core';
 export { GtkApplication as Application } from '../widgets/application.js';
@@ -107,15 +108,6 @@ export {
     STYLE_PROVIDER_PRIORITY_THEME,
     STYLE_PROVIDER_PRIORITY_USER,
 } from '@gjsify/adwaita-core';
-export {
-    CssProvider,
-    EventControllerKey,
-    FileLauncher,
-    IconTheme,
-    Settings,
-    show_uri,
-    StyleContext,
-    UriLauncher,
-} from './gtk-platform.js';
+export { CssProvider, FileLauncher, IconTheme, Settings, show_uri, StyleContext, UriLauncher } from './gtk-platform.js';
 export { GtkTextBuffer as TextBuffer } from '@gjsify/adwaita-core';
 export type { TextIter } from '@gjsify/adwaita-core';

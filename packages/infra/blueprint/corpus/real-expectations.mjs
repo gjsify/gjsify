@@ -2401,7 +2401,7 @@ export const REAL_EXPECTATIONS = [
                 {
                     tag: 'GtkCheckButton',
                     signals: [{ name: 'toggled', handler: 'onToggled' }],
-                    bindings: { sensitive: { source: 'pressed', property: 'sensitive' } },
+                    bindings: { sensitive: { source: 'pressed', property: 'can-focus' } },
                 },
             ],
         },

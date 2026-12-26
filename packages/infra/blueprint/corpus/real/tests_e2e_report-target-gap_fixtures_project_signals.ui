@@ -21,7 +21,7 @@ corresponding .blp file and regenerate this file with blueprint-compiler.
     </child>
     <child>
       <object class="GtkCheckButton">
-        <property name="sensitive" bind-source="pressed" bind-property="sensitive" bind-flags="sync-create"/>
+        <property name="sensitive" bind-source="pressed" bind-property="can-focus" bind-flags="sync-create"/>
         <signal name="toggled" handler="onToggled"/>
       </object>
     </child>

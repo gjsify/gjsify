@@ -207,7 +207,7 @@ export const AdwConstructVectorsNsTest = async () => {
         await it('declares the signals a ViewStack emits', () => {
             const stack = build({ tag: 'AdwViewStack' });
             expect(emittedSignalsOf(stack.constructor).join()).toBe(
-                'map,unmap,notify::root,notify::visible-child,notify::visible-child-name,notify::pages',
+                'map,unmap,notify::root,notify::sensitive,notify::visible-child,notify::visible-child-name,notify::pages',
             );
         });
         await it('declares the signals Entry, DropDown and Stack emit', () => {
@@ -223,12 +223,14 @@ export const AdwConstructVectorsNsTest = async () => {
             // carries is the seam's own: every widget signal, then the declared signals, then one
             // `notify::` per declared property, in declaration order.
             expect(emitted('GtkEntry')).toBe(
-                'map,unmap,notify::root,changed,activate,notify::text,notify::text-length,notify::max-length,notify::placeholder-text,notify::width-chars,notify::max-width-chars,notify::input-purpose,notify::input-hints,notify::editable',
+                'map,unmap,notify::root,notify::sensitive,changed,activate,notify::text,notify::text-length,notify::max-length,notify::placeholder-text,notify::width-chars,notify::max-width-chars,notify::input-purpose,notify::input-hints,notify::editable',
             );
             expect(emitted('GtkDropDown')).toBe(
-                'map,unmap,notify::root,notify::model,notify::selected,notify::selected-item',
+                'map,unmap,notify::root,notify::sensitive,notify::model,notify::selected,notify::selected-item',
             );
-            expect(emitted('GtkStack')).toBe('map,unmap,notify::root,notify::visible-child,notify::visible-child-name');
+            expect(emitted('GtkStack')).toBe(
+                'map,unmap,notify::root,notify::sensitive,notify::visible-child,notify::visible-child-name',
+            );
         });
         await it('declares notify::active on a SwitchRow, so a bidirectional bind can be built', () => {
             const row = build({ tag: 'AdwSwitchRow' }) as unknown as {

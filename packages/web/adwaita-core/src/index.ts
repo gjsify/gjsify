@@ -517,6 +517,7 @@ export {
     EventControllerFocus as GtkEventControllerFocus,
     EventSequenceState,
     GestureDrag,
+    GestureDrag as GtkGestureDrag,
     WidgetEventController,
 } from './gtk-event-controllers.js';
 export type { ControllerHost, HostDragEvent } from './gtk-event-controllers.js';
