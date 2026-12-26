@@ -58,6 +58,6 @@ export function normalizeEncoding(enc?: string): Encoding {
 export function checkEncoding(encoding: string): void {
     const lower = ('' + encoding).toLowerCase().replace(/-/g, '');
     if (!VALID_ENCODINGS.includes(lower)) {
-        throw new TypeError(`Unknown encoding: ${encoding}`);
+        throw Object.assign(new TypeError(`Unknown encoding: ${encoding}`), { code: 'ERR_UNKNOWN_ENCODING' });
     }
 }

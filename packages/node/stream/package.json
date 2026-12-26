@@ -60,7 +60,9 @@
         "typescript": "^6.0.3"
     },
     "dependencies": {
+        "@gjsify/buffer": "workspace:^",
         "@gjsify/events": "workspace:^",
+        "@gjsify/string_decoder": "workspace:^",
         "@gjsify/utils": "workspace:^",
         "@gjsify/web-streams": "workspace:^"
     },

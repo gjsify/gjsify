@@ -10,6 +10,7 @@ import callableTestSuite from './callable.spec.js';
 import consumersTestSuite from './consumers/index.spec.js';
 import promisesTestSuite from './promises/index.spec.js';
 import edgeCasesTestSuite from './edge-cases.spec.js';
+import readableEncodingTestSuite from './readable-encoding.spec.js';
 import duplexCloseTestSuite from './duplex-close.spec.js';
 import transformTestSuite from './transform.spec.js';
 import pipeTestSuite from './pipe.spec.js';
@@ -22,6 +23,7 @@ run({
     consumersTestSuite,
     promisesTestSuite,
     edgeCasesTestSuite,
+    readableEncodingTestSuite,
     duplexCloseTestSuite,
     transformTestSuite,
     pipeTestSuite,
