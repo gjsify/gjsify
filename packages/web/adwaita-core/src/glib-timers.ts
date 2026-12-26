@@ -73,6 +73,8 @@ function runSource(run: SourceFunc): boolean {
     }
 }
 
+const LONGEST_HOST_TIMEOUT = 0x7fff_ffff;
+
 const globalHost: TimerHost = {
     setTimeout: (run, milliseconds) => globalThis.setTimeout(run, milliseconds),
     clearTimeout: (handle) => globalThis.clearTimeout(handle as never),
@@ -133,8 +135,12 @@ export function createGLibTimers(host: TimerHost = globalHost): GLibTimers {
             }
             checkCallback('GLib.timeout_add', run);
             const id = nextId++;
-            const arm = (): void => {
-                timeouts.set(id, host.setTimeout(tick, milliseconds));
+            // A host timer holds 31 bits of milliseconds and fires at once past that, so a longer
+            // interval is slept in stretches.
+            const arm = (left = milliseconds): void => {
+                const stretch = Math.min(left, LONGEST_HOST_TIMEOUT);
+                const next = stretch < left ? () => arm(left - stretch) : tick;
+                timeouts.set(id, host.setTimeout(next, stretch));
             };
             function tick(): void {
                 // The source stays registered while it runs, so removing itself answers true.

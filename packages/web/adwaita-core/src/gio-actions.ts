@@ -9,7 +9,7 @@
 //
 // Reference: GLib gio/gsimpleaction.c, gio/gactionmap.c, gio/gactiongroup.c; gtk/gtkwidget.c
 
-import { Variant } from './glib-variant.js';
+import { Variant, VariantType } from './glib-variant.js';
 import { UnsupportedGObjectError } from './gobject.js';
 
 /** `activate` handler: the action that fired and the caller's parameter (`null` when none). */
@@ -30,8 +30,9 @@ export interface ActionGroupLike {
 export interface SimpleActionProps {
     name: string;
     enabled?: boolean;
-    /** Held, never checked: an action activates with whatever the caller passes. */
+    /** A `GLib.VariantType` or its type string; `parameterType` is the same property. */
     parameter_type?: unknown;
+    parameterType?: unknown;
 }
 
 function refuse(feature: string, detail: string): UnsupportedGObjectError {
@@ -59,7 +60,7 @@ export class SimpleAction implements ActionLike {
         if ('state' in props) throw refuse('Gio.SimpleAction state', 'is a stateful action');
         this.name = props.name;
         this.enabled = props.enabled ?? true;
-        this.parameter_type = props.parameter_type ?? null;
+        this.parameter_type = props.parameter_type ?? props.parameterType ?? null;
     }
 
     /** `g_signal_connect`. Only `activate` exists; any other name is refused rather than ignored. */
@@ -76,10 +77,26 @@ export class SimpleAction implements ActionLike {
         this._handlers.delete(id);
     }
 
-    /** `g_action_activate`. A disabled action swallows it, as GIO does. */
+    /**
+     * `g_action_activate`. A disabled action swallows it, and so does a parameter that does not
+     * match `parameter_type`, which GIO reports as a critical warning. A parameter that is neither
+     * a `GLib.Variant` nor `null` is the text target of a menu or an accelerator and is passed on.
+     */
     activate(parameter: unknown = null): void {
-        if (!this.enabled) return;
+        if (!this.enabled || !this.#accepts(parameter)) return;
         for (const handler of Array.from(this._handlers.values())) handler(this, parameter);
+    }
+
+    #accepts(parameter: unknown): boolean {
+        if (parameter !== null && !(parameter instanceof Variant)) return true;
+        const declared = this.parameter_type;
+        const wanted = declared instanceof VariantType ? declared.dup_string() : (declared as string | null);
+        const given = parameter === null ? null : parameter.get_type_string();
+        if (wanted === given) return true;
+        console.error(
+            `g_action_activate: action '${this.name}' takes ${wanted ?? 'no parameter'}, got ${given ?? 'none'}`,
+        );
+        return false;
     }
 }
 

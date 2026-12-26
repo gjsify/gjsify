@@ -17,7 +17,10 @@ function oneDecimal(value: number): string {
 }
 
 /** `g_format_size`: `"1 byte"`, `"999 bytes"`, then SI units behind a no-break space. */
-export function formatSize(size: number): string {
+export function formatSize(bytes: number): string {
+    // GJS's `guint64`: nothing and NaN are zero, a fraction is cut off, a negative is out of range.
+    const size = Math.trunc(Number(bytes)) || 0;
+    if (size < 0) throw new RangeError(`GLib.format_size: ${bytes} is out of range for uint64`);
     if (size < 1000) return `${size} ${size === 1 ? 'byte' : 'bytes'}`;
     let unit = 0;
     let value = size / 1000;
@@ -50,10 +53,11 @@ const isReferenced = (code: number): boolean =>
  * at its first NUL. A character `length` cuts in two is left out.
  */
 export function markupEscapeText(text: string, length: number): string {
+    if (typeof text !== 'string') throw new TypeError('GLib.markup_escape_text: text has to be a string');
     const limit = length < 0 ? Infinity : length;
     let out = '';
     let read = 0;
-    for (const char of String(text)) {
+    for (const char of text) {
         read += utf8Size(char);
         if (char === '\u0000' || read > limit) break;
         const code = char.codePointAt(0) as number;
