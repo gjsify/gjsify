@@ -205,6 +205,10 @@ const GALLERY = GALLERY_SECTIONS.map((section) => sectionDir(section.dir)).join(
  * could honestly show. "It would be work" is not a reason — those get a block.
  */
 const NOT_IN_THE_GALLERY = {
+    'context-bin':
+        'Priel.ContextBin belongs to Priel, not to GTK or libadwaita, which are what the gallery pages document; the storybook shows it under "Priel".',
+    'refresh-view':
+        'Priel.RefreshView belongs to Priel, not to GTK or libadwaita, which are what the gallery pages document; the storybook shows it under "Priel".',
     widgets:
         'Overview/Widgets is not a widget: it composes a dozen of them into one window to answer "do these look right TOGETHER". The gallery answers that with its own index page (adwaita/index.mdx), which is that composition in the site\'s own layout — a second copy of the storybook overview would be the same picture twice.',
 };

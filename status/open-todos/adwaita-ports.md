@@ -646,3 +646,10 @@ the color-scheme entry in `adwaita-web.md`); `Adw.Toast` `timeout` in one unit (
 `AdwToastOverlay` entry above); application settings and a file chooser as capability packages;
 and `navigator.clipboard` answered on GJS and NativeScript, so the app writes the web call
 everywhere.
+
+### Priel on NativeScript
+
+`gi://Priel` answers on GJS and Node (libpriel) and in the browser (`Priel.ContextBin`,
+`Priel.RefreshView`); the NativeScript renderer has neither, so the two Priel stories are not on
+that target. On the web the pull by touchpad overscroll is not ported, and `Priel.SwipeBin` waits
+for Priel's decision 0001.
