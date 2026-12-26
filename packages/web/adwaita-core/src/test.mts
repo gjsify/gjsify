@@ -222,7 +222,6 @@ run({
     gioAppInfoTestSuite,
     gioAppInfoOracleTestSuite,
     carouselDoorsOracleTestSuite,
-    prielOracleTestSuite,
     releaseNotesTestSuite,
     aboutDialogDoorsOracleTestSuite,
     styleManagerTestSuite,
@@ -236,4 +235,6 @@ run({
     gioResourceOracleTestSuite,
     iconThemeResourcesTestSuite,
     iconThemeResourcesOracleTestSuite,
+    // LAST: loading libpriel registers its resources, and the Gio resource oracle lists `/`.
+    prielOracleTestSuite,
 });

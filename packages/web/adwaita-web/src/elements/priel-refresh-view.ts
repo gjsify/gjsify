@@ -367,7 +367,13 @@ export class PrielRefreshView extends WidgetElement {
         if (event.pointerType !== 'mouse' || this._drag === null) return;
         if (!this._move(event.clientX, event.clientY) || !this._drag?.claimed) return;
         this._swallowClick = true;
-        this.setPointerCapture(event.pointerId);
+        // THROWS `NotFoundError` for a pointer the platform no longer tracks; the drag then
+        // goes on over the view's own events.
+        try {
+            this.setPointerCapture(event.pointerId);
+        } catch {
+            // no capture
+        }
         event.preventDefault();
     }
 
