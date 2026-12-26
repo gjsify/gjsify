@@ -108,6 +108,7 @@ import gitignoreSuite from './utils/gitignore.spec.js';
 import buildCacheSuite from './utils/build-cache.spec.js';
 import packageInputsSuite from './utils/package-inputs.spec.js';
 import bundleInputsSuite from './utils/bundle-inputs.spec.js';
+import gjsBundleCacheSuite from './actions/gjs-bundle-cache.spec.js';
 import htmlEntrySuite from './utils/html-entry.spec.js';
 // `@gjsify/rolldown-plugin-gjsify` has no test runner of its own; its
 // `isRegisterSubpath` regression coverage lives here in the CLI's
@@ -414,6 +415,7 @@ run(
         buildCacheSuite,
         packageInputsSuite,
         bundleInputsSuite,
+        gjsBundleCacheSuite,
         htmlEntrySuite,
         autoGlobalsSuite,
         aliasPluginSuite,

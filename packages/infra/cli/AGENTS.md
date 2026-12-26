@@ -52,7 +52,9 @@ question is wrong for a package that exists here — `dirname(<test entry>)` mis
 the build READ: the walk cannot see outside the package, so a workspace member behind a
 `node_modules` symlink (postbote) turned an edit into a STALE GREEN. The set is their UNION, from
 the bundler's own module graph: a `transform` observer PLUS the engine's `watchFiles`, the only
-account of a file a plugin read itself (a stylesheet's `@import` chain declares it). Add a READER,
+account of a file a plugin read itself (a stylesheet's `@import` chain declares it). The cache of
+config and plugin bundles (`bundleFileForGjsCached`) judges by that second half too: by the entry
+alone, a `gjsify.config.js` kept its old settings after a helper it imports changed. Add a READER,
 never an answer.
 Both arms of a freshness test belong together — or the suite also passes against an `isFresh`
 that always answers false.
