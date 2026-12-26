@@ -612,33 +612,66 @@ export class Readable_ extends Stream_ {
     }
 
     static from(iterable: Iterable<unknown> | AsyncIterable<unknown>, opts?: ReadableOptions): Readable_ {
-        const readable = new Readable_({
-            objectMode: true,
-            ...opts,
-            read() {},
-        });
-
         // Buffer, Uint8Array, and strings should be pushed as a single chunk,
         // not iterated element-by-element (matching Node.js Readable.from behavior)
         if (typeof iterable === 'string' || ArrayBuffer.isView(iterable)) {
-            readable.push(iterable);
-            readable.push(null);
-            return readable;
+            const single = new Readable_({ objectMode: true, ...opts, read() {} });
+            single.push(iterable);
+            single.push(null);
+            return single;
         }
 
-        (async () => {
+        // Pull-driven like Node's `from.js`: `_read` asks for the next items, and a full
+        // buffer simply ends the pull until the consumer drains it and `_read` runs again.
+        const isAsync = Symbol.asyncIterator in iterable;
+        const iterator = isAsync ? iterable[Symbol.asyncIterator]() : iterable[Symbol.iterator]();
+        let pulling = false;
+
+        const pull = async (): Promise<void> => {
+            pulling = true;
             try {
-                for await (const chunk of iterable as AsyncIterable<unknown>) {
-                    if (!readable.push(chunk)) {
-                        // Backpressure — wait for drain
-                        await new Promise<void>((resolve) => readable.once('drain', resolve));
+                let wantsMore = true;
+                while (wantsMore) {
+                    const result = iterator.next();
+                    const { value, done } = isAsync ? await result : (result as IteratorResult<unknown>);
+                    const isThenable = typeof (value as PromiseLike<unknown> | null)?.then === 'function';
+                    const chunk = isThenable ? await value : value;
+                    if (readable.destroyed) {
+                        await iterator.return?.();
+                        return;
                     }
+                    if (done) {
+                        readable.push(null);
+                        return;
+                    }
+                    wantsMore = readable.push(chunk);
                 }
-                readable.push(null);
             } catch (err) {
                 readable.destroy(err as Error);
+            } finally {
+                pulling = false;
             }
-        })();
+        };
+
+        const readable = new Readable_({
+            objectMode: true,
+            ...opts,
+            read() {
+                if (!pulling) void pull();
+            },
+            destroy(error, callback) {
+                // A pending `next()` may never settle (an idle socket), so 'close' must not
+                // wait for it; `pull` closes the iterator if it does.
+                if (pulling) {
+                    callback(error);
+                    return;
+                }
+                Promise.resolve(iterator.return?.()).then(
+                    () => callback(error),
+                    (err) => callback(error ?? err),
+                );
+            },
+        });
 
         return readable;
     }

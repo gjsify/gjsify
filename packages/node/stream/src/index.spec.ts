@@ -1357,6 +1357,110 @@ export default async () => {
             writable.destroy();
         });
 
+        await it('should emit drain for writes made before construct finishes', async () => {
+            const writable = new Writable({
+                highWaterMark: 4,
+                construct(callback) {
+                    setTimeout(callback, 5);
+                },
+                write(_chunk, _enc, cb) {
+                    setTimeout(cb, 1);
+                },
+            });
+            const drained = new Promise<boolean>((resolve) => {
+                writable.on('drain', () => resolve(true));
+                setTimeout(() => resolve(false), 2000);
+            });
+            expect(writable.write('12345678')).toBe(false);
+            expect(writable.writableNeedDrain).toBe(true);
+            expect(await drained).toBe(true);
+            writable.destroy();
+        });
+
+        await it('should emit drain for writes made while corked', async () => {
+            const options = {
+                highWaterMark: 4,
+                write(_chunk: unknown, _enc: string, cb: () => void) {
+                    setTimeout(cb, 1);
+                },
+            };
+            for (const stream of [new Writable(options), new Duplex({ ...options, read() {} })]) {
+                const drained = new Promise<boolean>((resolve) => {
+                    stream.on('drain', () => resolve(true));
+                    setTimeout(() => resolve(false), 2000);
+                });
+                stream.cork();
+                expect(stream.write('12345678')).toBe(false);
+                expect(stream.writableNeedDrain).toBe(true);
+                stream.uncork();
+                expect(await drained).toBe(true);
+                stream.destroy();
+            }
+        });
+
+        await it('should flush corked writes on end() before finishing', async () => {
+            const log: string[] = [];
+            const write = (chunk: unknown, _enc: string, cb: () => void) => {
+                setTimeout(() => {
+                    log.push(String(chunk));
+                    cb();
+                }, 1);
+            };
+            const batching = new Writable({
+                write,
+                writev(chunks, cb) {
+                    setTimeout(() => {
+                        log.push(...chunks.map(({ chunk }) => String(chunk)));
+                        cb();
+                    }, 1);
+                },
+            });
+            for (const stream of [new Writable({ write }), batching, new Duplex({ write, read() {} })]) {
+                log.length = 0;
+                stream.cork();
+                stream.cork();
+                stream.write('a');
+                stream.write('b');
+                await new Promise<void>((resolve) => stream.end('c', () => resolve()));
+                expect(log.join()).toBe('a,b,c');
+            }
+        });
+
+        await it('should serialize uncorked writes behind construct and in-flight writes', async () => {
+            const log: string[] = [];
+            const options = {
+                write(chunk: unknown, _enc: string, cb: () => void) {
+                    log.push(`start ${chunk}`);
+                    setTimeout(() => {
+                        log.push(`done ${chunk}`);
+                        cb();
+                    }, 1);
+                },
+            };
+            const constructed = new Writable({
+                ...options,
+                construct(callback) {
+                    setTimeout(() => {
+                        log.push('constructed');
+                        callback();
+                    }, 5);
+                },
+            });
+            for (const stream of [constructed, new Writable(options), new Duplex({ ...options, read() {} })]) {
+                log.length = 0;
+                stream.write('a');
+                stream.cork();
+                stream.write('b');
+                stream.write('c');
+                stream.uncork();
+                await new Promise<void>((resolve) => stream.end(resolve));
+                expect(log.filter((entry) => entry !== 'constructed').join()).toBe(
+                    'start a,done a,start b,done b,start c,done c',
+                );
+                if (stream === constructed) expect(log[0]).toBe('constructed');
+            }
+        });
+
         await it('writableEnded should be true after end()', async () => {
             const writable = new Writable({
                 write(_c, _e, cb) {
@@ -1706,6 +1810,58 @@ export default async () => {
                 chunks.push(chunk);
             }
             expect(chunks.length).toBeGreaterThan(0);
+        });
+
+        await it('should deliver every item to a slower destination', async () => {
+            async function* asyncItems() {
+                for (let i = 0; i < 40; i++) yield i;
+            }
+            for (const source of [Array.from({ length: 40 }, (_, i) => i), asyncItems()]) {
+                const received: unknown[] = [];
+                const sink = new Writable({
+                    objectMode: true,
+                    highWaterMark: 1,
+                    write(chunk, _enc, cb) {
+                        received.push(chunk);
+                        setTimeout(cb, 1);
+                    },
+                });
+                const finished = new Promise<boolean>((resolve) => {
+                    sink.on('finish', () => resolve(true));
+                    setTimeout(() => resolve(false), 2000);
+                });
+                Readable.from(source).pipe(sink);
+                expect(await finished).toBe(true);
+                expect(received.length).toBe(40);
+                expect(received[39]).toBe(39);
+            }
+        });
+
+        await it('should pull lazily and close the iterator on destroy', async () => {
+            let pulled = 0;
+            let closed = false;
+            function* endless() {
+                try {
+                    while (true) yield pulled++;
+                } finally {
+                    closed = true;
+                }
+            }
+            const readable = Readable.from(endless());
+            await new Promise<void>((resolve) => {
+                // Paused inside the handler: a flowing synchronous iterable never yields to the caller.
+                readable.once('data', () => {
+                    readable.pause();
+                    resolve();
+                });
+            });
+            await new Promise<void>((resolve) => setTimeout(resolve, 20));
+            // At most a buffer or two of read-ahead, never the whole (here: endless) source.
+            expect(pulled).toBeLessThan(100);
+            const closeEvent = new Promise<void>((resolve) => readable.once('close', resolve));
+            readable.destroy();
+            await closeEvent;
+            expect(closed).toBe(true);
         });
     });
 
