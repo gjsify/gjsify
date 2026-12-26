@@ -215,6 +215,8 @@ export function bindSlottedChildren(
                     // `record.target` back when it was the only element doing this.
                     if (record.target !== host) continue;
                     for (const node of record.addedNodes) {
+                        // Taken out or moved on again before this ran: routing it would put it back.
+                        if (node.parentNode !== host) continue;
                         const slot = route(node);
                         if (slot !== null) onAdopt?.(node, slot);
                     }
