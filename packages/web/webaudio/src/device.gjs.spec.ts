@@ -156,6 +156,7 @@ export default async () => {
 
     await describe('AudioContext.close()', async () => {
         await it('leaves the sounds of another context and a free audio element alone', async () => {
+            stopAllPipelines();
             const [closed, other] = [new AudioContext(), new AudioContext()];
             const path = wavFile(`${GLib.get_tmp_dir()}/gjsify-close-${GLib.uuid_string_random()}.wav`, 0.4);
             const over: string[] = [];

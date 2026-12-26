@@ -948,6 +948,8 @@ export default async () => {
         });
 
         await it('close() releases the element pipelines connected to the context', async () => {
+            // Forgotten elements of earlier cases count as well, until the collector finds them.
+            stopAllPipelines();
             const ctx = new AudioContext();
             const el = new HTMLAudioElement(wavFile(1));
             const g = ctx.createGain();
