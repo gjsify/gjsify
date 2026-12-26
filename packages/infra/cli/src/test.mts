@@ -81,6 +81,7 @@ import cliRuntimeClosureSuite from './utils/cli-runtime-closure.spec.js';
 import whoamiCommandSuite from './whoami-command.spec.js';
 import releaseNotesSuite from './release-notes.spec.js';
 import creditsSuite from './credits.spec.js';
+import creditsFlagsSuite from './commands/credits.spec.js';
 import metainfoQualitySuite from './utils/metainfo-quality.spec.js';
 import dirLinkSuite from './utils/dir-link.spec.js';
 import devLinkSuite from './utils/dev-link.spec.js';
@@ -388,6 +389,7 @@ run(
         whoamiCommandSuite,
         releaseNotesSuite,
         creditsSuite,
+        creditsFlagsSuite,
         authNpmrcSuite,
         promptKeySuite,
         dirLinkSuite,
