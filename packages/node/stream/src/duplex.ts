@@ -160,16 +160,17 @@ export class Duplex_ extends Readable_ {
 
         this.writableLength += this.writableObjectMode ? 1 : chunkLen(chunk);
 
-        // If corked, buffer the write
-        if (this.writableCorked > 0) {
-            this._duplexCorkedBuffer.push({ chunk, encoding: enc, callback: cb });
-            return this.writableLength < this.writableHighWaterMark;
-        }
-
-        // Compute backpressure BEFORE _write (sync transforms may decrement length immediately)
+        // Before any early return: a caller told `false` waits for 'drain', whichever queue
+        // holds its chunk. Also before the write itself — a sync one shrinks the length.
         const belowHWM = this.writableLength < this.writableHighWaterMark;
         if (!belowHWM) {
             this.writableNeedDrain = true;
+        }
+
+        // If corked, buffer the write
+        if (this.writableCorked > 0) {
+            this._duplexCorkedBuffer.push({ chunk, encoding: enc, callback: cb });
+            return belowHWM;
         }
 
         this._duplexDoWrite(chunk, enc, cb);
@@ -245,6 +246,12 @@ export class Duplex_ extends Readable_ {
             encoding = undefined;
         }
 
+        // `end()` overrides any outstanding `cork()`, or the corked chunks would never be written.
+        if (this.writableCorked > 0) {
+            this.writableCorked = 1;
+            this.uncork();
+        }
+
         if (chunk !== undefined && chunk !== null) {
             this.write(chunk, encoding as string);
         }
@@ -309,19 +316,7 @@ export class Duplex_ extends Readable_ {
             if (this.writableCorked === 0 && this._duplexCorkedBuffer.length > 0) {
                 const buffered = this._duplexCorkedBuffer.splice(0);
                 for (const { chunk, encoding, callback } of buffered) {
-                    this._write(chunk, encoding, (err) => {
-                        this.writableLength -= this.writableObjectMode ? 1 : chunkLen(chunk);
-                        if (err) {
-                            callback(err);
-                            if (!this.destroyed) this.emit('error', err);
-                        } else {
-                            callback();
-                        }
-                    });
-                }
-                if (this.writableNeedDrain && this.writableLength <= this.writableHighWaterMark) {
-                    this.writableNeedDrain = false;
-                    nextTick(() => this.emit('drain'));
+                    this._duplexDoWrite(chunk, encoding, callback);
                 }
             }
         }

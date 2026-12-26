@@ -310,22 +310,23 @@ export class Writable_ extends Stream_ {
 
         this.writableLength += this.writableObjectMode ? 1 : chunkLen(chunk);
 
+        // Before any early return: a caller told `false` waits for 'drain', whichever queue
+        // holds its chunk. Also before the write itself — a sync one shrinks the length.
+        const belowHWM = this.writableLength < this.writableHighWaterMark;
+        if (!belowHWM) {
+            this.writableNeedDrain = true;
+        }
+
         // If corked, buffer the write
         if (this.writableCorked > 0) {
             this._corkedBuffer.push({ chunk, encoding: enc, callback: cb });
-            return this.writableLength < this.writableHighWaterMark;
+            return belowHWM;
         }
 
         // If not yet constructed, buffer writes until construction finishes
         if (!this._writableState.constructed) {
             this._pendingConstruct.push({ chunk, encoding: enc, callback: cb });
-            return this.writableLength < this.writableHighWaterMark;
-        }
-
-        // Compute backpressure BEFORE _doWrite (sync transforms may decrement length immediately)
-        const belowHWM = this.writableLength < this.writableHighWaterMark;
-        if (!belowHWM) {
-            this.writableNeedDrain = true;
+            return belowHWM;
         }
 
         // Serialize writes: only one _write at a time, buffer the rest
@@ -368,6 +369,12 @@ export class Writable_ extends Stream_ {
             return this;
         }
 
+        // `end()` overrides any outstanding `cork()`, or the corked chunks would never be written.
+        if (this.writableCorked > 0) {
+            this.writableCorked = 1;
+            this.uncork();
+        }
+
         // If not yet constructed, defer end until construction finishes
         if (!this._writableState.constructed) {
             this._pendingEnd = { chunk, encoding: encoding as string, callback };
@@ -393,10 +400,20 @@ export class Writable_ extends Stream_ {
     }
 
     private _flushCorkedBuffer(): void {
+        // A write is in flight, or the stream is still opening: the chunks wait their turn there.
+        if (!this._writableState.constructed) {
+            this._pendingConstruct.push(...this._corkedBuffer.splice(0));
+            return;
+        }
+        if (this._writableState.writing) {
+            this._writeBuffer.push(...this._corkedBuffer.splice(0));
+            return;
+        }
         // If _writev is available, flush as a batch
         if (this._writev && this._corkedBuffer.length > 1) {
             const buffered = this._corkedBuffer.splice(0);
             const chunks: WriteVChunk[] = buffered.map((b) => ({ chunk: b.chunk, encoding: b.encoding }));
+            this._writableState.writing = true;
             this._writev.call(this, chunks, (err) => {
                 for (const b of buffered) {
                     this.writableLength -= this.writableObjectMode ? 1 : chunkLen(b.chunk);
@@ -411,6 +428,7 @@ export class Writable_ extends Stream_ {
                         this.emit('drain');
                     }
                 }
+                this._drainWriteBuffer();
             });
         } else {
             // Flush one by one via serialized write path
