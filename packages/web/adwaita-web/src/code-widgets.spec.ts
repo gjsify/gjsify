@@ -222,6 +222,26 @@ export const CodeWidgetsTest = async () => {
             literal.remove();
             button.remove();
         });
+
+        await it('follows a link through activate-link, and makes none of a script URL', () => {
+            const row = new Adw.ActionRow({
+                title: '<a href="javascript:alert(1)">run</a> <a href="https://example.org/">read</a>',
+                activatable: true,
+            });
+            const seen: string[] = [];
+            row.addEventListener('activate-link', (event) => {
+                event.preventDefault();
+                seen.push((event as CustomEvent<{ uri: string }>).detail.uri);
+            });
+            row.connect('activated', () => seen.push('activated'));
+            document.body.append(row);
+            const [script, link] = title(row).querySelectorAll('a');
+            expect(script!.hasAttribute('href')).toBe(false);
+            script!.click();
+            link!.click();
+            expect(seen.join(' ')).toBe('https://example.org/');
+            row.remove();
+        });
     });
 
     await describe('adwaita-web: the controls a desktop app drives from code', async () => {
