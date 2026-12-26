@@ -30,6 +30,7 @@ import { type GtkImage, createGtkImage } from './gtk-image.js';
 import { attachRowActivation } from './row-activation.js';
 import { TooltipElement } from '../widget-element.js';
 import { construct, type ConstructProperties } from '../code/construct.js';
+import { renderRowText, rowUsesMarkup } from '../row-markup.js';
 
 export class AdwButtonRow extends TooltipElement {
     constructor(properties?: ConstructProperties) {
@@ -47,7 +48,7 @@ export class AdwButtonRow extends TooltipElement {
     private _initialized = false;
 
     static get observedAttributes() {
-        return ['title', 'start-icon-name', 'end-icon-name', 'tooltip-text'];
+        return ['use-markup', 'title', 'start-icon-name', 'end-icon-name', 'tooltip-text'];
     }
 
     connectedCallback() {
@@ -86,7 +87,7 @@ export class AdwButtonRow extends TooltipElement {
         this._state.setEndIconName(this.getAttribute('end-icon-name'));
         const state = this._state.state;
 
-        this._titleEl.textContent = state.title;
+        renderRowText(this._titleEl, state.title, rowUsesMarkup(this));
         this._titleEl.hidden = !state.titleVisible;
 
         this._paintIcon(this._startIconEl, state.startIconName, state.startIconVisible);

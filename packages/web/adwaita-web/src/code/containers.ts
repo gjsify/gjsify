@@ -12,6 +12,7 @@ import { attributeOf } from '@gjsify/adwaita-core/tags';
 
 import * as Adw from '../namespace/adw.js';
 import * as Gtk from '../namespace/gtk.js';
+import { rowUsesMarkup } from '../row-markup.js';
 import { writeAttribute } from '../write-prop.js';
 import { defineProperty, ownedByPort } from './widget.js';
 
@@ -33,7 +34,6 @@ const BOOLEANS: Readonly<Record<string, boolean>> = {
     showContent: false,
     showInitials: false,
     showText: false,
-    useMarkup: false,
     useUnderline: false,
 };
 const NUMBERS: Readonly<Record<string, number>> = {
@@ -178,10 +178,8 @@ const ADDERS: ReadonlyArray<readonly [ElementClass, string, string]> = [
 
 /** Properties an element reads from no attribute of its own; each is answered where it is set. */
 function otherProperties(): void {
-    // A row draws its title and subtitle as text, so only `false` can be honoured.
-    for (const klass of [Adw.ActionRow, Adw.ComboRow, Adw.ExpanderRow]) {
-        textOnly(klass);
-    }
+    const { ActionRow, ButtonRow, ComboRow, EntryRow, ExpanderRow, SpinRow, SwitchRow } = Adw;
+    for (const klass of [ActionRow, ButtonRow, ComboRow, EntryRow, ExpanderRow, SpinRow, SwitchRow]) useMarkup(klass);
     // The row answers `activatable` itself and leaves the writing to its attribute.
     const activatable = Object.getOwnPropertyDescriptor(Adw.ActionRow.prototype, 'activatable')!;
     defineProperty(Adw.ActionRow.prototype, 'activatable', {
@@ -234,11 +232,15 @@ function held(klass: ElementClass, name: string, fallback: unknown): void {
     });
 }
 
-function textOnly(klass: ElementClass): void {
+/** `use-markup`, TRUE unless written `false` (`../row-markup.js`). */
+function useMarkup(klass: ElementClass): void {
     defineProperty(klass.prototype, 'useMarkup', {
-        get: () => false,
+        get(this: HTMLElement) {
+            return rowUsesMarkup(this);
+        },
         set(this: HTMLElement, value: boolean) {
-            if (value) throw new TypeError(`use-markup on <${this.localName}> is not drawn in the browser`);
+            if (value) this.removeAttribute('use-markup');
+            else this.setAttribute('use-markup', 'false');
         },
     });
 }

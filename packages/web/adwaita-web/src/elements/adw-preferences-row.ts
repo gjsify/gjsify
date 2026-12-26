@@ -14,16 +14,9 @@
 // mechanism, so a base row that presented NOTHING would be an empty box — and three of
 // the four properties describe a label this element would not have. It therefore
 // presents the title the way every derived row does (`<adw-action-row>` renders the same
-// `.adw-row-title` beside its subtitle), keeps `use-markup`/`use-underline` on it through
-// the shared `labelDisplayText` reduction rather than an `innerHTML` sink, and lets a
+// `.adw-row-title` beside its subtitle), draws `use-markup`/`use-underline` through
+// `../row-markup.js` rather than an `innerHTML` sink, and lets a
 // caller put the preference's own controls beside it through the `child` slot.
-//
-// MODIFICATION: `use-markup` DEFAULTS TRUE in C (adw-preferences-row.c:166-169) and an
-// HTML boolean attribute cannot spell a TRUE default, so the attribute is opt-IN here —
-// the arrangement `<adw-tab-view autohide>` and `<adw-navigation-page can-pop>` already
-// carry, and for the same reason. What it decides is whether a title written as
-// `<b>Dark</b>` Style shows the word `Dark` (markup reduced, C's default) or the literal
-// text; either way the string is TEXT in the DOM, never markup.
 //
 // `activatable` is `GtkListBoxRow`'s, not this class's: the group's list box drives it,
 // and the derived rows in this package (`<adw-action-row>`, `<adw-switch-row>`) are where
@@ -49,6 +42,7 @@ import { bindEmptySections } from '../empty-sections.js';
 import { bindSlottedChildren } from '../slotted-children.js';
 import { TooltipElement } from '../widget-element.js';
 import { construct, type ConstructProperties } from '../code/construct.js';
+import { renderRowText, rowUsesMarkup } from '../row-markup.js';
 
 export class AdwPreferencesRow extends TooltipElement {
     constructor(properties?: ConstructProperties) {
@@ -84,13 +78,14 @@ export class AdwPreferencesRow extends TooltipElement {
         this.toggleAttribute('title-selectable', value);
     }
 
-    /** `Adw.PreferencesRow:use-markup` — the title is Pango markup, reduced to its text. */
+    /** `Adw.PreferencesRow:use-markup` — the title is Pango markup. Default true. */
     get useMarkup(): boolean {
-        return this.hasAttribute('use-markup');
+        return rowUsesMarkup(this);
     }
 
     set useMarkup(value: boolean) {
-        this.toggleAttribute('use-markup', value);
+        if (value) this.removeAttribute('use-markup');
+        else this.setAttribute('use-markup', 'false');
     }
 
     /** `Adw.PreferencesRow:use-underline` — `_` marks a mnemonic. Default false. */
@@ -140,13 +135,12 @@ export class AdwPreferencesRow extends TooltipElement {
     /**
      * The title label and the copy permission.
      *
-     * `labelDisplayText` reduces Pango markup to its text and strips the mnemonic marker
-     * in C's order (markup first, `_` second) — the same reduction `<gtk-label>` uses, so
-     * a title written once reads the same in both.
+     * Drawn as `<gtk-label>` draws the same string; `labelDisplayText`, its text alone,
+     * decides whether there is a line to show.
      */
     private _render(): void {
         const text = labelDisplayText(this.title, this.useMarkup, this.useUnderline);
-        this._titleEl.textContent = text;
+        renderRowText(this._titleEl, this.title, this.useMarkup, this.useUnderline);
         // `string_is_not_empty`, the rule every row's label binding uses: a row with no
         // title shows no line, and `row_has_title` keeps it out of the search too.
         this._titleEl.hidden = !stringIsNotEmpty(text);

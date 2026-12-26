@@ -71,15 +71,14 @@ export const AdwPreferencesRowTest = async () => {
     });
 
     await describe('<adw-preferences-row> use-markup and use-underline', async () => {
-        await it("reduces markup when use-markup is set — C's TRUE default, opt-in here", () => {
-            const marked = mount({ title: '<b>Dark</b> Style', 'use-markup': true });
+        await it("reduces markup unless use-markup is false — C's TRUE default", () => {
+            const marked = mount({ title: '<b>Dark</b> Style' });
             expect(titleEl(marked.el).textContent).toBe('Dark Style');
-            // Text in the DOM either way: `use-markup` chooses what the title MEANS, and
-            // the string is never parsed as HTML.
-            expect(titleEl(marked.el).querySelector('b')).toBeNull();
+            // The tags are Pango's, built as elements: the string is never parsed as HTML.
+            expect(titleEl(marked.el).querySelector('b')!.textContent).toBe('Dark');
             marked.host.remove();
 
-            const plain = mount({ title: '<b>Dark</b> Style' });
+            const plain = mount({ title: '<b>Dark</b> Style', 'use-markup': 'false' });
             expect(titleEl(plain.el).textContent).toBe('<b>Dark</b> Style');
             plain.host.remove();
         });
