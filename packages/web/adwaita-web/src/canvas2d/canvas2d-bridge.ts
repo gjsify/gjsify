@@ -4,10 +4,12 @@
 // canvas is a real `<canvas>` and `getContext('2d')` returns the browser's own context, so the
 // size and resize semantics are the GJS widget's, name for name:
 //
-//   · the canvas exists from the first allocation, sized to it in LOGICAL pixels (no DPR backing),
+//   · the canvas exists from the first allocation, sized to it in LOGICAL pixels, with a backing
+//     store in device pixels behind them (`./device-scale.ts`),
 //   · `onReady(cb)` runs once canvas and context exist, synchronously if they already do,
 //   · the size is NOT synced again until the allocation changes, so a ready callback that sized
 //     the canvas for a static render keeps its pixels,
+//   · a change of `devicePixelRatio` redraws like a resize, without the `resize` signal,
 //   · an allocation change sets `canvas.width/height`, dispatches a DOM `resize` event on the
 //     canvas, then calls the `onResize` callbacks and the `resize` signal handlers.
 //
@@ -15,6 +17,7 @@
 // widget's blit: the surface painted unscaled at (0, 0).
 
 import { registerTemplateClass } from '../template-classes.js';
+import { setDeviceScale } from './device-scale.js';
 
 /**
  * The DOM types this element names, resolved through `globalThis` so the published `.d.ts`
@@ -58,6 +61,7 @@ export class Canvas2DBridgeElement extends HostElement {
     private _handlers = new Map<number, { signal: string; handler: SignalHandler }>();
     private _nextHandler = 0;
     private _observer: ResizeObserver | null = null;
+    private _scaleWatch: (() => void) | null = null;
     private _width = -1;
     private _height = -1;
     private _drawFrame: number | null = null;
@@ -211,11 +215,14 @@ export class Canvas2DBridgeElement extends HostElement {
         this._publishSize();
         this._syncFocus();
         this._observe();
+        this._watchScale();
     }
 
     disconnectedCallback() {
         this._observer?.disconnect();
         this._observer = null;
+        this._scaleWatch?.();
+        this._scaleWatch = null;
     }
 
     attributeChangedCallback(name: string) {
@@ -248,6 +255,29 @@ export class Canvas2DBridgeElement extends HostElement {
         this._observer.observe(this);
     }
 
+    /** A zoom or a move to another screen changes the ratio without changing the allocation. */
+    private _watchScale(): void {
+        this._scaleWatch?.();
+        const query = globalThis.matchMedia(`(resolution: ${globalThis.devicePixelRatio}dppx)`);
+        const changed = (): void => {
+            this._watchScale();
+            if (this._rescale()) this._redraw(this._width, this._height);
+        };
+        query.addEventListener('change', changed, { once: true });
+        this._scaleWatch = () => query.removeEventListener('change', changed);
+    }
+
+    private _rescale(): boolean {
+        if (!this._canvas || !this._ctx) return false;
+        return setDeviceScale(this._canvas as never, this._ctx as never, globalThis.devicePixelRatio || 1);
+    }
+
+    /** What an app redraws on: the canvas event and `onResize`. */
+    private _redraw(width: number, height: number): void {
+        this._canvas!.dispatchEvent(new Event('resize'));
+        for (const cb of this._resizeCallbacks) cb(width, height);
+    }
+
     /** The GJS widget's `_onDraw`, minus the blit. */
     private _allocated(width: number, height: number): void {
         if (!this._canvas) {
@@ -260,17 +290,23 @@ export class Canvas2DBridgeElement extends HostElement {
             this._width = width;
             this._height = height;
             this.replaceChildren(canvas);
+            this._rescale();
             const ready = this._readyCallbacks;
             this._readyCallbacks = [];
             if (this._ctx) for (const cb of ready) cb(canvas, this._ctx);
             return;
         }
-        if (this._width === width && this._height === height) return;
+        // First, so that a resize in the same frame is redrawn at the new ratio.
+        const rescaled = this._rescale();
+        if (this._width === width && this._height === height) {
+            if (rescaled) this._redraw(width, height);
+            return;
+        }
         this._width = width;
         this._height = height;
         this._canvas.width = width;
         this._canvas.height = height;
-        this._canvas.dispatchEvent(new Event('resize'));
+        this._canvas!.dispatchEvent(new Event('resize'));
         for (const { signal, handler } of Array.from(this._handlers.values())) {
             if (signal === 'resize') handler(this, width, height);
         }

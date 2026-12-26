@@ -43,11 +43,6 @@ to `set_draw_func`, and there is no cairo context on NativeScript. `Canvas2DBrid
 
 ## Known deviations (not fixed here)
 
-- **The browser bridge draws soft on a HiDPI screen.** Its `<canvas>` has one backing pixel per
-  CSS pixel, and the browser scales it up (measured at `devicePixelRatio` 2). The canvas is the
-  browser's own (clause 3), where `canvas.width` IS the backing size, so a sharp one would break
-  clause 5 or need a wrapper around the context that reports logical sizes. GTK has the sharp
-  behaviour (amendment below); the browser needs that decision first.
 - **adwaita-web's `Gtk.DrawingArea` passes a `CanvasRenderingContext2D` to `set_draw_func`, not a
   cairo context.** The two APIs differ (`cr.setSourceRGB` against `ctx.fillStyle`), so cairo code
   does not run there unchanged. Fixing it means either removing that behaviour or emulating cairo.
@@ -91,3 +86,26 @@ scale, fractional included); blitted 1:1 in logical pixels it was upscaled by GT
 
 Android already has a `logical x density` bitmap (clause 5); iOS creates no view.
 
+## Amendment 2026-12-26 — so has the browser canvas
+
+The `<canvas>` of the web bridge is backed with `devicePixelRatio` device pixels per logical pixel,
+and behaves like the GTK bridge: logical coordinates, `resize` event and `onResize` on a change of
+ratio, no `resize` signal. Clause 3 still holds in that the canvas and context are the browser's
+own objects, but members of the two instances that speak in canvas pixels are wrapped:
+
+- A base transform of the ratio; `setTransform`, `resetTransform`, `getTransform` and `reset` work
+  relative to it.
+- `canvas.width/height` answer the logical size; assigning one sizes the backing store and the CSS
+  box. `toDataURL` and `toBlob` export the logical size.
+- `getImageData`, `putImageData`, `isPointInPath`, `isPointInStroke`, the shadow offsets and blur
+  and the px lengths of `filter` are converted.
+- `drawImage` and `createPattern` take any bridge canvas at its logical size. That needs a wrapper
+  on the context prototypes, installed once and only when a ratio other than 1 is seen.
+- A change of ratio drops the save stack, clip and current path, as any resize does. An app
+  redraws in `onResize`.
+
+What reads the canvas by another route (`createImageBitmap`, `texImage2D`, `captureStream`, the
+`width` HTML attribute) sees device pixels.
+
+Rejected: a `Proxy` or wrapper object as the context (`instanceof` and the DOM's own readers need
+the real one), and leaving the ratio to the app (the GTK bridge does not).
