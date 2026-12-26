@@ -63,6 +63,9 @@ interface MenuButtonMenu {
     readonly menuModel: AdwMenuModel | null;
 }
 
+/** What the button wears while it holds a child in place of its icon. */
+const CHILD_CLASS = 'adw-menu-button-content';
+
 /** The names `_addChildFromBuilder` honours; `child` is the fallback. */
 const MENU_BUTTON_SLOTS = ['child', 'popover'] as const;
 
@@ -129,6 +132,7 @@ export class GtkMenuButton extends withProperties(AdwImageButton, {
     declare popover: GtkPopover | null;
 
     private _child: View | null = null;
+    private _createPopup: ((button: this) => void) | null = null;
 
     /**
      * The menu — a real `Gio.MenuModel` since ADR 0128 — opened as an Android `PopupMenu`
@@ -180,10 +184,14 @@ export class GtkMenuButton extends withProperties(AdwImageButton, {
         this._child = value ?? null;
         if (this._child !== null) {
             this._image.visibility = 'collapse';
+            // Laid out taller than it measured, a box keeps its content at the top; in the middle it
+            // looks as the filled child does in GTK.
+            if ((this._child.verticalAlignment ?? 'stretch') === 'stretch') this._child.verticalAlignment = 'middle';
             this.addChild(this._child);
         } else {
             this._image.visibility = 'visible';
         }
+        this._setClasses(this._styleClasses);
     }
 
     set_child(view: View | null): void {
@@ -291,10 +299,31 @@ export class GtkMenuButton extends withProperties(AdwImageButton, {
 
     private _setClasses(classes: string[]): void {
         this._styleClasses = classes;
-        this.className = classNameWith(this._baseClassName, classes);
+        // An icon has a square of its own; a child gives the button its size.
+        const own = this._child === null ? this._baseClassName : `${this._baseClassName} ${CHILD_CLASS}`;
+        this.className = classNameWith(own, classes);
+    }
+
+    /**
+     * `gtk_menu_button_set_create_popup_func` — called before each opening, to set the popover or the
+     * menu. A button that has neither afterwards opens nothing, as in GTK.
+     */
+    set_create_popup_func(func: ((button: this) => void) | null): void {
+        this._createPopup = func;
+    }
+
+    /** `Gtk.MenuButton:active` — whether the popover is open; writing it opens or closes. */
+    get active(): boolean {
+        return this.popover?.open === true;
+    }
+
+    set active(value: boolean | string) {
+        const next = xmlBoolean(value, this.active);
+        if (next !== this.active) this._openMenu();
     }
 
     private _openMenu(): void {
+        if (!this.active) this._createPopup?.(this);
         if (this.popover !== null) {
             if (this.popover.open) this.popover.popdown();
             else this.popover.popup();

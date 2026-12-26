@@ -62,6 +62,14 @@ interface FileLike {
         cancellable: unknown,
         callback: Callback,
     ): void;
+    replace_contents_bytes_async(
+        contents: BytesLike,
+        etag: string | null,
+        makeBackup: boolean,
+        flags: number,
+        cancellable: unknown,
+        callback: Callback,
+    ): void;
     replace_contents_finish(result: unknown): unknown[];
     replace_async(
         etag: string | null,
@@ -230,6 +238,19 @@ function replaceContents(subject: FileChooserSubject, file: FileLike, text: stri
     });
 }
 
+function replaceContentsBytes(subject: FileChooserSubject, file: FileLike, text: string): Promise<unknown[]> {
+    const contents = new subject.GLib.Bytes(bytesOf(text));
+    return new Promise((resolve, reject) => {
+        file.replace_contents_bytes_async(contents, null, false, subject.Gio.FileCreateFlags.NONE, null, (_s, r) => {
+            try {
+                resolve(file.replace_contents_finish(r));
+            } catch (error) {
+                reject(error);
+            }
+        });
+    });
+}
+
 const PRIORITY = 0;
 
 export const FILE_CHOOSER_VECTORS: readonly FileChooserVector[] = [
@@ -387,6 +408,17 @@ export const FILE_CHOOSER_VECTORS: readonly FileChooserVector[] = [
             return [file.get_basename(), first.length, first[0], textOf(one), textOf(two)];
         },
         shows: ['out.asm', 2, true, 'first version', 'short'],
+    },
+    {
+        row: 'save',
+        rule: 'replace_contents_bytes_async writes a GLib.Bytes and ends in replace_contents_finish',
+        async observe(subject) {
+            const file = await pickToSave(subject, 'bytes.asm');
+            const done = await replaceContentsBytes(subject, file, 'from bytes');
+            const [contents] = await file.load_contents_async(null);
+            return [done.length, done[0], textOf(contents)];
+        },
+        shows: [2, true, 'from bytes'],
     },
     {
         row: 'stream',

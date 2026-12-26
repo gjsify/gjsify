@@ -50,6 +50,10 @@ class RecordingHost implements NsSplitViewHost {
         this.calls.push(`notify:show-sidebar=${event.showSidebar}`);
         this.notifications.push(event);
     }
+
+    notifyCollapsed(): void {
+        this.calls.push('notify:collapsed');
+    }
 }
 
 /** Bind a fresh recorder to `state` and hand both back. */
@@ -85,12 +89,12 @@ export default async () => {
 
                 // The vector's notification list is the GTK freeze/thaw ORDER:
                 // `show-sidebar` is queued by the coupling and thawed before
-                // `collapsed`. The adapter turns each into one host call.
+                // `collapsed`. The adapter turns `collapsed` into the relayout and its notification.
                 expect(host.calls).toStrictEqual(
-                    notifications.map((property) =>
+                    notifications.flatMap((property): HostCall[] =>
                         property === 'collapsed'
-                            ? 'applyLayout'
-                            : (`notify:show-sidebar=${after.showSidebar}` as HostCall),
+                            ? ['applyLayout', 'notify:collapsed']
+                            : [`notify:show-sidebar=${after.showSidebar}`],
                     ),
                 );
             });
@@ -117,7 +121,7 @@ export default async () => {
             // re-laying itself out would animate a pane that is being rebuilt.
             const { state, host } = record(new NsOverlaySplitViewState());
             state.setCollapsed(true);
-            expect(host.calls).toStrictEqual(['notify:show-sidebar=false', 'applyLayout']);
+            expect(host.calls).toStrictEqual(['notify:show-sidebar=false', 'applyLayout', 'notify:collapsed']);
         });
 
         await it('animates a USER toggle, and only that', () => {
@@ -153,6 +157,7 @@ export default async () => {
                     armed = false;
                     throw new Error('host blew up');
                 },
+                notifyCollapsed: () => {},
             });
             // The coupled flip notifies FIRST, so the throw unwinds out of the
             // middle of `setCollapsed`.
@@ -185,7 +190,7 @@ export default async () => {
                 contentFocusable: false,
             });
             // Only `collapsed` notified — there was no show-sidebar change to queue.
-            expect(host.calls).toStrictEqual(['applyLayout']);
+            expect(host.calls).toStrictEqual(['applyLayout', 'notify:collapsed']);
         });
 
         await it('unpinning restores it, and does not retroactively hide anything', () => {

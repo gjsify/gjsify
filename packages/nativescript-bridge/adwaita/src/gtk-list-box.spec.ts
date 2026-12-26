@@ -116,7 +116,7 @@ export const GtkListBoxNsTest = async () => {
             const a = row();
             list.append(a as unknown as never);
             const seen: (View | null)[] = [];
-            list.connect('row-selected', (_self, data) => seen.push((data as unknown as { row: View | null }).row));
+            list.connect('row-selected', (_self, row) => seen.push(row as never));
             tap(a);
             list.unselect_all();
             expect(seen).toStrictEqual([a, null]);
@@ -166,7 +166,7 @@ export const GtkListBoxNsTest = async () => {
             const a = row();
             list.append(a as unknown as never);
             const seen: unknown[] = [];
-            list.connect('row-activated', (_self, data) => seen.push((data as unknown as { row: View }).row));
+            list.connect('row-activated', (_self, row) => seen.push(row as never));
             tap(a);
             expect(seen).toStrictEqual([a]);
         });
@@ -176,7 +176,7 @@ export const GtkListBoxNsTest = async () => {
             const action = new Adw.ActionRow();
             list.append(action as unknown as never);
             const seen: unknown[] = [];
-            list.connect('row-activated', (_self, data) => seen.push((data as unknown as { row: View }).row));
+            list.connect('row-activated', (_self, row) => seen.push(row as never));
             tap(action as unknown as View);
             expect(seen.length).toBe(0);
             (action as unknown as View).notify({ eventName: 'activated', object: action as unknown as View });

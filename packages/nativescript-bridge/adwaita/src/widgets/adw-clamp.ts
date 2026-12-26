@@ -92,6 +92,10 @@ export class AdwClamp extends withSignals(GridLayout) {
         return this._child;
     }
 
+    set child(view: View | null) {
+        this.set_child(view);
+    }
+
     /**
      * XML inflation — every child a template declares is THE clamped child.
      *

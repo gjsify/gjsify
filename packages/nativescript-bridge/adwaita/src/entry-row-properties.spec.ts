@@ -119,6 +119,20 @@ function visible(shown: boolean): string {
 }
 
 export const AdwEntryRowPropertiesNsTest = async () => {
+    await describe('Adw.EntryRow pressed outside its field', async () => {
+        await it('puts the keyboard on the field, unless it cannot be edited', () => {
+            const row = new Adw.EntryRow({ title: 'Name' });
+            let focused = 0;
+            (viewsOf(row).field as unknown as { focus(): boolean }).focus = () => ++focused > 0;
+            const tap = () => (row as unknown as StubView)._emit('tap');
+            tap();
+            expect(focused).toBe(1);
+            row.editable = false;
+            tap();
+            expect(focused).toBe(1);
+        });
+    });
+
     await describe('Adw.EntryRow declared properties on the pure-JS engine', async () => {
         await it('runs on the subset here, which is what the rest of this suite measures', () => {
             const mixin = Object.getPrototypeOf(Adw.EntryRow) as object;

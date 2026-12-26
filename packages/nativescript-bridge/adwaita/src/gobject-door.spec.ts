@@ -5,7 +5,6 @@
 import {
     bindProperties,
     type GObjectConstructor,
-    type GObjectInstance,
     type GObjectNamespace,
     HandledAccumulator,
 } from '@gjsify/adwaita-core';

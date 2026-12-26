@@ -57,11 +57,22 @@ export const DIALOG_LANDSCAPE_MAX_HEIGHT = 360;
 /** The card's margin on every side, as `.adw-dialog-card` writes it. */
 export const DIALOG_CARD_MARGIN = 24;
 
+/**
+ * The room a bottom sheet leaves above itself in a window `height` high: 30 up to 720, 120 from 1440,
+ * and in between by share (`adw_bottom_sheet_size_allocate`).
+ */
+export function sheetTopPadding(height: number): number {
+    const share = Math.min(1, Math.max(0, (height - 720) / (1440 - 720)));
+    return Math.round(30 + share * (120 - 30));
+}
+
 /** Where a dialog's card goes and how big it is. `'auto'` follows the content. */
 export interface DialogCardLayout {
     readonly sheet: boolean;
     readonly width: number | 'auto';
     readonly height: number | 'auto';
+    /** The margin above the card. */
+    readonly top: number;
 }
 
 /**
@@ -72,7 +83,8 @@ export interface DialogCardLayout {
  * floating card otherwise — adw-dialog.c's two breakpoints. Before the first layout there is
  * no window size to ask, so `auto` floats. A floating card is `content-width` /
  * `content-height` wide and high, but never more than the window leaves around its margins: an
- * NS `width` is an exact size, and libadwaita shrinks a dialog that does not fit.
+ * NS `width` is an exact size, and libadwaita shrinks a dialog that does not fit. A sheet reaches
+ * the other three edges of the window.
  */
 export function dialogCardLayout(
     available: { readonly width: number; readonly height: number } | null,
@@ -84,15 +96,17 @@ export function dialogCardLayout(
         available !== null &&
         (available.width <= DIALOG_PORTRAIT_MAX_WIDTH || available.height <= DIALOG_LANDSCAPE_MAX_HEIGHT);
     const sheet = mode === 'bottom-sheet' || (mode === 'auto' && narrow);
-    const fit = (wanted: number, extent: number | undefined): number | 'auto' => {
+    const top = sheet ? sheetTopPadding(available?.height ?? 0) : DIALOG_CARD_MARGIN;
+    const fit = (wanted: number, extent: number | undefined, margins: number): number | 'auto' => {
         if (wanted <= 0) return 'auto';
         if (extent === undefined) return wanted;
-        return Math.min(wanted, Math.max(0, extent - 2 * DIALOG_CARD_MARGIN));
+        return Math.min(wanted, Math.max(0, extent - margins));
     };
     return {
         sheet,
-        width: sheet ? 'auto' : fit(contentWidth, available?.width),
-        height: fit(contentHeight, available?.height),
+        width: sheet ? 'auto' : fit(contentWidth, available?.width, 2 * DIALOG_CARD_MARGIN),
+        height: fit(contentHeight, available?.height, sheet ? top : 2 * DIALOG_CARD_MARGIN),
+        top,
     };
 }
 

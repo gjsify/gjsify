@@ -19,7 +19,7 @@ import { xmlNumber } from './xml-values.js';
 /** What `set_draw_func` says; exported so a caller (and a spec) can recognise it. */
 export const DRAWING_AREA_REFUSAL =
     'Gtk.DrawingArea.set_draw_func is not supported on NativeScript: there is no cairo context to ' +
-    'draw into. Render through a NativeScript view (an Image, or @nativescript/canvas) instead.';
+    'draw into. Draw through Canvas2DBridge of @gjsify/canvas2d instead, which runs on every target.';
 
 export class GtkDrawingArea extends AdwStyledLayoutBase {
     static readonly GTypeName: string = 'GtkDrawingArea';

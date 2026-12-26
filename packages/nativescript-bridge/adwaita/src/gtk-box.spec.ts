@@ -248,6 +248,34 @@ export const GtkBoxNsTest = async () => {
         });
     });
 
+    await describe('Gtk.Box: an expanding descendant', async () => {
+        await it('makes the box expand, however deep and whenever it says so, and a hidden one does not', () => {
+            const spacer = new Gtk.Box();
+            const inner = new Gtk.Box();
+            inner.append(spacer);
+            const middle = new Gtk.Box({ orientation: 'vertical' });
+            middle.append(inner);
+            const outer = new Gtk.Box();
+            outer.append(middle);
+            expect(tracks(outer, 'columns')).toStrictEqual(['auto']);
+            spacer.hexpand = true;
+            expect(tracks(outer, 'columns')).toStrictEqual(['star']);
+            expect(tracks(middle, 'rows')).toStrictEqual(['auto']);
+            spacer.visible = false;
+            expect(tracks(outer, 'columns')).toStrictEqual(['auto']);
+        });
+
+        await it('is overruled by a written `hexpand: false`, as `hexpand-set` does', () => {
+            const spacer = new Gtk.Box();
+            spacer.hexpand = true;
+            const inner = new Gtk.Box({ hexpand: false });
+            inner.append(spacer);
+            const outer = new Gtk.Box();
+            outer.append(inner);
+            expect(tracks(outer, 'columns')).toStrictEqual(['auto']);
+        });
+    });
+
     await describe('Gtk.Box: the shared-tree door', async () => {
         await it('builds the projected spelling: orientation nick, spacing, an expanding child, base props', () => {
             const box = build({

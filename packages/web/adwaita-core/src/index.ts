@@ -114,9 +114,14 @@ export type { AdwAvatarColor, AdwAvatarMode } from './avatar.js';
 
 // --- Banner defaults + derivations (Adw.Banner) ---
 export {
+    ADW_BANNER_BUTTON_MIN_WIDTH,
+    ADW_BANNER_BUTTON_MIN_WIDTH_BELOW,
+    ADW_BANNER_PADDING,
+    ADW_BANNER_VERTICAL_SPACING,
     ADW_BANNER_BUTTON_STYLES,
     ADW_BANNER_BUTTON_STYLE_CLASSES,
     ADW_BANNER_DEFAULTS,
+    bannerArrangement,
     bannerButtonStyleClasses,
     bannerButtonText,
     bannerButtonVisible,
@@ -124,7 +129,7 @@ export {
     isBannerButtonStyle,
     parseBannerButtonStyle,
 } from './banner.js';
-export type { AdwBannerButtonStyle, AdwBannerProps, AdwBannerRenderState } from './banner.js';
+export type { AdwBannerArrangement, AdwBannerButtonStyle, AdwBannerProps, AdwBannerRenderState } from './banner.js';
 
 // --- Button content: icon+label slots + the parent-button style class (Adw.ButtonContent) ---
 export {
@@ -418,8 +423,14 @@ export type {
 } from './rows.js';
 
 // --- Gtk.Box / Gtk.Label property readings and the label's text reduction ---
-export { DEFAULT_BOX_SPACING, normalizeBoxOrientation, normalizeBoxSpacing } from './box.js';
-export type { BoxOrientation } from './box.js';
+export {
+    boxShrinkAllocation,
+    DEFAULT_BOX_SPACING,
+    distributeNaturalAllocation,
+    normalizeBoxOrientation,
+    normalizeBoxSpacing,
+} from './box.js';
+export type { BoxOrientation, RequestedSize } from './box.js';
 export {
     DEFAULT_LABEL_ELLIPSIZE,
     DEFAULT_LABEL_LINES,
@@ -499,11 +510,24 @@ export {
     widgetControllerMembers,
 } from './gtk-platform.js';
 export type { GtkPlatform, HostKeyEvent, PlatformHost } from './gtk-platform.js';
+export {
+    DropTarget,
+    EventControllerFocus,
+    EventSequenceState,
+    GestureDrag,
+    WidgetEventController,
+} from './gtk-event-controllers.js';
+export type { ControllerHost, HostDragEvent } from './gtk-event-controllers.js';
+export { createLaunchers } from './gtk-launchers.js';
+export type { LaunchableFile, LauncherHost } from './gtk-launchers.js';
+export { DragAction, EVENT_PROPAGATE, EVENT_STOP, FileList, ModifierType } from './gdk-input.js';
+export { GdkTexture, pictureSize, textureBytes } from './gdk-texture.js';
+export type { PaintableLike, PictureSize } from './gdk-texture.js';
 export { iconLookupNames, lookupResourceIcon } from './icon-theme-resources.js';
 export type { IconDirection, ResourceIconMatch, ResourceIconRequest } from './icon-theme-resources.js';
 export { isWidgetNode, syncDirection, widgetTreeMembers } from './widget-members.js';
 export type { ClipboardHost, GdkClipboard } from './gdk.js';
-export { Point, computePoint } from './graphene.js';
+export { Point, Rect, computePoint } from './graphene.js';
 export type { PointNode } from './graphene.js';
 export { createGLibTimers } from './glib-timers.js';
 export type { GLibTimers, SourceFunc, TimerHost } from './glib-timers.js';
@@ -526,6 +550,7 @@ export {
     FileFilter as GtkFileFilter,
     GioFile,
     GioListStore,
+    FileListModel,
     OutputStream as GioOutputStream,
     FileOutputStream as GioFileOutputStream,
     FileCreateFlags,
@@ -536,8 +561,12 @@ export {
     fileFilterAccepts,
     dismissedError,
     dialogFailedError,
+    dialogError,
+    AsyncResult,
+    runAsync,
 } from './file-chooser.js';
 export type {
+    AsyncReadyCallback,
     FileChooserDriver,
     FileChooserHandle,
     FileChooserRequest,
@@ -550,6 +579,7 @@ export { ViewStackState, normalizeIconName, resolvePageTitle } from './view-stac
 export type {
     AdwViewStackPageInfo,
     AdwViewStackPageSpec,
+    ViewStackPageChanges,
     ViewStackStateChange,
     ViewStackStateListener,
 } from './view-stack.js';
@@ -1058,8 +1088,18 @@ export type {
 } from './breakpoint-bin.js';
 
 // --- Header bar (packing order, the title-widget either/or, title resolution) ---
-export { HeaderBarState, resolveHeaderBarTitle } from './header-bar.js';
-export type { HeaderBarRenderState, HeaderBarTitleSources } from './header-bar.js';
+export {
+    headerBarBackTarget,
+    headerBarShowsTitleButtons,
+    HeaderBarState,
+    resolveHeaderBarTitle,
+} from './header-bar.js';
+export type {
+    HeaderBarNavigation,
+    HeaderBarRenderState,
+    HeaderBarSplitView,
+    HeaderBarTitleSources,
+} from './header-bar.js';
 
 // --- Scroll edge indicators (GtkScrolledWindow undershoot + overshoot) ---
 export {
@@ -1119,6 +1159,7 @@ export {
     wrapBoxChildFlex,
     wrapBoxFlexStyle,
     wrapBoxLengthToPx,
+    wrapBoxLines,
     wrapPolicyFlexShrink,
 } from './wrap-box.js';
 export type {
@@ -1128,6 +1169,7 @@ export type {
     AdwWrapPolicy,
     WrapBoxChildFlex,
     WrapBoxChildOrderOp,
+    WrapBoxChildSize,
     WrapBoxFlexInput,
     WrapBoxFlexStyle,
     WrapBoxLineLayout,
@@ -1164,9 +1206,12 @@ export {
     TYPE_DOUBLE,
     TYPE_INT,
     TYPE_OBJECT,
+    gtypeOf,
     TYPE_STRING,
     TYPE_UINT,
     UnsupportedGObjectError,
+    BindingFlags,
+    bindingFlagsOf,
     bindProperties,
     connectInstance,
     constructRegistered,

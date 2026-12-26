@@ -68,7 +68,7 @@ export const SHADOWED_PROPERTIES = {
     visibility: {
         nativeScript: "View.visibility — 'visible' | 'hidden' | 'collapse'",
         routed: [],
-        refused: ['GtkEntry'],
+        refused: ['GtkEntry', 'GtkText'],
     },
 } as const satisfies Readonly<Record<string, ShadowedProperty>>;
 

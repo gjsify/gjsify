@@ -23,6 +23,10 @@
 
 import { GTK_LICENSE, LABEL_JUSTIFICATIONS } from '@gjsify/adwaita-core';
 import { constantName, tableOf } from './enum-table.js';
+import { LABEL_NATURAL_WRAP_MODES } from './label-modes.js';
+import { GTK_INPUT_PURPOSES } from './input-method.js';
+import { GTK_STACK_TRANSITIONS } from './transition-type.js';
+import { GTK_ACCESSIBLE_PROPERTIES } from './widget-layout.js';
 import { GTK_ALIGN } from './gtk-align.js';
 import { GTK_POLICY_TYPES } from './scrolled-window-policy.js';
 import { GTK_SELECTION_MODES } from './list-box-state.js';
@@ -102,3 +106,33 @@ export const SelectionMode = tableOf(GTK_SELECTION_MODES);
 
 /** `Gtk.WrapMode`: `NONE` 0, `CHAR` 1, `WORD` 2, `WORD_CHAR` 3 — `Gtk.TextView:wrap-mode`. */
 export const WrapMode = tableOf(GTK_WRAP_MODES);
+
+/** `Gtk.ContentFit`'s nicks, in the enum's order — `Gtk.Picture:content-fit`. */
+export const GTK_CONTENT_FITS = ['fill', 'contain', 'cover', 'scale-down'] as const;
+
+/** `Gtk.SizeGroupMode`'s nicks, in the enum's order — `Gtk.SizeGroup:mode`. */
+export const GTK_SIZE_GROUP_MODES = ['none', 'horizontal', 'vertical', 'both'] as const;
+
+/** `Gtk.PropagationPhase`'s nicks, in the enum's order. */
+export const GTK_PROPAGATION_PHASES = ['none', 'capture', 'bubble', 'target'] as const;
+
+/** `Gtk.ContentFit`: `FILL` 0, `CONTAIN` 1, `COVER` 2, `SCALE_DOWN` 3. */
+export const ContentFit = tableOf(GTK_CONTENT_FITS);
+
+/** `Gtk.SizeGroupMode`: `NONE` 0, `HORIZONTAL` 1, `VERTICAL` 2, `BOTH` 3. */
+export const SizeGroupMode = tableOf(GTK_SIZE_GROUP_MODES);
+
+/** `Gtk.PropagationPhase`: `NONE` 0, `CAPTURE` 1, `BUBBLE` 2, `TARGET` 3. */
+export const PropagationPhase = tableOf(GTK_PROPAGATION_PHASES);
+
+/** `Gtk.NaturalWrapMode`: `INHERIT` 0, `NONE` 1, `WORD` 2 — `Gtk.Label:natural-wrap-mode`. */
+export const NaturalWrapMode = tableOf(LABEL_NATURAL_WRAP_MODES);
+
+/** `Gtk.InputPurpose` — `Gtk.Entry:input-purpose`. */
+export const InputPurpose = tableOf(GTK_INPUT_PURPOSES);
+
+/** `Gtk.StackTransitionType` — `Gtk.Stack:transition-type`. */
+export const StackTransitionType = tableOf(GTK_STACK_TRANSITIONS);
+
+/** `Gtk.AccessibleProperty`, for `update_property`. */
+export const AccessibleProperty = tableOf(GTK_ACCESSIBLE_PROPERTIES);

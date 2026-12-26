@@ -14,13 +14,6 @@ import { buttonRowMeta } from '@gjsify/example-gtk-adwaita-storybook/metas';
 /** The Adwaita style classes this story can toggle on the row. */
 const STYLE_CLASSES = ['suggested-action', 'destructive-action'];
 
-/** The base class string Adw.ButtonRow sets on itself in its constructor. */
-const BASE_CLASS = 'adw-row adw-action-row adw-button-row';
-
-/** Adwaita accent + destructive colours (the start icon is pre-coloured, not CSS). */
-const ADW_ACCENT = '#3584e4';
-const ADW_DESTRUCTIVE = '#e01b24';
-
 export class ButtonRowNsStory extends StoryView {
     private _row: Adw.ButtonRow | null = null;
 
@@ -59,14 +52,7 @@ export class ButtonRowNsStory extends StoryView {
 
     private _applyStyle(style: string): void {
         if (!this._row) return;
-        const classes = [BASE_CLASS];
-        if (STYLE_CLASSES.includes(style)) {
-            classes.push(style);
-        }
-        this._row.className = classes.join(' ');
-        // The start icon is pre-coloured (a bitmap), so recolour it to match the
-        // title: destructive red for `destructive-action`, else the accent.
-        this._row.startIconColor = style === 'destructive-action' ? ADW_DESTRUCTIVE : ADW_ACCENT;
+        this._row.set_css_classes(STYLE_CLASSES.filter((name) => name === style));
     }
 }
 

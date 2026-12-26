@@ -208,3 +208,30 @@ added without it.
 ## Shipped declarations are judged without `skipLibCheck`
 
 `tests/e2e/consumer-types-adwaita` type-checks the built declarations of `adwaita-web`, `adwaita-nativescript` and `gtksource-nativescript` with and without `lib.dom`; `@nativescript/core` is never loaded (its own `.d.ts` fail under TS 6, and its `global-types.d.ts` redeclares `Reflect`/`WeakRef`), the ns cases merge its upstream `View`/`GridLayout` members onto `ns-core.d.ts` instead. Shipped declarations name no `lib.dom` type directly (`BridgeCanvas`/`FrameCallback` in the canvas2d bridges), and a mixin whose accessors the base class re-declares ships as a `declare abstract class` (`GtkWidgetLayoutMembers`), never an interface (TS2611). The fixture's `KNOWN_GAPS` is empty. A GTK property whose name an NS `View` member already owns (`AdwBottomSheet.modal`, `AdwDataGrid.rows`/`columns`, `AdwSplitButton.direction`) has no JS accessor on NS: it stays reachable through `get_/set_`, `get_property`/`set_property`, `notify::`, `bind_property` and Blueprint, which the builder routes through the table in `widgets/shadowed-properties.ts`. The NS XML writer refuses those names, since NS's `Builder` would assign them to the View member. `AdwToggle.name` was our own clash with `GtkWidgetLayoutMembers.name` and now returns `''` when unset. `scripts/check-gtk-host-member-clashes.mjs` fails when a new GTK property name collides with a member from the `@nativescript/core` or `lib.dom` snapshots in `status/`. The rule: [ADR 0112](adr/0112-gtk-properties-never-take-a-platform-member-name.md).
+
+## Layout on Android — what the platform does where GTK does something else
+
+Measured with NativeScript 9 on an Android 16 emulator, while a desktop window was brought to 411 dip
+(ADR 0034 § Amendment 25). The answers are in `box-view.android.ts`, `flex-view.android.ts` and
+`native-measure.ts`.
+
+- `org.nativescript.widgets.GridLayout` measures `auto` columns without a limit, so a row is as wide as
+  its children ask, whatever the window has. Given `AT_MOST` and a `*` row, it takes the whole height.
+- A view measured directly, and not through its parent, ignores the `width`, `height` and minimums in
+  its own layout parameters. `requested()` reads them.
+- Measuring a child to learn its natural width measures its children too, so nested boxes doubled the
+  work per level and a page of settings stopped answering. Natural widths are kept for one measure pass.
+- A grid made taller by `min-height` keeps its content at the top; the theme gives the content the height.
+- `maxLines` of 0 or less crashes: the platform passes `Number.MAX_SAFE_INTEGER` to a Java `int`
+  (`line-limit.ts`).
+- `android.widget.Switch` takes the optical insets of its thumb off the way of the knob, so a thumb in
+  an `InsetDrawable` stops short of the end. A layer with an inset has none.
+- A Java array is made with `Array.create`. A JavaScript array handed to a constructor throws, and an
+  exception while a native view is being created reaches no log: the view is simply missing.
+- In CSS, `vertical-align: center` is not a value (`middle` is), and an invalid value is dropped silently.
+
+## Opening a file in another application
+
+`Gtk.FileLauncher` calls NativeScript's `Utils.openFile`, which hands the file over through a
+`FileProvider` with the authority `<application id>.provider`. The application declares it in its
+manifest, with an `xml` resource naming the folders it shares. Without it Android throws.

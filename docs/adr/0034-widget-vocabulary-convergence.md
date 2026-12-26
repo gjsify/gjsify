@@ -3448,3 +3448,65 @@ bundle; § Amendment 6's rule stands, and Rule 10 of `check-adwaita-rn-platform-
 still refuses one. Nothing about the migration argument is withdrawn: inside this repository
 nothing imports the barrel, so § Amendment 8's "cost nothing to migrate" remains exactly
 true. Only the sentence implied that migration effort was the whole price, and it was not.
+
+## Amendment 25, 2026-12-26 — a desktop application's whole window, run on a phone
+
+An accounting application (GTK4/libadwaita, about thirty `.blp` templates written for the desktop) now
+builds its own main window and every page of it from the same templates and the same view classes on
+Android. This is the first amendment measured by an application drawn on a device rather than by the
+platform double. What was missing falls into four groups; clause 1 (GType names) and clause 2 (the
+namespaces) decide the names, as before.
+
+**Widgets and values.** `Gtk`: `CenterBox`, `LevelBar`, `ListBoxRow`, `PasswordEntry`, `Picture`,
+`Spinner`, `Text`, `Viewport`, `SizeGroup`, `UriLauncher`, `FileLauncher`, `EventControllerFocus`,
+`GestureDrag`, `DropTarget`. `Adw`: `Breakpoint`, `ShortcutsDialog` with its section and item. `Gdk`:
+`Texture`, `FileList`, the modifier and drag constants. `Graphene.Rect`. A value object is a file in
+`values/`, a widget one in `widgets/`. `Gtk.Text` is the port's entry without its frame, because an
+entry holds the platform's field and not a `GtkText`; `Gtk.DropTarget` is accepted and stays quiet,
+because a phone offers nothing to drop.
+
+**What every widget answers.** The verbs of a property are derived from its accessor (ADR 0112 § 2).
+`measure()`, `compute_bounds()`, `add_controller()`, `can-target`, `css-classes`, `notify::root` and
+`notify::visible` sit on the shared seam. A row takes several prefixes and several suffixes, in GTK's
+order. `Adw.SpinRow` can be typed into, in the notation of the locale. `Gtk.ListBox` emits
+`row-selected`.
+
+**Chrome that comes from around the bar.** A header bar shows the title of its page, dialog or window,
+the back button of the navigation view or collapsed split view it sits in, and the close button of its
+dialog. The rules are `headerBar…` functions of the core; `header-bar-ancestry.ts` walks. The pages of
+a view stack are live: a title, icon or badge written later reaches the switchers.
+`Adw.Application` makes the style manager at startup, as `adw_init` does, so an application that never
+names it starts in the system's scheme.
+
+**Layout by GTK's rules on Android.** The platform's own layouts give `auto` columns whatever they ask
+for and wrap late, so a desktop window at 411 dip overflowed. Where a rule is GTK's, a widget now
+brings its own native view:
+
+| widget | file | rule |
+|---|---|---|
+| `Gtk.Box`, `Adw.ActionRow`, `Gtk.Entry` | `box-view.android.ts` | natural sizes; when they do not fit, each child gives way down to its minimum (`box-minimum.ts`: a wrapping label to its longest word, an ellipsized one to its ellipsis) |
+| `Gtk.FlowBox`, `Adw.WrapBox` | `flex-view.android.ts` | lines by natural width; homogeneous columns in the flow box |
+| `Adw.Dialog` | `dialog-card-view.android.ts` | as high as its content, at most the room; `auto` is a sheet below 450 × 360, over the full width and below libadwaita's top padding |
+| `Adw.SwitchRow`, `Adw.ExpanderRow` | `switch-view.android.ts` | the switch in Adwaita's shape |
+
+Each has a base file that answers `null`, and the widget then keeps the platform's view, so iOS lays
+out as before. An expanding descendant makes the box around it expand (`compute_expand`), which closes
+what § Amendment 22 declared. `.linked`, first and last rows and a title without a subtitle are
+pseudo-classes set by the container, because the CSS subset has no `:first-child`.
+`accent`, `success`, `warning` and `error` colour labels, rows and icons in both schemes
+(`status-colors.ts`).
+
+**A toolbar view in a dialog owes no status bar.** The card of a dialog answers which insets it keeps
+away (`InsetBearer`, `window-insets.ts`): the top always, the bottom unless it is a sheet, the keyboard
+never.
+
+**What it does not change.** `singleLineMode`, `width-chars` and `yalign` are held and draw nothing.
+`centering-policy` and `decoration-layout` are missing on the header bar. A label's `wrap-mode` counts
+for the minimum of a box and not for where the platform breaks a line. No layout view exists for iOS,
+and nothing in this amendment ran there.
+
+**What holds it.** The rules are pure and specced (`box-layout`, `box-minimum`, `flow-box`, the core's
+`box`, `wrap-box`, `header-bar`, `banner`, `view-stack`), the widgets in the trees suite, the theme by
+its four guards. The native views themselves are held by no suite: they were compared by eye with the
+desktop window at the same width, page by page, light and dark, on an Android emulator
+(`status/open-todos/nativescript.md`).
