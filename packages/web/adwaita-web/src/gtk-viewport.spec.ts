@@ -97,6 +97,41 @@ export const GtkViewportTest = async () => {
         });
     });
 
+    // `gtk_viewport_size_allocate`: MAX (viewport, child) on both axes.
+    await describe('<gtk-viewport> the child allocation', async () => {
+        const child = (el: GtkViewport, attributes: Record<string, string> = {}): HTMLElement => {
+            const box = document.createElement('div');
+            box.textContent = 'a';
+            for (const [name, value] of Object.entries(attributes)) box.setAttribute(name, value);
+            el.appendChild(box);
+            return box;
+        };
+
+        await it('gives a small child the whole window', async () => {
+            const { el, host } = mount(200, 100);
+            const box = child(el);
+            expect(box.offsetWidth).toBe(200);
+            expect(box.offsetHeight).toBe(100);
+            host.remove();
+        });
+
+        await it('never squeezes a child that needs more', async () => {
+            const { el, host } = mount(200, 100);
+            content(el, 400, 300);
+            expect(el.hadjustment.upper).toBe(300);
+            expect(el.vadjustment.upper).toBe(400);
+            host.remove();
+        });
+
+        await it('places a child that is not FILL at its own size', async () => {
+            const { el, host } = mount(200, 100);
+            const box = child(el, { halign: 'center', valign: 'start' });
+            expect(box.offsetWidth < 200).toBe(true);
+            expect(box.offsetHeight < 100).toBe(true);
+            host.remove();
+        });
+    });
+
     await describe('<gtk-viewport> scroll-to-focus', async () => {
         await it('is on by default, and only the literal false turns it off', async () => {
             const { el, host } = mount();
