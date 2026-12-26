@@ -242,6 +242,37 @@ export const CodeWidgetsTest = async () => {
             expect(seen.join(' ')).toBe('https://example.org/');
             row.remove();
         });
+
+        await it('gives no href to any spelling a browser reads as a script URL', () => {
+            // As written in markup: the markup parser resolves the entities first.
+            const spellings = [
+                'JaVaScRiPt:alert(1)',
+                ' &#9;javascript:alert(1)',
+                'java&#10;script:alert(1)',
+                'java&#13;script:alert(1)',
+                '&#1;javascript:alert(1)',
+                '&#106;avascript:alert(1)',
+                'javascript&#58;alert(1)',
+                'data:text/html,x',
+                'VBScript:x',
+            ];
+            const markup = spellings.map((href) => `<a href="${href}">x</a>`).join(' ');
+            const row = new Adw.ActionRow({ title: markup });
+            const label = new Gtk.Label({ label: markup, useMarkup: true });
+            const opened: string[] = [];
+            (label as unknown as { launch: (uri: string) => void }).launch = (uri) => opened.push(uri);
+            document.body.append(row, label);
+            for (const anchors of [title(row).querySelectorAll('a'), label.querySelectorAll('a')]) {
+                expect(anchors.length).toBe(spellings.length);
+                for (const anchor of anchors) {
+                    expect(anchor.getAttribute('href')).toBe(null);
+                    anchor.click();
+                }
+            }
+            expect(opened.length).toBe(0);
+            row.remove();
+            label.remove();
+        });
     });
 
     await describe('adwaita-web: the controls a desktop app drives from code', async () => {
