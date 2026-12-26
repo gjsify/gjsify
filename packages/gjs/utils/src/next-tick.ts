@@ -12,10 +12,13 @@ declare const queueMicrotask: ((cb: () => void) => void) | undefined;
 //
 // So: one module-owned FIFO queue and one drainer, which after CHUNK_SIZE callbacks
 // re-arms with delay=1 ms to let everything else have a turn; when the queue empties
-// the drainer goes idle. Cost is at most 1 ms of latency per CHUNK_SIZE callbacks, and
-// short bursts pay nothing. A tick queued BY a tick waits for the next iteration, so
-// that promises and I/O get in between, but not for the 1 ms: a stream write chains two
-// or three of them, which held every write to a message per 2-3 ms.
+// the drainer goes idle. Cost is at most 1 ms of latency per CHUNK_SIZE callbacks. A tick
+// queued BY a tick waits for the next iteration, so that promises and I/O get in between,
+// but not for the 1 ms: a stream write chains two or three of them, which held every
+// write to a message per 2-3 ms.
+// An empty queue does not start the count again: a flowing stream over a web stream
+// queues its next tick from a promise, so the queue is empty after every one, and an
+// endless body kept a Soup server in the same process from ever answering.
 // `timeout_add` rather than `idle_add` keeps this to one numeric source ID for the
 // whole burst — no per-call BoxedInstance to lose to the GC race.
 const CHUNK_SIZE = 64;
@@ -59,17 +62,17 @@ function drainOnce(GLib: GLibShape): void {
             }
         }
     }
-    if (_queue.length > 0) {
-        const isYieldDue = _sinceYield >= CHUNK_SIZE;
-        if (isYieldDue) _sinceYield = 0;
-        GLib.timeout_add(GLib.PRIORITY_DEFAULT, isYieldDue ? YIELD_DELAY_MS : 0, () => {
-            drainOnce(GLib);
-            return false;
-        });
-    } else {
-        _sinceYield = 0;
-        setDrainerArmed(false);
-    }
+    if (_queue.length > 0) scheduleDrain(GLib);
+    else setDrainerArmed(false);
+}
+
+function scheduleDrain(GLib: GLibShape): void {
+    const isYieldDue = _sinceYield >= CHUNK_SIZE;
+    if (isYieldDue) _sinceYield = 0;
+    GLib.timeout_add(GLib.PRIORITY_DEFAULT, isYieldDue ? YIELD_DELAY_MS : 0, () => {
+        drainOnce(GLib);
+        return false;
+    });
 }
 
 // On GJS, nextTick goes through the GLib main loop instead of the JS microtask
@@ -94,10 +97,7 @@ function tryGLibTimeout(cb: () => void): boolean {
     _queue.push(cb);
     if (!_drainerArmed) {
         setDrainerArmed(true);
-        GLib.timeout_add(GLib.PRIORITY_DEFAULT, 0, () => {
-            drainOnce(GLib);
-            return false;
-        });
+        scheduleDrain(GLib);
     }
     return true;
 }

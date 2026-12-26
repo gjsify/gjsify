@@ -5,6 +5,12 @@
 import { describe, it, expect, on } from '@gjsify/unit';
 import { nextTick, __resetBurstStateForTests } from './next-tick.js';
 
+type IdleShape = {
+    PRIORITY_DEFAULT_IDLE: number;
+    idle_add(priority: number, callback: () => boolean): number;
+    source_remove(id: number): boolean;
+};
+
 export default async () => {
     await describe('nextTick', async () => {
         await it('should execute the callback', async () => {
@@ -117,6 +123,26 @@ export default async () => {
                     });
                 });
                 expect(order).toStrictEqual(['promise', 'tick']);
+            });
+
+            await it('GJS: a chain through a promise leaves room for other sources', async () => {
+                // A flowing stream over a web stream that always has more: each tick ends
+                // with an empty queue, and a promise queues the next one.
+                const { GLib } = (globalThis as unknown as { imports: { gi: { GLib: IdleShape } } }).imports.gi;
+                let isRunning = true;
+                let turns = 0;
+                const step = (): void => {
+                    if (isRunning) void Promise.resolve().then(() => nextTick(step));
+                };
+                const idle = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+                    turns++;
+                    return true;
+                });
+                nextTick(step);
+                await new Promise((resolve) => setTimeout(resolve, 200));
+                isRunning = false;
+                GLib.source_remove(idle);
+                expect(turns).toBeGreaterThan(5);
             });
 
             await it('GJS: order is preserved inside and across bursts', async () => {
