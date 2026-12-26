@@ -77,7 +77,7 @@ import { openSecretStore } from '@gjsify/secret-store';
 
 - Both sit on `GjsifySecret`, a C GObject library ([`@gjsify/secret-store-native`](../secret-store-native), prebuilds per OS and architecture). Every call runs on a worker thread through GTask, so a keychain prompt never blocks the main loop.
 - **`keychain`**: generic passwords in the login keychain, service `org.gjsify.SecretStore:<namespace>`, account `<key>`.
-- **`wincred`**: `CRED_TYPE_GENERIC`, target `org.gjsify.SecretStore:<namespace>/<key>` (namespace percent-encoded), `CRED_PERSIST_LOCAL_MACHINE`. Credential Manager keeps at most **2560 bytes** per secret; a longer one throws an error naming the limit, never the value.
+- **`wincred`**: `CRED_TYPE_GENERIC`, target `org.gjsify.SecretStore:<namespace>/<key>`, `CRED_PERSIST_LOCAL_MACHINE`. Windows compares targets without regard to case, so upper-case and non-ASCII characters are percent-encoded: keys differing only in case stay apart, as on the other drivers. Credential Manager keeps at most **2560 bytes** per secret; a longer one throws an error naming the limit, never the value.
 - Secrets are UTF-8. `clear()` removes every item of the namespace and throws if some stayed.
 - **Intel Macs (darwin-x64) are not supported.** There is no prebuild for them, and `openSecretStore` throws an error that says so.
 - A missing typelib or native library throws an error naming the driver and the cause. There is no fallback to `memory` or to a file.
