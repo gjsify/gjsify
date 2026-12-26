@@ -3490,7 +3490,7 @@ brings its own native view:
 | `Adw.Dialog` | `dialog-card-view.android.ts` | as high as its content, at most the room; `auto` is a sheet below 450 × 360, over the full width and below libadwaita's top padding |
 | `Adw.SwitchRow`, `Adw.ExpanderRow` | `switch-view.android.ts` | the switch in Adwaita's shape |
 
-Each has a base file that answers `null`, and the widget then keeps the platform's view, so iOS lays
+Each has a base file and an iOS file that answer `null`, and the widget then keeps the view of the platform: iOS lays
 out as before. An expanding descendant makes the box around it expand (`compute_expand`), which closes
 what § Amendment 22 declared. `.linked`, first and last rows and a title without a subtitle are
 pseudo-classes set by the container, because the CSS subset has no `:first-child`.

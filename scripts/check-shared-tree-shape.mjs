@@ -101,7 +101,7 @@ const BINDINGS =
     "- bindings?: Record<string, { source: string; property: string; flags?: ('bidirectional' | " +
     "'inverted' | 'no-sync-create')[]; }>";
 const BREAKPOINTS =
-    '- breakpoints?: { condition: string; setters: { object: string; property: string; value: string | number | ' +
+    '- breakpoints?: { id?: string; condition: string; setters: { object: string; property: string; value: string | number | ' +
     'boolean; translatable?: { context?: string }; }[]; }[]';
 const SIBLINGS = '- siblings?: Self[]';
 const MENUS = '- menus?: Record<string, MenuNodeShape[]>';
@@ -514,6 +514,7 @@ export interface SharedTreeNode {
         >
     >;
     breakpoints?: readonly {
+        readonly id?: string;
         readonly condition: string;
         readonly setters: readonly {
             readonly object: string;
@@ -566,6 +567,7 @@ const VECTORS = [
         { source: string; property: string; flags?: ('bidirectional' | 'inverted' | 'no-sync-create')[]; }
     >;
     breakpoints?: {
+        id?: string;
         condition: string;
         setters: {
             object: string;
@@ -618,6 +620,7 @@ const VECTORS = [
         { source: string; property: string; flags?: ('bidirectional' | 'inverted' | 'no-sync-create')[]; }
     >;
     breakpoints?: {
+        id?: string;
         condition: string;
         setters: {
             object: string;
@@ -699,6 +702,7 @@ const VECTORS = [
         { source: string; property: string; flags?: ('bidirectional' | 'inverted' | 'no-sync-create')[]; }
     >;
     breakpoints?: {
+        id?: string;
         condition: string;
         setters: {
             object: string;
@@ -752,6 +756,7 @@ const VECTORS = [
         { source: string; property: string; flags?: ('bidirectional' | 'inverted' | 'no-sync-create')[]; }
     >;
     breakpoints?: {
+        id?: string;
         condition: string;
         setters: {
             object: string;
@@ -804,6 +809,7 @@ const VECTORS = [
         { source: string; property: string; flags?: ('bidirectional' | 'inverted' | 'no-sync-create')[]; }
     >;
     breakpoints?: {
+        id?: string;
         condition: string;
         setters: {
             object: string;
