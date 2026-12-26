@@ -39,8 +39,13 @@
 
 import { bindSlottedChildren } from '../slotted-children.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 export class GtkSearchBar extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _box!: HTMLDivElement;
     private _center!: HTMLDivElement;
     private _close!: HTMLButtonElement;

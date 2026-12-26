@@ -68,6 +68,7 @@ import type { GtkPopover } from './gtk-popover.js';
 
 import { type GtkImage, createGtkImage } from './gtk-image.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 const VARIANT_CLASSES: Record<string, string> = {
     flat: 'flat',
@@ -115,6 +116,10 @@ const POPOVER_POSITIONS = {
 } as const;
 
 export class AdwSplitButton extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private readonly _state = new SplitButtonState();
     /**
      * The model's door, tree snapshot and `items-changed` subscription (ADR 0128). The

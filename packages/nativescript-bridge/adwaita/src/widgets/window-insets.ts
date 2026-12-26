@@ -79,6 +79,38 @@ export interface HostPaidEdges {
 export const NO_HOST_PAYMENT: HostPaidEdges = { top: false, bottom: false };
 
 /**
+ * A view between a toolbar view and the window that keeps some edges away from it: the card of a
+ * dialog. It reaches the top of the screen in no form, and the bottom only as a sheet.
+ */
+export interface InsetBearer {
+    /** Which edges a toolbar view inside owes nothing for. */
+    insetsPaidFor(insets: WindowInsets): HostPaidEdges;
+    /** Hear when that answer changed; the return value stops it. */
+    onInsetsPaidChange(listener: () => void): () => void;
+}
+
+/** A node with a parent — the one thing the walk reads off a view. */
+interface HasParent {
+    readonly parent?: HasParent | null;
+}
+
+/** The nearest ancestor of `view` that is an {@link InsetBearer}, or `null` right under the window. */
+export function insetBearerOf(view: HasParent): InsetBearer | null {
+    for (let node = view.parent; node; node = node.parent) {
+        if (typeof (node as Partial<InsetBearer>).insetsPaidFor === 'function') return node as unknown as InsetBearer;
+    }
+    return null;
+}
+
+/**
+ * What the card of a dialog keeps away from its content. A floating card ends above the bottom edge,
+ * but the keyboard can still reach into it.
+ */
+export function dialogInsetsPaid(sheet: boolean, insets: WindowInsets): HostPaidEdges {
+    return { top: true, bottom: !sheet && (insets.ime ?? 0) <= insets.bottom };
+}
+
+/**
  * Drop the edges a host layout already paid, leaving what the widget still owes.
  *
  * Separate from {@link toolbarViewInsetPadding} because it answers a different question:

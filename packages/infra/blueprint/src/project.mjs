@@ -331,7 +331,7 @@ const breakpointOf = (object, tag) => {
         } else return undefined;
     }
     if (condition === undefined) return undefined;
-    return { condition, setters };
+    return { ...(object.id === undefined ? {} : { id: object.id }), condition, setters };
 };
 
 /**

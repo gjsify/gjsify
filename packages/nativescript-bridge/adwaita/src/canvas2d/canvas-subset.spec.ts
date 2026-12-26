@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from '@gjsify/unit';
 
-import { type Canvas2DBackend, NsCanvas } from './canvas-subset.js';
+import { type Canvas2DBackend, NsCanvas, type TextFont } from './canvas-subset.js';
 
 class Recorder implements Canvas2DBackend {
     readonly calls: string[] = [];
@@ -36,6 +36,13 @@ class Recorder implements Canvas2DBackend {
     }
     strokePath(argb: number, width: number) {
         this.calls.push(`strokePath ${(argb >>> 0).toString(16)} ${width}`);
+    }
+    fillText(text: string, x: number, y: number, font: TextFont, argb: number) {
+        this.calls.push(`fillText ${text} ${x},${y} ${font.size}${font.bold ? 'b' : ''} ${(argb >>> 0).toString(16)}`);
+    }
+    /** Every letter is half as wide as the font is high. */
+    textWidth(text: string, font: TextFont) {
+        return (text.length * font.size) / 2;
     }
     setImageSmoothing(on: boolean) {
         this.calls.push(`smoothing ${on}`);
@@ -178,6 +185,39 @@ export const Canvas2DSubsetNsTest = async () => {
         });
     });
 
+    await describe('Canvas2D subset: text', async () => {
+        await it('writes a line in the fill colour, placed by textAlign', () => {
+            const { backend, ctx } = setup();
+            ctx.font = 'bold 12px Adwaita Sans';
+            ctx.fillStyle = '#ff0000';
+            ctx.fillText('ab\n', 10, 20);
+            ctx.textAlign = 'center';
+            ctx.fillText('ab', 10, 20);
+            ctx.textAlign = 'right';
+            ctx.fillText('ab', 10, 20);
+            expect(backend.calls.slice(1)).toStrictEqual([
+                'fillText ab  10,20 12b ffff0000',
+                'fillText ab 4,20 12b ffff0000',
+                'fillText ab -2,20 12b ffff0000',
+            ]);
+            expect(ctx.measureText('abcd').width).toBe(24);
+        });
+
+        await it('keeps the last font for one it cannot read, and restores it', () => {
+            const { ctx } = setup();
+            expect(ctx.font).toBe('10px sans-serif');
+            ctx.save();
+            ctx.font = '600 11.5px sans';
+            ctx.font = 'large';
+            expect(ctx.font).toBe('600 11.5px sans');
+            expect(ctx.measureText('ab').width).toBe(11.5);
+            ctx.textAlign = 'middle' as never;
+            expect(ctx.textAlign).toBe('start');
+            ctx.restore();
+            expect(ctx.measureText('ab').width).toBe(10);
+        });
+    });
+
     await describe('Canvas2D subset: absent members', async () => {
         await it('has NO member outside the subset, so a call is a TypeError and not a silent no-op', () => {
             const { ctx } = setup();
@@ -186,7 +226,7 @@ export const Canvas2DSubsetNsTest = async () => {
                 'drawImage',
                 'getImageData',
                 'putImageData',
-                'fillText',
+                'strokeText',
                 'translate',
                 'scale',
                 'rotate',
@@ -195,7 +235,6 @@ export const Canvas2DSubsetNsTest = async () => {
                 'createLinearGradient',
                 'bezierCurveTo',
                 'quadraticCurveTo',
-                'measureText',
                 'strokeRect',
                 'isPointInPath',
             ];

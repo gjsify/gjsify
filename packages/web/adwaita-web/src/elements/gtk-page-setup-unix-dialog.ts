@@ -85,6 +85,7 @@ import {
 } from '../page-setup.js';
 
 import { AdwDialog } from './adw-dialog.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** `GTK_RESPONSE_CANCEL` / `GTK_RESPONSE_OK` — what `gtk_dialog_add_buttons` passes. */
 const RESPONSE_CANCEL = -6;
@@ -119,6 +120,10 @@ export interface PrintSettingsData {
 }
 
 export class GtkPageSetupUnixDialog extends AdwDialog {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _built = false;
 
     static get observedAttributes(): string[] {

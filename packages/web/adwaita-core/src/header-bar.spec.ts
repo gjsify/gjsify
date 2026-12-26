@@ -11,7 +11,13 @@
 
 import { describe, it, expect } from '@gjsify/unit';
 
-import { HeaderBarState, resolveHeaderBarTitle } from './header-bar.js';
+import {
+    headerBarBackTarget,
+    headerBarShowsTitleButtons,
+    HeaderBarState,
+    resolveHeaderBarTitle,
+    type HeaderBarSplitView,
+} from './header-bar.js';
 import {
     HEADER_BAR_PACK_VECTORS,
     HEADER_BAR_TITLE_SOURCE_VECTORS,
@@ -229,6 +235,86 @@ export default async () => {
             expect(bar.state.derivedTitle).toBe('Window');
             expect(bar.setTitleSources({})).toBe(true);
             expect(bar.state.derivedTitle).toBe('');
+        });
+    });
+
+    await describe('headerBarShowsTitleButtons', async () => {
+        const nav = (over: Partial<HeaderBarSplitView>): HeaderBarSplitView => ({
+            kind: 'navigation',
+            inSidebar: false,
+            collapsed: false,
+            sidebarPosition: 'start',
+            ...over,
+        });
+        const overlay = (over: Partial<HeaderBarSplitView>) => nav({ kind: 'overlay', showSidebar: true, ...over });
+
+        await it('follows its own property outside a split view', async () => {
+            expect(headerBarShowsTitleButtons('end', true, [])).toBe(true);
+            expect(headerBarShowsTitleButtons('end', false, [])).toBe(false);
+        });
+
+        await it('gives the end buttons to the pane at the end of the window', async () => {
+            expect(headerBarShowsTitleButtons('end', true, [nav({})])).toBe(true);
+            expect(headerBarShowsTitleButtons('end', true, [nav({ inSidebar: true })])).toBe(false);
+            expect(headerBarShowsTitleButtons('start', true, [nav({})])).toBe(false);
+            expect(headerBarShowsTitleButtons('start', true, [nav({ inSidebar: true })])).toBe(true);
+            expect(headerBarShowsTitleButtons('end', true, [nav({ inSidebar: true, sidebarPosition: 'end' })])).toBe(
+                true,
+            );
+        });
+
+        await it('gives them to every page of a collapsed navigation split view', async () => {
+            for (const inSidebar of [true, false]) {
+                for (const side of ['start', 'end'] as const) {
+                    expect(headerBarShowsTitleButtons(side, true, [nav({ collapsed: true, inSidebar })])).toBe(true);
+                }
+            }
+        });
+
+        await it('keeps an overlay sidebar at its own edge when it collapses', async () => {
+            expect(headerBarShowsTitleButtons('end', true, [overlay({ collapsed: true, inSidebar: true })])).toBe(
+                false,
+            );
+            expect(headerBarShowsTitleButtons('start', true, [overlay({ collapsed: true })])).toBe(true);
+            expect(headerBarShowsTitleButtons('start', true, [overlay({})])).toBe(false);
+            expect(headerBarShowsTitleButtons('start', true, [overlay({ showSidebar: false })])).toBe(true);
+        });
+
+        await it('asks every split view around the bar', async () => {
+            expect(headerBarShowsTitleButtons('end', true, [nav({}), nav({ inSidebar: true })])).toBe(false);
+        });
+    });
+
+    await describe('headerBarBackTarget', async () => {
+        const at = (container: string, previousTitle: string | null, canPop = true) => ({
+            container,
+            previousTitle,
+            canPop,
+        });
+
+        await it('has no button on a root page', async () => {
+            expect(headerBarBackTarget([])).toBeNull();
+            expect(headerBarBackTarget([at('view', null)])).toBeNull();
+        });
+
+        await it('pops the innermost view that has a page to go back to', async () => {
+            expect(headerBarBackTarget([at('inner', 'List'), at('outer', 'Home')])).toStrictEqual({
+                container: 'inner',
+                title: 'List',
+            });
+            expect(headerBarBackTarget([at('inner', null), at('outer', 'Home')])).toStrictEqual({
+                container: 'outer',
+                title: 'Home',
+            });
+        });
+
+        await it('stops at a page that cannot be popped, also for the views around it', async () => {
+            expect(headerBarBackTarget([at('inner', 'List', false), at('outer', 'Home')])).toBeNull();
+            expect(headerBarBackTarget([at('inner', null, false), at('outer', 'Home')])).toBeNull();
+        });
+
+        await it('keeps an untitled previous page as a target', async () => {
+            expect(headerBarBackTarget([at('view', '')])).toStrictEqual({ container: 'view', title: '' });
         });
     });
 };

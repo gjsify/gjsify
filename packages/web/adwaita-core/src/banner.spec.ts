@@ -7,6 +7,7 @@ import {
     ADW_BANNER_BUTTON_STYLES,
     ADW_BANNER_BUTTON_STYLE_CLASSES,
     ADW_BANNER_DEFAULTS,
+    bannerArrangement,
     bannerButtonStyleClasses,
     bannerButtonText,
     bannerButtonVisible,
@@ -116,6 +117,23 @@ export default async () => {
 
         await it('an explicitly disabled use-markup survives the default merge', () => {
             expect(bannerRenderState({ useMarkup: false }).useMarkup).toBe(false);
+        });
+    });
+
+    await describe('bannerArrangement (allocate_content)', async () => {
+        await it('centres a title that has the button and 36 on both sides', () => {
+            expect(bannerArrangement(400, 160, 84)).toBe('centered');
+            expect(bannerArrangement(400, 161, 84)).toBe('beside');
+        });
+        await it('puts the button below once title, button and two gaps do not fit', () => {
+            expect(bannerArrangement(400, 304, 84)).toBe('beside');
+            expect(bannerArrangement(400, 305, 84)).toBe('below');
+        });
+        await it('counts a narrow button as 84', () => {
+            expect(bannerArrangement(400, 305, 20)).toBe('below');
+        });
+        await it('centres a title of any length without a button', () => {
+            expect(bannerArrangement(100, 900, null)).toBe('centered');
         });
     });
 };

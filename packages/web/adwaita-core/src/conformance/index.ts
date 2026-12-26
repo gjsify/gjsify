@@ -791,6 +791,8 @@ export type {
     ApplicationVector,
     SimpleActionLike,
 } from './application.js';
+export { GLIB_DESKTOP_VECTORS, driveGLibDesktopVectors } from './glib-desktop.js';
+export type { GLibDesktopLike, GLibDesktopSubject, PangoLike } from './glib-desktop.js';
 export { GLIB_TIMER_ROWS, GLIB_TIMER_VECTORS, driveGLibTimerVectors } from './glib-timers.js';
 export type { GLibTimerRow, GLibTimersLike, GLibTimersSubject, GLibTimerVector } from './glib-timers.js';
 export { GTK_PLATFORM_ROWS, GTK_PLATFORM_VECTORS, driveGtkPlatformVectors } from './gtk-platform.js';

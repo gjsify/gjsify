@@ -1,8 +1,8 @@
 // AdwBanner — a Libadwaita-style banner strip for NativeScript.
 //
-// Renders a REAL NativeScript `GridLayout` (columns `*, auto`): a message `Label`
-// in column 0 and an optional action `Button` in column 1, on a neutral tinted
-// strip. Mirrors `Adw.Banner`: `title`, `buttonLabel`, `revealed`, `useMarkup`,
+// Renders a REAL NativeScript `GridLayout`: a message `Label` and an optional action
+// `Button` on a neutral tinted strip from edge to edge. The title stands in the middle of
+// the strip, at its start or above the button, as the width allows (`bannerArrangement`). Mirrors `Adw.Banner`: `title`, `buttonLabel`, `revealed`, `useMarkup`,
 // `buttonStyle`, and a `buttonClicked` event.
 //
 // The DEFAULTS and the derivations are headless in `@gjsify/adwaita-core` (ADR 0004),
@@ -28,8 +28,18 @@
 // Copyright (c) GNOME contributors (libadwaita). LGPLv2.1+.
 
 import { Button, GridLayout, ItemSpec, Label, type EventData } from '@nativescript/core';
-import { bannerButtonText, bannerButtonVisible, parseBannerButtonStyle } from '@gjsify/adwaita-core';
-import type { AdwBannerButtonStyle } from '@gjsify/adwaita-core';
+import {
+    ADW_BANNER_BUTTON_MIN_WIDTH,
+    ADW_BANNER_BUTTON_MIN_WIDTH_BELOW,
+    ADW_BANNER_PADDING,
+    ADW_BANNER_VERTICAL_SPACING,
+    bannerArrangement,
+    bannerButtonText,
+    bannerButtonVisible,
+    parseBannerButtonStyle,
+} from '@gjsify/adwaita-core';
+import type { AdwBannerArrangement, AdwBannerButtonStyle } from '@gjsify/adwaita-core';
+import { naturalSizeOf } from '../window-source.js';
 import { bannerButtonClassName, bannerTitleText, bannerVisibility, defaultBannerProps } from './chrome.js';
 import { xmlBoolean } from './xml-values.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
@@ -50,6 +60,7 @@ export class AdwBanner extends withSignals(GridLayout) {
     protected readonly _button: Button;
     private _hasButton = false;
     private readonly _props = defaultBannerProps();
+    private _arrangement: AdwBannerArrangement | null = null;
 
     constructor(props?: ConstructProps<AdwBanner>) {
         super();
@@ -58,6 +69,7 @@ export class AdwBanner extends withSignals(GridLayout) {
 
         this.addColumn(new ItemSpec(1, 'star'));
         this.addColumn(new ItemSpec(1, 'auto'));
+        this.addRow(new ItemSpec(1, 'auto'));
         this.addRow(new ItemSpec(1, 'auto'));
 
         const titleLabel = new Label();
@@ -72,7 +84,11 @@ export class AdwBanner extends withSignals(GridLayout) {
         // Adwaita buttons are FLAT — kill the Android Material elevation/shadow.
         button.set('androidElevation', 0);
         GridLayout.setColumn(button, 1);
+        button.verticalAlignment = 'middle';
         this._button = button;
+        this._arrange('centered');
+        // Inside the layout pass a track change is dropped, so the answer lands in the next turn.
+        this.addEventListener('layoutChanged', () => setTimeout(() => this._rearrange(), 0));
 
         button.addEventListener('tap', () => {
             const data: EventData = { eventName: BUTTON_CLICKED, object: this };
@@ -165,5 +181,31 @@ export class AdwBanner extends withSignals(GridLayout) {
 
     private _renderTitle(): void {
         this._titleLabel.text = bannerTitleText(this._props.title, this._props.useMarkup);
+        this._rearrange();
+    }
+
+    /** Ask again where title and button go; the widths are only known on a laid-out banner. */
+    private _rearrange(): void {
+        const width = this.getActualSize().width - 2 * ADW_BANNER_PADDING;
+        if (width <= 0) return;
+        const free = { width: -1, height: -1 };
+        const button = this._hasButton ? naturalSizeOf(this._button, free).width : null;
+        this._arrange(bannerArrangement(width, naturalSizeOf(this._titleLabel, free).width, button));
+    }
+
+    private _arrange(arrangement: AdwBannerArrangement): void {
+        if (arrangement === this._arrangement) return;
+        this._arrangement = arrangement;
+        const below = arrangement === 'below';
+        const beside = arrangement === 'beside';
+        GridLayout.setColumnSpan(this._titleLabel, beside ? 1 : 2);
+        this._titleLabel.horizontalAlignment = beside ? 'left' : 'center';
+        this._titleLabel.textAlignment = beside ? 'left' : 'center';
+        GridLayout.setRow(this._button, below ? 1 : 0);
+        GridLayout.setColumn(this._button, below ? 0 : 1);
+        GridLayout.setColumnSpan(this._button, below ? 2 : 1);
+        this._button.horizontalAlignment = below ? 'center' : 'right';
+        this._button.minWidth = below ? ADW_BANNER_BUTTON_MIN_WIDTH_BELOW : ADW_BANNER_BUTTON_MIN_WIDTH;
+        this._button.marginTop = below ? ADW_BANNER_VERTICAL_SPACING : 0;
     }
 }

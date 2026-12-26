@@ -112,6 +112,8 @@ export { isIconAvailable } from './icon-theme.js';
 // in `namespace/adw.ts`.
 export * as Adw from './namespace/adw.js';
 export * as Gtk from './namespace/gtk.js';
+// Widgets built in code take their properties and children through members (`./code/`).
+import './code/install.js';
 
 // The THIRD namespace, and the one that defines no element: the GObject types an author
 // CONSTRUCTS while building a tree. `Gio.Menu` is a real `Gio.MenuModel` (ADR 0128), which
@@ -123,6 +125,7 @@ export * as Gio from './namespace/gio.js';
 export * as Gdk from './namespace/gdk.js';
 // Graphene's `Point`, what `Gtk.Widget.compute_point` takes and returns: `./namespace/graphene.ts`.
 export * as Graphene from './namespace/graphene.js';
+export * as Pango from './namespace/pango.js';
 // GLib's timers (`idle_add`, `timeout_add`, `source_remove`): `./namespace/glib.ts` says what is absent.
 export * as GLib from './namespace/glib.js';
 
@@ -170,13 +173,6 @@ export { AdwTabPage } from './elements/adw-tab-view.js';
 export { AdwViewSwitcherPage } from './elements/adw-view-switcher.js';
 export { AdwViewStackPage } from './elements/adw-inline-view-switcher.js';
 export { AdwSidebarItem, AdwSidebarSection } from './elements/adw-sidebar.js';
-
-// The two halves of a shortcuts dialog, and the same objection the four above state:
-// `AdwShortcutsSection` and `AdwShortcutsItem` descend from `GObject.Object` (they are
-// `add()`ed to a dialog, not packed into one), so there is no GIR name to export them
-// under. `AdwShortcutsDialog` itself IS a widget and has its namespace member.
-export { AdwShortcutsSection } from './elements/adw-shortcuts-section.js';
-export { AdwShortcutsItem } from './elements/adw-shortcuts-item.js';
 
 // Slot wrappers and a declarative response: on GTK these are `set_content()`,
 // `set_sheet()` and `add_response()` — calls, not widgets.

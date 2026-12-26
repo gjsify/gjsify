@@ -12,7 +12,7 @@ import { build } from './builder/index.js';
 import * as Adw from './namespace/adw.js';
 import * as Gtk from './namespace/gtk.js';
 import { GridLayout, type LayoutBase, View } from './testing/ns-core.mjs';
-import { dialogCardLayout } from './widgets/window-state.js';
+import { dialogCardLayout, sheetTopPadding } from './widgets/window-state.js';
 
 /** The children of a layout, in paint order. */
 function childrenOf(layout: object): object[] {
@@ -172,7 +172,12 @@ export const AdwWindowRootsNsTest = async () => {
         });
 
         await it('auto is a bottom sheet in a window of at most 450 x 360, as adw-dialog.c breaks', () => {
-            expect(dialogCardLayout(null, 'auto', 600, -1)).toStrictEqual({ sheet: false, width: 600, height: 'auto' });
+            expect(dialogCardLayout(null, 'auto', 600, -1)).toStrictEqual({
+                sheet: false,
+                width: 600,
+                height: 'auto',
+                top: 24,
+            });
             expect(dialogCardLayout({ width: 450, height: 800 }, 'auto', 600, -1).sheet).toBe(true);
             expect(dialogCardLayout({ width: 800, height: 360 }, 'auto', 600, -1).sheet).toBe(true);
             expect(dialogCardLayout({ width: 451, height: 361 }, 'auto', 300, -1).sheet).toBe(false);
@@ -185,13 +190,26 @@ export const AdwWindowRootsNsTest = async () => {
                 sheet: false,
                 width: 552,
                 height: 452,
+                top: 24,
             });
             expect(dialogCardLayout({ width: 1280, height: 800 }, 'auto', 800, 600)).toStrictEqual({
                 sheet: false,
                 width: 800,
                 height: 600,
+                top: 24,
             });
-            expect(dialogCardLayout({ width: 360, height: 640 }, 'auto', 800, 900).height).toBe(592);
+        });
+
+        await it('a sheet reaches three edges and leaves the top free by the height of the window', () => {
+            expect(dialogCardLayout({ width: 360, height: 640 }, 'auto', 800, 900)).toStrictEqual({
+                sheet: true,
+                width: 'auto',
+                height: 610,
+                top: 30,
+            });
+            expect(sheetTopPadding(720)).toBe(30);
+            expect(sheetTopPadding(1080)).toBe(75);
+            expect(sheetTopPadding(2000)).toBe(120);
         });
 
         await it('lays the card out again against the window size a layout pass reports', () => {
@@ -367,7 +385,7 @@ export const AdwWindowRootsNsTest = async () => {
             expect(dialog.title).toBe('Preferences');
             expect(dialog.className).toBe('adw-preferences-dialog');
             const [card] = childrenOf(dialog) as View[];
-            expect(card!.className).toBe('adw-preferences-dialog-card');
+            expect(card!.className).toBe('adw-dialog-card');
             expect(card!.width).toBe(640);
         });
 

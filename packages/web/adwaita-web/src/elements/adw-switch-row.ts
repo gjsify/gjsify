@@ -43,6 +43,7 @@ import './gtk-switch.js';
 import { attachRowActivation } from './row-activation.js';
 import type { GtkSwitch } from './gtk-switch.js';
 import { TooltipElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 export class AdwSwitchRow extends TooltipElement {
     /** The GTK signals this element dispatches, each with the DOM event it arrives as (ADR 0093). */
@@ -85,9 +86,10 @@ export class AdwSwitchRow extends TooltipElement {
         this.active = active;
     }
 
-    constructor() {
+    constructor(properties?: ConstructProperties) {
         super();
         installElementApi(this);
+        construct(this, properties);
     }
 
     connectedCallback() {

@@ -86,6 +86,7 @@
 // Copyright (c) The GTK Team. LGPLv2.1+.
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web.
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 // The play/pause pair `ui/gtkvideo.ui`'s `play_button` carries, as constants for the same
 // reason the video's four overlay glyphs are constants — `check-adwaita-icon-masks.mjs` finds
@@ -187,6 +188,10 @@ export function mediaTimeToString(seconds: number, remaining = false, forceHour 
 }
 
 export class GtkMediaControls extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _initialized = false;
     private _playButton!: HTMLButtonElement;
     private _timeLabel!: HTMLSpanElement;

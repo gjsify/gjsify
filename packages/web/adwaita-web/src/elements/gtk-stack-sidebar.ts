@@ -40,6 +40,7 @@
 
 import type { GtkStack } from './gtk-stack.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** The `GtkStackPageInfo` half this element reads — it never looks inside `child`. */
 interface SidebarPage {
@@ -51,6 +52,10 @@ interface SidebarPage {
 }
 
 export class GtkStackSidebar extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _stack: GtkStack | null = null;
     private _list!: HTMLDivElement;
     private _initialized = false;

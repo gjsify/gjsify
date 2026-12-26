@@ -70,6 +70,7 @@ import './gtk-popover-menu.js';
 
 import type { GtkPopoverMenu } from './gtk-popover-menu.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** One bar item: its submenu node, the popover below it, and the DOM that draws both. */
 interface MenuBarItem {
@@ -83,6 +84,10 @@ interface MenuBarItem {
 }
 
 export class GtkPopoverMenuBar extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     /** The model, its tree snapshot and its `items-changed` subscription (ADR 0128). */
     private readonly _slot = new MenuSlot(() => this._menuChanged());
     private _actions: AdwMenuActions | null = null;

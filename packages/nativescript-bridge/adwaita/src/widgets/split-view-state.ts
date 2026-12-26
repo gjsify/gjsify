@@ -47,6 +47,8 @@ export interface NsSplitViewHost {
     transitionSidebar(): void;
     /** Re-emit `notify::show-sidebar`. */
     notifyShowSidebar(event: NsShowSidebarNotification): void;
+    /** Re-emit `notify::collapsed`, after the layout for it. */
+    notifyCollapsed(): void;
 }
 
 /** The `collapsed` + `show-sidebar` surface `AdwSplitViewBase` delegates to. */
@@ -209,7 +211,10 @@ export class NsOverlaySplitViewState implements NsSplitViewState {
             host.notifyShowSidebar({ showSidebar: change.showSidebar, collapsed: change.collapsed });
             return;
         }
-        if (change.property === 'collapsed') host.applyLayout();
+        if (change.property === 'collapsed') {
+            host.applyLayout();
+            host.notifyCollapsed();
+        }
     }
 }
 
@@ -324,6 +329,11 @@ export class NsNavigationSplitViewState implements NsSplitViewState {
         return this._state.visiblePane;
     }
 
+    /** The pane beneath `pane` while collapsed, or `null`: what a pop of `pane` would show. */
+    paneBeneath(pane: SplitViewPane): SplitViewPane | null {
+        return this.collapsed ? (this.stack[this.stack.indexOf(pane) - 1] ?? null) : null;
+    }
+
     /** Whether `pane` is the one a collapsed view shows. */
     isVisible(pane: SplitViewPane): boolean {
         return this.visiblePane === pane;
@@ -374,6 +384,9 @@ export class NsNavigationSplitViewState implements NsSplitViewState {
             host.notifyShowSidebar({ showSidebar: this.showSidebar, collapsed: this.collapsed });
             return;
         }
-        if (change.property === 'collapsed') host.applyLayout();
+        if (change.property === 'collapsed') {
+            host.applyLayout();
+            host.notifyCollapsed();
+        }
     }
 }

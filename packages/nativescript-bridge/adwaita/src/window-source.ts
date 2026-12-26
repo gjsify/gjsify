@@ -30,6 +30,17 @@ export function blurView(_view: View): void {
     throw new Error('there is no platform focus to clear on this host');
 }
 
+/** The room a view is asked to measure itself in, in DIPs; `-1` for as much as it wants. */
+export interface MeasureRoom {
+    readonly width: number;
+    readonly height: number;
+}
+
+/** The size `view` would take in `room`, in DIPs. */
+export function naturalSizeOf(_view: View, _room: MeasureRoom): { width: number; height: number } {
+    throw new Error('there is no platform to measure a view on this host');
+}
+
 /** Back-button event data NativeScript hands its listeners: `cancel` stops the system's own back. */
 export interface BackPressedEvent {
     cancel: boolean;

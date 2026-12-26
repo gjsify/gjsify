@@ -24,7 +24,7 @@
 // light/dark scheme.
 //
 // FIDELITY: approximated. Pages swap by `visibility` toggle in the bound stack (no
-// cross-fade), and the bar rebuilds on every `notify::visible-child` plus an explicit
+// cross-fade), and the bar rebuilds on every `notify::visible-child` and `notify::pages` plus an explicit
 // `refresh()` — the NS stack has no `items-changed` for C's rebuild-on-page-add.
 //
 // Reference: refs/libadwaita/src/adw-view-switcher-bar.c (AdwViewSwitcherBar)
@@ -34,7 +34,7 @@
 import { GridLayout, ItemSpec, Label, StackLayout } from '@nativescript/core';
 import { buildViewSwitcherButtons, viewSwitcherPagesFromStack } from '@gjsify/adwaita-core';
 import { GtkImage } from './gtk-image.js';
-import { AdwViewStack } from './adw-view-stack.js';
+import { AdwViewStack, NOTIFY_PAGES } from './adw-view-stack.js';
 import { resolveIdReference, type ViewId } from './id-reference.js';
 import { attachRowPressFeedback } from './row-press.js';
 import { createViewSwitcherBarState } from './view-switcher-model.js';
@@ -62,7 +62,7 @@ export class AdwViewSwitcherBar extends withSignals(GridLayout) {
     private _stack: AdwViewStack | null = null;
     /** A `stack` written as an id before the bar was in a loaded tree. */
     private _stackId: string | null = null;
-    private _stackHandlerId: number | null = null;
+    private _stackHandlerIds: number[] = [];
     private readonly _barState = createViewSwitcherBarState();
 
     constructor(props?: ConstructProps<AdwViewSwitcherBar>) {
@@ -148,24 +148,23 @@ export class AdwViewSwitcherBar extends withSignals(GridLayout) {
     }
 
     /**
-     * Rebuild the button row from the bound stack's pages — needed after pages
-     * were added without changing the stack's selection. libadwaita rebuilds on
-     * the pages model's `items-changed` (adw-view-switcher.c:258-263), which the
-     * NS stack has no counterpart for.
+     * Rebuild the button row from the bound stack's pages. The bar does it by itself
+     * while it is loaded, on {@link NOTIFY_PAGES} (adw-view-switcher.c:258-263).
      */
     refresh(): void {
         this._rebuild();
     }
 
     private _bindStack(): void {
-        if (!this._stack || this._stackHandlerId !== null) return;
-        this._stackHandlerId = this._stack.connect('notify::visible-child', () => this._rebuild());
+        const stack = this._stack;
+        if (!stack || this._stackHandlerIds.length > 0) return;
+        this._stackHandlerIds = ['notify::visible-child', NOTIFY_PAGES].map((signal) =>
+            stack.connect(signal, () => this._rebuild()),
+        );
     }
 
     private _unbindStack(): void {
-        if (!this._stack || this._stackHandlerId === null) return;
-        this._stack.disconnect(this._stackHandlerId);
-        this._stackHandlerId = null;
+        for (const id of this._stackHandlerIds.splice(0)) this._stack?.disconnect(id);
     }
 
     private _rebuild(): void {

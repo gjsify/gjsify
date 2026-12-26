@@ -7,7 +7,12 @@
 //
 // THE SUBSET: `canvas.width/height`, `fillStyle`, `strokeStyle`, `lineWidth`, `globalAlpha`,
 // `imageSmoothingEnabled`, `fillRect`, `clearRect`, `beginPath`, `moveTo`, `lineTo`, `rect`,
-// `closePath`, `fill`, `stroke`, `save`, `restore`.
+// `closePath`, `fill`, `stroke`, `save`, `restore`, and text on one line: `font`, `textAlign`,
+// `fillText` (without `maxWidth`), `measureText().width`.
+//
+// `font` IS A SIZE IN PX, and `bold` or not. The family is held and read back, the letters are the
+// platform's own: a `Canvas2DBridge` draws labels beside widgets that wear the same face. A font this
+// cannot read leaves the last one, as the browser's setter does.
 //
 // The pixels are the `Canvas2DBackend`'s. The Android backend lives in `native-canvas.android.ts`;
 // the specs hand this class a recording backend, which is what makes the semantics testable off
@@ -28,6 +33,9 @@ export interface Canvas2DBackend {
     closePath(): void;
     fillPath(argb: number): void;
     strokePath(argb: number, lineWidth: number): void;
+    /** One line of text; `x` is its left edge and `y` its baseline. */
+    fillText(text: string, x: number, y: number, font: TextFont, argb: number): void;
+    textWidth(text: string, font: TextFont): number;
     setImageSmoothing(enabled: boolean): void;
     /** Something was drawn: make the screen show it. */
     invalidate(): void;
@@ -100,7 +108,28 @@ export class NsCanvas {
     }
 }
 
+/** What of a CSS `font` reaches the platform. */
+export interface TextFont {
+    readonly size: number;
+    readonly bold: boolean;
+}
+
+export type CanvasTextAlign = 'start' | 'end' | 'left' | 'right' | 'center';
+
+const TEXT_ALIGNS: readonly string[] = ['start', 'end', 'left', 'right', 'center'];
+
+/** `[style] [weight] <n>px <family>`, or `null`. */
+function parseFont(value: string): TextFont | null {
+    const match = /^\s*((?:[a-z-]+|\d{3})\s+)*?(\d+(?:\.\d+)?)px(?:\/\S+)?\s+\S/i.exec(value);
+    if (match === null) return null;
+    const words = value.slice(0, value.indexOf(match[2])).toLowerCase();
+    return { size: Number(match[2]), bold: /\bbold\b|\b[6-9]00\b/.test(words) };
+}
+
 interface DrawingState {
+    font: string;
+    textFont: TextFont;
+    textAlign: CanvasTextAlign;
     fillStyle: string;
     strokeStyle: string;
     lineWidth: number;
@@ -110,8 +139,8 @@ interface DrawingState {
 
 const REFUSAL =
     'is not part of the Canvas2D subset NativeScript supports (ADR 0107): ' +
-    'fillRect/clearRect/beginPath/moveTo/lineTo/rect/closePath/fill/stroke/save/restore ' +
-    'with fillStyle, strokeStyle, lineWidth, globalAlpha and imageSmoothingEnabled.';
+    'fillRect/clearRect/beginPath/moveTo/lineTo/rect/closePath/fill/stroke/fillText/measureText/' +
+    'save/restore with fillStyle, strokeStyle, lineWidth, font, textAlign, globalAlpha and imageSmoothingEnabled.';
 
 /** `#rrggbb` for an opaque colour and `rgba(r, g, b, a)` otherwise, the browser's serialisation. */
 function serialise(color: { r: number; g: number; b: number; a: number }): string {
@@ -124,6 +153,9 @@ function serialise(color: { r: number; g: number; b: number; a: number }): strin
 
 export class NsCanvasRenderingContext2D {
     private state: DrawingState = {
+        font: '10px sans-serif',
+        textFont: { size: 10, bold: false },
+        textAlign: 'start',
         fillStyle: '#000000',
         strokeStyle: '#000000',
         lineWidth: 1,
@@ -190,6 +222,26 @@ export class NsCanvasRenderingContext2D {
     set imageSmoothingEnabled(value: boolean) {
         this.state.imageSmoothingEnabled = Boolean(value);
         this.backend.setImageSmoothing(this.state.imageSmoothingEnabled);
+    }
+
+    get font(): string {
+        return this.state.font;
+    }
+
+    set font(value: string) {
+        const parsed = parseFont(String(value));
+        if (parsed === null) return;
+        this.state.font = String(value);
+        this.state.textFont = parsed;
+    }
+
+    /** `start` and `end` are left and right: the subset has no `direction`. */
+    get textAlign(): CanvasTextAlign {
+        return this.state.textAlign;
+    }
+
+    set textAlign(value: CanvasTextAlign) {
+        if (TEXT_ALIGNS.includes(value)) this.state.textAlign = value;
     }
 
     private argb(style: string): number {
@@ -262,6 +314,21 @@ export class NsCanvasRenderingContext2D {
     stroke(): void {
         this.backend.strokePath(this.argb(this.state.strokeStyle), this.state.lineWidth);
         this.backend.invalidate();
+    }
+
+    /** `y` is the baseline. A line break is a space, as in the browser. */
+    fillText(text: string, x: number, y: number): void {
+        if (!NsCanvasRenderingContext2D.finite(x, y)) return;
+        const line = String(text).replace(/\s/g, ' ');
+        const { textAlign, textFont, fillStyle } = this.state;
+        const share = textAlign === 'center' ? 0.5 : textAlign === 'right' || textAlign === 'end' ? 1 : 0;
+        const left = share === 0 ? x : x - share * this.backend.textWidth(line, textFont);
+        this.backend.fillText(line, left, y, textFont, this.argb(fillStyle));
+        this.backend.invalidate();
+    }
+
+    measureText(text: string): { readonly width: number } {
+        return { width: this.backend.textWidth(String(text).replace(/\s/g, ' '), this.state.textFont) };
     }
 
     save(): void {

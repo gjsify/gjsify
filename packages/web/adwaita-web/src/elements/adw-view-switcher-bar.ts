@@ -26,6 +26,7 @@ import { applyDescription, applyIndicator, applySwitcherIcon } from './view-swit
 import { type GtkImage, createGtkImage } from './gtk-image.js';
 import { attachRovingFocus } from './roving-focus.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** The DOM nodes one bar button owns — the bar paints the derived model onto them. */
 interface BarButtonNodes {
@@ -47,9 +48,10 @@ export class AdwViewSwitcherBar extends WidgetElement {
         return ['stack', 'reveal', 'revealed'];
     }
 
-    constructor() {
+    constructor(properties?: ConstructProperties) {
         super();
         this._barState.subscribe(() => this._applyRevealed());
+        construct(this, properties);
     }
 
     /** The bound stack element, or null when unbound. */

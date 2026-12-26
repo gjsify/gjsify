@@ -25,8 +25,13 @@ import { PasswordEntryRowState, type PasswordEntryRowRenderState } from '@gjsify
 import { type GtkImage, createGtkImage } from './gtk-image.js';
 
 import { AdwEntryRow } from './adw-entry-row.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 export class AdwPasswordEntryRow extends AdwEntryRow {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     /** The headless peek + caps-lock derivation, composing the parent row's state. */
     private readonly _password = new PasswordEntryRowState(this._state);
     private _toggle!: HTMLButtonElement;

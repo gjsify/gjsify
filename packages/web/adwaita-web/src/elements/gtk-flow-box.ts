@@ -49,6 +49,7 @@
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web; the selection rules
 // composed from @gjsify/adwaita-core.
 
+import { GTK_ORIENTATIONS, GTK_SELECTION_MODES, enumNick } from '@gjsify/adwaita-core';
 import {
     listBoxSelect,
     listBoxSelectAll,
@@ -67,6 +68,7 @@ import { attachRovingFocus } from './roving-focus.js';
 // registration with it.
 import './gtk-flow-box-child.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** `GtkFlowBox:max-children-per-line`'s default — `DEFAULT_MAX_CHILDREN_PER_LINE` (:728). */
 export const ADW_FLOW_BOX_MAX_CHILDREN_PER_LINE = 7;
@@ -75,6 +77,10 @@ export const ADW_FLOW_BOX_MAX_CHILDREN_PER_LINE = 7;
 export type AdwFlowBoxOrientation = 'horizontal' | 'vertical';
 
 export class GtkFlowBox extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _children: GtkFlowBoxChild[] = [];
     private _selection: number[] = [];
     /** `priv->selected_child`, `-1` for the C's NULL. */
@@ -99,8 +105,8 @@ export class GtkFlowBox extends WidgetElement {
         return normalizeBoxSelectionMode(this.getAttribute('selection-mode'));
     }
 
-    set selectionMode(value: AdwBoxSelectionMode) {
-        this.setAttribute('selection-mode', value);
+    set selectionMode(value: AdwBoxSelectionMode | number) {
+        this.setAttribute('selection-mode', enumNick(value, GTK_SELECTION_MODES));
     }
 
     /** Default TRUE (gtkflowbox.c:3723), so the attribute is the OFF switch. */
@@ -168,8 +174,8 @@ export class GtkFlowBox extends WidgetElement {
         return this.getAttribute('orientation') === 'vertical' ? 'vertical' : 'horizontal';
     }
 
-    set orientation(value: AdwFlowBoxOrientation) {
-        this.setAttribute('orientation', value);
+    set orientation(value: AdwFlowBoxOrientation | number) {
+        this.setAttribute('orientation', enumNick(value, GTK_ORIENTATIONS));
     }
 
     /**

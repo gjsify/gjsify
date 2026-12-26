@@ -29,7 +29,8 @@
 // property is, and holding it twice would mean two stores and one of them stale. The class stays
 // in `@gjsify/adwaita-core` for `@gjsify/adwaita-web` and the conformance vectors.
 
-import { Switch } from '@nativescript/core';
+import type { Switch } from '@nativescript/core';
+import { createAdwaitaSwitch } from './adwaita-switch.js';
 import { AdwActionRow } from './adw-action-row.js';
 import { switchClassName } from './row-state.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
@@ -64,7 +65,7 @@ export class AdwSwitchRow extends withProperties(AdwActionRow, {
 
         this.className = 'adw-row adw-action-row adw-switch-row';
 
-        const sw = new Switch();
+        const sw = createAdwaitaSwitch();
         sw.className = switchClassName(false);
         this.add_suffix(sw);
         this._switch = sw;
@@ -100,12 +101,9 @@ export class AdwSwitchRow extends withProperties(AdwActionRow, {
      * The row was tapped — invert the state, then emit `activated` like any
      * other action row (adw-switch-row.c:23-27 via the activatable widget).
      *
-     * UNVERIFIED OFF-DEVICE: this assumes a tap that lands on the `Switch`
-     * itself is consumed by it and does NOT also reach the row's tap gesture. If
-     * a platform were to bubble it, the handle would toggle twice. Both Android
-     * (a clickable native widget consumes the touch) and iOS (a `UISwitch` claims
-     * the gesture) are expected to consume it, but only a device run can confirm
-     * that — `row-press.ts` reasons about the same propagation for its highlight.
+     * A tap that lands on the `Switch` itself is consumed by it and does not reach the row, or the
+     * handle would toggle twice. Measured on Android, on the switch and beside it; iOS (a `UISwitch`
+     * claims the gesture) is expected to do the same and has not been run.
      */
     override activate(): void {
         if (!this.activatable) return;

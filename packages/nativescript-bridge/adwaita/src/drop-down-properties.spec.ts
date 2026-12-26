@@ -106,7 +106,7 @@ export const GtkDropDownPropertiesNsTest = async () => {
             // The hand-rolled `static emittedSignals` is gone; the list is the seam's, so the
             // builder can connect `notify::model` — which the hand-rolled list never offered.
             const signals = emittedSignalsOf(Gtk.DropDown);
-            expect(signals.join()).toBe('map,unmap,notify::model,notify::selected,notify::selected-item');
+            expect(signals.join()).toBe('map,unmap,notify::root,notify::model,notify::selected,notify::selected-item');
         });
 
         await it('is GObject-only: notify() refuses the declared names by payload', () => {

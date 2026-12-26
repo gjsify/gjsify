@@ -76,6 +76,7 @@ import { MenuSlot } from './menu-slot.js';
 import type { AdwTabView, AdwTabViewPage } from './adw-tab-view.js';
 import { createGtkImage, type GtkImage } from './gtk-image.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** The thumbnail nodes of one page, kept so a re-render edits them in place. */
 interface Thumbnail {
@@ -94,6 +95,10 @@ interface Thumbnail {
 }
 
 export class AdwTabOverview extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _childEl!: HTMLDivElement;
     private _overviewEl!: HTMLDivElement;
     private _headerEl!: HTMLDivElement;

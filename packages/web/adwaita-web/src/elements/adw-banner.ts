@@ -12,6 +12,7 @@
 // Copyright (c) GNOME contributors (libadwaita). LGPLv2.1+.
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web.
 
+import type { DispatchedSignals } from '../signals.js';
 import {
     ADW_BANNER_BUTTON_STYLE_CLASSES,
     bannerButtonStyleClasses,
@@ -22,8 +23,15 @@ import {
 
 import { renderPangoMarkup } from '../pango-markup.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 export class AdwBanner extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
+    static readonly signals: DispatchedSignals = { 'button-clicked': 'button-clicked' };
+
     private _titleEl!: HTMLSpanElement;
     private _button!: HTMLButtonElement;
     private _initialized = false;

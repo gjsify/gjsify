@@ -86,6 +86,7 @@ import {
 
 import { AdwDialog } from './adw-dialog.js';
 import { createGtkImage } from './gtk-image.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** The three action-area response ids `gtk_dialog_add_buttons` passes. */
 const RESPONSE_APPLY = -10;
@@ -169,6 +170,10 @@ const DEFAULT_SETTINGS: PrintSettingsData = {
 };
 
 export class GtkPrintUnixDialog extends AdwDialog {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _built = false;
     private _printers: PrinterInfo[] = [];
     private _selected: PrinterInfo | null = null;

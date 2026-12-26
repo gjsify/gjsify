@@ -25,7 +25,7 @@ export const GtkLinkButtonNsTest = async () => {
             expect(button.uri).toBe('');
             expect(button.visited).toBe(false);
             expect(button.get_css_classes()).toStrictEqual(['flat', 'link']);
-            expect(button.className).toBe('adw-button flat link');
+            expect(button.className).toBe('adw-button flat link text-button');
         });
 
         await it('wears `visited` only while visited, and styleClasses does not list it', () => {

@@ -68,6 +68,7 @@
 // Reference: refs/libadwaita/src/stylesheet/widgets/_labels.scss (`label {}`)
 // Copyright (c) The GTK Team, GNOME contributors. LGPLv2.1+.
 
+import { LABEL_JUSTIFICATIONS, enumNick } from '@gjsify/adwaita-core';
 import {
     labelActivateLink,
     labelDisplayText,
@@ -98,6 +99,7 @@ import { JUSTIFY_TEXT_ALIGN } from './justification.js';
 import { LABEL_LINK_ATTRIBUTE, labelMarkupAnchorIndex, labelMarkupAnchors, labelMarkupNodes } from '../label-markup.js';
 import type { DispatchedSignals } from '../signals.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** The attributes that carry a property — also the `notify::` roster. */
 const PROPERTY_ATTRIBUTES = [
@@ -117,6 +119,10 @@ const PROPERTY_ATTRIBUTES = [
 ] as const;
 
 export class GtkLabel extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     /**
      * The rendered text's own box — present while {@link wrap} is set (so it can be pinned
      * to its measured wrap width, see `_remeasure`) OR while {@link ellipsize} is not
@@ -208,8 +214,8 @@ export class GtkLabel extends WidgetElement {
         return normalizeLabelJustify(this.getAttribute('justify'));
     }
 
-    set justify(value: LabelJustification) {
-        this.setAttribute('justify', value);
+    set justify(value: LabelJustification | number) {
+        this.setAttribute('justify', enumNick(value, LABEL_JUSTIFICATIONS));
     }
 
     /** `Gtk.Label:xalign` — where the text sits in the label's box, 0…1. Defaults to 0.5. */
@@ -255,8 +261,8 @@ export class GtkLabel extends WidgetElement {
         return normalizeLabelWrapMode(this.getAttribute('wrap-mode'));
     }
 
-    set wrapMode(value: LabelWrapMode) {
-        this.setAttribute('wrap-mode', value);
+    set wrapMode(value: LabelWrapMode | number) {
+        this.setAttribute('wrap-mode', normalizeLabelWrapMode(value));
     }
 
     /**
@@ -269,8 +275,8 @@ export class GtkLabel extends WidgetElement {
         return normalizeLabelEllipsize(this.getAttribute('ellipsize'));
     }
 
-    set ellipsize(value: LabelEllipsizeMode) {
-        this.setAttribute('ellipsize', value);
+    set ellipsize(value: LabelEllipsizeMode | number) {
+        this.setAttribute('ellipsize', normalizeLabelEllipsize(value));
     }
 
     /**

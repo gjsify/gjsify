@@ -5,7 +5,6 @@
 import {
     bindProperties,
     type GObjectConstructor,
-    type GObjectInstance,
     type GObjectNamespace,
     HandledAccumulator,
 } from '@gjsify/adwaita-core';
@@ -127,6 +126,47 @@ export const AdwGObjectDoorNsTest = async () => {
             expect(host._caption.label).toBe('first');
             host._peer.title = 'second';
             expect(host._caption.label).toBe('second');
+        });
+
+        await it("answers a named breakpoint as the window's current-breakpoint", () => {
+            class GoNsAdaptive extends Adw.ApplicationWindow {
+                declare _phone: Adw.Breakpoint;
+            }
+            GObject.registerClass(
+                {
+                    GTypeName: 'GoNsAdaptive',
+                    Template: {
+                        tag: 'AdwApplicationWindow',
+                        template: 'GoNsAdaptive',
+                        breakpoints: [
+                            { condition: 'max-width: 860sp', setters: [] },
+                            { id: 'phone', condition: 'max-width: 480px', setters: [] },
+                        ],
+                        children: [{ tag: 'GtkBox', slot: 'content' }],
+                    },
+                    InternalChildren: ['phone'],
+                },
+                GoNsAdaptive,
+            );
+            const window = new GoNsAdaptive();
+            expect(window._phone instanceof Adw.Breakpoint).toBe(true);
+            expect(window.get_current_breakpoint()).toBe(null);
+            let emitted = 0;
+            window.connect('notify::current-breakpoint', () => emitted++);
+            const feed = (width: number): void => {
+                window.getActualSize = () => ({ width, height: 800 });
+                window.notify({ eventName: 'layoutChanged', object: window });
+            };
+            feed(400);
+            expect(window.get_current_breakpoint() === window._phone).toBe(true);
+            feed(420);
+            expect(emitted).toBe(1);
+            feed(700);
+            expect(window.get_current_breakpoint() !== window._phone).toBe(true);
+            expect(window.get_current_breakpoint() !== null).toBe(true);
+            feed(1200);
+            expect(window.get_current_breakpoint()).toBe(null);
+            expect(emitted).toBe(3);
         });
 
         await it('exports the string Value of the subset', () => {

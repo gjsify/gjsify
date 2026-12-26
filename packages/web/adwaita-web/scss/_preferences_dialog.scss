@@ -170,3 +170,15 @@ adw-preferences-dialog {
     }
   }
 }
+
+// A page outside a dialog is a widget of its own: a column of groups, in a box that can be clamped.
+adw-preferences-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xl);
+  padding: var(--spacing-xl) var(--spacing-m);
+
+  &[hidden] {
+    display: none;
+  }
+}

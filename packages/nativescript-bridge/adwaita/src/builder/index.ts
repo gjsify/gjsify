@@ -29,8 +29,11 @@
 // with the function they belong to. The two about ids (an unknown one, a duplicate one) are
 // GtkBuilder's own refusals, restated where the ids are resolved.
 
+import { takeBuiltObject } from '@gjsify/adwaita-core';
+import { nativePlatformHost } from '../platform-host.js';
 import {
     buildMenu,
+    AdwBreakpoint,
     createBreakpointDriver,
     menuAssignments,
     parseBreakpointCondition,
@@ -47,6 +50,7 @@ import { View } from '@nativescript/core';
 import { capabilities } from '../capabilities.js';
 import { observeViewSize, observeWindowSize } from '../widgets/breakpoint.js';
 import { AdwBreakpointBin } from '../widgets/adw-breakpoint-bin.js';
+import { AdwWindowBase } from '../widgets/window-base.js';
 import { type GTypeNamed, gtypeNameOf, gtypeNameOfInstance } from '../widgets/gtype-name.js';
 import { declaredBuilderReferences, declaredBuilderSlots } from '../widgets/builder-slots.js';
 import { emittedSignalsOf } from '../widgets/signals.js';
@@ -571,7 +575,21 @@ function bindBreakpoints(
     if (!(view instanceof View)) {
         throw new Error(`<${element.xmlName}> is not a view, so it has no size for a breakpoint to read.`);
     }
-    wireBreakpoints(element.xmlName, view, node.breakpoints ?? [], context.ids, context.observeSize, context.translate);
+    const objects = wireBreakpoints(
+        element.xmlName,
+        view,
+        node.breakpoints ?? [],
+        context.ids,
+        context.observeSize,
+        context.translate,
+    );
+    node.breakpoints?.forEach(({ id }, index) => {
+        if (id === undefined || context.values === undefined) return;
+        if (context.values.has(id) || context.ids.has(id)) {
+            throw new Error(`Two nodes of this tree carry the id '${id}'; GtkBuilder refuses a duplicate id.`);
+        }
+        context.values.set(id, objects[index]);
+    });
 }
 
 /**
@@ -602,7 +620,7 @@ function wireBreakpoints(
     ids: ReadonlyMap<string, View>,
     observeSize: SizeSource | undefined,
     translate?: BuildOptions['translate'],
-): void {
+): readonly AdwBreakpoint[] {
     const definitions = breakpoints.map((breakpoint) => {
         if (parseBreakpointCondition(breakpoint.condition) === null) {
             throw new Error(
@@ -646,13 +664,17 @@ function wireBreakpoints(
     // An `AdwBreakpointBin` measures itself; any other host answers to its window. A size source
     // the caller supplied wins for both, which is how a test drives the sizes.
     const source = observeSize ?? (view instanceof AdwBreakpointBin ? observeViewSize : observeWindowSize);
+    // One `Adw.Breakpoint` per definition: `current-breakpoint` answers the same object the template
+    // names, so `window.get_current_breakpoint() === this._phone` holds. The driver above does the
+    // writes, so these carry no handlers.
+    const objects = definitions.map(({ condition }) => new AdwBreakpoint(condition, { onApply: () => {} }));
     source(view, (size) => {
         driver.evaluate(size);
-        if (view instanceof AdwBreakpointBin) {
-            const index = driver.current;
-            view._applyBreakpoint(index, index === null ? null : (definitions[index]?.condition ?? null));
+        if (view instanceof AdwBreakpointBin || view instanceof AdwWindowBase) {
+            view._applyBreakpoint(driver.current === null ? null : (objects[driver.current] ?? null));
         }
     });
+    return objects;
 }
 
 /**
@@ -692,13 +714,14 @@ function buildNode(node: SharedTreeNode, context: BuildContext, existing?: View)
     if (node.breakpoints !== undefined) context.breakpointHosts.push({ view: built, element, node });
     for (const child of node.children ?? []) {
         const parent = built as Partial<BuilderParent>;
+        const childBuilt = buildNode(child, context);
+        if (takeBuiltObject(built, childBuilt, child.slot, nativePlatformHost)) continue;
         if (typeof parent._addChildFromBuilder !== 'function') {
             throw new Error(
                 `<${element.xmlName}> takes no XML child: \`${node.tag}\` has no \`_addChildFromBuilder\`, so ` +
                     'the corpus nests a node this element cannot hold.',
             );
         }
-        const childBuilt = buildNode(child, context);
         applyLayout(child, childBuilt, element, node.tag);
         parent._addChildFromBuilder(builderNameFor(element, node.tag, child), childBuilt);
     }
@@ -861,16 +884,9 @@ function buildView(node: SharedTreeNode, element: Element, view: View, context: 
         const registered = authoredParamValue(view, prop, text, `<${element.xmlName} ${authored}="${String(text)}">`);
         writeGtkProperty(view, prop, registered === null ? String(text) : registered.value);
     }
-    // `styles ["card"]` in a `.blp`. Refused like an attribute when the widget has no
-    // `styleClasses` setter: writing `className` instead would bypass the class list the
-    // widget keeps for `add_css_class`, and dropping it would render the tree unstyled.
+    // `styles ["card"]` in a `.blp`: through the class list every widget has, never through `className`,
+    // which holds the class the widget gave itself too.
     if (node.styleClasses !== undefined && node.styleClasses.length > 0) {
-        if (!('styleClasses' in view)) {
-            throw new Error(
-                `<${element.xmlName}> takes no style classes: \`${node.tag}\` declares no 'styleClasses', so ` +
-                    `[${node.styleClasses.join(', ')}] would be dropped.`,
-            );
-        }
         (view as unknown as Record<string, unknown>).styleClasses = node.styleClasses.join(' ');
     }
     applyAccessibility(view, node, context);

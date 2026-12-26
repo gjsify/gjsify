@@ -1098,6 +1098,7 @@ const checkAddressing = (job, result) => {
     const carried = [];
     const walk = (node) => {
         if (node.id !== undefined) carried.push(node.id);
+        for (const { id } of node.breakpoints ?? []) if (id !== undefined) carried.push(id);
         for (const child of subnodes(node)) walk(child);
     };
     walk(result.node);
@@ -1504,7 +1505,7 @@ const checkUses = (job, result) => {
     // the source spelling, which `expectations.mjs` says is the point of having both exits.
     const goldenBreakpoints = [
         ...golden.matchAll(
-            /<object class="AdwBreakpoint">\s*<condition>([^<]*)<\/condition>((?:\s*<setter [^>]*>[^<]*<\/setter>)*)/g,
+            /<object class="AdwBreakpoint"(?: id="[^"]*")?>\s*<condition>([^<]*)<\/condition>((?:\s*<setter [^>]*>[^<]*<\/setter>)*)/g,
         ),
     ].map((match) => {
         const setters = [

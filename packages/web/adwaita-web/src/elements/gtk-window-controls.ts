@@ -67,6 +67,7 @@
 
 import { createGtkImage } from './gtk-image.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** `Gtk.PackType`, spelled as the GIR's enum nicks (gtkwindowcontrols.c:68). */
 type PackSide = 'start' | 'end';
@@ -122,6 +123,10 @@ const WINDOW_ATTRIBUTES = [
 const WINDOW_SELECTOR = 'gtk-window, adw-window';
 
 export class GtkWindowControls extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _initialized = false;
     private _empty = true;
     /** The frame this controls answers to, or `null` outside one (`:257-263`). */

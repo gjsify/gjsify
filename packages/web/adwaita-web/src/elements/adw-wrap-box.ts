@@ -26,6 +26,7 @@
 // Copyright (c) GNOME contributors (libadwaita). LGPLv2.1+.
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web.
 
+import { ADW_JUSTIFY_MODES, GTK_ORIENTATIONS, enumNick } from '@gjsify/adwaita-core';
 import {
     ADW_WRAP_BOX_NATURAL_LINE_LENGTH_UNSET,
     normalizeNaturalLineLength,
@@ -42,6 +43,7 @@ import {
     type AdwLengthUnit,
 } from '@gjsify/adwaita-core';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /**
  * The attributes that carry a property, in the order the C installs them.
@@ -82,6 +84,10 @@ function alignToJustifyContent(align: number): string {
 }
 
 export class AdwWrapBox extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _initialized = false;
 
     static get observedAttributes() {
@@ -135,8 +141,8 @@ export class AdwWrapBox extends WidgetElement {
         return normalizeWrapBoxJustify(this.getAttribute('justify'));
     }
 
-    set justify(value: 'none' | 'fill' | 'spread') {
-        this.setAttribute('justify', value);
+    set justify(value: 'none' | 'fill' | 'spread' | number) {
+        this.setAttribute('justify', enumNick(value, ADW_JUSTIFY_MODES));
     }
 
     /** Whether the FINAL line is justified too. Default false, as in C. */
@@ -203,8 +209,8 @@ export class AdwWrapBox extends WidgetElement {
         return this.getAttribute('orientation') === 'vertical' ? 'vertical' : 'horizontal';
     }
 
-    set orientation(value: 'horizontal' | 'vertical') {
-        this.setAttribute('orientation', value);
+    set orientation(value: 'horizontal' | 'vertical' | number) {
+        this.setAttribute('orientation', enumNick(value, GTK_ORIENTATIONS));
     }
 
     // `adw_wrap_box_append`, `_prepend` and `_remove` are deliberately NOT redeclared:

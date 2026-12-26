@@ -22,10 +22,26 @@
 
 import { ENTRY_ROW_MAX_LENGTH_LIMIT, clampEntryText, entryTextLength } from '@gjsify/adwaita-core';
 
+import { enumNick, GTK_INPUT_PURPOSES } from '@gjsify/adwaita-core';
 import type { DispatchedSignals } from '../signals.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
+
+/** The `inputmode` each `Gtk.InputPurpose` nick asks for; the rest keep the default keyboard. */
+const INPUT_MODES: Readonly<Record<string, string>> = {
+    digits: 'numeric',
+    number: 'decimal',
+    phone: 'tel',
+    url: 'url',
+    email: 'email',
+    pin: 'numeric',
+};
 
 export class GtkEntry extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     /**
      * `protected`, not `private`: `GtkPasswordEntry` and `GtkSearchEntry` subclass this
      * element and restyle or wrap the very input it builds (the password field's Caps Lock
@@ -46,7 +62,19 @@ export class GtkEntry extends WidgetElement {
     };
 
     static get observedAttributes() {
-        return ['value', 'text', 'placeholder-text', 'placeholder', 'width-request', 'type', 'disabled', 'maxlength'];
+        return [
+            'input-purpose',
+            'width-chars',
+            'xalign',
+            'value',
+            'text',
+            'placeholder-text',
+            'placeholder',
+            'width-request',
+            'type',
+            'disabled',
+            'maxlength',
+        ];
     }
 
     get value(): string {
@@ -113,6 +141,43 @@ export class GtkEntry extends WidgetElement {
         this.style.minWidth = Number.isFinite(width) && width > 0 ? `${width}px` : '';
     }
 
+    /** `Gtk.Entry:input-purpose`, the on-screen keyboard the field asks for. */
+    get inputPurpose(): number {
+        return Math.max(0, GTK_INPUT_PURPOSES.indexOf(this.getAttribute('input-purpose') as never));
+    }
+
+    set inputPurpose(value: number | string) {
+        this.setAttribute('input-purpose', enumNick(value, GTK_INPUT_PURPOSES));
+    }
+
+    /** `Gtk.Editable:width-chars`; -1 while unset. */
+    get widthChars(): number {
+        return Number(this.getAttribute('width-chars') ?? -1);
+    }
+
+    set widthChars(value: number) {
+        this.setAttribute('width-chars', String(value));
+    }
+
+    /** `Gtk.Editable:xalign`, 0 at the start of the line. */
+    get xalign(): number {
+        return Number(this.getAttribute('xalign') ?? 0);
+    }
+
+    set xalign(value: number) {
+        this.setAttribute('xalign', String(value));
+    }
+
+    private _applyTextHints(): void {
+        const input = this._input;
+        const mode = INPUT_MODES[this.getAttribute('input-purpose') ?? ''];
+        if (mode) input.inputMode = mode;
+        else input.removeAttribute('inputmode');
+        if (this.widthChars > 0) input.size = this.widthChars;
+        else input.removeAttribute('size');
+        input.style.textAlign = this.xalign >= 1 ? 'end' : this.xalign > 0 ? 'center' : '';
+    }
+
     /** The inner native input (for focus/selection). */
     get input(): HTMLInputElement {
         return this._input;
@@ -146,6 +211,7 @@ export class GtkEntry extends WidgetElement {
 
         this._input = input;
         this._announced = input.value;
+        this._applyTextHints();
         this.replaceChildren(input);
     }
 
@@ -173,6 +239,7 @@ export class GtkEntry extends WidgetElement {
             this._input.placeholder = this.placeholderAttribute();
         else if (name === 'type') this._input.type = value || 'text';
         else if (name === 'disabled') this._input.disabled = value !== null;
+        else this._applyTextHints();
     }
 }
 

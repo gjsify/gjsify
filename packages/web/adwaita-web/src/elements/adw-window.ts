@@ -43,8 +43,13 @@ import type { AdwBreakpoint } from '@gjsify/adwaita-core';
 import type { AdwSlot } from '../slotted-children.js';
 import { AdwWindowFeatures } from './adw-window-features.js';
 import { GtkWindow } from './gtk-window.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 export class AdwWindow extends GtkWindow {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private readonly _features = new AdwWindowFeatures(this);
 
     static get observedAttributes() {

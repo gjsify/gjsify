@@ -45,13 +45,23 @@ export class AdwWindowFeatures {
         return this._contentEl;
     }
 
-    /** The content widget — the first child of the content area. */
+    /**
+     * The content widget: the one in the content area beside the menubar, or, before the window
+     * is first connected, the host child waiting for that area.
+     */
     get content(): HTMLElement | null {
-        return (this._contentEl?.firstElementChild as HTMLElement | null) ?? null;
+        return this._contentEl === null
+            ? this._host.querySelector<HTMLElement>(':scope > [slot="content"]')
+            : this._contentEl.querySelector<HTMLElement>(':scope > :not(.adw-application-window-menubar)');
     }
 
     set content(value: HTMLElement | null) {
-        if (value) this._contentEl?.appendChild(value);
+        const previous = this.content;
+        if (previous === value) return;
+        if (previous) HTMLElement.prototype.remove.call(previous);
+        if (!value) return;
+        value.setAttribute('slot', 'content');
+        (this._contentEl ?? this._host).append(value);
     }
 
     get breakpoints(): readonly AdwBreakpoint[] {

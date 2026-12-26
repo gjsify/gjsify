@@ -15,6 +15,7 @@
 
 import { unicharIsprint } from './glib-unichar.js';
 import { UnsupportedGObjectError } from './gobject.js';
+import { utf8Length } from './utf8.js';
 
 type BasicType = 'b' | 'i' | 'u' | 'd' | 's';
 export type VariantTypeString = BasicType | 'ab' | 'ai' | 'au' | 'ad' | 'as';
@@ -214,6 +215,19 @@ export class Variant {
         return new Variant(sig, value);
     }
 
+    static new_string(value: string): Variant {
+        return new Variant('s', value);
+    }
+
+    /** `g_variant_get_string`: the string and its length in UTF-8 bytes. */
+    get_string(): [string, number] {
+        if (this.#type !== 's') {
+            throw new TypeError(`GLib.Variant.get_string: the value is of type '${this.#type}', not 's'`);
+        }
+        const text = this.#value as string;
+        return [text, utf8Length(text)];
+    }
+
     /** @internal GLib's text format for `sig`, for `@gjsify/app-settings`'s stored array keys. */
     static parseText(sig: string, text: string): Variant {
         return parseVariant(sig, text);
@@ -286,7 +300,6 @@ const REFUSED_METHODS = [
     'get_uint64',
     'get_handle',
     'get_double',
-    'get_string',
     'dup_string',
     'get_strv',
     'dup_strv',
@@ -330,7 +343,6 @@ const REFUSED_STATICS = [
     'new_uint64',
     'new_handle',
     'new_double',
-    'new_string',
     'new_take_string',
     'new_object_path',
     'new_signature',
@@ -527,4 +539,25 @@ function parseVariant(sig: string, text: string): Variant {
     }
     if (reader.peek() !== undefined) throw reader.fail(`unexpected '${reader.text.slice(reader.at)}'`);
     return new Variant(type, value);
+}
+
+/** `GLib.VariantType` for the types of the subset: what an action states as its `parameter_type`. */
+export class VariantType {
+    readonly #type: VariantTypeString;
+
+    constructor(type: string) {
+        this.#type = typeOf(type);
+    }
+
+    static new(type: string): VariantType {
+        return new VariantType(type);
+    }
+
+    dup_string(): string {
+        return this.#type;
+    }
+
+    equal(other: unknown): boolean {
+        return other instanceof VariantType && other.#type === this.#type;
+    }
 }

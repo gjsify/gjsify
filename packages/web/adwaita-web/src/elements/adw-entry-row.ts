@@ -29,6 +29,7 @@
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web; the
 // edit icon node is <gtk-image>.
 
+import type { DispatchedSignals } from '../signals.js';
 import {
     ENTRY_ROW_APPLY_ICON_NAME,
     ENTRY_ROW_APPLY_TOOLTIP,
@@ -42,6 +43,7 @@ import { applyRowTooltip } from '../row-tooltip.js';
 import { bindSlottedChildren, type AdwSlottedChildren } from '../slotted-children.js';
 import { type GtkImage, createGtkImage } from './gtk-image.js';
 import { TooltipElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /**
  * Show/hide a rendered part. `hidden` carries the semantics and is what the conformance
@@ -55,6 +57,17 @@ function setPartVisible(part: HTMLElement, visible: boolean): void {
 }
 
 export class AdwEntryRow extends TooltipElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
+    static readonly signals: DispatchedSignals = {
+        changed: 'changed',
+        apply: 'apply',
+        'entry-activated': 'entry-activated',
+        'notify::text': 'notify::text',
+    };
+
     /** The headless `update_empty` derivation + apply latch (ADR 0004). */
     protected readonly _state = new EntryRowState();
     protected _input!: HTMLInputElement;

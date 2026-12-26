@@ -37,9 +37,8 @@ import { Image } from '@nativescript/core';
 import { adwaitaAccent, onAdwaitaAccentChanged } from '@gjsify/adwaita-core';
 import { scaleDip } from '../app-scale.js';
 import { adwaitaColorScheme, onAdwaitaColorSchemeChanged, themeIconColor } from './color-scheme.js';
-import { imageClassColor } from './image-style-classes.js';
+import { imageClassColor, inheritedImageColor } from './image-style-classes.js';
 import { classNameWith, normalizeStyleClasses, withCssClass, withoutCssClass } from './style-classes.js';
-import { DEFAULT_ICON_COLOR } from './icon-path.js';
 import { drawIcon, onIconsChanged } from './icon-render.js';
 import {
     DEFAULT_ICON_PIXEL_SIZE,
@@ -123,10 +122,19 @@ export class GtkImage extends withSignals(Image) {
         applyConstructProps(this, props);
     }
 
+    /** Read the inherited colour again — for a widget whose own classes changed around the icon. */
+    syncColor(): void {
+        this._syncThemeColor();
+    }
+
     /** Adopt the fill the style classes and the active scheme ask for (no-op if the caller pinned a colour). */
     private _syncThemeColor(): void {
         if (this._explicitColor) return;
-        const next = imageClassColor(this._styleClasses, adwaitaAccent(), adwaitaColorScheme()) ?? themeIconColor();
+        const [accent, scheme] = [adwaitaAccent(), adwaitaColorScheme()];
+        const next =
+            imageClassColor(this._styleClasses, accent, scheme) ??
+            inheritedImageColor(this.parent, accent, scheme) ??
+            themeIconColor();
         if (next === this._iconColor) return;
         this._iconColor = next;
         this._render();
@@ -170,16 +178,30 @@ export class GtkImage extends withSignals(Image) {
         this._render();
     }
 
+    /** `gtk_image_set_from_icon_name`. */
+    set_from_icon_name(iconName: string | null): void {
+        this.iconName = iconName ?? '';
+    }
+
+    /** `gtk_image_clear`. */
+    clear(): void {
+        this.iconName = '';
+    }
+
     /** The icon fill colour (hex). Setting it PINS the colour (it no longer follows
      *  the light/dark scheme) — use it for context colours like white on a suggested
-     *  button or destructive red, which must survive both schemes. */
+     *  button or destructive red, which must survive both schemes. An empty value releases it. */
     get iconColor(): string {
         return this._iconColor;
     }
 
     set iconColor(value: string) {
-        this._explicitColor = true;
-        this._iconColor = value || DEFAULT_ICON_COLOR;
+        this._explicitColor = Boolean(value);
+        if (!value) {
+            this._syncThemeColor();
+            return;
+        }
+        this._iconColor = value;
         this._render();
     }
 

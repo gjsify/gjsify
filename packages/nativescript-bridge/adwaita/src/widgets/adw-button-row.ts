@@ -1,14 +1,14 @@
 // AdwButtonRow — a Libadwaita-style button row for NativeScript.
 //
 // Extends {@link AdwActionRow}: a boxed-list row that is itself tappable, with a
-// centered/accent title between an optional leading glyph and an optional
+// centered title between an optional leading glyph and an optional
 // trailing one. Mirrors `Adw.ButtonRow`: the whole row acts as a button,
 // emitting `activated` (the Adw signal) on tap. Use inside an
 // {@link AdwPreferencesGroup} like any other row.
 //
-// FIDELITY: faithful. The row is a real tappable `GridLayout`; the centered accent
+// FIDELITY: faithful. The row is a real tappable `GridLayout`; the centered
 // label matches `Adw.ButtonRow`'s default. Both icons are REAL Adwaita symbolic
-// icons ({@link GtkImage}, accent-coloured to match the title).
+// icons ({@link GtkImage}, in the colour of the title).
 //
 // The title/icon visibility rules are HEADLESS and live in
 // `@gjsify/adwaita-core` (ADR 0004) as `ButtonRowState`, shared with
@@ -25,12 +25,11 @@
 // Copyright (c) GNOME contributors (libadwaita). LGPLv2.1+.
 
 import { StackLayout } from '@nativescript/core';
-import { adwaitaAccent, onAdwaitaAccentChanged } from '@gjsify/adwaita-core';
 import { AdwActionRow } from './adw-action-row.js';
 import { GtkImage } from './gtk-image.js';
 import { applyTemplateXalign } from './gtk-label.js';
 import { attachRowPressFeedback } from './row-press.js';
-import { ButtonRowState, buttonRowIconColor, buttonRowIconVisuals } from './row-state.js';
+import { ButtonRowState, buttonRowIconVisuals } from './row-state.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
 import { classNameWith, normalizeStyleClasses, withCssClass, withoutCssClass } from './style-classes.js';
 
@@ -53,10 +52,6 @@ export class AdwButtonRow extends AdwActionRow {
     protected readonly _startIcon: GtkImage;
     /** The trailing symbolic icon. */
     protected readonly _endIcon: GtkImage;
-    /** An explicit icon fill (the destructive red), or `null` to follow the accent. */
-    private _pinnedIconColor: string | null = null;
-    /** Live accent subscription — held only while the row is on screen. */
-    private _unsubAccent: (() => void) | null = null;
     /**
      * The headless start/end icon state (ADR 0004).
      *
@@ -75,7 +70,7 @@ export class AdwButtonRow extends AdwActionRow {
 
         // Replace the inherited title stack content presentation: present a
         // centered content box in place of the plain title label. We reuse the
-        // inherited `_titleLabel` as the accent text.
+        // inherited `_titleLabel`.
         this._titleLabel.className = 'adw-button-row-title';
         this._titleLabel.horizontalAlignment = 'center';
         // `adw-button-row.ui` is the one row template that centres its title: `xalign 0.5`,
@@ -92,21 +87,6 @@ export class AdwButtonRow extends AdwActionRow {
 
         this._startIcon = AdwButtonRow._makeIcon('adw-button-row-start-icon');
         this._endIcon = AdwButtonRow._makeIcon('adw-button-row-end-icon');
-        this._applyIconColor();
-
-        // Follow a runtime accent change while on screen. The title is a `Label`
-        // and the generated override repaints it through CSS; these two are
-        // pre-coloured bitmaps, so nothing but this re-render can move them —
-        // they stayed the constructor's blue on an orange page. Subscribed on
-        // load and dropped on unload, as `GtkImage` does for the colour scheme.
-        this.addEventListener('loaded', () => {
-            this._applyIconColor();
-            this._unsubAccent ??= onAdwaitaAccentChanged(() => this._applyIconColor());
-        });
-        this.addEventListener('unloaded', () => {
-            this._unsubAccent?.();
-            this._unsubAccent = null;
-        });
 
         // Fixed child order — start icon, title, end icon — with the icons
         // collapsed when empty. The old port re-ordered children on every icon
@@ -171,10 +151,11 @@ export class AdwButtonRow extends AdwActionRow {
     private _setClasses(classes: string[]): void {
         this._styleClasses = classes;
         this.className = classNameWith(BUTTON_ROW_BASE_CLASS_NAME, classes);
+        for (const icon of [this._startIcon, this._endIcon]) icon.syncColor();
     }
 
-    /** A centered symbolic icon, collapsed until it has content. Its fill is set by
-     *  {@link _applyIconColor}, which is also what follows an accent change. */
+    /** A centered symbolic icon, collapsed until it has content. Its fill is the row's foreground,
+     *  which the row's style classes decide (`image-style-classes.ts`). */
     private static _makeIcon(className: string): GtkImage {
         const icon = new GtkImage();
         icon.className = `${icon.className} ${className}`.trim();
@@ -209,27 +190,16 @@ export class AdwButtonRow extends AdwActionRow {
     }
 
     /**
-     * The icons' fill colour (hex). Defaults to the Adwaita accent; callers set
-     * the destructive red when the row carries `destructive-action` so the
-     * symbolic icons match the title colour (the icon bitmap is pre-coloured, so
-     * CSS cannot recolour it).
+     * The icons' fill colour (hex). They follow the title without it: the bitmap is pre-coloured, so
+     * CSS cannot recolour it. A colour set here outranks that; an empty value gives it back.
      */
     get startIconColor(): string {
         return this._startIcon.iconColor;
     }
 
     set startIconColor(value: string) {
-        // An empty value RELEASES the pin, so the row goes back to following the
-        // accent rather than freezing on whatever blue was current when it was set.
-        this._pinnedIconColor = value || null;
-        this._applyIconColor();
-    }
-
-    /** Paint both icons in the pinned colour, or in the active accent's fill. */
-    private _applyIconColor(): void {
-        const color = buttonRowIconColor(this._pinnedIconColor, adwaitaAccent());
-        this._startIcon.iconColor = color;
-        this._endIcon.iconColor = color;
+        this._startIcon.iconColor = value;
+        this._endIcon.iconColor = value;
     }
 
     /** Push the derived icon payload + visibility onto the two `GtkImage`s. */

@@ -39,6 +39,7 @@ import { glibClamp, labelYalignAlignItems } from '@gjsify/adwaita-core';
 
 import { bindSlottedChildren } from '../slotted-children.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** `Gtk.AspectFrame:ratio`'s pspec range and default (gtkaspectframe.c:124-125, :172-175). */
 const RATIO_MIN = 0.0001;
@@ -60,6 +61,10 @@ function normalizeRatio(value: string | null): number {
 }
 
 export class GtkAspectFrame extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     static get observedAttributes() {
         return ['ratio', 'xalign', 'yalign', 'obey-child'];
     }

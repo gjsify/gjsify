@@ -57,6 +57,7 @@
 // Copyright (c) The GTK Team. LGPLv2.1+.
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web.
 
+import { GTK_ORIENTATIONS, enumNick } from '@gjsify/adwaita-core';
 import {
     clampAdjustmentValue,
     normalizeAdjustment,
@@ -67,6 +68,7 @@ import {
     type BoxOrientation,
 } from '@gjsify/adwaita-core';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** The two nodes below GTK's `range` level, spelled as GTK spells them. */
 const TROUGH_CLASS = 'adw-scrollbar-trough';
@@ -114,6 +116,10 @@ const ZERO_ADJUSTMENT: AdwAdjustment = Object.freeze({
 });
 
 export class GtkScrollbar extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _trough!: HTMLElement;
     private _slider!: HTMLElement;
     private _observer: ResizeObserver | null = null;
@@ -136,8 +142,8 @@ export class GtkScrollbar extends WidgetElement {
         return normalizeBoxOrientation(this.getAttribute('orientation'));
     }
 
-    set orientation(value: BoxOrientation) {
-        this.setAttribute('orientation', value);
+    set orientation(value: BoxOrientation | number) {
+        this.setAttribute('orientation', enumNick(value, GTK_ORIENTATIONS));
     }
 
     /**
