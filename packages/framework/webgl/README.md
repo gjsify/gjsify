@@ -365,7 +365,7 @@ interrupt the native method itself, because no JavaScript runs there, so one loo
 enough. A context stays usable after its area is unrealized, for as long as the WebGL object lives.
 
 The look is `gdk_gl_context_get_current()`. On Mesa under Wayland it adds about 0.25 µs to a call
-that takes 0.5 to 0.9 µs; a frame of a 2D editor scene makes 50 to 150 calls.
+that takes 0.5 to 0.9 µs; a 2D editor scene makes about 50 calls per `clear()`.
 
 ## Resize, clone and the WebGL2 overrides
 
