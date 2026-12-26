@@ -72,11 +72,12 @@ per-suite and per-run timeouts are `setTimeout` races, and a test body that bloc
 loop (a nested `GLib.MainLoop.run()`, a blocking GI call) never lets either half of the race
 run, so the bundle goes silent and holds the job's stdio until CI's cap kills it: run
 34945600666 burned 90 minutes and arrived as an unexplained red on an unrelated PR. So the
-harness writes `<deadline>\t<test>` into `GJSIFY_UNIT_HEARTBEAT` (a temp file this command
+harness writes `<deadline>\t<pid>\t<test>` into `GJSIFY_UNIT_HEARTBEAT` (a temp file this command
 creates) and `utils/hang-watchdog.ts` polls it, naming the test, taking an `eu-stack` backtrace
 and killing the child once it is past its own deadline plus `GJSIFY_HANG_GRACE_MS` (default 30 s,
 blank = default, `0` disables — a debugger on a breakpoint looks exactly like a hang). Inert for
-anything that is not a unit run: no heartbeat, no claim, no kill. The grace is a POLICY, not a
+anything that is not a unit run: no heartbeat, no claim, no kill. A line whose pid is missing or not
+the child's own is ignored, since a test run further down inherits the variable. The grace is a POLICY, not a
 verdict inherited from the harness: a body that blocks the loop past its own timeout and then
 RETURNS passes today (measured — 12 s body under a 5 s timeout, exit 0), so the grace is how long
 a body may legitimately block, and the report names the variable for the reader who hits that.

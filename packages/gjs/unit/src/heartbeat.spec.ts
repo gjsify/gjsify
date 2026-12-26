@@ -6,6 +6,7 @@
 
 import type GLib from '@girs/glib-2.0';
 import { describe, expect, it } from '@gjsify/unit';
+import { hostPid } from '@gjsify/utils/core';
 import { createHeartbeat, formatHeartbeat } from './heartbeat.js';
 
 interface _GjsImports {
@@ -15,21 +16,23 @@ const glib = (): typeof GLib | undefined => (globalThis as unknown as _GjsImport
 
 export default async () => {
     await describe('formatHeartbeat', async () => {
-        await it('is <deadline>\\t<label>', () => {
-            expect(formatHeartbeat(1700000000000, 'a suite › a test')).toBe('1700000000000\ta suite › a test');
+        await it('is <deadline>\\t<pid>\\t<label>', () => {
+            expect(formatHeartbeat(1700000000000, 4242, 'a suite › a test')).toBe(
+                '1700000000000\t4242\ta suite › a test',
+            );
         });
 
         await it('strips the separators out of the label', () => {
             // A test name is free text. A tab in it would move the reader's split point and a
             // newline would truncate the label — both silently.
-            expect(formatHeartbeat(1, 'with\ta tab\nand a newline')).toBe('1\twith a tab and a newline');
+            expect(formatHeartbeat(1, 7, 'with\ta tab\nand a newline')).toBe('1\t7\twith a tab and a newline');
         });
 
         await it('rounds, and never emits a negative deadline', () => {
             // The reader rejects a negative deadline as "not a claim", so a clock skew must
             // not be able to produce one.
-            expect(formatHeartbeat(1.7, 'x')).toBe('2\tx');
-            expect(formatHeartbeat(-5, 'x')).toBe('0\tx');
+            expect(formatHeartbeat(1.7, 7, 'x')).toBe('2\t7\tx');
+            expect(formatHeartbeat(-5, 7, 'x')).toBe('0\t7\tx');
         });
     });
 
@@ -59,6 +62,8 @@ export default async () => {
                     hb.noteInFlight('a suite › a test', 5_000);
                     const text = readBack();
                     expect(text).toContain('a suite › a test');
+                    // The writer's own pid: the supervisor compares it with its child's.
+                    expect(text.split('\t')[1]).toBe(String(hostPid()));
                     // Its own 5 s budget, not the run's 120 s: the per-test deadline is what
                     // makes the guard fire in seconds rather than minutes.
                     const deadline = Number(text.split('\t')[0]);
@@ -96,7 +101,7 @@ export default async () => {
                     expect(writes).toBe(4);
                     expect(overExisting).toStrictEqual([]);
                     const [, bytes] = GLibNs.file_get_contents(path);
-                    expect(new TextDecoder().decode(bytes)).toBe('0\t<run finished>');
+                    expect(new TextDecoder().decode(bytes)).toBe(`0\t${hostPid()}\t<run finished>`);
                     expect(GLibNs.file_test(`${path}.next`, GLibNs.FileTest.EXISTS)).toBe(false);
                 } finally {
                     GLibNs.file_set_contents = original;
