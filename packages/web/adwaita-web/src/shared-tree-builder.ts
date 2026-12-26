@@ -34,7 +34,13 @@
 // package's `exports` map ships only `.`, and a new subpath would buy nothing for a module
 // this small, most of which (the `SharedTreeNode` type) is erased at build anyway.
 
-import { EventControllerFocus, EventControllerKey, takeBuiltObject, GtkTextBuffer } from '@gjsify/adwaita-core';
+import {
+    EventControllerFocus,
+    EventControllerKey,
+    GestureDrag,
+    takeBuiltObject,
+    GtkTextBuffer,
+} from '@gjsify/adwaita-core';
 import { webPlatformHost } from './platform-host.js';
 import {
     buildMenu,
@@ -555,10 +561,11 @@ function writeGridCell(parent: HTMLElement, childEl: HTMLElement, child: SharedT
 const OBJECT_CLASSES: Readonly<Record<string, ObjectClass>> = {
     GtkEventControllerFocus: EventControllerFocus,
     GtkEventControllerKey: EventControllerKey,
+    GtkGestureDrag: GestureDrag,
     GtkTextBuffer: GtkTextBuffer,
 };
 
-type ObjectClass = typeof EventControllerFocus | typeof EventControllerKey | typeof GtkTextBuffer;
+type ObjectClass = typeof EventControllerFocus | typeof EventControllerKey | typeof GestureDrag | typeof GtkTextBuffer;
 
 /** A controller or a buffer: its id and its handlers. Nothing else is authored on one. */
 function buildObject(objectClass: ObjectClass, node: SharedTreeNode, record: BuildRecord): object {

@@ -265,6 +265,18 @@ describe('report-target-gap', () => {
             }
         });
 
+        it('knows the signals the native mixin gives every widget', () => {
+            const project = join(scratch, 'every-widget');
+            mkdirSync(project, { recursive: true });
+            writeFileSync(
+                join(project, 'every.blp'),
+                'using Gtk 4.0;\n\nBox {\n  Button first {\n    map => $onMap();\n  }\n\n  Button {\n    sensitive: bind first.sensitive;\n  }\n\n  Gtk.GestureDrag {\n    drag-begin => $onBegin();\n  }\n}\n',
+            );
+            const [row] = reportOf(project).blueprints;
+            assert.deepEqual(row.targets.nativescript.signals, []);
+            assert.equal(row.builds.nativescript, true);
+        });
+
         it('accepts a `template` source and a bind flag on a target whose GObject has registerClass', () => {
             const project = join(scratch, 'forms-blp');
             mkdirSync(project, { recursive: true });
