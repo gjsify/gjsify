@@ -178,21 +178,26 @@ export const TextWindowType = Object.freeze({
 /** `Gtk.TextExtendSelection`: `WORD` 0 (a double click), `LINE` 1 (a triple click). */
 export const TextExtendSelection = Object.freeze({ WORD: 0, LINE: 1 } as const);
 
+// A loop: a consumer compiles this source with a `lib` older than es2019's `fromEntries`.
+function alignTable(): Record<string, number> {
+    const table: Record<string, number> = {};
+    for (const nick of GTK_ALIGN_NICKS) table[constantName(nick)] = GTK_ALIGN[nick]!;
+    return table;
+}
+
 /**
  * `Gtk.Align`: `FILL` 0, `START` 1, `END` 2, `CENTER` 3, `BASELINE_FILL` 4, `BASELINE` 4 (the
  * deprecated alias), `BASELINE_CENTER` 5 — the numbers `gtk-align.ts` derives from its one alias.
  */
-export const Align = Object.freeze(
-    Object.fromEntries(Object.entries(GTK_ALIGN).map(([nick, value]) => [constantName(nick), value])) as {
-        readonly FILL: number;
-        readonly START: number;
-        readonly END: number;
-        readonly CENTER: number;
-        readonly BASELINE_FILL: number;
-        readonly BASELINE: number;
-        readonly BASELINE_CENTER: number;
-    },
-);
+export const Align = Object.freeze(alignTable()) as {
+    readonly FILL: number;
+    readonly START: number;
+    readonly END: number;
+    readonly CENTER: number;
+    readonly BASELINE_FILL: number;
+    readonly BASELINE: number;
+    readonly BASELINE_CENTER: number;
+};
 
 /** `Gtk.Orientation`: `HORIZONTAL` 0, `VERTICAL` 1. */
 export const Orientation = tableOf(GTK_ORIENTATIONS);
