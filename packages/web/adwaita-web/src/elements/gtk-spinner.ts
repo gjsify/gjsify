@@ -44,6 +44,7 @@
 // Copyright (c) The GTK Team. LGPLv2.1+.
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web.
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -51,6 +52,10 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const RADIUS = 7;
 
 export class GtkSpinner extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _initialized = false;
 
     static get observedAttributes() {

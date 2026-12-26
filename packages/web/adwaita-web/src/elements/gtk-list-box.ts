@@ -50,6 +50,9 @@
 // composed from @gjsify/adwaita-core.
 
 import { GTK_SELECTION_MODES, enumNick } from '@gjsify/adwaita-core';
+
+import { dispatchElement } from '../gobject-elements.js';
+import type { DispatchedSignals } from '../signals.js';
 import {
     listBoxSelect,
     listBoxSelectAll,
@@ -69,6 +72,7 @@ import { attachRovingFocus } from './roving-focus.js';
 // `import { GtkListBoxRow }` would not do it.
 import './gtk-list-box-row.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** `GtkListTabBehavior`'s nicks — `cell` behaves as `item` outside a cell-based box. */
 export type GtkListTabBehavior = 'all' | 'item' | 'cell';
@@ -81,6 +85,17 @@ export function normalizeListTabBehavior(raw: string | null | undefined): GtkLis
 }
 
 export class GtkListBox extends WidgetElement {
+    /** The GTK signals this element dispatches, each with the DOM event it arrives as (ADR 0093). */
+    static readonly signals: DispatchedSignals = {
+        'row-activated': 'row-activated',
+        'row-selected': 'row-selected',
+        'selected-rows-changed': 'selected-rows-changed',
+    };
+
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _rows: GtkListBoxRow[] = [];
     private _selection: number[] = [];
     /** `box->selected_row`, `-1` for the C's NULL. */
@@ -388,7 +403,8 @@ export class GtkListBox extends WidgetElement {
     /** `gtk_list_box_activate` (:1873-1884) — an unactivatable row emits nothing. */
     private _activate(row: GtkListBoxRow): void {
         if (!row.activatable) return;
-        this.dispatchEvent(new CustomEvent('row-activated', { bubbles: true, detail: { row } }));
+        // The row is the signal's argument, and `detail.row` for a DOM listener.
+        dispatchElement(this, 'row-activated', Object.assign([row], { row }), true);
         row.dispatchEvent(new CustomEvent('activate', { bubbles: true }));
     }
 
@@ -400,7 +416,7 @@ export class GtkListBox extends WidgetElement {
     private _emitSelection(row: GtkListBoxRow | null): void {
         this._syncRows();
         this.dispatchEvent(new CustomEvent('selected-rows-changed', { bubbles: true }));
-        this.dispatchEvent(new CustomEvent('row-selected', { bubbles: true, detail: { row } }));
+        dispatchElement(this, 'row-selected', Object.assign([row], { row }), true);
         this.dispatchEvent(
             new CustomEvent('notify::selected-rows', { bubbles: true, detail: { selectedRows: [...this._selection] } }),
         );

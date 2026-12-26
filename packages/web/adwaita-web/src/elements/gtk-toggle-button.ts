@@ -48,6 +48,7 @@
 
 import type { DispatchedSignals } from '../signals.js';
 import { GtkButton } from './gtk-button.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /**
  * How far {@link GtkToggleButton._groupFirst} walks before it gives up. A group of real
@@ -56,6 +57,10 @@ import { GtkButton } from './gtk-button.js';
 const GROUP_WALK_LIMIT = 1024;
 
 export class GtkToggleButton extends GtkButton {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     static override readonly signals: DispatchedSignals = {
         ...GtkButton.signals,
         toggled: 'toggled',

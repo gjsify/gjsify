@@ -44,6 +44,7 @@ import { applyRowTooltip } from '../row-tooltip.js';
 import { bindSlottedChildren } from '../slotted-children.js';
 import { applyRowLineClamp, parseRowLinesAttribute } from '../row-line-clamp.js';
 import { TooltipElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** `Gtk.Adjustment`'s six properties, as `AdwAdjustmentInput` names them. */
 const ADJUSTMENT_FIELDS = ['value', 'lower', 'upper', 'stepIncrement', 'pageIncrement', 'pageSize'] as const;
@@ -66,6 +67,10 @@ function authoredAdjustment(node: Node): AdwAdjustmentInput {
 }
 
 export class AdwSpinRow extends TooltipElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     static readonly signals: DispatchedSignals = { 'notify::value': 'notify::value' };
 
     private _input!: HTMLInputElement;
@@ -80,7 +85,7 @@ export class AdwSpinRow extends TooltipElement {
     private _initialized = false;
 
     static get observedAttributes() {
-        return ['title', 'subtitle', 'value', 'adjustment', 'tooltip-text', 'title-lines', 'subtitle-lines'];
+        return ['title', 'subtitle', 'value', 'adjustment', 'digits', 'tooltip-text', 'title-lines', 'subtitle-lines'];
     }
 
     get value(): number {
@@ -198,6 +203,11 @@ export class AdwSpinRow extends TooltipElement {
             this._state.configure(parseAdjustment(val));
             return;
         }
+        if (name === 'digits') {
+            this._state.setValue(this._roundToStep(this._state.value));
+            this._syncValue();
+            return;
+        }
         // `value`, the only other observed attribute reaching here.
         this._state.setValue(this._roundToStep(Number.parseFloat(val || '0')));
     }
@@ -248,9 +258,23 @@ export class AdwSpinRow extends TooltipElement {
         this.setAttribute('value', String(this._state.value));
     }
 
+    /** `Adw.SpinRow:digits`; unset, the step decides how many decimals show. */
+    get digits(): number {
+        return this._digits ?? this._countDecimals(this._state.adjustment.stepIncrement);
+    }
+
+    set digits(value: number) {
+        this.setAttribute('digits', String(value));
+    }
+
+    private get _digits(): number | null {
+        const declared = Number.parseInt(this.getAttribute('digits') ?? '', 10);
+        return declared >= 0 ? declared : null;
+    }
+
     private _roundToStep(n: number): number {
         if (!Number.isFinite(n)) return n;
-        const decimals = this._countDecimals(this._state.adjustment.stepIncrement);
+        const decimals = this.digits;
         return decimals > 0 ? parseFloat(n.toFixed(decimals)) : n;
     }
 
@@ -261,7 +285,7 @@ export class AdwSpinRow extends TooltipElement {
     }
 
     private _formatValue(v: number): string {
-        const decimals = this._countDecimals(this._state.adjustment.stepIncrement);
+        const decimals = this.digits;
         return decimals > 0 ? v.toFixed(decimals) : String(v);
     }
 }

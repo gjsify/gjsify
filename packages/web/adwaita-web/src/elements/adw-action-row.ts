@@ -32,6 +32,7 @@ import type { DispatchedSignals } from '../signals.js';
 import { type AdwRowActivation, attachRowActivation } from './row-activation.js';
 import { applyRowLineClamp, parseRowLinesAttribute } from '../row-line-clamp.js';
 import { TooltipElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /**
  * Attributes whose change means the activatable widget's sensitivity may have
@@ -99,9 +100,10 @@ export class AdwActionRow extends TooltipElement {
         return this._state.activatable;
     }
 
-    constructor() {
+    constructor(properties?: ConstructProperties) {
         super();
         installElementApi(this);
+        construct(this, properties);
     }
 
     connectedCallback() {

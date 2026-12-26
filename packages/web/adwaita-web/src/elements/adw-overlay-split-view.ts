@@ -26,9 +26,11 @@ import {
 } from '@gjsify/adwaita-core';
 
 import { bindBreakpointSetter } from '../breakpoints.js';
+import { notifyElement } from '../gobject-elements.js';
 import type { DispatchedSignals } from '../signals.js';
 import { bindSlottedChildren } from '../slotted-children.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /**
  * The reveal spring, as a CSS-timed animator: libadwaita animates with a spring
@@ -82,8 +84,15 @@ function readTriStateAttr(element: Element, name: string, fallback: boolean): bo
 }
 
 export class AdwOverlaySplitView extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     /** The GTK signals this element dispatches, which is what a `.blp` `bind` of `show-sidebar` follows. */
-    static readonly signals: DispatchedSignals = { 'notify::show-sidebar': 'notify::show-sidebar' };
+    static readonly signals: DispatchedSignals = {
+        'notify::collapsed': 'notify::collapsed',
+        'notify::show-sidebar': 'notify::show-sidebar',
+    };
 
     private _initialized = false;
     private _sidebarEl!: HTMLDivElement;
@@ -298,7 +307,9 @@ export class AdwOverlaySplitView extends WidgetElement {
             this._syncBreakpoint();
             return;
         }
+        const collapsed = this.collapsed;
         this._readAttribute(_name);
+        if (this.collapsed !== collapsed) notifyElement(this, 'collapsed');
         // `collapsed` is in the list because `get_sidebar_width` IGNORES the fraction
         // while collapsed and clamps the VIEW width instead — a collapsed sidebar is a
         // different number, not the same one drawn differently. Omitting it lands the

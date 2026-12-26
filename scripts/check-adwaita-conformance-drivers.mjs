@@ -286,6 +286,7 @@ const MODULE_REASONS = {
     'gtk-event-controllers': { gap: NO_TABLE_LEDGER },
     'gtk-launchers': { gap: NO_TABLE_LEDGER },
     'size-group': { gap: NO_TABLE_LEDGER },
+    'property-verbs': { gap: NO_TABLE_LEDGER },
     'gtk-enums': { gap: NO_TABLE_LEDGER },
     'adw-enums': { gap: NO_TABLE_LEDGER },
     'built-objects': { gap: NO_TABLE_LEDGER },

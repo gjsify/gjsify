@@ -23,8 +23,13 @@ import {
 
 import { renderPangoMarkup } from '../pango-markup.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 export class AdwBanner extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     static readonly signals: DispatchedSignals = { 'button-clicked': 'button-clicked' };
 
     private _titleEl!: HTMLSpanElement;

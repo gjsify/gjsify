@@ -58,6 +58,7 @@ import { bindSlottedChildren } from '../slotted-children.js';
 import { installElementApi } from '../gobject-elements.js';
 import type { DispatchedSignals } from '../signals.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** The page properties the core owns, read off the element's attributes. */
 function readPageProps(page: AdwNavigationPage): AdwNavigationPageProps {
@@ -66,6 +67,10 @@ function readPageProps(page: AdwNavigationPage): AdwNavigationPageProps {
 
 /** A single navigation page. Children of <adw-navigation-view>. */
 export class AdwNavigationPage extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     /** Set while the owning view writes an attribute back, so the sync cannot recurse. */
     private _syncing = false;
 
@@ -217,9 +222,10 @@ export class AdwNavigationView extends WidgetElement {
         return this._state.backButtonTooltip();
     }
 
-    constructor() {
+    constructor(properties?: ConstructProperties) {
         super();
         installElementApi(this);
+        construct(this, properties);
     }
 
     connectedCallback() {

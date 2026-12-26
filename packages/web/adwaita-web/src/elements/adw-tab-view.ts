@@ -51,6 +51,7 @@ import type { AdwTabPageSpec, AdwTabPageState, TabViewPagesChange, TabViewSelect
 import { bindSlottedChildren } from '../slotted-children.js';
 import { type TabChip, createTabChip, refreshTabChip, refreshTabChipClose, scrollChipIntoBar } from '../tab-chip.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 export type AdwTabViewPage = AdwTabPageState<HTMLElement>;
 
@@ -130,7 +131,7 @@ export class AdwTabView extends WidgetElement {
         return ['selected-page', 'autohide', 'expand-tabs', 'no-close'];
     }
 
-    constructor() {
+    constructor(properties?: ConstructProperties) {
         super();
         // Detached nodes only: a custom element constructor may not add children.
         // They are attached in connectedCallback, and pages added BEFORE that
@@ -146,6 +147,7 @@ export class AdwTabView extends WidgetElement {
 
         this._state.subscribePages((change) => this._onPagesChange(change));
         this._state.subscribe((change) => this._onSelectionChange(change));
+        construct(this, properties);
     }
 
     /**

@@ -26,6 +26,7 @@ export const VALUE_TYPES_PROVENANCE = 'Adw-1/1.10.0 Gio-2.0 Gtk-4.0/4.24.2';
 export const VALUE_TYPES: Readonly<Record<string, { gtype: string; widget: boolean }>> = {
     'Adw.Application': { gtype: 'AdwApplication', widget: false },
     'Adw.Breakpoint': { gtype: 'AdwBreakpoint', widget: false },
+    'Adw.BreakpointCondition': { gtype: 'AdwBreakpointCondition', widget: false },
     'Adw.ShortcutsItem': { gtype: 'AdwShortcutsItem', widget: false },
     'Adw.ShortcutsSection': { gtype: 'AdwShortcutsSection', widget: false },
     'Adw.SidebarItem': { gtype: 'AdwSidebarItem', widget: false },
@@ -95,6 +96,7 @@ export const VALUE_TYPES: Readonly<Record<string, { gtype: string; widget: boole
     'Gtk.StyleContext': { gtype: 'GtkStyleContext', widget: false },
     'Gtk.TextBuffer': { gtype: 'GtkTextBuffer', widget: false },
     'Gtk.UriLauncher': { gtype: 'GtkUriLauncher', widget: false },
+    'Gtk.Widget': { gtype: 'GtkWidget', widget: false },
     'Gtk.show_uri': { gtype: 'Gtk.show_uri', widget: false },
 };
 

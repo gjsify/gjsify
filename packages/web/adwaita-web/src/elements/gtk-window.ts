@@ -109,6 +109,7 @@ import './gtk-window-controls.js';
 import { fillsContainingBlock } from './adw-window-features.js';
 import type { WindowAction } from './gtk-window-controls.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 export class GtkWindow extends WidgetElement {
     private _initialized = false;
@@ -176,7 +177,7 @@ export class GtkWindow extends WidgetElement {
     /** `GObject.Object.set_property`; a read-only property throws. */
     declare set_property: (name: string, value: unknown) => void;
 
-    constructor() {
+    constructor(properties?: ConstructProperties) {
         super();
         installElementApi(this);
         // `Gtk.Window::close-request` is emitted by `close()`, which also runs the default handler
@@ -192,6 +193,7 @@ export class GtkWindow extends WidgetElement {
                 emit(signal, ...args);
             },
         });
+        construct(this, properties);
     }
 
     static get observedAttributes() {
@@ -565,10 +567,12 @@ export class GtkWindow extends WidgetElement {
     }
 
     /**
-     * `gtk_window_present`: show the frame. GTK also raises and focuses the toplevel, which is
-     * the window manager's to grant; a page owns no such surface, so this is only the first half.
+     * `gtk_window_present`: show the frame; a window built in code is put into the page first, as
+     * GTK maps a toplevel that has no parent. GTK also raises and focuses the toplevel, which is
+     * the window manager's to grant; a page owns no such surface.
      */
     present(): void {
+        if (!this.isConnected) document.body.append(this);
         this.hidden = false;
     }
 

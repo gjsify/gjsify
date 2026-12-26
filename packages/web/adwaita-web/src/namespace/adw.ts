@@ -115,3 +115,4 @@ export { JustifyMode, ResponseAppearance } from '@gjsify/adwaita-core';
 export { AdwShortcutsItem as ShortcutsItem } from '../elements/adw-shortcuts-item.js';
 export { AdwShortcutsSection as ShortcutsSection } from '../elements/adw-shortcuts-section.js';
 export { AccentColor, ColorScheme, Toast, ToastPriority } from '@gjsify/adwaita-core';
+export { Breakpoint, BreakpointCondition } from '../code/breakpoint.js';

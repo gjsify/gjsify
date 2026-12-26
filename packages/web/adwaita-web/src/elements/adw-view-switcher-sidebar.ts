@@ -58,8 +58,13 @@ import { bindSlottedChildren } from '../slotted-children.js';
 import type { AdwSidebar } from './adw-sidebar.js';
 import type { AdwViewStack } from './adw-view-stack.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 export class AdwViewSwitcherSidebar extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _sidebar!: AdwSidebar;
     private _placeholderEl!: HTMLDivElement;
     private _prefixEl!: HTMLDivElement;

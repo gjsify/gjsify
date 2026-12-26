@@ -25,8 +25,13 @@
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web.
 
 import { AdwDialog } from './adw-dialog.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 export class AdwShortcutsDialog extends AdwDialog {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     /**
      * The sections in this dialog, in document order (AdwShortcutsDialog:add, in markup).
      *

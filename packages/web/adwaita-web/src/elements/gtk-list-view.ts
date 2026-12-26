@@ -70,6 +70,7 @@ import { stringListSlot } from '../string-list-slot.js';
 
 import { attachRovingFocus } from './roving-focus.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** `GtkListTabBehavior`'s nicks — `cell` behaves as `item` outside a cell-based view. */
 export type GtkListTabBehavior = 'all' | 'item' | 'cell';
@@ -82,6 +83,10 @@ export function normalizeListTabBehavior(raw: string | null | undefined): GtkLis
 }
 
 export class GtkListView extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     protected _listEl!: HTMLDivElement;
     protected _rows: HTMLElement[] = [];
     /** The model + selection machine all three views share (ADR 0004, ADR 0089). */

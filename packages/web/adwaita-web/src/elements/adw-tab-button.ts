@@ -50,6 +50,7 @@
 
 import type { AdwTabView } from './adw-tab-view.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** `update_icon`: a label from ten pages up, because two digits do not fit the plate. */
 const SMALL_LABEL_PAGES = 10;
@@ -59,6 +60,10 @@ const OVERFLOW_PAGES = 100;
 const VIEW_EVENTS = ['page-attached', 'page-detached', 'page-updated', 'notify::selected-page'] as const;
 
 export class AdwTabButton extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _button!: HTMLButtonElement;
     private _binEl!: HTMLSpanElement;
     private _labelEl!: HTMLSpanElement;

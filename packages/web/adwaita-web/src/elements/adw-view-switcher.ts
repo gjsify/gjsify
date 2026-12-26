@@ -57,6 +57,7 @@ import {
 import { type GtkImage, createGtkImage } from './gtk-image.js';
 import { attachRovingFocus } from './roving-focus.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** The DOM nodes one page owns — the switcher paints the derived model onto them. */
 interface PageNodes {
@@ -108,8 +109,9 @@ export class AdwViewSwitcher extends WidgetElement {
         return ['policy', 'active'];
     }
 
-    constructor() {
+    constructor(properties?: ConstructProperties) {
         super();
+        construct(this, properties);
     }
 
     get policy(): AdwViewSwitcherPolicy {

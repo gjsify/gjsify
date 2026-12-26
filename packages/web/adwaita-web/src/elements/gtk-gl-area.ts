@@ -59,6 +59,7 @@
 // Copyright (c) The GTK Team. LGPLv2.1+.
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web.
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** `GdkGLAPI`'s nicks, as `GdkGLAPINickSet` spells them. */
 const APIS = ['gl', 'gles'] as const;
@@ -87,6 +88,10 @@ function booleanAttribute(element: HTMLElement, name: string, fallback: boolean)
 }
 
 export class GtkGLArea extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _canvas!: HTMLCanvasElement;
     private _messageEl: HTMLDivElement | null = null;
     private _initialized = false;

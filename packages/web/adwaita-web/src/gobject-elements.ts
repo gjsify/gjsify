@@ -125,7 +125,7 @@ export function listenElement(el: HTMLElement, signal: string, handler: Handler)
     if (notification) ensureNotifying(el, signal.slice('notify::'.length));
     const listener = (domEvent: Event) => {
         // A notification bubbles, and a parent must not hear its child's property as its own.
-        if (notification && domEvent.target !== el) return;
+        if ((notification || EMITTED.has(domEvent)) && domEvent.target !== el) return;
         if (!notification && !EMITTED.has(domEvent) && signalOwner(domEvent.target, signal, event) !== el) return;
         const handled = handler(el, ...(EMITTED.has(domEvent) ? ((domEvent as CustomEvent).detail as unknown[]) : []));
         // A GTK handler of a boolean-handled signal (`close-request`) returns true to take it over,
@@ -144,9 +144,14 @@ export function listenElement(el: HTMLElement, signal: string, handler: Handler)
     };
 }
 
-export function dispatchElement(el: HTMLElement, signal: string, args: readonly unknown[]): void {
+export function dispatchElement(
+    el: HTMLElement,
+    signal: string,
+    args: readonly unknown[],
+    bubbles = signal.startsWith('notify::'),
+): void {
     const event = eventOf(el, signal);
-    const domEvent = new CustomEvent(event, { detail: args, bubbles: event.startsWith('notify::') });
+    const domEvent = new CustomEvent(event, { detail: args, bubbles });
     EMITTED.add(domEvent);
     el.dispatchEvent(domEvent);
 }

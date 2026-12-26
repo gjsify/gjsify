@@ -97,6 +97,7 @@ import {
     type LabelWrapMode,
 } from '@gjsify/adwaita-core';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** `GtkInscriptionOverflow`, in enum order (gtkinscription.h:44-48). */
 export const INSCRIPTION_OVERFLOW_MODES = ['clip', 'ellipsize-start', 'ellipsize-middle', 'ellipsize-end'] as const;
@@ -153,6 +154,10 @@ function normalizeCount(value: unknown): number {
 }
 
 export class GtkInscription extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _initialized = false;
 
     static get observedAttributes() {

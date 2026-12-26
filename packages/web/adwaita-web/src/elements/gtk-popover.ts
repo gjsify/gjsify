@@ -84,6 +84,7 @@ import { PopoverState, resolvePopoverKey } from '@gjsify/adwaita-core';
 
 import { bindSlottedChildren } from '../slotted-children.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** Which side of the anchor the surface sits on. */
 export type GtkPopoverPosition = 'bottom' | 'top' | 'start' | 'end';
@@ -111,6 +112,10 @@ const ROLES: readonly GtkPopoverRole[] = [...LIST_ROLES, 'dialog'];
 const ITEM_SELECTOR = '.adw-popover-item';
 
 export class GtkPopover extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private readonly _state = new PopoverState();
     private _anchor: HTMLElement | null = null;
     private _initialized = false;

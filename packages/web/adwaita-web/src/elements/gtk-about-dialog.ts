@@ -100,6 +100,7 @@ import { ADW_LICENSES, GTK_LICENSE, parseCreditPerson, translatorCreditsPeople }
 
 import { AdwDialog } from './adw-dialog.js';
 import { createGtkImage } from './gtk-image.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** The four `GtkStackPage` titles of the `.ui`, mnemonics absent (they carry none). */
 const PAGE_TITLES = {
@@ -147,6 +148,10 @@ const LICENSE_NICKS = [
  */
 
 export class GtkAboutDialog extends AdwDialog {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _built = false;
     private _logo = '';
     private _switcherEl!: HTMLDivElement;

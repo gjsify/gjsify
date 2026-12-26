@@ -26,6 +26,7 @@ import { BUTTON_CONTENT_STYLE_CLASS, buttonContentIconName, buttonContentLabelTe
 
 import { type GtkImage, createGtkImage } from './gtk-image.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /**
  * What `gtk_widget_get_ancestor (…, GTK_TYPE_BUTTON)` looks like in the DOM: a native
@@ -38,6 +39,10 @@ const BUTTON_SELECTOR = 'button, .adw-button';
 const SPLIT_BUTTON_SELECTOR = 'adw-split-button, .adw-split-button';
 
 export class AdwButtonContent extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _boxEl!: HTMLDivElement;
     private _iconEl!: GtkImage;
     private _labelEl!: HTMLSpanElement;
