@@ -124,3 +124,5 @@ export * from './windows/gtk-application-window.meta.js';
 export * from './windows/gtk-header-bar.meta.js';
 export * from './windows/gtk-window.meta.js';
 export * from './windows/window-controls.meta.js';
+export * from './priel/context-bin.meta.js';
+export * from './priel/refresh-view.meta.js';

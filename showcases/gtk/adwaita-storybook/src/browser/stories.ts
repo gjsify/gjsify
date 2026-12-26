@@ -17,6 +17,8 @@
 
 import type { WebStoryModule } from '@gjsify/adwaita-storybook';
 import { OverviewWidgetsWebStories } from './overview/widgets.web.js';
+import { ContextBinWebStories } from './priel/context-bin.web.js';
+import { RefreshViewWebStories } from './priel/refresh-view.web.js';
 import { AvatarWebStories } from './presentation/avatar.web.js';
 import { BannerWebStories } from './presentation/banner.web.js';
 import { CalendarWebStories } from './presentation/calendar.web.js';
@@ -139,6 +141,8 @@ import { WindowControlsWebStories } from './windows/window-controls.web.js';
 
 export const stories: WebStoryModule[] = [
     OverviewWidgetsWebStories,
+    ContextBinWebStories,
+    RefreshViewWebStories,
     AvatarWebStories,
     BannerWebStories,
     CalendarWebStories,
