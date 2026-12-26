@@ -5,7 +5,7 @@
 import { ControlType, type StoryMeta } from '@gjsify/stories';
 
 export const layoutSlotMeta: StoryMeta = {
-    title: 'Layout/Layout Slot',
+    title: 'More/Layout Slot',
     description:
         'Adw.LayoutSlot is the named hole a layout of an Adw.MultiLayoutView leaves for a ' +
         'child: it takes the child whose id matches, and its visible property follows that ' +

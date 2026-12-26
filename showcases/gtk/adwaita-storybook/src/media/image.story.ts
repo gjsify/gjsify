@@ -34,10 +34,8 @@ export class ImageStory extends StoryWidget {
 
     private _apply(): void {
         if (!this._image) return;
-        // `icon_size` is GTK's own ICON_SIZE enum, and a widget's measurement is made from the
-        // minimum AND the natural size of that enum (gtkspinner.c:110-123 is the same shape),
-        // so the size request is what actually grows the box.
-        this._image.icon_size = this.args.size as number as Gtk.IconSize;
+        // `icon_size` is the three-value GtkIconSize enum; a size in px is `pixel_size`.
+        this._image.pixel_size = this.args.size as number;
         this._image.icon_name = this.args.iconName as string;
         this._image.sensitive = !(this.args.disabled as boolean);
     }

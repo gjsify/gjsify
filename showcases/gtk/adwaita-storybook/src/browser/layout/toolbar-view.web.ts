@@ -18,7 +18,7 @@ export class ToolbarViewWebStory extends StoryElement {
     initialize(): void {
         const view = document.createElement('adw-toolbar-view');
         view.style.width = '460px';
-        view.style.height = '320px';
+        view.style.height = '440px';
 
         // Top header bar with a window title (matches Adw.HeaderBar + WindowTitle).
         const header = document.createElement('adw-header-bar');

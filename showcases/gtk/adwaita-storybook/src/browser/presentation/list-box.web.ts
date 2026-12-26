@@ -16,7 +16,8 @@ export class ListBoxWebStory extends StoryElement {
 
     initialize(): void {
         this._box = document.createElement('gtk-list-box');
-        this._box.style.width = '100%';
+        this._box.className = 'boxed-list sb-data';
+        this._box.style.width = '360px';
         // The rows GTK would WRAP around each appended child are the rows here, which is
         // the one thing the markup form has to spell.
         for (const title of LIST_BOX_ROWS) {

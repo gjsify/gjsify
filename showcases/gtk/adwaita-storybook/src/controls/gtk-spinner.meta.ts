@@ -11,7 +11,7 @@
 import { ControlType, type StoryMeta } from '@gjsify/stories';
 
 export const gtkSpinnerMeta: StoryMeta = {
-    title: 'Controls/Spinner (GTK)',
+    title: 'More/Spinner (GTK)',
     description:
         "Gtk.Spinner — GTK's own busy indicator: a faint ring with a quarter arc turning around it, " +
         'sized by its allocation. Adw.Spinner is the libadwaita replacement and looks different; under ' +

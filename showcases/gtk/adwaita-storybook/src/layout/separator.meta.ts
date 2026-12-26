@@ -5,7 +5,7 @@
 import { ControlType, type StoryMeta } from '@gjsify/stories';
 
 export const separatorMeta: StoryMeta = {
-    title: 'Layout/Separator',
+    title: 'More/Separator',
     description:
         'Gtk.Separator — a one-pixel rule between two groups of widgets. Libadwaita ships no Adw.Separator; ' +
         'it only styles the GTK one, and the .spacer style class turns the rule into an empty 12px gap.',

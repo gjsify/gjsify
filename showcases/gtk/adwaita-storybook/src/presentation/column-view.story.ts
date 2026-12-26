@@ -35,7 +35,13 @@ export class ColumnViewStory extends StoryWidget {
         this._view.append_column(this._column('Name', (item) => item.label));
         this._view.append_column(this._column('Code', (item) => item.value));
 
-        const scroller = new Gtk.ScrolledWindow({ child: this._view, heightRequest: 200, hexpand: true });
+        const scroller = new Gtk.ScrolledWindow({
+            child: this._view,
+            heightRequest: 260,
+            widthRequest: 420,
+            halign: Gtk.Align.CENTER,
+        });
+        scroller.add_css_class('card');
         this._apply();
         this.addContent(scroller);
     }
@@ -55,7 +61,13 @@ export class ColumnViewStory extends StoryWidget {
     private _column(title: string, read: (item: { value: string; label: string }) => string): Gtk.ColumnViewColumn {
         const factory = new Gtk.SignalListItemFactory();
         factory.connect('setup', (_factory, item: GObject.Object) => {
-            (item as Gtk.ListItem).child = new Gtk.Label({ xalign: 0 });
+            (item as Gtk.ListItem).child = new Gtk.Label({
+                xalign: 0,
+                marginTop: 10,
+                marginBottom: 10,
+                marginStart: 12,
+                marginEnd: 12,
+            });
         });
         factory.connect('bind', (_factory, item: GObject.Object) => {
             const listItem = item as Gtk.ListItem;

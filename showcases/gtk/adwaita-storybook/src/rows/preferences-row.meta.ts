@@ -3,7 +3,7 @@
 import { ControlType, type StoryMeta } from '@gjsify/stories';
 
 export const preferencesRowMeta: StoryMeta = {
-    title: 'Boxed Lists/Preferences Row',
+    title: 'More/Preferences Row',
     description:
         'Adw.PreferencesRow — the base of every boxed-list row: a list row with a title that the preferences ' +
         'dialog searches. The title can carry Pango markup and be made selectable.',

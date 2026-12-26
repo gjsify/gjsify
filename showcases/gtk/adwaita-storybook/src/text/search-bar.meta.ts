@@ -11,7 +11,7 @@ export const searchBarMeta: StoryMeta = {
         "revealer's reveal-child, so one boolean decides both whether the strip is shown and whether " +
         'the search is on; hiding it clears the entry.',
     controls: [
-        { name: 'searchModeEnabled', label: 'Search mode', type: ControlType.BOOLEAN, defaultValue: false },
+        { name: 'searchModeEnabled', label: 'Search mode', type: ControlType.BOOLEAN, defaultValue: true },
         { name: 'showCloseButton', label: 'Close button', type: ControlType.BOOLEAN, defaultValue: true },
     ],
 };

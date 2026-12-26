@@ -16,7 +16,8 @@ export class FlowBoxWebStory extends StoryElement {
 
     initialize(): void {
         this._box = document.createElement('gtk-flow-box');
-        this._box.style.width = '100%';
+        this._box.className = 'card sb-data';
+        this._box.style.width = '420px';
         for (const name of FLOW_BOX_CELLS) {
             const cell = document.createElement('gtk-flow-box-child');
             const label = document.createElement('gtk-label');

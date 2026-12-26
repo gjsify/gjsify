@@ -5,7 +5,7 @@
 import { ControlType, type StoryMeta } from '@gjsify/stories';
 
 export const expanderMeta: StoryMeta = {
-    title: 'Layout/Expander',
+    title: 'More/Expander',
     description:
         'Gtk.Expander — a title the user clicks to reveal the child below it. The arrow is its ' +
         'own CSS node and `:checked` is set on THAT node, not on the widget, which is what ' +

@@ -5,7 +5,7 @@
 import { ControlType, type StoryMeta } from '@gjsify/stories';
 
 export const graphicsOffloadMeta: StoryMeta = {
-    title: 'Drawing/Graphics Offload',
+    title: 'More/Graphics Offload',
     description:
         'Gtk.GraphicsOffload — a wrapper that asks the compositor to take its ONE child as it is, which ' +
         'is worth doing for content that changes every frame. `enabled` says whether it is attempted, and ' +

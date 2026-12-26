@@ -24,11 +24,21 @@ export class FlowBoxStory extends StoryWidget {
     }
 
     initialize(): void {
-        this._box = new Gtk.FlowBox({ hexpand: true, vexpand: true });
+        this._box = new Gtk.FlowBox({ widthRequest: 420, halign: Gtk.Align.CENTER, cssClasses: ['card'] });
         // `GtkFlowBoxChild` is a Bin, so the wrapped widget goes through `set_child()` — the
         // wrapper the markup form writes as `<gtk-flow-box-child>`.
         for (const name of FLOW_BOX_CELLS) {
-            this._box.append(new Gtk.FlowBoxChild({ child: new Gtk.Label({ label: name }) }));
+            this._box.append(
+                new Gtk.FlowBoxChild({
+                    child: new Gtk.Label({
+                        label: name,
+                        marginTop: 10,
+                        marginBottom: 10,
+                        marginStart: 12,
+                        marginEnd: 12,
+                    }),
+                }),
+            );
         }
         this._apply();
         this.addContent(this._box);

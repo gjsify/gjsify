@@ -286,6 +286,14 @@ export const STORYBOOK_WEB_CSS = `
     min-height: 80px;
 }
 
+/* Rows of a list, table or grid shown on their own: the padding an application gives its
+   row content, which the list widgets themselves do not add. */
+.sb-data gtk-label,
+.sb-data .adw-list-item-label,
+.sb-data .adw-data-cell {
+    padding: 10px 12px;
+}
+
 /* --- Controls panel --- */
 .sb-controls-scroll {
     height: 100%;

@@ -5,7 +5,7 @@
 import { ControlType, type StoryMeta } from '@gjsify/stories';
 
 export const aspectFrameMeta: StoryMeta = {
-    title: 'Layout/Aspect Frame',
+    title: 'More/Aspect Frame',
     description:
         'Gtk.AspectFrame — one child, given a width/height ratio and a place in the space left over. ' +
         'obey-child is TRUE by default and takes the ratio from the child itself, so the story starts with ' +

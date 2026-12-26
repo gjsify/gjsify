@@ -5,7 +5,7 @@
 import { ControlType, type StoryMeta } from '@gjsify/stories';
 
 export const dragIconMeta: StoryMeta = {
-    title: 'Drawing/Drag Icon',
+    title: 'More/Drag Icon',
     description:
         'Gtk.DragIcon — the widget that follows the pointer while a drag is in flight, and is destroyed ' +
         'with the drag. No application builds one: `get_for_drag` returns the icon a drag is using, and ' +

@@ -5,7 +5,7 @@
 import { ControlType, type StoryMeta } from '@gjsify/stories';
 
 export const fixedMeta: StoryMeta = {
-    title: 'Layout/Fixed',
+    title: 'More/Fixed',
     description:
         'Gtk.Fixed — children at pixel positions, which is the whole of its API: it declares no property of ' +
         'its own. The two offsets are the arguments of gtk_fixed_put().',

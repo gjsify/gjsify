@@ -5,7 +5,7 @@
 import { ControlType, type StoryMeta } from '@gjsify/stories';
 
 export const centerBoxMeta: StoryMeta = {
-    title: 'Layout/Center Box',
+    title: 'More/Center Box',
     description:
         'Gtk.CenterBox — three widgets, pinned to the start, the centre and the end, with the space between ' +
         'them going to whichever child can grow. shrink-center-last decides who gives up space first.',

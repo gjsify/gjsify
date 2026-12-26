@@ -60,9 +60,12 @@ export class PopoverMenuBarStory extends StoryWidget {
         // re-point the popover each one owns. `GtkPopoverMenuBarItem` is private, so the
         // popover is reached through the widget tree rather than through a typed accessor.
         const above = this.args.position === 'top';
-        for (let child = this._bar.get_first_child(); child !== null; child = child.get_next_sibling()) {
-            const popover = (child as unknown as { get_first_child(): Gtk.Popover | null }).get_first_child();
-            popover?.set_position(above ? Gtk.PositionType.TOP : Gtk.PositionType.BOTTOM);
+        for (let item = this._bar.get_first_child(); item !== null; item = item.get_next_sibling()) {
+            // Beside its popover an item holds its label.
+            for (let child = item.get_first_child(); child !== null; child = child.get_next_sibling()) {
+                if (child instanceof Gtk.Popover)
+                    child.set_position(above ? Gtk.PositionType.TOP : Gtk.PositionType.BOTTOM);
+            }
         }
     }
 }

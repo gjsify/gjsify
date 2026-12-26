@@ -24,7 +24,7 @@ export class ProgressBarStory extends StoryWidget {
     }
 
     initialize(): void {
-        this._bar = new Gtk.ProgressBar();
+        this._bar = new Gtk.ProgressBar({ widthRequest: 320 });
         this._box = new Gtk.Box({ spacing: 12, halign: Gtk.Align.CENTER });
         this._box.append(this._bar);
         this._apply();

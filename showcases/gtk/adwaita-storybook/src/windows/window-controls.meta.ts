@@ -5,7 +5,7 @@
 import { ControlType, type StoryMeta } from '@gjsify/stories';
 
 export const windowControlsMeta: StoryMeta = {
-    title: 'Windows/Window Controls',
+    title: 'More/Window Controls',
     description:
         'Gtk.WindowControls — one SIDE of the window frame controls, and the decision table ' +
         'behind them. The decoration layout is split on the first colon; each token of the ' +

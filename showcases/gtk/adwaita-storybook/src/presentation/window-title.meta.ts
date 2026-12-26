@@ -3,7 +3,7 @@
 import { ControlType, type StoryMeta } from '@gjsify/stories';
 
 export const windowTitleMeta: StoryMeta = {
-    title: 'Presentation/Window Title',
+    title: 'More/Window Title',
     description: 'Adw.WindowTitle — a compact title/subtitle widget intended for a window or header bar.',
     controls: [
         { name: 'title', label: 'Title', type: ControlType.TEXT, defaultValue: 'Inbox' },

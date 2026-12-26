@@ -16,6 +16,8 @@ export class ColumnViewWebStory extends StoryElement {
 
     initialize(): void {
         this._view = document.createElement('gtk-column-view');
+        this._view.className = 'card sb-data';
+        this._view.style.width = '420px';
         this._view.setAttribute('model', JSON.stringify(COLUMN_VIEW_ITEMS));
         // The same two fields the GTK story gives its two column factories: the label and
         // the id beside it.

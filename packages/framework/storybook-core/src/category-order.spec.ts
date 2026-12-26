@@ -21,10 +21,10 @@ export default async () => {
         });
 
         await it('keeps a subset in declared order without inventing absent categories', () => {
-            expect(orderCategories(['Feedback', 'Buttons', 'Overview'])).toStrictEqual([
+            expect(orderCategories(['Buttons', 'Feedback', 'Overview'])).toStrictEqual([
                 'Overview',
-                'Buttons',
                 'Feedback',
+                'Buttons',
             ]);
         });
 

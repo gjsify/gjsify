@@ -30,7 +30,7 @@ export class ScaleStory extends StoryWidget {
             adjustment: this._adjustment,
             digits: 0,
             drawValue: true,
-            widthRequest: 260,
+            widthRequest: 320,
             valign: Gtk.Align.CENTER,
         });
         this._apply();
