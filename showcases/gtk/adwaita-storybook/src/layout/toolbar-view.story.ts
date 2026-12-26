@@ -26,7 +26,7 @@ export class ToolbarViewStory extends StoryWidget {
     initialize(): void {
         this._view = new Adw.ToolbarView({
             widthRequest: 460,
-            heightRequest: 320,
+            heightRequest: 440,
             revealTopBars: this.args.revealTopBars as boolean,
             revealBottomBars: this.args.revealBottomBars as boolean,
         });

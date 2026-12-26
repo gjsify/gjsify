@@ -1,6 +1,6 @@
 {
     "name": "@gjsify/adwaita-nativescript",
-    "version": "0.64.75",
+    "version": "0.66.0",
     "description": "Native Adwaita widgets for the NativeScript runtime — real NativeScript components (StackLayout/GridLayout/Switch/Label) styled like Libadwaita, not a webview",
     "type": "module",
     "module": "lib/esm/index.js",
@@ -91,9 +91,6 @@
     },
     "peerDependenciesMeta": {
         "@nativescript/core": {
-            "optional": true
-        },
-        "@gjsify/app-settings": {
             "optional": true
         }
     },

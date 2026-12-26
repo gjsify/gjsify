@@ -4,6 +4,9 @@
 
 import {
     GLIB_LANGUAGE_TAG_VECTORS,
+    GLIB_DESKTOP_VECTORS,
+    driveGLibDesktopVectors,
+    type GLibDesktopLike,
     GLIB_PATH_VECTORS,
     GLIB_TIMER_VECTORS,
     GLIB_UNICHAR_VECTORS,
@@ -26,8 +29,19 @@ import { describe, expect, it } from '@gjsify/unit';
 
 import { useLanguageHost } from './language-host.js';
 import * as GLib from './namespace/glib.js';
+import * as Pango from './namespace/pango.js';
 
 export default async () => {
+    await driveGLibDesktopVectors(
+        {
+            name: 'adwaita-nativescript',
+            GLib: GLib as unknown as GLibDesktopLike,
+            Pango,
+            settle: (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
+        },
+        { describe, it, expect },
+        GLIB_DESKTOP_VECTORS,
+    );
     await driveGLibTimerVectors(
         {
             name: 'adwaita-nativescript',

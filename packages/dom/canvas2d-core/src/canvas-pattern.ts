@@ -59,7 +59,8 @@ export class CanvasPattern {
         if (isCanvasImageSource(image)) {
             const ctx2d = image.getContext('2d');
             if (ctx2d && typeof ctx2d._getSurface === 'function') {
-                const sourceSurface = ctx2d._getSurface();
+                // A pattern tile is in canvas pixels, whatever the canvas is backed with.
+                const sourceSurface = ctx2d._canvasSurface?.() ?? ctx2d._getSurface();
                 const w = sourceSurface.getWidth();
                 const h = sourceSurface.getHeight();
                 const surface = new Cairo.ImageSurface(Cairo.Format.ARGB32, w, h);

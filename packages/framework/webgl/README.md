@@ -350,6 +350,23 @@ Measured on a Retina Mac (macOS 27, Apple silicon, Homebrew GTK 4.24, scale 2): 
 
 **It is DIAGNOSTIC ONLY.** The same driver carries a demand-driven three.js scene and needs 1.1 s for a single textured full-screen draw in a game, so a renderer swap keys on a MEASURED frame budget, never on this string.
 
+## Every call goes to its own GL context
+
+GTK shares buffers, textures and programs between its GL contexts. Vertex arrays, framebuffers
+and all state belong to one context, and a call that reaches another one raises no error: the
+object is made in the wrong place and nothing is drawn with it from then on. GTK changes the
+current context whenever it draws another area or frees a texture, and the garbage collector frees
+textures between any two lines of JavaScript.
+
+The native object therefore holds the `Gdk.GLContext` of its `Gtk.GLArea` (`gl_context`), and
+`useOwnContext()` makes it current when another one is. **It is the first statement of every public
+Vala method that calls GL**; `own-context.spec.ts` fails for one without it. A collection cannot
+interrupt the native method itself, because no JavaScript runs there, so one look at the start is
+enough. A context stays usable after its area is unrealized, for as long as the WebGL object lives.
+
+The look is `gdk_gl_context_get_current()`. On Mesa under Wayland it adds about 0.25 µs to a call
+that takes 0.5 to 0.9 µs; a 2D editor scene makes about 50 calls per `clear()`.
+
 ## Resize, clone and the WebGL2 overrides
 
 - On resize `WebGLBridge` dispatches a DOM `resize` and re-invokes the last rAF callback — demand-driven re-render, no animation loop.

@@ -9,7 +9,7 @@ interface PopoverSurface extends HTMLElement {
 }
 
 export class PopoverMenuWebStory extends StoryElement {
-    private _anchor!: HTMLButtonElement;
+    private _anchor!: HTMLElement;
     private _popover!: PopoverSurface;
 
     constructor() {
@@ -21,11 +21,17 @@ export class PopoverMenuWebStory extends StoryElement {
     }
 
     initialize(): void {
-        this._anchor = document.createElement('button');
-        this._anchor.textContent = 'Open menu';
+        // The button and its popover are siblings, as `gtk_widget_set_parent` leaves them.
+        this._anchor = document.createElement('div');
+        const button = document.createElement('gtk-button');
+        button.setAttribute('label', 'Open menu');
+        this._anchor.appendChild(button);
         this._popover = document.createElement('gtk-popover-menu') as unknown as PopoverSurface;
         this._popover.setAttribute('menu-model', JSON.stringify(POPOVER_MENU_ITEMS));
         this._anchor.appendChild(this._popover);
+        button.addEventListener('click', () => {
+            this._popover.open = !this._popover.open;
+        });
         this._apply();
         this.addContent(this._anchor);
     }

@@ -5,7 +5,7 @@
 import { ControlType, type StoryMeta } from '@gjsify/stories';
 
 export const gridMeta: StoryMeta = {
-    title: 'Layout/Grid',
+    title: 'More/Grid',
     description:
         'Gtk.Grid — a table of cells sized by what is in them, filled row by row. The two spacings are the ' +
         'gap between lines, the two homogeneous flags make every line the same, and a vertical grid attaches ' +

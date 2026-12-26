@@ -465,6 +465,8 @@ export class GtkCalendar extends WidgetElement {
 
     /** The per-cell state flags `calendar_update_day_labels` raises (:979-1053). */
     private _paintStates(): void {
+        // A mark or a date set before connect has no cells yet; `connectedCallback` paints them.
+        if (!this._initialized) return;
         const cells = calendarDays(this._date.year, this._date.month, this.weekStart);
         const now = today();
         const todayDay = now.year === this._date.year && now.month === this._date.month ? now.day : -1;

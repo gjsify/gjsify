@@ -13,6 +13,10 @@ import { describe, expect, it } from '@gjsify/unit';
 
 import { PopoverState, resolvePopoverKey } from '@gjsify/adwaita-core';
 
+import { GtkPopover } from './elements/gtk-popover.js';
+import { exportedElementClasses } from './exported-elements.js';
+import * as adwaitaWeb from './index.js';
+
 interface PopoverElement extends HTMLElement {
     open: boolean;
     autohide: boolean;
@@ -53,6 +57,28 @@ function press(key: string): void {
 }
 
 export const GtkPopoverTest = async () => {
+    await describe('every GtkPopover subclass gets the surface', async () => {
+        const tags = exportedElementClasses(adwaitaWeb as unknown as Record<string, unknown>)
+            .filter((ctor) => ctor === GtkPopover || ctor.prototype instanceof GtkPopover)
+            .map((ctor) => customElements.getName(ctor) as string);
+
+        await it('finds the subclasses', () => {
+            expect(tags.length > 2).toBe(true);
+        });
+
+        for (const tag of tags) {
+            await it(`<${tag}> floats against its parent`, () => {
+                const host = document.createElement('div');
+                const popover = document.createElement(tag);
+                host.appendChild(popover);
+                document.body.appendChild(host);
+                expect(getComputedStyle(popover).position).toBe('absolute');
+                expect(getComputedStyle(host).position).toBe('relative');
+                host.remove();
+            });
+        }
+    });
+
     await describe('<gtk-popover> open state', async () => {
         await it('reflects the state onto `open` and back, idempotently', () => {
             const { popover } = mount();

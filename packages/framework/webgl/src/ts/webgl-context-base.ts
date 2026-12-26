@@ -12,7 +12,7 @@
 import '@girs/gdkpixbuf-2.0';
 
 import * as bits from 'bit-twiddle';
-import Gwebgl from '@girs/gwebgl-0.1';
+import type Gwebgl from '@girs/gwebgl-0.1';
 import { openNativeLibrary } from '@gjsify/utils/core';
 import { WebGLContextAttributes } from './webgl-context-attributes.js';
 import type { HTMLCanvasElement } from './html-canvas-element.js';
@@ -226,6 +226,16 @@ export abstract class WebGLContextBase {
     }
 
     /**
+     * What the native object is built with: the area's own GL context, which every
+     * native call then makes current first. An area that is not realized has none.
+     */
+    protected _nativeProps(): Partial<Gwebgl.WebGLRenderingContextBase.ConstructorProps> {
+        // The pinned `@girs/gwebgl-0.1` does not know the property yet.
+        const props: object = { gl_context: this.canvas?.getGlArea().get_context() ?? null };
+        return props;
+    }
+
+    /**
      * Must be called by subclass constructors AFTER setting up the native GL object
      * so that `this._gl` is available for GL-dependent initialization.
      */
@@ -312,8 +322,7 @@ export abstract class WebGLContextBase {
     }
 
     _initGLConstants(): void {
-        const giBaseClass = new Gwebgl.WebGLRenderingContextBase();
-        const hash = giBaseClass.get_webgl_constants();
+        const hash = this._gl.get_webgl_constants();
         for (const [k, v] of Object.entries(hash)) {
             Object.defineProperty(this, k, { value: v });
         }

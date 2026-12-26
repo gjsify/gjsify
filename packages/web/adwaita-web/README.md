@@ -228,8 +228,9 @@ above it.
 a `<style>` element, `window.open` and a keydown listener on the web; `Application.addCss`, an Intent
 and an `OnKeyListener` on NativeScript, where iOS never delivers keys.
 
-`Gio.Settings` is `@gjsify/app-settings` (ADR 0099), an OPTIONAL peer of both ports (Tier 3, ADR 0003
-rule 1).
+`Gio.Settings` is `@gjsify/app-settings` (ADR 0099), a peer of both ports: each re-exports it from
+its root, so it has to be installed (npm and `gjsify install` add it by themselves). A peer and not a
+dependency because of its tier (ADR 0003 rule 1).
 
 ## Icons, and the ones the stylesheet does not ship
 

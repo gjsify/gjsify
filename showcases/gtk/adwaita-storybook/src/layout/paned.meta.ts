@@ -5,7 +5,7 @@
 import { ControlType, type StoryMeta } from '@gjsify/stories';
 
 export const panedMeta: StoryMeta = {
-    title: 'Layout/Paned',
+    title: 'More/Paned',
     description:
         'Gtk.Paned — two children either side of a divider the user drags. With both children ' +
         'resizable and no position set, GTK divides the paned in PROPORTION TO THE TWO SIZE ' +

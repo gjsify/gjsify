@@ -102,7 +102,6 @@ export class GtkColorDialogButton extends WidgetElement {
         // change, and the notify follows the change rather than the assignment.
         if (this._dialog === value) return;
         this._dialog = value;
-        if (value?.title != null) this._inputEl.title = value.title;
         this._renderSensitivity();
         this.dispatchEvent(new CustomEvent('notify::dialog', { bubbles: true, detail: { dialog: value } }));
     }
@@ -189,12 +188,16 @@ export class GtkColorDialogButton extends WidgetElement {
 
     /** `update_button_sensitivity` (:380-391), with the run guard explained in the header. */
     private _renderSensitivity(): void {
+        // A property written before connect has no subtree yet; `connectedCallback` renders it.
+        if (!this._initialized) return;
+        if (this._dialog?.title != null) this._inputEl.title = this._dialog.title;
         const sensitive = this._dialog !== null && !this.hasAttribute('disabled');
         this._buttonEl.disabled = !sensitive;
         this._buttonEl.classList.toggle('disabled', !sensitive);
     }
 
     private _renderSwatch(): void {
+        if (!this._initialized) return;
         this._swatchEl.style.backgroundColor = formatCssColor(this._rgba);
         // The checkerboard behind a translucent colour is GtkColorSwatch's own drawing;
         // `data-translucent` is what `_color_button.scss` keys it on.

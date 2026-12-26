@@ -1,6 +1,6 @@
 {
     "name": "@gjsify/compression-streams",
-    "version": "0.64.75",
+    "version": "0.66.0",
     "description": "W3C Compression Streams API for GJS",
     "type": "module",
     "module": "lib/esm/index.js",

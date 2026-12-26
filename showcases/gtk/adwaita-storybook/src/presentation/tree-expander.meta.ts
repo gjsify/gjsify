@@ -12,7 +12,7 @@ export const TREE_EXPANDER_TREE: Readonly<Record<string, readonly string[]>> = {
 };
 
 export const treeExpanderMeta: StoryMeta = {
-    title: 'Presentation/Tree Expander',
+    title: 'More/Tree Expander',
     description:
         'Gtk.TreeExpander — the indent and the disclosure arrow a tree row wears in front of its contents. ' +
         'A leaf takes one indent in place of the arrow, so its text lines up with its siblings.',

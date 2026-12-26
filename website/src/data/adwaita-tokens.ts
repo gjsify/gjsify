@@ -58,6 +58,26 @@ export const ADWAITA_TOKEN_GROUPS: AdwTokenGroup[] = [
                 name: '--headerbar-shade-color',
                 value: 'rgba(0, 0, 6, 0.12)',
             },
+            {
+                name: '--headerbar-border-color',
+                value: 'rgba(0, 0, 6, 0.8)',
+            },
+            {
+                name: '--overview-bg-color',
+                value: '#f3f3f5',
+            },
+            {
+                name: '--overview-fg-color',
+                value: 'rgba(0, 0, 6, 0.8)',
+            },
+            {
+                name: '--thumbnail-bg-color',
+                value: '#ffffff',
+            },
+            {
+                name: '--thumbnail-fg-color',
+                value: 'rgba(0, 0, 6, 0.8)',
+            },
         ],
     },
     {
@@ -401,4 +421,4 @@ export const ADWAITA_TOKEN_GROUPS: AdwTokenGroup[] = [
 ];
 
 /** How many tokens the contract carries — derived, never typed. */
-export const ADWAITA_TOKEN_COUNT = 69;
+export const ADWAITA_TOKEN_COUNT = 74;

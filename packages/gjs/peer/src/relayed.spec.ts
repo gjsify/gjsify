@@ -5,20 +5,23 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { connect, createServer } from 'node:net';
 import type { AddressInfo, Server, Socket } from 'node:net';
 import { tmpdir } from 'node:os';
+import { URL } from 'node:url';
 import { join } from 'node:path';
+import { TLSSocket, connect as tlsConnect } from 'node:tls';
 import {
     DeviceList,
     PeerEndpoint,
     PairingSession,
     PeerLink,
     RelayError,
-    RelayKeys,
-    RelayServer,
-    RoomSecrets,
+    RelayRooms,
+    enrolAtRelay,
     generateIdentity,
-    parseRelayKey,
 } from './index.js';
-import type { Channel, DeviceIdentity, PeerEndpointOptions, RelayAccess, RelayStatus } from './index.js';
+import type { Channel, DeviceIdentity, PeerEndpointOptions, RelayAccess, RelayRoom, RelayStatus } from './index.js';
+import { RelayServer, RelayStore } from './relay/index.js';
+import { WsConnection } from './websocket.js';
+import { WsStream } from './ws-stream.js';
 
 const APP = 'org.example.relayed';
 const DAY_MS = 86_400_000;
@@ -40,7 +43,7 @@ interface Side {
     identity: DeviceIdentity;
     id: string;
     devices: DeviceList;
-    rooms: RoomSecrets;
+    rooms: RelayRooms;
     endpoint: PeerEndpoint;
     port: number;
     statuses: RelayStatus[];
@@ -60,7 +63,7 @@ async function side(identity: DeviceIdentity, extra: Partial<PeerEndpointOptions
         identity,
         id: identity.deviceId,
         devices: new DeviceList(),
-        rooms: new RoomSecrets(),
+        rooms: new RelayRooms(),
         statuses: [],
         access: undefined,
         clockMs: 0,
@@ -93,27 +96,35 @@ function know(owner: Side, other: DeviceIdentity): void {
     });
 }
 
-/** Two paired devices that share a room secret, and a relay with a key for each. `low` has the lower id. */
+/** What two devices agree on when they meet directly. */
+function agree(owner: Side, other: Side): void {
+    const secret = owner.rooms.ensureSecret(other.id);
+    owner.rooms.set(other.id, { secret, fingerprint: other.rooms.certificate.fingerprint });
+    other.rooms.set(owner.id, { secret, fingerprint: owner.rooms.certificate.fingerprint });
+}
+
+/** Two paired devices that agreed on a room, and a relay that knows both. `low` has the lower id. */
 async function setup(extra: Partial<PeerEndpointOptions> = {}) {
     const [first, second] = [generateIdentity(), generateIdentity()].sort((a, b) => (a.deviceId < b.deviceId ? -1 : 1));
     const low = await side(first, extra);
     const high = await side(second, extra);
     know(low, second);
     know(high, first);
-    high.rooms.set(low.id, low.rooms.ensure(high.id));
-    const keys = new RelayKeys();
-    const server = new RelayServer({ keys });
-    const address = `127.0.0.1:${await server.listen(0)}`;
-    const lowKey = keys.create('low');
-    const highKey = keys.create('high');
-    low.access = { address, key: parseRelayKey(lowKey.key) };
-    high.access = { address, key: parseRelayKey(highKey.key) };
+    agree(low, high);
+    const directory = mkdtempSync(join(tmpdir(), 'gjsify-relayed-store-'));
+    const store = new RelayStore(directory);
+    const server = new RelayServer({ store, reloadMs: 50 });
+    const url = `ws://127.0.0.1:${await server.listen(0)}`;
+    const enrol = (name: string): Promise<RelayAccess> => enrolAtRelay({ url }, store.addCode(name).code);
+    low.access = await enrol('low');
+    high.access = await enrol('high');
     const close = async (): Promise<void> => {
         await low.endpoint.close();
         await high.endpoint.close();
         await server.close();
+        rmSync(directory, { recursive: true, force: true });
     };
-    return { low, high, keys, lowKey, highKey, server, address, close };
+    return { low, high, store, enrol, server, url, close };
 }
 
 /** `waiter` waits at the relay and `dialler` reaches it there. */
@@ -156,17 +167,22 @@ async function proxy(target: string, towardsClient?: (chunk: Buffer) => Buffer |
     };
 }
 
-/** A server that greets like a relay and gives every connection to `serve` after its join line. */
-async function dishonestRelay(serve: (socket: Socket) => void) {
+/** A server that greets like a relay and gives every connection to `serve` after its join. */
+async function dishonestRelay(serve: (ws: WsConnection) => void) {
     const server = createServer((socket) => {
         socket.on('error', () => undefined);
-        socket.write(`gjsify-relay 1 ${'00'.repeat(32)}\n`);
-        socket.once('data', () => serve(socket));
+        void WsConnection.accept(socket, '/').then((ws) => {
+            ws.on('error', () => undefined);
+            ws.once('message', () => serve(ws));
+            ws.send(JSON.stringify({ t: 'hello', v: 1, nonce: '00'.repeat(32), beat: 50 }));
+        });
     });
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
-    return { server, address: `127.0.0.1:${(server.address() as AddressInfo).port}` };
+    return { server, url: `ws://127.0.0.1:${(server.address() as AddressInfo).port}` };
 }
+
+const JOINED = JSON.stringify({ t: 'joined' });
 
 export default async () => {
     await describe('PeerEndpoint over a relay', async () => {
@@ -191,59 +207,104 @@ export default async () => {
             }
         });
 
-        await it('joined and ready in one read lose nothing of the TLS handshake', async () => {
+        await it('a relay that changes one byte ends the channel, and nobody gets the changed message', async () => {
             for (const lowDials of [true, false]) {
-                const { low, high, address, close } = await setup({ handler: async () => 'ok' });
-                let held: Buffer | undefined;
-                let merged = 0;
-                const merging = await proxy(address, (chunk) => {
-                    const text = Buffer.concat([held ?? Buffer.alloc(0), chunk]).toString('latin1');
-                    if (/(^|\n)joined\n$/.test(text)) {
-                        held = Buffer.from(text, 'latin1');
-                        return undefined;
+                const heard: unknown[] = [];
+                let waiting: WsConnection | undefined;
+                let isChanging = false;
+                let changed = 0;
+                const meddling = await dishonestRelay((ws) => {
+                    if (!waiting) {
+                        waiting = ws;
+                        return ws.send('{"t":"waiting"}');
                     }
-                    held = undefined;
-                    if (/(^|\n)joined\n[^]/.test(text)) merged++;
-                    return Buffer.from(text, 'latin1');
+                    const pair = [waiting, ws];
+                    // The waiter waits anew, for a connection of its own.
+                    waiting = undefined;
+                    for (const [from, to] of [pair, [...pair].reverse()]) {
+                        from.on('binary', (bytes: Buffer) => {
+                            if (isChanging && bytes.length > 0) {
+                                bytes[bytes.length - 1] ^= 1;
+                                changed++;
+                            }
+                            to.sendBinary(bytes);
+                        });
+                        from.once('close', () => to.close());
+                        from.send(JOINED);
+                    }
                 });
-                low.access = { address: merging.address, key: (low.access as RelayAccess).key };
-                const channel = await (lowDials ? relayed(high, low) : relayed(low, high));
-                expect(await channel.request('x')).toBe('ok');
-                expect(merged).toBe(1);
+                const again = await setup({ handler: async (_method, params) => heard.push(params) });
+                for (const one of [again.low, again.high]) (one.access as RelayAccess).url = meddling.url;
+                const [waiter, dialler] = lowDials ? [again.high, again.low] : [again.low, again.high];
+                const channel = await relayed(waiter, dialler);
+                await channel.request('x', 'whole');
+                isChanging = true;
+                expect(await codeOf(channel.request('x', 'changed'))).toBe('closed');
+                expect(changed > 0).toBe(true);
+                expect(heard).toStrictEqual(['whole']);
+                await again.close();
+                meddling.server.close();
+            }
+        });
+
+        await it('a relay that answers the handshake itself learns no identity and gets no channel', async () => {
+            for (const victimIsLow of [true, false]) {
+                const { low, high, close } = await setup();
+                const victim = victimIsLow ? low : high;
+                const names: string[] = [];
+                const mallory = generateIdentity();
+                const posing = await dishonestRelay((ws) => {
+                    ws.send(JOINED);
+                    const stream = new WsStream(ws);
+                    const credentials = {
+                        key: mallory.privateKey,
+                        cert: mallory.certificate,
+                        rejectUnauthorized: false,
+                    };
+                    const tls = victimIsLow
+                        ? new TLSSocket(stream as unknown as Socket, {
+                              isServer: true,
+                              requestCert: true,
+                              ...credentials,
+                          })
+                        : tlsConnect({ socket: stream, ...credentials });
+                    tls.on('error', () => undefined);
+                    tls.once(victimIsLow ? 'secure' : 'secureConnect', () =>
+                        names.push(String(tls.getPeerCertificate().subject.CN)),
+                    );
+                });
+                (victim.access as RelayAccess).url = posing.url;
+                const peer = victimIsLow ? high.id : low.id;
+                expect((await codeOf(victim.endpoint.connectDevice(peer, [DEAD]))) === 'resolved').toBe(false);
+                expect(firstFailure(victim)).toBe('fingerprint-mismatch');
+                await until(() => names.length > 0);
+                expect(names).toStrictEqual([victim.rooms.certificate.deviceId]);
+                expect(names[0] === victim.id).toBe(false);
                 await close();
-                merging.close();
+                posing.server.close();
             }
         });
 
         await it('a device joined against itself opens no channel', async () => {
             const { low, high, close } = await setup({ attemptTimeoutMs: 500 });
             const errors: string[] = [];
-            // Both relays lead a device as far as TLS: the lower side gets a `ready`, and the one the
-            // higher side sends (6 bytes) is kept from its TLS.
-            let isLower = true;
-            const reflect = (from: Socket, to: Socket): void => {
-                let skip = isLower ? 0 : 6;
-                to.write(isLower ? 'joined\nready\n' : 'joined\n');
-                from.on('data', (chunk: Uint8Array) => {
-                    const rest = chunk.subarray(Math.min(skip, chunk.length));
-                    skip -= chunk.length - rest.length;
-                    if (rest.length > 0) to.write(rest);
-                });
+            const reflect = (from: WsConnection, to: WsConnection): void => {
+                from.on('binary', (bytes: Buffer) => to.sendBinary(bytes));
+                to.send(JOINED);
             };
             // One relay mirrors the device to itself, the other joins its two connections.
-            const mirror = await dishonestRelay((socket) => reflect(socket, socket));
-            let first: Socket | undefined;
-            const crossing = await dishonestRelay((socket) => {
-                if (!first) return void (first = socket);
-                reflect(first, socket);
-                reflect(socket, first);
+            const mirror = await dishonestRelay((ws) => reflect(ws, ws));
+            let first: WsConnection | undefined;
+            const crossing = await dishonestRelay((ws) => {
+                if (!first) return void (first = ws);
+                reflect(first, ws);
+                reflect(ws, first);
                 first = undefined;
             });
             for (const device of [low, high])
-                for (const { address } of [mirror, crossing]) {
-                    isLower = device === low;
-                    const peer = isLower ? high.id : low.id;
-                    device.access = { address, key: new Uint8Array(32) };
+                for (const { url } of [mirror, crossing]) {
+                    const peer = device === low ? high.id : low.id;
+                    (device.access as RelayAccess).url = url;
                     const attempts = [1, 2].map(() => codeOf(device.endpoint.connectDevice(peer, [DEAD])));
                     errors.push(...(await Promise.all(attempts)));
                 }
@@ -253,7 +314,7 @@ export default async () => {
                 s.state === 'failed' ? s.error : undefined,
             );
             expect(failures.length).toBe(8);
-            // It is TLS or the device check that failed, not the lines before.
+            // It is TLS or the device check that failed, not the messages before.
             expect(failures.some((error) => !error || error instanceof RelayError)).toBe(false);
             expect(low.endpoint.channels.length + high.endpoint.channels.length).toBe(0);
             await close();
@@ -262,14 +323,18 @@ export default async () => {
         });
 
         await it('refuses another paired device in the room than the one it belongs to', async () => {
-            const { low, high, address, keys, close } = await setup();
+            const { low, high, enrol, close } = await setup();
             let thirdIdentity = generateIdentity();
             while (thirdIdentity.deviceId < low.id) thirdIdentity = generateIdentity();
             const third = await side(thirdIdentity, {});
             know(low, thirdIdentity);
             know(third, low.identity);
-            third.rooms.set(low.id, low.rooms.ensure(high.id));
-            third.access = { address, key: parseRelayKey(keys.create('third').key) };
+            // The third device learned the room, and even which certificate to expect.
+            third.rooms.set(low.id, {
+                secret: (low.rooms.get(high.id) as RelayRoom).secret,
+                fingerprint: low.rooms.certificate.fingerprint,
+            });
+            third.access = await enrol('third');
             await third.endpoint.startRelay();
             await until(() => third.statuses.length > 0);
             expect((await codeOf(low.endpoint.connectDevice(high.id, [DEAD]))) === 'resolved').toBe(false);
@@ -280,7 +345,7 @@ export default async () => {
         });
 
         await it('pairs nobody over the relay, not even while a pairing is open', async () => {
-            const { address, keys, close } = await setup();
+            const { enrol, close } = await setup();
             const [first, second] = [generateIdentity(), generateIdentity()].sort((a, b) =>
                 a.deviceId < b.deviceId ? -1 : 1,
             );
@@ -293,15 +358,16 @@ export default async () => {
             let paired = generateIdentity();
             // On the stranger's side of the room, or the relay would not join the two.
             while (paired.deviceId < first.deviceId) paired = generateIdentity();
-            const secret = shower.rooms.ensure(paired.deviceId);
+            const secret = shower.rooms.ensureSecret(paired.deviceId);
             know(shower, paired);
-            stranger.rooms.set(first.deviceId, secret);
-            for (const one of [shower, stranger]) one.access = { address, key: parseRelayKey(keys.create('k').key) };
+            shower.rooms.set(paired.deviceId, { secret, fingerprint: 'ab'.repeat(32) });
+            stranger.rooms.set(first.deviceId, { secret, fingerprint: shower.rooms.certificate.fingerprint });
+            for (const one of [shower, stranger]) one.access = await enrol(`device ${one.id}`);
             await shower.endpoint.startRelay();
             await until(() => shower.statuses.length > 0);
             expect((await codeOf(stranger.endpoint.connectDevice(first.deviceId, [DEAD]))) === 'resolved').toBe(false);
             await until(() => firstFailure(shower) !== undefined);
-            expect(firstFailure(shower)).toBe('unknown-device');
+            expect(firstFailure(shower)).toBe('fingerprint-mismatch');
             expect(session.state).toBe('open');
             expect(shower.devices.list().length).toBe(1);
             await shower.endpoint.close();
@@ -312,11 +378,12 @@ export default async () => {
         await it('a relay that says joined without a device does not make it dial in a loop', async () => {
             const { low, high, close } = await setup();
             let joins = 0;
-            const lying = await dishonestRelay((socket) => {
+            const lying = await dishonestRelay((ws) => {
                 joins++;
-                socket.write('waiting\njoined\nready\n');
+                ws.send('{"t":"waiting"}');
+                ws.send(JOINED);
             });
-            low.access = { address: lying.address, key: new Uint8Array(32) };
+            (low.access as RelayAccess).url = lying.url;
             await low.endpoint.startRelay();
             await until(() => joins >= 4);
             await tick(700);
@@ -329,14 +396,16 @@ export default async () => {
         await it('a device revoked during the handshake gets no channel', async () => {
             const { low, high, close } = await setup();
             // TLS still finds the device allowed; it is revoked before the channel opens.
-            const authorize = high.devices.authorize.bind(high.devices);
-            high.devices.authorize = (fingerprint) => {
-                const answer = authorize(fingerprint);
-                if (answer.ok) high.devices.revoke(low.id);
-                return answer;
+            const get = high.rooms.get.bind(high.rooms);
+            let isWaiting = false;
+            high.rooms.get = (id) => {
+                const room = get(id);
+                if (isWaiting) high.devices.revoke(low.id);
+                return room;
             };
             await high.endpoint.startRelay();
             await until(() => high.statuses.length > 0);
+            isWaiting = true;
             const outcome = await low.endpoint.connectDevice(high.id, [DEAD]).catch(() => undefined);
             await until(() => !(outcome?.channel.isOpen ?? false));
             expect(outcome?.channel.isOpen ?? false).toBe(false);
@@ -366,15 +435,15 @@ export default async () => {
             const { low, high, server, close } = await setup();
             const third = generateIdentity();
             know(high, third);
-            high.rooms.ensure(third.deviceId);
+            high.rooms.set(third.deviceId, { secret: new Uint8Array(32), fingerprint: 'ab'.repeat(32) });
             await high.endpoint.startRelay();
-            await until(() => server.waiting === 2);
+            await until(() => server.stats.waiting === 2);
             await high.endpoint.close();
-            await until(() => server.waiting === 0);
+            await until(() => server.stats.waiting === 0);
             high.statuses.length = 0;
             high.devices.revoke(third.deviceId);
             await tick(200);
-            expect(server.waiting).toBe(0);
+            expect(server.stats.waiting).toBe(0);
             expect(high.statuses.length).toBe(0);
             expect(high.rooms.get(third.deviceId)).toBeUndefined();
             expect(high.rooms.get(low.id) === undefined).toBe(false);
@@ -382,9 +451,9 @@ export default async () => {
         });
 
         await it('a wrong key is refused, and a revoked one loses its channel and its access', async () => {
-            const { low, high, keys, highKey, close } = await setup();
+            const { low, high, store, enrol, close } = await setup();
             const good = high.access as RelayAccess;
-            high.access = { ...good, key: new Uint8Array(32).fill(1) };
+            high.access = { ...good, key: generateIdentity().privateKey };
             await low.endpoint.startRelay();
             await until(() => low.statuses.length > 0);
             const failedWith = async (): Promise<string | undefined> => {
@@ -396,10 +465,12 @@ export default async () => {
             high.access = good;
             const { channel } = await high.endpoint.connectDevice(low.id, [DEAD]);
             expect(channel.isOpen).toBe(true);
-            keys.revoke(highKey.id);
+            store.revoke(store.devices().find(({ name }) => name === 'high')?.id ?? '');
             await until(() => !channel.isOpen);
             expect(channel.isOpen).toBe(false);
             expect(await failedWith()).toBe('denied');
+            high.access = await enrol('high again');
+            expect((await high.endpoint.connectDevice(low.id, [DEAD])).channel.path).toBe('relayed');
             await close();
         });
 
@@ -413,14 +484,14 @@ export default async () => {
         });
 
         await it('waits again after the relay was away', async () => {
-            const { low, high, server, keys, address, close } = await setup();
+            const { low, high, server, store, url, close } = await setup();
             await high.endpoint.startRelay();
             await until(() => high.statuses.length > 0);
             await server.close();
             await until(() => high.statuses.some((status) => status.state === 'failed'));
-            const again = new RelayServer({ keys });
-            await again.listen(Number(address.split(':')[1]));
-            await until(() => again.waiting > 0, 10_000);
+            const again = new RelayServer({ store });
+            await again.listen(Number(new URL(url).port));
+            await until(() => again.stats.waiting > 0, 10_000);
             expect((await low.endpoint.connectDevice(high.id, [DEAD])).channel.path).toBe('relayed');
             await close();
             await again.close();
@@ -455,16 +526,18 @@ export default async () => {
     });
 
     await describe('room secrets between devices', async () => {
-        await it('the lower id hands the secret over on a direct channel, whoever dialled', async () => {
+        await it('the two agree on a direct channel, whoever dialled', async () => {
             for (const lowDials of [true, false]) {
                 const { low, high, close } = await setup();
                 low.rooms.delete(high.id);
                 high.rooms.delete(low.id);
                 const [from, to] = lowDials ? [low, high] : [high, low];
                 await from.endpoint.connect('127.0.0.1', to.port);
-                await until(() => high.rooms.get(low.id) !== undefined);
-                const secret = Buffer.from(low.rooms.get(high.id) as Uint8Array);
-                expect(secret.equals(Buffer.from(high.rooms.get(low.id) as Uint8Array))).toBe(true);
+                await until(() => low.rooms.get(high.id) !== undefined);
+                const [mine, theirs] = [low.rooms.get(high.id), high.rooms.get(low.id)] as RelayRoom[];
+                expect(Buffer.from(mine.secret).equals(Buffer.from(theirs.secret))).toBe(true);
+                expect(mine.fingerprint).toBe(high.rooms.certificate.fingerprint);
+                expect(theirs.fingerprint).toBe(low.rooms.certificate.fingerprint);
                 await close();
             }
         });
@@ -472,7 +545,7 @@ export default async () => {
         await it('takes no secret through the relay or from the higher id, and never asks the app', async () => {
             const asked: string[] = [];
             const { low, high, close } = await setup({ handler: async (method) => asked.push(method) });
-            const params = { secret: Buffer.alloc(32, 9).toString('base64url') };
+            const params = { secret: Buffer.alloc(32, 9).toString('base64url'), fingerprint: 'ab'.repeat(32) };
             const overRelay = await relayed(high, low);
             expect(await codeOf(overRelay.request('relay.room', params))).toBe('refused');
             const direct = await high.endpoint.connect('127.0.0.1', low.port);
@@ -489,7 +562,8 @@ export default async () => {
             await direct.request('before');
             high.devices.revoke(low.id);
             const secret = Buffer.alloc(32, 9).toString('base64url');
-            const late = [direct.request('after'), direct.request('relay.room', { secret })].map(codeOf);
+            const room = { secret, fingerprint: 'ab'.repeat(32) };
+            const late = [direct.request('after'), direct.request('relay.room', room)].map(codeOf);
             expect(await Promise.all(late)).toStrictEqual(['closed', 'closed']);
             expect(asked).toStrictEqual(['before']);
             expect(high.rooms.get(low.id)).toBeUndefined();
@@ -499,10 +573,10 @@ export default async () => {
         await it('revoking a device deletes its secret, stops waiting for it and closes its channel', async () => {
             const { low, high, server, close } = await setup();
             const channel = await relayed(high, low);
-            await until(() => server.waiting === 1 && high.endpoint.channelFor(low.id) !== undefined);
+            await until(() => server.stats.waiting === 1 && high.endpoint.channelFor(low.id) !== undefined);
             high.devices.revoke(low.id);
-            await until(() => server.waiting === 0 && !channel.isOpen);
-            expect(server.waiting).toBe(0);
+            await until(() => server.stats.waiting === 0 && !channel.isOpen);
+            expect(server.stats.waiting).toBe(0);
             expect(channel.isOpen).toBe(false);
             expect(high.rooms.get(low.id)).toBeUndefined();
             await close();

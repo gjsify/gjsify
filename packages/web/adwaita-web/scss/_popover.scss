@@ -38,7 +38,18 @@
 // drop-down already used; the split button's 4px was the odd one out.
 $popover-gap: 6px;
 
-gtk-popover {
+// A popover is placed against its parent, so the parent has to be a containing block. An
+// anchor that is positioned already (any rule of its own) wins over this zero-specificity one.
+:where(:has(> gtk-popover, > gtk-popover-menu, > gtk-emoji-chooser)) {
+  position: relative;
+}
+
+// Every element that extends GtkPopover: each is its own tag and inherits no tag selector,
+// so one missing here renders in the page flow with no surface. `gtk-popover.spec.ts`
+// walks the registry and fails on a subclass this list forgot.
+gtk-popover,
+gtk-popover-menu,
+gtk-emoji-chooser {
   // $popover_radius = $menu_radius + 6 (_common.scss:10,13). Exposed as a token
   // so consumers re-theme it the same way as the rest (ADR 0010), with the
   // libadwaita value as the fallback.
@@ -218,6 +229,11 @@ gtk-popover {
 // (_menus.scss:78-82). `margin-inline-start` rather than `margin-left`, so it follows
 // the writing direction the way GTK's `:dir(ltr)`/`:dir(rtl)` pair does — the two
 // rules are one logical property here.
+// `modelbutton` labels do not wrap: the popover takes the width of its widest row.
+.adw-popover-item {
+  white-space: nowrap;
+}
+
 .adw-popover-item-accel {
   margin-inline-start: auto;
   padding-inline-start: 12px;

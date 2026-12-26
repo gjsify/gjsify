@@ -1,6 +1,6 @@
 {
     "name": "@gjsify/bridge-types",
-    "version": "0.64.75",
+    "version": "0.66.0",
     "description": "Shared interfaces and environment classes for GTK-DOM bridge containers",
     "type": "module",
     "module": "lib/esm/index.js",

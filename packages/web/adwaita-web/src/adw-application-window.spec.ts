@@ -80,6 +80,7 @@ export const AdwApplicationWindowTest = async () => {
             expect(win.menubar?.hidden).toBe(false);
             const menuButton = win.menubar?.querySelector('gtk-menu-button');
             expect(menuButton?.getAttribute('menu-title')).toBe('File');
+            expect(menuButton?.textContent).toContain('File');
             const help = win.menubar?.querySelector('gtk-button');
             expect(help?.getAttribute('label')).toBe('Help');
             win.remove();

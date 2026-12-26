@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer';
 import { EventEmitter } from 'node:events';
 import type { AddressInfo, Socket } from 'node:net';
+import type { Duplex } from 'node:stream';
 import { TLSSocket, connect as tlsConnect, createServer } from 'node:tls';
 import type { Server } from 'node:tls';
 import { Channel, RpcError } from './channel.js';
@@ -19,8 +20,8 @@ import type { RelayAccess } from './relay-client.js';
 import { RelayError, relaySide } from './relay-protocol.js';
 import type { RelayMode, RelaySide } from './relay-protocol.js';
 import { RelayWaiter, dialRelay } from './relay-waiter.js';
-import { parseRoomSecret } from './rooms.js';
-import type { RoomSecrets } from './rooms.js';
+import { isFingerprint, parseRoomSecret } from './rooms.js';
+import type { RelayRooms } from './rooms.js';
 
 /** A TLS path whose certificate is a paired device's, not yet upgraded to a channel. */
 interface SecuredPath {
@@ -74,11 +75,9 @@ export class PeerError extends Error {
 export interface PeerRelayOptions {
     /** The person's relay and this device's key for it; read on every attempt. Undefined means no relay. */
     access: () => RelayAccess | undefined;
-    rooms: RoomSecrets;
+    rooms: RelayRooms;
     /** Head start of the direct attempts. Default 3 s. */
     delayMs?: number;
-    /** TCP keepalive while waiting. See `DEFAULT_RELAY_KEEPALIVE_MS`. */
-    keepaliveMs?: number;
     /** Replaces the clock the room's date comes from (tests). */
     now?: () => number;
 }
@@ -133,9 +132,9 @@ export class PeerEndpoint extends EventEmitter {
     /** Every open channel, the replaced ones that still finish their requests included. */
     readonly #open = new Set<Channel>();
     /** Every socket, with the limit of an attempt that has not become a channel yet. */
-    readonly #sockets = new Map<Socket, ReturnType<typeof setTimeout> | undefined>();
+    readonly #sockets = new Map<Duplex, ReturnType<typeof setTimeout> | undefined>();
     #server: Server | undefined;
-    #waiter: RelayWaiter<{ secured: Promise<SecuredPath> }> | undefined;
+    #waiter: RelayWaiter | undefined;
     #stopWatch: (() => void) | undefined;
     #isClosed = false;
 
@@ -189,17 +188,15 @@ export class PeerEndpoint extends EventEmitter {
         if (!relay || this.#isClosed) return;
         if (this.#waiter) return this.#waiter.refresh();
         const timeoutMs = this.#attemptTimeoutMs;
-        const waiter = new RelayWaiter<{ secured: Promise<SecuredPath> }>({
+        const waiter = new RelayWaiter({
             ownId: identity.deviceId,
             devices,
             rooms: relay.rooms,
             access: relay.access,
             timeoutMs,
-            keepaliveMs: relay.keepaliveMs,
             now: relay.now,
-            track: (socket) => this.#track(socket),
-            upgrade: (socket, side) => ({ secured: this.#secureRelayed(socket, side, timeoutMs) }),
-            joined: (deviceId, { secured }) => this.#admitRelayed(deviceId, secured, 'wait'),
+            joined: async (deviceId, stream, side) =>
+                this.#admitRelayed(await this.#secureRelayed(deviceId, stream, side, timeoutMs), 'wait'),
             status: (status) => this.emit('relay', status),
         });
         this.#waiter = waiter;
@@ -208,11 +205,13 @@ export class PeerEndpoint extends EventEmitter {
             clearTimeout(settle);
             settle = setTimeout(() => waiter.restart(), NETWORK_SETTLE_MS);
         });
-        this.#stopWatch = () => {
+        const stopWatch = (): void => {
             clearTimeout(settle);
             stop();
         };
-        if (this.#isClosed) this.#stopWatch();
+        // It may have been closed meanwhile.
+        if (this.#isClosed) stopWatch();
+        else this.#stopWatch = stopWatch;
     }
 
     /** Dial a paired device. Rejects when its certificate is not in the device list (or is revoked). */
@@ -228,13 +227,13 @@ export class PeerEndpoint extends EventEmitter {
     async connectDevice(deviceId: string, candidates: string[], staggerMs = DEFAULT_STAGGER_MS): Promise<Connected> {
         const { relay } = this.#options;
         const access = relay?.access();
-        const secret = relay?.rooms.get(deviceId);
-        if (!relay || !access || !secret) return this.connectDirect(deviceId, candidates, staggerMs);
+        const room = relay?.rooms.get(deviceId);
+        if (!relay || !access || !room) return this.connectDirect(deviceId, candidates, staggerMs);
 
         let relayed: Channel | undefined;
         // Once the relayed channel is closed nobody waits for this attempt any more.
         const direct = this.#raceDirect(deviceId, candidates, staggerMs, () => relayed?.isOpen ?? true);
-        const dial = { isCancelled: false, socket: undefined as Socket | undefined };
+        const dial = { isCancelled: false, giveUp: (): void => undefined };
         let headStart: ReturnType<typeof setTimeout> | undefined;
         const viaRelay = async (): Promise<Connected> => {
             await Promise.race([
@@ -245,27 +244,26 @@ export class PeerEndpoint extends EventEmitter {
             if (dial.isCancelled) throw new RelayError('closed', 'a direct path was faster');
             const deadline = Date.now() + this.#attemptTimeoutMs;
             const side = relaySide(this.deviceId, deviceId);
-            const track = (socket: Socket): void => {
-                dial.socket = socket;
-                this.#track(socket);
-            };
-            const { secured } = await dialRelay({
+            const stream = await dialRelay({
                 access,
-                secret,
+                secret: room.secret,
                 side,
                 deadline,
                 now: relay.now,
-                track,
-                upgrade: (socket) => ({ secured: this.#secureRelayed(socket, side, deadline - Date.now()) }),
+                onAttempt: (cancel) => {
+                    dial.giveUp = cancel;
+                    if (dial.isCancelled || this.#isClosed) cancel();
+                },
             });
-            relayed = await this.#admitRelayed(deviceId, secured, 'dial');
-            return { channel: relayed, address: access.address, paths: [] };
+            const secured = await this.#secureRelayed(deviceId, stream, side, deadline - Date.now());
+            relayed = await this.#admitRelayed(secured, 'dial');
+            return { channel: relayed, address: access.url, paths: [] };
         };
         direct.then(
             () => {
                 dial.isCancelled = true;
                 // A relayed channel that already opened drains instead.
-                if (!relayed) dial.socket?.destroy();
+                if (!relayed) dial.giveUp();
             },
             () => undefined,
         );
@@ -320,18 +318,39 @@ export class PeerEndpoint extends EventEmitter {
         return this.#authorize(await this.#secure(this.#dial(host, port), 'secureConnect'), expectedDeviceId);
     }
 
-    /** Run mutual TLS over a joined relay socket. The lower device id is the client, whoever dialled. */
-    async #secureRelayed(socket: Socket, side: RelaySide, timeoutMs: number): Promise<SecuredPath> {
-        const { privateKey: key, certificate: cert } = this.#options.identity;
+    /**
+     * Run mutual TLS through the relay, with the certificates the two devices agreed on for it: the
+     * relay could answer the handshake itself, and must not learn an identity from that. The lower
+     * device id is the client, whoever dialled.
+     */
+    async #secureRelayed(deviceId: string, stream: Duplex, side: RelaySide, timeoutMs: number): Promise<SecuredPath> {
+        this.#track(stream);
+        const { rooms } = this.#options.relay as PeerRelayOptions;
+        const { privateKey: key, certificate: cert } = rooms.certificate;
         const isClient = side === 'lower';
         const tls = isClient
-            ? tlsConnect({ socket, key, cert, rejectUnauthorized: false })
-            : new TLSSocket(socket, { isServer: true, requestCert: true, rejectUnauthorized: false, key, cert });
+            ? tlsConnect({ socket: stream, key, cert, rejectUnauthorized: false })
+            : new TLSSocket(stream as Socket, {
+                  isServer: true,
+                  requestCert: true,
+                  rejectUnauthorized: false,
+                  key,
+                  cert,
+              });
         this.#track(tls, timeoutMs);
-        return this.#authorize(await this.#secure(tls, isClient ? 'secureConnect' : 'secure'));
+        await this.#secure(tls, isClient ? 'secureConnect' : 'secure');
+        const shown = peerCertificate(tls);
+        const device = this.#options.devices.get(deviceId);
+        if (!shown) throw this.#drop(tls, new PeerError('no-certificate', 'peer presented no certificate'));
+        if (!device || device.revokedAt !== undefined)
+            throw this.#drop(tls, new PeerError(device ? 'revoked' : 'unknown-device', 'the device is not paired'));
+        if (shown.fingerprint !== rooms.get(deviceId)?.fingerprint)
+            throw this.#drop(tls, new PeerError('fingerprint-mismatch', 'peer is not the device of this room'));
+        // Proven through what the two exchanged on a direct channel, so it stands for the identity.
+        return { socket: tls, device, fingerprint: device.fingerprint };
     }
 
-    /** The one gate of every path: the certificate TLS proved must be a paired device's. */
+    /** The gate of every direct path: the certificate TLS proved must be a paired device's. */
     #authorize(socket: TLSSocket, expectedDeviceId?: string): SecuredPath {
         const cert = peerCertificate(socket);
         if (!cert) throw this.#drop(socket, new PeerError('no-certificate', 'peer presented no certificate'));
@@ -354,10 +373,8 @@ export class PeerEndpoint extends EventEmitter {
     }
 
     /** Open the channel of a relayed path, unless a direct one works. */
-    async #admitRelayed(deviceId: string, secured: Promise<SecuredPath>, mode: RelayMode): Promise<Channel> {
-        const { socket, device, fingerprint } = await secured;
-        if (device.id !== deviceId)
-            throw this.#drop(socket, new PeerError('fingerprint-mismatch', 'peer is not the device of this room'));
+    async #admitRelayed({ socket, device, fingerprint }: SecuredPath, mode: RelayMode): Promise<Channel> {
+        const deviceId = device.id;
         // The network of the other device may have changed before this side notices its channel is dead.
         const existing = this.#channels.get(deviceId);
         if (existing?.path === 'direct' && (await existing.checkAlive(LIVENESS_PROBE_MS))) {
@@ -443,6 +460,7 @@ export class PeerEndpoint extends EventEmitter {
         this.#isClosed = true;
         this.#waiter?.stop();
         this.#stopWatch?.();
+        this.#stopWatch = undefined;
         for (const channel of this.#open) channel.close('endpoint closed');
         for (const socket of this.#sockets.keys()) socket.destroy();
         const server = this.#server;
@@ -464,7 +482,7 @@ export class PeerEndpoint extends EventEmitter {
     }
 
     /** Destroy `socket` with the endpoint, and after `timeoutMs` unless it became a channel. */
-    #track(socket: Socket, timeoutMs?: number): void {
+    #track(socket: Duplex, timeoutMs?: number): void {
         const expire = (): void => {
             socket.destroy(new PeerError('timeout', `no channel within ${timeoutMs} ms`));
         };
@@ -594,15 +612,26 @@ export class PeerEndpoint extends EventEmitter {
         return dialler(channel) <= dialler(existing);
     }
 
-    /** The lower device id makes the pair's room secret and hands it over whenever they meet directly. */
+    /**
+     * Agree on how to meet at a relay, whenever the two meet directly: the lower device id brings the
+     * secret, and each side names the certificate it will show there.
+     */
     async #shareRoom(channel: Channel): Promise<void> {
         const { relay } = this.#options;
         const { id } = channel.device;
         if (!relay || relaySide(this.deviceId, id) !== 'lower') return;
         try {
-            const secret = Buffer.from(relay.rooms.ensure(id)).toString('base64url');
-            await channel.request('relay.room', { secret });
-            this.#waiter?.refresh();
+            const { rooms } = relay;
+            const secret = rooms.ensureSecret(id);
+            const answer = await channel.request('relay.room', {
+                secret: Buffer.from(secret).toString('base64url'),
+                fingerprint: rooms.certificate.fingerprint,
+            });
+            const fingerprint = (answer as { fingerprint?: unknown } | null)?.fingerprint;
+            if (!isFingerprint(fingerprint)) throw new RpcError('refused', 'the device named no certificate');
+            // Revoked meanwhile: what was agreed on is gone and must not come back.
+            if (this.#options.devices.get(id)?.revokedAt !== undefined) return;
+            if (rooms.set(id, { secret, fingerprint })) this.#waiter?.refresh();
         } catch (error) {
             // The next direct channel tries again.
             this.emit('relay', { deviceId: id, state: 'failed', error });
@@ -611,15 +640,12 @@ export class PeerEndpoint extends EventEmitter {
 
     readonly #onRelayRequest: RequestHandler = (method, params, { device, channel }) => {
         const { relay } = this.#options;
-        const secret = parseRoomSecret((params as { secret?: unknown } | undefined)?.secret);
+        const { secret: text, fingerprint } = (params ?? {}) as { secret?: unknown; fingerprint?: unknown };
+        const secret = parseRoomSecret(text);
         const isAllowed = channel.path === 'direct' && relaySide(this.deviceId, device.id) === 'higher';
-        if (!relay || method !== 'relay.room' || !secret || !isAllowed)
+        if (!relay || method !== 'relay.room' || !secret || !isFingerprint(fingerprint) || !isAllowed)
             throw new RpcError('refused', 'no room secret is taken here');
-        const known = relay.rooms.get(device.id);
-        if (!known || !Buffer.from(known).equals(Buffer.from(secret))) {
-            relay.rooms.set(device.id, secret);
-            this.#waiter?.refresh();
-        }
-        return true;
+        if (relay.rooms.set(device.id, { secret, fingerprint })) this.#waiter?.refresh();
+        return { fingerprint: relay.rooms.certificate.fingerprint };
     };
 }

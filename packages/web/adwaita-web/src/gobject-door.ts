@@ -111,12 +111,13 @@ export const webDoor: GObjectDoor = {
         // `getName` is missing from some non-browser evaluators; without it a registered class just inherits no styles.
         const baseTag = typeof customElements.getName === 'function' ? customElements.getName(Parent) : null;
         class Constructing extends Parent {
-            constructor(params?: Record<string, unknown>) {
-                super();
+            constructor(...args: unknown[]) {
+                // Forwarded: a registered parent's own constructor may take arguments of any shape.
+                super(...(args as never[]));
                 // A registered base ran the whole chain already, for the most derived class.
                 if (CONSTRUCTED.has(this)) return;
                 CONSTRUCTED.add(this);
-                const rest = constructRegistered(this, params);
+                const rest = constructRegistered(this, args[0] as Record<string, unknown> | undefined);
                 for (const [key, value] of Object.entries(rest)) {
                     const member = propertyOf(key);
                     if (!(member in this)) throw new Error(`No property ${key} on <${tag}>`);

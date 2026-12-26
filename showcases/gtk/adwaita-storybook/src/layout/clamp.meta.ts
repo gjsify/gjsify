@@ -3,7 +3,7 @@
 import { ControlType, type StoryMeta } from '@gjsify/stories';
 
 export const clampMeta: StoryMeta = {
-    title: 'Layout/Clamp',
+    title: 'More/Clamp',
     description:
         'Adw.Clamp limits its child to a maximum width and centres it, tightening the layout as space shrinks.',
     controls: [

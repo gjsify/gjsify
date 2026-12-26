@@ -30,7 +30,7 @@ export class LevelBarWebStory extends StoryElement {
         this._bar.setAttribute('orientation', vertical ? 'vertical' : 'horizontal');
         // A horizontal bar fills the width it is given and a vertical one the height; the
         // stylesheet takes the cross-axis from the orientation, so only the axis needs one.
-        this._bar.style.width = vertical ? '' : '200px';
+        this._bar.style.width = vertical ? '' : '320px';
         this._bar.style.height = vertical ? '120px' : '';
         // A new `max-value` drags `value` down with it, so it goes first (gtklevelbar.c:1229).
         this._bar.setAttribute('max-value', String(this.args.maxValue as number));

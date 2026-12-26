@@ -40,7 +40,7 @@ export class TextViewStory extends StoryWidget {
             vexpand: false,
             child: this._view,
         });
-        scroller.set_size_request(320, -1);
+        scroller.set_size_request(420, 180);
         this._apply();
         this.addContent(scroller);
     }

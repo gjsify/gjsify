@@ -7,11 +7,12 @@
 // one allocation `gtk_viewport_size_allocate` performs — and each declaration says which half
 // of it it is.
 //
-// THE CHILD IS ALLOCATED ITS NATURAL SIZE. GTK measures the child and hands it that
-// (gtkviewport.c:517-560), so content wider than the window scrolls sideways instead of being
-// squeezed into it. A flex container whose items are `flex: none` is that rule in CSS:
-// `flex-basis: auto` sizes an item to its content and `flex-shrink: 0` keeps it there, and
-// `align-items: flex-start` stops the cross axis from stretching it to fill.
+// THE CHILD GETS THE WINDOW, AND NEVER LESS THAN IT NEEDS. `gtk_viewport_size_allocate`
+// hands the child `MAX (viewport size, child size)` on both axes (gtkviewport.c:517-560), so a
+// narrow sidebar box fills the sidebar while content wider than the window scrolls instead of
+// being squeezed into it. In CSS: the cross axis stretches with `min-width: min-content` as the
+// floor, and the one child grows along the column but never shrinks. `halign` / `valign` other
+// than fill place the child inside that allocation (`_widget.scss`).
 //
 // THE SCROLLING IS THE PLATFORM'S. GTK's viewport translates its child by the adjustment
 // instead of scrolling it, and the browser's equivalent of a scrollport that scrolls is a
@@ -32,7 +33,7 @@ gtk-viewport {
   // for — a row would lay ten labels side by side, which is the one answer no reader of a
   // scrollable expects. A single child is unaffected by the direction.
   flex-direction: column;
-  align-items: flex-start;
+  align-items: stretch;
   justify-content: flex-start;
   overflow: auto;
   // Both axes' scrollbars, hidden — `-webkit-scrollbar` for the engine that honours
@@ -43,9 +44,20 @@ gtk-viewport {
     display: none;
   }
 
-  // `flex: none` is `flex: 0 0 auto` — GTK's "the child's natural size, not less".
+  // `flex: none` is `flex: 0 0 auto`: never shrunk below the content's size.
   > * {
     flex: none;
+    min-width: min-content;
+  }
+
+  // Only a lone child takes the height: several (markup only) would share it out. `:where` keeps
+  // the specificity of `> *`, so the scrollable below still wins.
+  > :where(:only-child) {
+    flex-grow: 1;
+  }
+
+  > :only-child:is([valign='start'], [valign='end'], [valign='center']) {
+    flex-grow: 0;
   }
 
   // A `GtkScrollable` is the one child GTK does NOT put in a viewport: `gtk_scrolled_window_set_child`
@@ -55,5 +67,6 @@ gtk-viewport {
   > gtk-source-view {
     flex: 1 1 auto;
     align-self: stretch;
+    min-width: 0;
   }
 }

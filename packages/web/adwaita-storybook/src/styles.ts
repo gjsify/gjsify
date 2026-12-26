@@ -201,6 +201,9 @@ export const STORYBOOK_WEB_CSS = `
    NOTE: no backticks in this file's comments — the whole stylesheet is a JS template
    literal, so a backtick ends it and the parse error lands nine lines away. */
 .sb-preview-pane {
+    /* A wide story scrolls in the preview. Without this its width becomes the content
+       pane's minimum and pushes the controls panel out of the window. */
+    contain: inline-size;
     display: flex;
     flex-direction: column;
     flex: 1 1 auto;
@@ -281,6 +284,14 @@ export const STORYBOOK_WEB_CSS = `
     padding: var(--spacing-l);
     margin-top: var(--spacing-s);
     min-height: 80px;
+}
+
+/* Rows of a list, table or grid shown on their own: the padding an application gives its
+   row content, which the list widgets themselves do not add. */
+.sb-data gtk-label,
+.sb-data .adw-list-item-label,
+.sb-data .adw-data-cell {
+    padding: 10px 12px;
 }
 
 /* --- Controls panel --- */

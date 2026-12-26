@@ -47,6 +47,7 @@ export const GI_RENDERERS = {
             GLib: '2.0',
             Gdk: '4.0',
             Graphene: '1.0',
+            Pango: '1.0',
             GtkSource: '5',
         },
     },
@@ -60,6 +61,7 @@ export const GI_RENDERERS = {
             GLib: '2.0',
             Gdk: '4.0',
             Graphene: '1.0',
+            Pango: '1.0',
             GtkSource: '5',
         },
         specifiers: {

@@ -303,6 +303,13 @@ export default async () => {
             expect(() => new URL('not-a-url')).toThrow();
         });
 
+        await it('should throw on a special URL without a host', async () => {
+            for (const url of ['http://', 'wss://', 'https:///', 'http://?q', 'http://#f'])
+                expect(() => new URL(url)).toThrow();
+            expect(new URL('file://').href).toBe('file:///');
+            expect(new URL('foo://').href).toBe('foo://');
+        });
+
         await it('should support toString', async () => {
             const u = new URL('http://example.com:8080/path');
             const str = u.toString();

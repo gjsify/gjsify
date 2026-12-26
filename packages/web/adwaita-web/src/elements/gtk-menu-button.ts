@@ -75,7 +75,7 @@ export class GtkMenuButton extends WidgetElement {
     private _menuView!: PopoverMenuView;
 
     static get observedAttributes() {
-        return ['icon-name', 'menu-title', 'menu-model', 'disabled', 'flat', 'circular', 'direction'];
+        return ['icon-name', 'label', 'menu-title', 'menu-model', 'disabled', 'flat', 'circular', 'direction'];
     }
 
     /** Whether the popover menu is currently open. */
@@ -136,6 +136,16 @@ export class GtkMenuButton extends WidgetElement {
         this._actions = value ?? null;
         this._menuView?.setActions(this._actions);
         if (this._initialized) this._renderMenu();
+    }
+
+    /** `Gtk.MenuButton:label` — text on the button instead of the icon. */
+    get label(): string | null {
+        return this.getAttribute('label');
+    }
+
+    set label(value: string | null) {
+        if (value === null) this.removeAttribute('label');
+        else this.setAttribute('label', value);
     }
 
     /** The optional popover heading. */
@@ -246,11 +256,12 @@ export class GtkMenuButton extends WidgetElement {
         this.classList.toggle('circular', this.hasAttribute('circular'));
         this._popoverEl.position = POPOVER_POSITIONS[menuButtonPopupDirection(this.direction)];
 
-        this._buttonEl.replaceChildren();
-        this._buttonEl.appendChild(
-            createGtkImage(this.getAttribute('icon-name') ?? 'open-menu', 'adw-menu-button-icon'),
+        // `Gtk.MenuButton:label` takes the icon's place, as the menubar of a window needs.
+        const label = this.getAttribute('label');
+        this._buttonEl.replaceChildren(
+            label ?? createGtkImage(this.getAttribute('icon-name') ?? 'open-menu', 'adw-menu-button-icon'),
         );
-        this._buttonEl.setAttribute('aria-label', this.getAttribute('menu-title') || 'Menu');
+        this._buttonEl.setAttribute('aria-label', label || this.getAttribute('menu-title') || 'Menu');
 
         this._renderMenu();
     }

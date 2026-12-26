@@ -6,27 +6,11 @@ import Gdk from 'gi://Gdk?version=4.0';
 import GLib from 'gi://GLib?version=2.0';
 import GObject from 'gi://GObject?version=2.0';
 import { type StoryArgs, type StoryMeta, type StoryModule, StoryWidget } from '@gjsify/storybook';
-import { pictureMeta } from './picture.meta.js';
+import { PICTURE_SVG, pictureMeta } from './picture.meta.js';
 
-/** The story's paintable: a `Gdk.MemoryTexture` of two bands, so `contain` and `cover` differ. */
+/** The story's paintable, loaded from the drawing the browser story shows. */
 function makePaintable(): Gdk.Paintable {
-    const width = 320;
-    const height = 180;
-    const stride = width * 4;
-    const bytes = new Uint8Array(stride * height);
-    for (let y = 0; y < height; y++) {
-        // A horizontal split, so an axis-preserving fit and an axis-breaking one are
-        // distinguishable at a glance — which is the whole point of a `content-fit` demo.
-        const band = y < height / 2 ? 0x30 : 0x90;
-        for (let x = 0; x < width; x++) {
-            const offset = y * stride + x * 4;
-            bytes[offset] = band;
-            bytes[offset + 1] = x < width / 2 ? 0x40 : 0xc0;
-            bytes[offset + 2] = 0xa0;
-            bytes[offset + 3] = 0xff;
-        }
-    }
-    return Gdk.MemoryTexture.new(width, height, Gdk.MemoryFormat.R8G8B8A8, GLib.Bytes.new(bytes), stride);
+    return Gdk.Texture.new_from_bytes(GLib.Bytes.new(new TextEncoder().encode(PICTURE_SVG)));
 }
 
 /** Story: a Gtk.Picture in a deliberately non-square box, so every fit mode is visible. */

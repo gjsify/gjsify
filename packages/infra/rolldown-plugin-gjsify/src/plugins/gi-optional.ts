@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // `import Goa from 'gi://Goa?version=1.0&optional'` — a GI namespace the app can run
-// without (ADR 0087). Composed by `--app gjs` and `--app node`.
+// without (ADR 0087). Composed by `--app gjs` and `--app node`; `--app browser` and
+// `--app nativescript` compose `giOptionalAbsentPlugin` for the namespaces nothing answers there.
 //
 // A plain `gi://` import is a hard edge: GJS loads the typelib when the specifier is
 // EVALUATED and a missing one aborts the module graph before the app decides anything.
@@ -167,6 +168,57 @@ export function giOptionalPlugin(target: GiOptionalTarget): Plugin {
                       )
                     : giOptionalNodeShimSource(namespace, version);
             return { code, moduleSideEffects: false };
+        },
+    };
+}
+
+const GI_OPTIONAL_ABSENT_PREFIX = `${GJSIFY_VIRTUAL_PREFIX}gi-optional-absent:`;
+
+export interface GiOptionalAbsentOptions {
+    /** The `--app` target, named in the warning. */
+    app: 'browser' | 'nativescript';
+    /** GI namespace → version that another arm answers; none without `--gi-renderer`. */
+    answered?: Readonly<Record<string, string>>;
+}
+
+/**
+ * The module body for an optional namespace a target without GObject introspection cannot
+ * supply. No marker: `ship` reads GJS-shaped artifacts only.
+ */
+export function giOptionalAbsentShimSource(app: string, label: string): string {
+    return (
+        `console.warn(${JSON.stringify(`optional GI namespace ${label} is not available on --app ${app}`)});\n` +
+        `export default undefined;\n`
+    );
+}
+
+/**
+ * `--app browser` / `--app nativescript`: a flagged namespace nothing answers is `undefined`,
+ * as on a host without the typelib. An answered one is left to the renderer arm.
+ */
+export function giOptionalAbsentPlugin({ app, answered = {} }: GiOptionalAbsentOptions): Plugin {
+    return {
+        name: 'gjsify-gi-optional-absent',
+        resolveId: {
+            order: 'pre' as const,
+            filter: { id: /^gi:\/\/.*[?&]optional(?:&|=|$)/ },
+            handler(source) {
+                const parsed = parseOptionalGiSpecifier(source);
+                if (parsed === null) return null;
+                const expected = answered[parsed.namespace];
+                // A version the renderer is not held against is as absent as a missing typelib.
+                if (expected !== undefined && (parsed.version === undefined || parsed.version === expected)) {
+                    return null;
+                }
+                const label = parsed.version ? `${parsed.namespace} ${parsed.version}` : parsed.namespace;
+                return { id: `${GI_OPTIONAL_ABSENT_PREFIX}${label}` };
+            },
+        },
+        load(id) {
+            if (!id.startsWith(GI_OPTIONAL_ABSENT_PREFIX)) return null;
+            const label = id.slice(GI_OPTIONAL_ABSENT_PREFIX.length);
+            // NOT side-effect free: the warning is the diagnosis (ADR 0087 clause 4).
+            return { code: giOptionalAbsentShimSource(app, label) };
         },
     };
 }

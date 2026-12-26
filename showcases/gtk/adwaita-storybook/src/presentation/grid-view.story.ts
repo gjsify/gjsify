@@ -28,7 +28,14 @@ export class GridViewStory extends StoryWidget {
 
         const factory = new Gtk.SignalListItemFactory();
         factory.connect('setup', (_factory, item: GObject.Object) => {
-            (item as Gtk.ListItem).child = new Gtk.Label({ xalign: 0.5 });
+            (item as Gtk.ListItem).child = new Gtk.Label({
+                xalign: 0.5,
+                widthRequest: 110,
+                marginTop: 10,
+                marginBottom: 10,
+                marginStart: 12,
+                marginEnd: 12,
+            });
         });
         factory.connect('bind', (_factory, item: GObject.Object) => {
             const listItem = item as Gtk.ListItem;
@@ -37,7 +44,13 @@ export class GridViewStory extends StoryWidget {
         });
 
         this._view = new Gtk.GridView({ factory, vexpand: true });
-        const scroller = new Gtk.ScrolledWindow({ child: this._view, heightRequest: 200, hexpand: true });
+        const scroller = new Gtk.ScrolledWindow({
+            child: this._view,
+            heightRequest: 200,
+            widthRequest: 520,
+            halign: Gtk.Align.CENTER,
+        });
+        scroller.add_css_class('card');
         this._apply();
         this.addContent(scroller);
     }

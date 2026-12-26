@@ -717,6 +717,9 @@ export class URL {
         this.#username = uri.get_user() ?? '';
         this.#password = uri.get_password() ?? '';
         const host = uri.get_host();
+        // "host-missing": only `file:` may do without; GLib parses `wss://` happily.
+        if (special && this.#scheme !== 'file' && !host && /^\/*$/.test(uri.get_path()))
+            throw new TypeError(`Invalid URL: ${urlStr}`);
         // A special URL always HAS a host, even an empty one — `file:` is `file:///`. A non-special
         // URL may genuinely have none, and that is what separates `foo:/path` (a path-only URL,
         // whose path can be reassigned) from `foo:path` (an opaque one, whose path cannot).

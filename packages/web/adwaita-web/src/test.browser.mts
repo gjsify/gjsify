@@ -37,6 +37,7 @@ import { GtkDropDownTest } from './gtk-drop-down.spec.js';
 import { GtkDragIconTest } from './gtk-drag-icon.spec.js';
 import { GtkDrawingAreaTest } from './gtk-drawing-area.spec.js';
 import { Canvas2DBridgeTest } from './canvas2d-bridge.spec.js';
+import { Canvas2DBridgeDprTest } from './canvas2d-bridge-dpr.spec.js';
 import './canvas2d/index.js';
 import { GtkGLAreaTest } from './gtk-gl-area.spec.js';
 import { GtkGraphicsOffloadTest } from './gtk-graphics-offload.spec.js';
@@ -58,6 +59,7 @@ import { GtkPopoverMenuBarTest } from './gtk-popover-menu-bar.spec.js';
 import { GioMenuTest } from './gio-menu.spec.js';
 import { GtkValueDoorsTest } from './gtk-value-doors.spec.js';
 import { GtkButtonTest } from './gtk-button.spec.js';
+import { RenderedStateTest } from './rendered-state.spec.js';
 import { GtkAboutDialogTest } from './gtk-about-dialog.spec.js';
 import { GtkEmojiChooserTest } from './gtk-emoji-chooser.spec.js';
 import { GtkPrintDialogsTest } from './gtk-print-dialogs.spec.js';
@@ -240,6 +242,7 @@ run({
     GtkTreeExpanderTest,
     GtkDrawingAreaTest,
     Canvas2DBridgeTest,
+    Canvas2DBridgeDprTest,
     GtkDragIconTest,
     GtkGLAreaTest,
     GtkGraphicsOffloadTest,
@@ -325,6 +328,7 @@ run({
     GioMenuTest,
     GtkValueDoorsTest,
     GtkButtonTest,
+    RenderedStateTest,
     GtkAboutDialogTest,
     GtkEmojiChooserTest,
     GtkPrintDialogsTest,

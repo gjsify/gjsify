@@ -5,7 +5,7 @@
 import { ControlType, type StoryMeta } from '@gjsify/stories';
 
 export const breakpointBinMeta: StoryMeta = {
-    title: 'Layout/Breakpoint Bin',
+    title: 'More/Breakpoint Bin',
     description:
         'Adw.BreakpointBin gives breakpoints a home without a window: its one child rearranges ' +
         'itself at a size threshold, and the bin applies the LAST breakpoint whose condition ' +

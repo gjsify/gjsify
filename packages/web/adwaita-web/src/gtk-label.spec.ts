@@ -12,6 +12,8 @@
 
 import { describe, expect, it } from '@gjsify/unit';
 
+import * as Pango from './namespace/pango.js';
+
 import {
     LABEL_CHAR_COUNT_VECTORS,
     LABEL_DISPLAY_TEXT_VECTORS,
@@ -529,6 +531,16 @@ export const GtkLabelTest = async () => {
                 host.remove();
             });
         }
+    });
+
+    await describe('<gtk-label> takes the Pango constants a program writes', async () => {
+        await it('ellipsize and wrapMode hold the nick of the constant', () => {
+            const { el, host } = mount('Hi');
+            el.ellipsize = Pango.EllipsizeMode.END;
+            el.wrapMode = Pango.WrapMode.WORD_CHAR;
+            expect([el.ellipsize, el.wrapMode]).toStrictEqual(['end', 'word-char']);
+            host.remove();
+        });
     });
 
     await describe('<gtk-label> against LABEL_CHAR_COUNT_VECTORS — lines / width-chars / max-width-chars', async () => {

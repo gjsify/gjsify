@@ -3,7 +3,7 @@
 import { ControlType, type StoryMeta } from '@gjsify/stories';
 
 export const clampScrollableMeta: StoryMeta = {
-    title: 'Layout/Clamp Scrollable',
+    title: 'More/Clamp Scrollable',
     description:
         'Adw.ClampScrollable — a clamp whose child scrolls. The scrollbar stays at the edge of the window while ' +
         'the content is held at a maximum width.',

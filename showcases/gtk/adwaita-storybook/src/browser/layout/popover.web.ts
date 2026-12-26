@@ -9,7 +9,7 @@ interface PopoverSurface extends HTMLElement {
 }
 
 export class PopoverWebStory extends StoryElement {
-    private _anchor!: HTMLButtonElement;
+    private _anchor!: HTMLElement;
     private _popover!: PopoverSurface;
 
     constructor() {
@@ -21,8 +21,11 @@ export class PopoverWebStory extends StoryElement {
     }
 
     initialize(): void {
-        this._anchor = document.createElement('button');
-        this._anchor.textContent = 'Show popover';
+        // The button and its popover are siblings, as `gtk_widget_set_parent` leaves them.
+        this._anchor = document.createElement('div');
+        const button = document.createElement('gtk-button');
+        button.setAttribute('label', 'Show popover');
+        this._anchor.appendChild(button);
 
         this._popover = document.createElement('gtk-popover') as unknown as PopoverSurface;
         // A plain content popover, NOT the `.menu` variant: `popover > contents` pads 8px,

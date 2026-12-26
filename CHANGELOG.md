@@ -1,5 +1,86 @@
 # Changelog
 
+## [0.66.0](https://github.com/gjsify/gjsify/compare/v0.65.0...v0.66.0) (2026-12-26)
+
+### ⚠ BREAKING CHANGES
+
+* **peer:** a relay of one's own, over WebSocket (#2886)
+
+### Features
+
+* answer gi://Pango and desktop GLib members ([#2897](https://github.com/gjsify/gjsify/issues/2897)) ([1db4b03](https://github.com/gjsify/gjsify/commit/1db4b03802f145c7ff412f2c16fa7979c684d35c))
+* **peer:** a relay of one's own, over WebSocket ([#2886](https://github.com/gjsify/gjsify/issues/2886)) ([2bc7b09](https://github.com/gjsify/gjsify/commit/2bc7b0926822f2e6e9cb376438efd35bd52ddb95))
+
+### Bug Fixes
+
+* **adwaita-web:** a viewport's child fills it ([#2901](https://github.com/gjsify/gjsify/issues/2901)) ([61071fa](https://github.com/gjsify/gjsify/commit/61071fa5f2c30a7b073f288cf244144adf70cc0c))
+* **adwaita-web:** unbreak the storybook widgets ([#2903](https://github.com/gjsify/gjsify/issues/2903)) ([461e907](https://github.com/gjsify/gjsify/commit/461e907c1e036cc7c55ac578675dc01cbe1e6a22))
+* **canvas2d:** draw at the widget's scale ([#2900](https://github.com/gjsify/gjsify/issues/2900)) ([c1c0716](https://github.com/gjsify/gjsify/commit/c1c07163c3bcd2fbfe531428f74aaeeffc980d9e))
+* forward ctor args in registerClass ([#2899](https://github.com/gjsify/gjsify/issues/2899)) ([8a55647](https://github.com/gjsify/gjsify/commit/8a5564755d3ec50adbada8d5e92c8dbba1d01e94))
+
+### Maintenance
+
+* update native prebuilds [skip ci] ([ac7503a](https://github.com/gjsify/gjsify/commit/ac7503a5bd26a3c657c91faabd6b52859ecb880f))
+
+## [0.65.0](https://github.com/gjsify/gjsify/compare/v0.64.75...v0.65.0) (2026-12-26)
+
+### ⚠ BREAKING CHANGES
+
+* no release after 0.64.75 has native parts for Intel
+macOS.
+`gjsify ship darwin --arch x64` refuses to pack, and a
+`gjsify.ship.giCompanions."darwin-x64"` key
+fails the run. Pin every `@gjsify/*` package to 0.64.75 to keep an Intel
+build.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+### Features
+
+* drop Intel macOS (darwin-x64) ([#2884](https://github.com/gjsify/gjsify/issues/2884)) ([75e18d7](https://github.com/gjsify/gjsify/commit/75e18d76c873aef34d97b643f196b23b7284f0f5))
+* **secret-store:** macOS Keychain and Windows wincred drivers ([#2815](https://github.com/gjsify/gjsify/issues/2815)) ([1905454](https://github.com/gjsify/gjsify/commit/1905454718ce5bd344de60cd9a96bb6cd864849a)), closes [#2878](https://github.com/gjsify/gjsify/issues/2878)
+
+### Bug Fixes
+
+* **child_process:** keep big stdin writes async ([#2880](https://github.com/gjsify/gjsify/issues/2880)) ([ade37cb](https://github.com/gjsify/gjsify/commit/ade37cbf35b6b6144fcc89ac4083fb693d5a146d)), closes [#2861](https://github.com/gjsify/gjsify/issues/2861)
+* **cli:** compile the settings schema in a Flatpak ([#2873](https://github.com/gjsify/gjsify/issues/2873)) ([1eca37d](https://github.com/gjsify/gjsify/commit/1eca37d44bd768a1898caa60fa8d331e553a1b8e))
+* **cli:** kill only the child whose test hangs ([#2887](https://github.com/gjsify/gjsify/issues/2887)) ([135f959](https://github.com/gjsify/gjsify/commit/135f9592d267870abe289b35fcfcb47915ec0f30))
+* **cli:** know the libportal typelibs in ship ([#2642](https://github.com/gjsify/gjsify/issues/2642)) ([548270f](https://github.com/gjsify/gjsify/commit/548270f8f7b524746ecb36ee389f1ed6afc0884e))
+* **cli:** link the whole consumer workspace ([#2881](https://github.com/gjsify/gjsify/issues/2881)) ([2fd736c](https://github.com/gjsify/gjsify/commit/2fd736cb78232cbac8076e1dd6d3232ec9b67ecd))
+* **cli:** onboard publishes in dependency order ([#2846](https://github.com/gjsify/gjsify/issues/2846)) ([0abd1f6](https://github.com/gjsify/gjsify/commit/0abd1f6f3f1fb4230b5a3fc9a3d69b3ed3d4d588))
+* let dropped bridges be collected ([#2872](https://github.com/gjsify/gjsify/issues/2872)) ([d488d1f](https://github.com/gjsify/gjsify/commit/d488d1f1cb6b6926c1d40a0e8581d55710f1ad82))
+* **nativescript:** install missing web globals ([#2883](https://github.com/gjsify/gjsify/issues/2883)) ([166ca02](https://github.com/gjsify/gjsify/commit/166ca026c30f7c78ba7669a7772032de2a88646c))
+* **peer:** keep a live channel on network change ([#2850](https://github.com/gjsify/gjsify/issues/2850)) ([98dc6f7](https://github.com/gjsify/gjsify/commit/98dc6f764156c41d34058bbb843c4ec13d50f385))
+* **secret-store:** keep case apart on wincred ([#2891](https://github.com/gjsify/gjsify/issues/2891)) ([7b6b92b](https://github.com/gjsify/gjsify/commit/7b6b92bd81afcc27de318e61afa324a139634ba9))
+* **speech:** pin model URLs, report failed install ([#2853](https://github.com/gjsify/gjsify/issues/2853)) ([6c25a79](https://github.com/gjsify/gjsify/commit/6c25a798398f410ac7fca348dd97c8359950b752))
+* **tls:** never wait for a session ticket ([#2882](https://github.com/gjsify/gjsify/issues/2882)) ([79628d6](https://github.com/gjsify/gjsify/commit/79628d63bde3a77d4e883ea75611a420c5855378)), closes [#2868](https://github.com/gjsify/gjsify/issues/2868)
+* **unit:** write the heartbeat without an fsync ([#2874](https://github.com/gjsify/gjsify/issues/2874)) ([1af2916](https://github.com/gjsify/gjsify/commit/1af29169c1f9c1aaf49747ff63c064dd1025c6d3))
+* **vite-plugin-gettext:** same POT on every disk ([#2875](https://github.com/gjsify/gjsify/issues/2875)) ([b7bf31e](https://github.com/gjsify/gjsify/commit/b7bf31e69bffabdc644aceaabcc45317929c072c))
+
+### Documentation
+
+* **secret-store:** the native drivers are out ([#2894](https://github.com/gjsify/gjsify/issues/2894)) ([bb28cdb](https://github.com/gjsify/gjsify/commit/bb28cdb7fdf93548bdfc07fde4b8d8630cba629a)), closes [#2893](https://github.com/gjsify/gjsify/issues/2893)
+
+### Continuous Integration
+
+* **cli:** probe a published showcase on node ([#2876](https://github.com/gjsify/gjsify/issues/2876)) ([1b6719b](https://github.com/gjsify/gjsify/commit/1b6719b6107f3a16d56874d4541e1ddd219b65bc)), closes [#2163](https://github.com/gjsify/gjsify/issues/2163) [#889](https://github.com/gjsify/gjsify/issues/889) [#1069](https://github.com/gjsify/gjsify/issues/1069)
+* **prebuilds:** commit without the Intel leg ([#2878](https://github.com/gjsify/gjsify/issues/2878)) ([b54894a](https://github.com/gjsify/gjsify/commit/b54894af611d841ebce08edf8831e2dcee3e50ca))
+* **release:** check prebuilds without gh ([#2885](https://github.com/gjsify/gjsify/issues/2885)) ([7da8a07](https://github.com/gjsify/gjsify/commit/7da8a0797540aec9742ac3465f4049a0a9687a74)), closes [#2879](https://github.com/gjsify/gjsify/issues/2879)
+* **release:** refuse a cut with names not on npm ([#2892](https://github.com/gjsify/gjsify/issues/2892)) ([b867197](https://github.com/gjsify/gjsify/commit/b8671979040851da5416ff4260f4c4960c2c6d59)), closes [#2815](https://github.com/gjsify/gjsify/issues/2815)
+* **release:** refuse a cut without prebuilds ([#2879](https://github.com/gjsify/gjsify/issues/2879)) ([a934346](https://github.com/gjsify/gjsify/commit/a93434646cacefafe5e0e3f67aa532264158e386)), closes [#2813](https://github.com/gjsify/gjsify/issues/2813) [#2878](https://github.com/gjsify/gjsify/issues/2878)
+
+### Maintenance
+
+* **status:** the secret store is on npm ([#2893](https://github.com/gjsify/gjsify/issues/2893)) ([47087ad](https://github.com/gjsify/gjsify/commit/47087ad269af401a8e16b78f6d5faf79c383a8be)), closes [#2891](https://github.com/gjsify/gjsify/issues/2891)
+* update native prebuilds [skip ci] ([4464c97](https://github.com/gjsify/gjsify/commit/4464c972f60c42c6abc15572e47344bc138f04a4))
+* update native prebuilds [skip ci] ([8e8bfc5](https://github.com/gjsify/gjsify/commit/8e8bfc58ce157ba892353d9e6174ed86b74a1fd1))
+* update native prebuilds [skip ci] ([d028a82](https://github.com/gjsify/gjsify/commit/d028a82f4bbfa0390f78ef056d702056c830d936))
+* update native prebuilds [skip ci] ([cb26ffb](https://github.com/gjsify/gjsify/commit/cb26ffbd2589704f0720bbe4b8c392ca2b6da5f1))
+
+### Tests
+
+* **ship:** let cc build for the host arch ([#2877](https://github.com/gjsify/gjsify/issues/2877)) ([be24b26](https://github.com/gjsify/gjsify/commit/be24b26d4bd4b0a40900cae58d4512ffc86b6cb5))
+
 ## [0.64.75](https://github.com/gjsify/gjsify/compare/v0.64.74...v0.64.75) (2026-12-25)
 
 ### Features

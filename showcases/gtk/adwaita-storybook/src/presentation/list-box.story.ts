@@ -23,15 +23,25 @@ export class ListBoxStory extends StoryWidget {
     }
 
     initialize(): void {
-        this._box = new Gtk.ListBox({ hexpand: true });
+        this._box = new Gtk.ListBox({ widthRequest: 360, halign: Gtk.Align.CENTER, cssClasses: ['boxed-list'] });
         // `gtk_list_box_append()` WRAPS whatever it is given in a GtkListBoxRow, so the rows
         // are built here — the one thing the markup form has to spell and this cannot.
         for (const title of LIST_BOX_ROWS) {
-            this._box.append(new Gtk.ListBoxRow({ child: new Gtk.Label({ label: title, xalign: 0 }) }));
+            this._box.append(
+                new Gtk.ListBoxRow({
+                    child: new Gtk.Label({
+                        label: title,
+                        xalign: 0,
+                        marginTop: 12,
+                        marginBottom: 12,
+                        marginStart: 12,
+                        marginEnd: 12,
+                    }),
+                }),
+            );
         }
         this._apply();
-        const scroller = new Gtk.ScrolledWindow({ child: this._box, heightRequest: 200 });
-        this.addContent(scroller);
+        this.addContent(this._box);
     }
 
     updateArgs(_args: StoryArgs): void {

@@ -15,8 +15,12 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { E2E_SERIAL_SUITES } from '../../../scripts/e2e-serial-suites.mjs';
+import { E2E_UNLISTED_SUITES } from '../../../scripts/e2e-unlisted-suites.mjs';
+
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const MONOREPO_ROOT = join(__dirname, '..', '..', '..');
+const LEDGER_ENTRIES = Object.keys(E2E_UNLISTED_SUITES).length + Object.keys(E2E_SERIAL_SUITES).length;
 const CHECKER = join(MONOREPO_ROOT, 'scripts', 'check-e2e-suite-coverage.mjs');
 
 function runChecker(root) {
@@ -28,7 +32,7 @@ function runChecker(root) {
         return out;
     } catch (e) {
         // The checker exits 1 when it finds problems (which is always, since
-        // the repo has 5 ledger entries). Capture output for inspection.
+        // the repo has ledger entries). Capture output for inspection.
         return e.stderr || e.stdout || '';
     }
 }
@@ -52,10 +56,10 @@ describe('check-e2e-suite-coverage', () => {
         writeFileSync(join(e2e, 'suite-a', 'run.mjs'), '');
 
         const result = runChecker(tmp);
-        // The checker always reports the repo's 5 ledger entries first,
+        // The checker always reports the repo's ledger entries first,
         // then any fixture discoveries. Verify the output structure.
         assert.match(result, /check-e2e-suite-coverage:/);
-        assert.match(result, /5 problem\(s\):/);
+        assert.ok(result.includes(`${LEDGER_ENTRIES} problem(s):`), result);
         rmSync(tmp, { recursive: true, force: true });
     });
 

@@ -29,7 +29,7 @@ export class WebGLRenderingContext extends WebGLContextBase implements WebGLRend
         options: Partial<Gwebgl.WebGLRenderingContext.ConstructorProps> = {},
     ) {
         super(canvas, options);
-        this._native = new Gwebgl.WebGLRenderingContext({});
+        this._native = new Gwebgl.WebGLRenderingContext(this._nativeProps());
         this._init();
 
         // Create the attrib0 buffer used by the WebGL1 attrib0 hack

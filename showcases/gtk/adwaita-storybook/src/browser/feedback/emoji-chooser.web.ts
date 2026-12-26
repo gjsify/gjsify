@@ -32,7 +32,7 @@ export class EmojiChooserWebStory extends StoryElement {
         row.className = 'sb-emoji-row';
 
         this._entry = document.createElement('input');
-        this._entry.className = 'sb-emoji-entry';
+        this._entry.className = 'adw-entry sb-emoji-entry';
         this._entry.type = 'text';
         this._entry.placeholder = 'Type a message…';
         row.appendChild(this._entry);

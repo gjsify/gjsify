@@ -56,13 +56,19 @@ gtk-page-setup-unix-dialog {
     font-weight: 500;
   }
 
+  // Two by two beside the label, each orientation next to its reverse.
   .adw-page-setup-orientation {
-    grid-column: auto;
+    grid-column: 2;
+
+    &[value^='reverse'] {
+      grid-column: 3;
+    }
   }
 
   // The `.dialog-action-area`: margin 6px, border-spacing 6px, and the Apply button is
   // the dialog's default response.
   .adw-page-setup-actions {
+    grid-column: 1 / -1;
     display: flex;
     gap: 6px;
     margin: 6px;
@@ -325,4 +331,21 @@ gtk-print-unix-dialog {
   gtk-drop-down[disabled] {
     opacity: 0.45;
   }
+}
+// Both windows are wider than the generic dialog's 360px default: their grids are laid out
+// in two columns. An authored `content-width` still wins.
+gtk-print-unix-dialog:not([content-width]) .adw-dialog-box {
+  width: min(600px, calc(100vw - 2 * var(--spacing-l)));
+}
+
+gtk-page-setup-unix-dialog:not([content-width]) .adw-dialog-box {
+  width: min(480px, calc(100vw - 2 * var(--spacing-l)));
+}
+
+// The dialogs' plain inputs are `.adw-entry`, which fills its row; these sit beside a label
+// and keep the width of what they hold.
+.adw-print-copies,
+.adw-print-scale,
+.adw-print-at-entry {
+  width: 9em;
 }

@@ -6,6 +6,7 @@ import webgl1TestSuite from './webgl1.spec.js';
 import webgl2TestSuite from './webgl2.spec.js';
 import canvasSizingSuite from './html-canvas-element.spec.js';
 import hidpiSuite from './hidpi.spec.js';
+import ownContextSuite from './own-context.spec.js';
 import lifetimeSuite from './webgl-bridge.lifetime.spec.js';
 import softwareRendererSuite from './software-renderer.spec.js';
 import registerSuite from './register.spec.js';
@@ -20,6 +21,7 @@ run({
         await webgl2TestSuite();
         await canvasSizingSuite();
         await hidpiSuite();
+        await ownContextSuite();
         await lifetimeSuite();
         await softwareRendererSuite();
         await glsl1DesktopSuite();

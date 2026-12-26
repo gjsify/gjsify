@@ -25,5 +25,5 @@
     "webtorrent": "^3.0.16"
   },
   "private": true,
-  "version": "0.64.75"
+  "version": "0.66.0"
 }

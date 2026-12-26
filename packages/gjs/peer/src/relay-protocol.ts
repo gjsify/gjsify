@@ -1,28 +1,35 @@
 import { Buffer } from 'node:buffer';
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import type { Socket } from 'node:net';
+import { createHash, createHmac, createPublicKey, randomBytes, sign, timingSafeEqual, verify } from 'node:crypto';
+import type { KeyObject } from 'node:crypto';
 
 /**
- * The relay's plain-text preamble, one ASCII line each, before the relay only copies bytes:
+ * What a device and the relay say to each other: JSON in text messages, until the relay joins two
+ * devices. From then on it passes on their binary messages and reads none of them.
  *
- *     relay  → device   gjsify-relay 1 <nonce>
- *     device → relay    join <room> <lower|higher> <wait|dial> <mac>
- *     relay  → device   waiting | joined | err <code>
- *     higher → lower    ready                       (through the relay, after `joined`)
+ *     relay  → device   {t:"hello", v:1, nonce, beat}
+ *     device → relay    {t:"enrol", key, mac}                     once, with the code the relay's operator showed
+ *     relay  → device   {t:"enrolled"}
+ *     device → relay    {t:"join", key, room, side, mode, sig}
+ *     relay  → device   {t:"waiting"} | {t:"joined"} | {t:"err", e}
  */
-export const RELAY_GREETING = 'gjsify-relay 1';
-/** The port `RelayServer.listen` takes by default. */
+export const RELAY_VERSION = 1;
+/** The port the relay listens on by default. */
 export const DEFAULT_RELAY_PORT = 47617;
-/** Longer than any line above; a peer that sends more without a newline is dropped. */
-const MAX_LINE_BYTES = 512;
-export const RELAY_KEY_BYTES = 32;
+/** Longer than any text message above. */
+export const MAX_CONTROL_BYTES = 1024;
+/** Raw length of an Ed25519 public key. */
+const KEY_BYTES = 32;
 
 const HEX32 = /^[0-9a-f]{64}$/;
+/** SubjectPublicKeyInfo of an Ed25519 key, up to the key itself. */
+const ED25519_SPKI_HEAD = Buffer.from('302a300506032b6570032100', 'hex');
 
 /** The side of a pair: which of the two device ids sorts first. The lower one is the TLS client. */
 export type RelaySide = 'lower' | 'higher';
 export type RelayMode = 'wait' | 'dial';
-export type RelayErrorCode = 'denied' | 'no-peer' | 'busy' | 'protocol' | 'closed' | 'timeout';
+/** The refusals a relay sends. */
+export type RelayRefusal = 'denied' | 'no-peer' | 'busy' | 'protocol';
+export type RelayErrorCode = RelayRefusal | 'closed' | 'timeout' | 'unreachable' | 'address';
 
 export class RelayError extends Error {
     override name = 'RelayError';
@@ -39,6 +46,24 @@ export interface JoinRequest {
     room: string;
     side: RelaySide;
     mode: RelayMode;
+}
+
+export interface Hello {
+    nonce: string;
+    /** Seconds between the relay's pings. */
+    beat: number;
+}
+
+export interface SignedJoin extends JoinRequest {
+    /** See `keyHint`. */
+    key: string;
+    sig: string;
+}
+
+export interface Enrolment {
+    /** The device's public access key, base64url. */
+    key: string;
+    mac: string;
 }
 
 export function relaySide(ownId: string, peerId: string): RelaySide {
@@ -63,91 +88,92 @@ export function roomFor(secret: Uint8Array, date: string): string {
     return createHmac('sha256', secret).update(date).digest('hex');
 }
 
-/** `HMAC-SHA256(key, nonce ‖ room ‖ side ‖ mode)`; nonce and room are 32 bytes, so no two inputs collide. */
-export function joinMac(key: Uint8Array, nonce: string, { room, side, mode }: JoinRequest): string {
-    return createHmac('sha256', key)
-        .update(Buffer.from(nonce, 'hex'))
-        .update(Buffer.from(room, 'hex'))
-        .update(side + mode)
-        .digest('hex');
+/** Raw bytes of an Ed25519 public key. */
+export function rawKeyOf(key: KeyObject): Buffer {
+    return Buffer.from(key.export({ type: 'spki', format: 'der' }).subarray(ED25519_SPKI_HEAD.length));
 }
 
-export function isJoinMac(key: Uint8Array, nonce: string, request: JoinRequest, mac: string): boolean {
-    return timingSafeEqual(Buffer.from(joinMac(key, nonce, request), 'hex'), Buffer.from(mac, 'hex'));
+/** 32 bytes of canonical base64url, else undefined. */
+export function parseKey(text: unknown): Buffer | undefined {
+    if (typeof text !== 'string') return undefined;
+    const raw = Buffer.from(text, 'base64url');
+    return raw.length === KEY_BYTES && raw.toString('base64url') === text ? raw : undefined;
 }
 
-export function formatJoin(key: Uint8Array, nonce: string, request: JoinRequest): string {
-    return `join ${request.room} ${request.side} ${request.mode} ${joinMac(key, nonce, request)}`;
+/** Names a key on one connection only: who reads along on a `ws://` address cannot follow a device by it. */
+export function keyHint(rawKey: Uint8Array, nonce: string): string {
+    return createHash('sha256').update(Buffer.from(nonce, 'hex')).update(rawKey).digest('hex');
 }
 
-export function parseJoin(line: string): (JoinRequest & { mac: string }) | undefined {
-    const [verb, room, side, mode, mac, ...rest] = line.split(' ');
-    if (verb !== 'join' || rest.length > 0 || !HEX32.test(room) || !HEX32.test(mac)) return undefined;
+/** What a join signs. All parts but the last two have a fixed length, so no two joins read the same. */
+function joinBytes(nonce: string, { room, side, mode }: JoinRequest): Buffer {
+    return Buffer.from(`gjsify-relay join 1|${nonce}|${room}|${side}|${mode}`);
+}
+
+export function signJoin(privateKey: KeyObject, nonce: string, request: JoinRequest): SignedJoin {
+    const { room, side, mode } = request;
+    const key = keyHint(rawKeyOf(createPublicKey(privateKey)), nonce);
+    return { key, room, side, mode, sig: sign(null, joinBytes(nonce, request), privateKey).toString('base64url') };
+}
+
+export function isJoinSigned(rawKey: Uint8Array, nonce: string, join: SignedJoin): boolean {
+    const der = Buffer.concat([ED25519_SPKI_HEAD, rawKey]);
+    const key = createPublicKey({ key: der, type: 'spki', format: 'der' });
+    return verify(null, joinBytes(nonce, join), key, Buffer.from(join.sig, 'base64url'));
+}
+
+/** What the relay keeps of an enrolment code: enough to check the MAC below. */
+export function codeDigest(code: string): Buffer {
+    return createHash('sha256').update('gjsify-relay code 1|').update(normalizeCode(code)).digest();
+}
+
+/** Upper case without separators; what a person mistypes for a digit becomes the digit. */
+export function normalizeCode(code: string): string {
+    return code
+        .toUpperCase()
+        .replace(/[^0-9A-Z]/g, '')
+        .replace(/O/g, '0')
+        .replace(/[IL]/g, '1');
+}
+
+/** Binds the key to the code without sending the code, which a `ws://` address would show to others. */
+function enrolMac(digest: Uint8Array, nonce: string, key: string): Buffer {
+    return createHmac('sha256', digest).update(`gjsify-relay enrol 1|${nonce}|${key}`).digest();
+}
+
+export function makeEnrolment(code: string, nonce: string, rawKey: Uint8Array): Enrolment {
+    const key = Buffer.from(rawKey).toString('base64url');
+    return { key, mac: enrolMac(codeDigest(code), nonce, key).toString('hex') };
+}
+
+export function isEnrolmentFor(digest: Uint8Array, nonce: string, { key, mac }: Enrolment): boolean {
+    return timingSafeEqual(enrolMac(digest, nonce, key), Buffer.from(mac, 'hex'));
+}
+
+/** A message's fields, or undefined when it is no JSON object. */
+export function parseMessage(text: string): Record<string, unknown> | undefined {
+    try {
+        const value: unknown = JSON.parse(text);
+        return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+export function parseHello({ t, v, nonce, beat }: Record<string, unknown>): Hello | undefined {
+    if (t !== 'hello' || v !== RELAY_VERSION || typeof nonce !== 'string' || !HEX32.test(nonce)) return undefined;
+    return typeof beat === 'number' && beat > 0 ? { nonce, beat } : undefined;
+}
+
+export function parseJoin({ t, key, room, side, mode, sig }: Record<string, unknown>): SignedJoin | undefined {
+    if (t !== 'join' || typeof key !== 'string' || typeof room !== 'string' || typeof sig !== 'string')
+        return undefined;
+    if (!HEX32.test(key) || !HEX32.test(room) || !/^[\w-]{86}$/.test(sig)) return undefined;
     if ((side !== 'lower' && side !== 'higher') || (mode !== 'wait' && mode !== 'dial')) return undefined;
-    return { room, side, mode, mac };
+    return { key, room, side, mode, sig };
 }
 
-/** The nonce of a relay's greeting. */
-export function parseGreeting(line: string): string | undefined {
-    const nonce = line.startsWith(`${RELAY_GREETING} `) ? line.slice(RELAY_GREETING.length + 1) : '';
-    return HEX32.test(nonce) ? nonce : undefined;
-}
-
-/** An access key as the person copies it: 43 characters of base64url. */
-export function formatRelayKey(key: Uint8Array): string {
-    return Buffer.from(key).toString('base64url');
-}
-
-/** Parse an access key. Throws on anything but 32 bytes of canonical base64url, a chosen password included. */
-export function parseRelayKey(text: string): Uint8Array {
-    const trimmed = text.trim();
-    const key = new Uint8Array(Buffer.from(trimmed, 'base64url'));
-    if (key.length !== RELAY_KEY_BYTES || formatRelayKey(key) !== trimmed)
-        throw new RelayError('denied', 'not a relay access key');
-    return key;
-}
-
-/**
- * Reads the preamble's lines off a socket. `stop()` ends it in the caller's tick and returns the
- * bytes already read past the last line: whoever takes the socket over cannot be given them.
- */
-export class LineReader {
-    #buffered: Buffer = Buffer.alloc(0);
-    #stopped = false;
-    readonly #onData = (chunk: Uint8Array): void => this.#push(chunk);
-
-    constructor(
-        private readonly socket: Socket,
-        private readonly onLine: (line: string) => void,
-        private readonly onOverflow: () => void,
-    ) {
-        socket.on('data', this.#onData);
-    }
-
-    /** Whether bytes past the last delivered line have arrived. */
-    get hasRest(): boolean {
-        return this.#buffered.length > 0;
-    }
-
-    stop(): Uint8Array {
-        this.#stopped = true;
-        this.socket.removeListener('data', this.#onData);
-        return this.#buffered;
-    }
-
-    #push(chunk: Uint8Array): void {
-        this.#buffered = Buffer.concat([this.#buffered, chunk]);
-        while (!this.#stopped) {
-            const end = this.#buffered.indexOf(0x0a);
-            if (end > MAX_LINE_BYTES || (end < 0 && this.#buffered.length > MAX_LINE_BYTES)) {
-                this.stop();
-                this.onOverflow();
-                return;
-            }
-            if (end < 0) return;
-            const line = this.#buffered.subarray(0, end).toString('latin1');
-            this.#buffered = this.#buffered.subarray(end + 1);
-            this.onLine(line);
-        }
-    }
+export function parseEnrolment({ t, key, mac }: Record<string, unknown>): Enrolment | undefined {
+    if (t !== 'enrol' || typeof mac !== 'string' || !HEX32.test(mac) || !parseKey(key)) return undefined;
+    return { key: key as string, mac };
 }

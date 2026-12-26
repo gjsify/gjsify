@@ -2975,6 +2975,19 @@
 				</parameter>
 			</parameters>
 		</method>
+		<property name="gl-context" writable="1" construct-only="1">
+			<type name="GObject.Object" c:type="GObject*"/>
+		</property>
+		<method name="get_gl_context" c:identifier="gwebgl_web_gl_rendering_context_base_get_gl_context">
+			<return-value transfer-ownership="none" nullable="1">
+				<type name="GObject.Object" c:type="GObject*"/>
+			</return-value>
+			<parameters>
+				<instance-parameter name="self" transfer-ownership="none">
+					<type name="Gwebgl.WebGLRenderingContextBase" c:type="GwebglWebGLRenderingContextBase*"/>
+				</instance-parameter>
+			</parameters>
+		</method>
 	</class>
 	<record name="WebGLRenderingContextBaseClass" c:type="GwebglWebGLRenderingContextBaseClass" glib:is-gtype-struct-for="WebGLRenderingContextBase">
 		<field name="parent_class" readable="0" private="1">

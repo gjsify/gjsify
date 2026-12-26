@@ -59,12 +59,14 @@ export class CanvasRenderingContext2D {
     _stateStack: CanvasState[] = [];
     _surfaceWidth: number;
     _surfaceHeight: number;
+    /** Surface pixels per canvas pixel: 1 offscreen, the widget's scale for a canvas on screen. */
+    _deviceScale = 1;
 
     constructor(canvas: CanvasLike, _options?: CanvasRenderingContext2DInit) {
         this.canvas = canvas;
         this._surfaceWidth = canvas.width || 300;
         this._surfaceHeight = canvas.height || 150;
-        this._surface = new Cairo.ImageSurface(Cairo.Format.ARGB32, this._surfaceWidth, this._surfaceHeight);
+        this._surface = this._createSurface(this._surfaceWidth, this._surfaceHeight);
         this._ctx = new Cairo.Context(this._surface);
         this._state = createDefaultState();
     }
@@ -78,7 +80,7 @@ export class CanvasRenderingContext2D {
             this._surface.finish();
             this._surfaceWidth = w;
             this._surfaceHeight = h;
-            this._surface = new Cairo.ImageSurface(Cairo.Format.ARGB32, w, h);
+            this._surface = this._createSurface(w, h);
             this._ctx = new Cairo.Context(this._surface);
             // The drawing state survives a widget resize; only the save/restore stack is dropped,
             // since its entries belong to the destroyed Cairo context. The spec's "canvas.width = X
@@ -86,6 +88,54 @@ export class CanvasRenderingContext2D {
             // not from an app-level width assignment, so a true reset is `_resetState()`.
             this._stateStack = [];
         }
+    }
+
+    /** A surface for `width` x `height` canvas pixels, drawn on in canvas coordinates at any scale. */
+    _createSurface(width: number, height: number, scale = this._deviceScale): Cairo.ImageSurface {
+        const surface = new Cairo.ImageSurface(
+            Cairo.Format.ARGB32,
+            Math.ceil(width * scale),
+            Math.ceil(height * scale),
+        );
+        if (scale !== 1) surface.setDeviceScale(scale, scale);
+        return surface;
+    }
+
+    /**
+     * Back the canvas with `scale` surface pixels per canvas pixel, without changing a coordinate:
+     * for a canvas shown on a HiDPI screen. Pixels and the transform are carried over; the
+     * save/restore stack, clip and path are dropped, as on a resize. Returns whether it changed.
+     */
+    _setDeviceScale(scale: number): boolean {
+        if (scale === this._deviceScale) return false;
+        const transform = this.getTransform();
+        const previous = this._surface;
+        this._ctx.$dispose();
+        this._deviceScale = scale;
+        this._surface = this._createSurface(this._surfaceWidth, this._surfaceHeight);
+        this._ctx = new Cairo.Context(this._surface);
+        this._ctx.setSourceSurface(previous, 0, 0);
+        this._ctx.paint();
+        previous.finish();
+        this._stateStack = [];
+        this.setTransform(transform);
+        return true;
+    }
+
+    /**
+     * The pixels at canvas resolution, for readbacks: the surface itself, or a resampled copy the
+     * caller owns. `nearest` returns what `putImageData` wrote unchanged.
+     */
+    _canvasSurface(nearest = false): Cairo.ImageSurface {
+        this._surface.flush();
+        if (this._deviceScale === 1) return this._surface;
+        const copy = this._createSurface(this._surfaceWidth, this._surfaceHeight, 1);
+        const cr = new Cairo.Context(copy);
+        cr.setSourceSurface(this._surface, 0, 0);
+        if (nearest) (cr.getSource() as Cairo.SurfacePattern).setFilter(Cairo.Filter.NEAREST);
+        cr.paint();
+        cr.$dispose();
+        return copy;
     }
 
     /** Called when canvas dimensions are explicitly reset. */
@@ -382,12 +432,12 @@ export class CanvasRenderingContext2D {
             // Every requested type yields PNG: Cairo encodes nothing else, and PNG is the one
             // format the spec requires.
         }
-        this._surface.flush();
+        const surface = this._canvasSurface();
 
         // Cairo can only encode to a file, so the bytes come back via a temp file.
         const [, tempPath] = GLib.file_open_tmp('canvas-XXXXXX.png');
         try {
-            this._surface.writeToPNG(tempPath);
+            surface.writeToPNG(tempPath);
             const file = Gio.File.new_for_path(tempPath);
             const [, contents] = file.load_contents(null);
             const base64 = GLib.base64_encode(contents);

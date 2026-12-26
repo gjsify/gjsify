@@ -5,7 +5,7 @@
 import { ControlType, type StoryMeta } from '@gjsify/stories';
 
 export const inscriptionMeta: StoryMeta = {
-    title: 'Media/Inscription',
+    title: 'More/Inscription',
     description:
         'Gtk.Inscription — text laid out to a size in CHARACTERS and LINES rather than to a size in pixels. ' +
         'It is the widget for text whose extent should be the same everywhere, so it never measures its own ' +

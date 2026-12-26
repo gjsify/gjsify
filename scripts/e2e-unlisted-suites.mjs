@@ -30,6 +30,12 @@ export const E2E_UNLISTED_SUITES = {
         'exemption, and the right fix is a precondition in the suite’s own SKIP gate so it skips',
         'there and still runs where it can. Tracked in status/open-todos/README.md.',
     ].join(' '),
+    'peer-relay': [
+        'Needs Podman: the relay and nginx run as containers, and the suite restarts them and lets',
+        'nginx cut silent connections. The `e2e` job itself runs in a container without Podman, so',
+        'there the suite would only skip. It runs in `relay-image.yml` instead, on every PR that',
+        'touches the relay and before an image is published, with `GJSIFY_E2E_REQUIRE=peer-relay`.',
+    ].join(' '),
     'react-native-devtools': [
         'Needs a DISPLAY as well as a session bus. The suite asserts that the application window',
         'is MAPPED and that `Screenshot` returns real PNG bytes, and a GTK window cannot map',

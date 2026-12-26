@@ -10,7 +10,7 @@
 import { ControlType, type StoryMeta } from '@gjsify/stories';
 
 export const viewportMeta: StoryMeta = {
-    title: 'Layout/Viewport',
+    title: 'More/Viewport',
     description:
         'Gtk.Viewport — scrollability for a widget that has none of its own. It has one ' +
         'property, scroll-to-focus: whether a widget that takes the focus is scrolled into ' +

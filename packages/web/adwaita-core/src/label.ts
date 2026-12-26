@@ -62,6 +62,7 @@
 //   `gi://Pango` under gjs, and confirmed against `@girs/pango-1.0`'s enum member order)
 // Copyright (c) The GTK Team. LGPLv2.1+.
 
+import { nickOf } from './enum-table.js';
 import { glibClamp, stripMnemonic } from './glib.js';
 import { stripLabelMarkup } from './pango-markup.js';
 
@@ -152,11 +153,9 @@ export type LabelEllipsizeMode = (typeof LABEL_ELLIPSIZE_MODES)[number];
 /** `Gtk.Label:ellipsize`'s default — `none`, no ellipsization. */
 export const DEFAULT_LABEL_ELLIPSIZE: LabelEllipsizeMode = 'none';
 
-/** `Gtk.Label:ellipsize` from its nick. An unknown nick leaves the default, `none`. */
+/** `Gtk.Label:ellipsize` from its nick or constant. Anything else leaves the default, `none`. */
 export function normalizeLabelEllipsize(value: unknown): LabelEllipsizeMode {
-    return (LABEL_ELLIPSIZE_MODES as readonly unknown[]).includes(value)
-        ? (value as LabelEllipsizeMode)
-        : DEFAULT_LABEL_ELLIPSIZE;
+    return nickOf(value, LABEL_ELLIPSIZE_MODES) ?? DEFAULT_LABEL_ELLIPSIZE;
 }
 
 /**
@@ -185,11 +184,9 @@ export type LabelWrapMode = (typeof LABEL_WRAP_MODES)[number];
 /** `Gtk.Label:wrap-mode`'s default — `word`, wrap on word boundaries. */
 export const DEFAULT_LABEL_WRAP_MODE: LabelWrapMode = 'word';
 
-/** `Gtk.Label:wrap-mode` from its nick. An unknown nick leaves the default, `word`. */
+/** `Gtk.Label:wrap-mode` from its nick or constant. Anything else leaves the default, `word`. */
 export function normalizeLabelWrapMode(value: unknown): LabelWrapMode {
-    return (LABEL_WRAP_MODES as readonly unknown[]).includes(value)
-        ? (value as LabelWrapMode)
-        : DEFAULT_LABEL_WRAP_MODE;
+    return nickOf(value, LABEL_WRAP_MODES) ?? DEFAULT_LABEL_WRAP_MODE;
 }
 
 /**

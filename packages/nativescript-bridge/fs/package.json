@@ -1,6 +1,6 @@
 {
     "name": "@gjsify/native-fs-bridge",
-    "version": "0.64.75",
+    "version": "0.66.0",
     "description": "NativeScript native bridge for node:fs/promises — Android (java.io.File) + iOS (NSFileManager)",
     "type": "module",
     "module": "lib/esm/index.js",

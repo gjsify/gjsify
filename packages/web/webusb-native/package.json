@@ -1,6 +1,6 @@
 {
     "name": "@gjsify/webusb-native",
-    "version": "0.64.75",
+    "version": "0.66.0",
     "description": "Raw Linux usbdevfs behind a small C API — the backend of @gjsify/webusb. No libusb, so a control transfer is not capped at 4096 bytes and can carry a timeout. Linux only. Contains no JavaScript; the prebuilt library and typelib arrive through per-target optionalDependencies.",
     "type": "module",
     "files": [],

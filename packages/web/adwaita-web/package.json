@@ -1,6 +1,6 @@
 {
     "name": "@gjsify/adwaita-web",
-    "version": "0.64.75",
+    "version": "0.66.0",
     "description": "Adwaita/Libadwaita web components for browser targets",
     "type": "module",
     "main": "./src/index.ts",
@@ -66,11 +66,6 @@
     },
     "peerDependencies": {
         "@gjsify/app-settings": "workspace:^"
-    },
-    "peerDependenciesMeta": {
-        "@gjsify/app-settings": {
-            "optional": true
-        }
     },
     "devDependencies": {
         "@gjsify/app-settings": "workspace:^",

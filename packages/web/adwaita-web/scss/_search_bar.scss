@@ -33,6 +33,12 @@ gtk-search-bar {
     grid-template-rows: 1fr;
   }
 
+  // A `0fr` row still grows to its item's padding, which left a 13px strip with half an
+  // entry showing while the bar was hidden.
+  &:not(.revealed) .adw-search-bar-box {
+    padding-block: 0;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     transition: none;
   }

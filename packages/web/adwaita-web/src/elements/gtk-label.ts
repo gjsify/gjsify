@@ -255,8 +255,8 @@ export class GtkLabel extends WidgetElement {
         return normalizeLabelWrapMode(this.getAttribute('wrap-mode'));
     }
 
-    set wrapMode(value: LabelWrapMode) {
-        this.setAttribute('wrap-mode', value);
+    set wrapMode(value: LabelWrapMode | number) {
+        this.setAttribute('wrap-mode', normalizeLabelWrapMode(value));
     }
 
     /**
@@ -269,8 +269,8 @@ export class GtkLabel extends WidgetElement {
         return normalizeLabelEllipsize(this.getAttribute('ellipsize'));
     }
 
-    set ellipsize(value: LabelEllipsizeMode) {
-        this.setAttribute('ellipsize', value);
+    set ellipsize(value: LabelEllipsizeMode | number) {
+        this.setAttribute('ellipsize', normalizeLabelEllipsize(value));
     }
 
     /**

@@ -10,7 +10,7 @@
 import { ControlType, type StoryMeta } from '@gjsify/stories';
 
 export const scrollbarMeta: StoryMeta = {
-    title: 'Layout/Scrollbar',
+    title: 'More/Scrollbar',
     description:
         'Gtk.Scrollbar — a trough and a slider, positioned by a GtkAdjustment. The slider is ' +
         'page_size over the whole range long and sits at the position over the SCROLLABLE range, ' +

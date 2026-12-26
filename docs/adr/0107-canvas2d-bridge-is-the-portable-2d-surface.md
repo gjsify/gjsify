@@ -69,3 +69,43 @@ to `set_draw_func`, and there is no cairo context on NativeScript. `Canvas2DBrid
 
 `packages/framework/canvas2d/src/{browser,nativescript,conformance}.ts`;
 `packages/web/adwaita-web/src/canvas2d/`; `packages/nativescript-bridge/adwaita/src/canvas2d/`.
+
+## Amendment 2026-12-26 — the GTK surface has device pixels
+
+Clause 5 keeps `canvas.width/height` and every coordinate in logical pixels. Behind them the GTK
+bridge's Cairo surface now has device pixels (`cairo_surface_set_device_scale`, the surface's
+scale, fractional included); blitted 1:1 in logical pixels it was upscaled by GTK and soft.
+
+- `getImageData`, `putImageData`, `createPattern` and `toDataURL` stay in canvas pixels: they
+  resample. `drawImage` of the canvas keeps the device pixels.
+- At a scale other than 1 a `getImageData` → `putImageData` round trip therefore returns the same
+  values and drops the sub-pixel detail of what it touched.
+- A change of scale without a change of size (a window moved to another monitor) carries the
+  pixels over, resampled, and sends the same `resize` event and `onResize` as a resize, so an app
+  that redraws there is sharp again. The `resize` signal of GTK does not fire.
+
+Android already has a `logical x density` bitmap (clause 5); iOS creates no view.
+
+## Amendment 2026-12-26 — so has the browser canvas
+
+The `<canvas>` of the web bridge is backed with `devicePixelRatio` device pixels per logical pixel,
+and behaves like the GTK bridge: logical coordinates, `resize` event and `onResize` on a change of
+ratio, no `resize` signal. Clause 3 still holds in that the canvas and context are the browser's
+own objects, but members of the two instances that speak in canvas pixels are wrapped:
+
+- A base transform of the ratio; `setTransform`, `resetTransform`, `getTransform` and `reset` work
+  relative to it.
+- `canvas.width/height` answer the logical size; assigning one sizes the backing store and the CSS
+  box. `toDataURL` and `toBlob` export the logical size.
+- `getImageData`, `putImageData`, `isPointInPath`, `isPointInStroke`, the shadow offsets and blur
+  and the px lengths of `filter` are converted.
+- `drawImage` and `createPattern` take any bridge canvas at its logical size. That needs a wrapper
+  on the context prototypes, installed once and only when a ratio other than 1 is seen.
+- A change of ratio drops the save stack, clip and current path, as any resize does. An app
+  redraws in `onResize`.
+
+What reads the canvas by another route (`createImageBitmap`, `texImage2D`, `captureStream`, the
+`width` HTML attribute) sees device pixels.
+
+Rejected: a `Proxy` or wrapper object as the context (`instanceof` and the DOM's own readers need
+the real one), and leaving the ratio to the app (the GTK bridge does not).

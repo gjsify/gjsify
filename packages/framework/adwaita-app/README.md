@@ -10,7 +10,17 @@ It is **composition-first**: opt-in wiring for the parts that are pure
 boilerplate, never a wrapper that hides `Adw`/`Gtk`. You still write your views as
 plain `Gtk.Widget`s.
 
-> GJS-only (`runtimes.gjs = polyfill`, everything else `none`). Tier 2.
+> GJS, and in part the browser (`runtimes.gjs = polyfill`, `./browser = partial`). Tier 2.
+
+### In a browser
+
+Under `gjsify build --app browser --gi-renderer` the package resolves to its browser entry:
+`AdwaitaApp`, `runAdwaitaApp`, `runApplication`, `confirmDialog`, `errorDialog`,
+`registerToastOverlay`, `showToast`, `LoadToken`, `loadIntoStack`, `findNavItem` and
+`resolveInitialNavIndex`. Install `@gjsify/adwaita-web` beside it. Any other name fails the
+build: it needs a process, a file system path, gettext catalogues or a part of GTK the web
+renderer does not have. In a page, `AdwaitaApp` ignores `argv`, `bundledIcons`, `iconDir` and
+`devtools`, and refuses `aboutAppdata`.
 
 ## Install
 

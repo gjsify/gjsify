@@ -18,6 +18,10 @@
 // Modifications: Adapted for @gjsify/adwaita-web Web Components.
 
 gtk-about-dialog {
+  a {
+    color: var(--accent-color);
+  }
+
   // The `.ui` spacing, verbatim: the outer box is 5px all round with 2px between the
   // two children (the head), and the head is 5px all round with 12px between the logo,
   // the name and the stack.

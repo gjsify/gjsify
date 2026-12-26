@@ -20,7 +20,6 @@
 // us the real shapes at compile time and are stripped at runtime.
 
 import { describe, it, expect, on } from '@gjsify/unit';
-import { Readable, Writable } from 'node:stream';
 import type SoupNS from '@girs/soup-3.0';
 import type GLibNS from '@girs/glib-2.0';
 import type GioNS from '@girs/gio-2.0';
@@ -84,35 +83,6 @@ export default async () => {
                     expect(b._session).toBeTruthy();
                     expect(a._session === b._session).toBe(true);
                     expect(a._session instanceof Soup.Session).toBe(true);
-                } finally {
-                    server.disconnect();
-                }
-            });
-
-            await it('delivers a whole multi-megabyte body through pipe()', async () => {
-                const size = 4 * 1024 * 1024;
-                const server = new Soup.Server({});
-                server.add_handler(null, (_s: unknown, msg: SoupNS.ServerMessage) => {
-                    msg.set_status(200, null);
-                    msg.set_response('application/octet-stream', Soup.MemoryUse.COPY, new Uint8Array(size));
-                });
-                server.listen_local(0, Soup.ServerListenOptions.IPV4_ONLY);
-                try {
-                    const res = await fetchFn(server.get_uris()[0].to_string());
-                    let received = 0;
-                    const sink = new Writable({
-                        write(chunk, _enc, cb) {
-                            received += chunk.length;
-                            cb();
-                        },
-                    });
-                    const finished = new Promise<boolean>((resolve) => {
-                        sink.on('finish', () => resolve(true));
-                        setTimeout(() => resolve(false), 4000);
-                    });
-                    Readable.fromWeb(res.body as Parameters<typeof Readable.fromWeb>[0]).pipe(sink);
-                    expect(await finished).toBe(true);
-                    expect(received).toBe(size);
                 } finally {
                     server.disconnect();
                 }

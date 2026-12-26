@@ -5,7 +5,7 @@
 import { ControlType, type StoryMeta } from '@gjsify/stories';
 
 export const drawingAreaMeta: StoryMeta = {
-    title: 'Drawing/Drawing Area',
+    title: 'More/Drawing Area',
     description:
         'Gtk.DrawingArea — a blank widget that owns a size and a callback and nothing else: whatever you ' +
         'see is what `set_draw_func` painted. `content-width` and `content-height` are the MINIMUM and ' +

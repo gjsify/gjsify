@@ -50,7 +50,7 @@ export class WebGL2RenderingContext extends WebGLContextBase implements WebGL2Re
         options: Partial<Gwebgl.WebGL2RenderingContext.ConstructorProps> = {},
     ) {
         super(canvas, options);
-        this._native2 = new Gwebgl.WebGL2RenderingContext({});
+        this._native2 = new Gwebgl.WebGL2RenderingContext(this._nativeProps());
         this._init();
     }
 

@@ -16,6 +16,8 @@ export class ListViewWebStory extends StoryElement {
 
     initialize(): void {
         this._view = document.createElement('gtk-list-view');
+        this._view.className = 'card sb-data';
+        this._view.style.width = '360px';
         this._view.setAttribute('model', JSON.stringify(LIST_VIEW_ITEMS));
         this._apply();
         this.addContent(this._view);

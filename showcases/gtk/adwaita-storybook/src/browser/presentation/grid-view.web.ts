@@ -16,6 +16,8 @@ export class GridViewWebStory extends StoryElement {
 
     initialize(): void {
         this._view = document.createElement('gtk-grid-view');
+        this._view.className = 'card sb-data';
+        this._view.style.width = '520px';
         this._view.setAttribute('model', JSON.stringify(GRID_VIEW_ITEMS));
         this._apply();
         this.addContent(this._view);

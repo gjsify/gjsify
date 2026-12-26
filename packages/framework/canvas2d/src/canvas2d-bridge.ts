@@ -42,9 +42,33 @@ function drawCanvas(area: Gtk.DrawingArea, cr: Cairo.Context, width: number, hei
     (area as InstanceType<typeof Canvas2DBridge>)._onDraw(area, cr, width, height);
 }
 
+// Module-level as well: a handler written inside a method would hold the widget.
+function queueRedraw(widget: Gtk.Widget): void {
+    widget.queue_draw();
+}
+
+/** Device pixels per logical pixel: the surface's scale, which alone knows a fractional one. */
+function scaleOf(widget: Gtk.Widget): number {
+    return widget.get_native()?.get_surface()?.get_scale() ?? widget.get_scale_factor();
+}
+
+function watchSurfaceScale(widget: Gtk.Widget): void {
+    const surface = widget.get_native()?.get_surface();
+    if (!surface) return;
+    const ref = new WeakRef(widget);
+    const id = surface.connect('notify::scale', () => ref.deref()?.queue_draw());
+    const unrealized = widget.connect('unrealize', () => {
+        surface.disconnect(id);
+        ref.deref()?.disconnect(unrealized);
+    });
+}
+
 /**
  * A `Gtk.DrawingArea` subclass that creates an `HTMLCanvasElement` +
  * `CanvasRenderingContext2D` on first draw and blits its Cairo surface each frame.
+ *
+ * `canvas.width/height` are LOGICAL pixels; the surface behind them has device pixels, so text and
+ * thin lines are as sharp as cairo in a plain `Gtk.DrawingArea` (ADR 0107).
  *
  * `installGlobals()` must run BEFORE the app code that expects the browser globals:
  * ```ts
@@ -94,6 +118,10 @@ export const Canvas2DBridge = GObject.registerClass(
          */
         _connectToGtk(): void {
             this.set_draw_func(drawCanvas);
+            // A move to another monitor changes the scale but not the allocation, and GTK may
+            // keep the render node: redraw. A fractional change is only told by the surface.
+            this.connect('notify::scale-factor', queueRedraw);
+            this.connect('realize', watchSurfaceScale);
 
             // captureKeys: stops GTK focus traversal from consuming arrow/Enter keys.
             attachEventControllers(this, weakElement(this, canvasOf), { captureKeys: true });
@@ -104,28 +132,39 @@ export const Canvas2DBridge = GObject.registerClass(
             // Dimensions are NOT synced once onReady has fired: a ready callback may have
             // set its own canvas size for a static render, and syncing would clear the
             // surface it just drew into.
+            const scale = scaleOf(this);
             if (!this._canvas) {
                 this._canvas = new GjsifyHTMLCanvasElement();
                 this._canvas.width = width;
                 this._canvas.height = height;
                 this._ctx = this._canvas.getContext('2d') as unknown as CanvasRenderingContext2D;
                 if (this._ctx) {
+                    this._ctx._setDeviceScale(scale);
                     for (const cb of this._readyCallbacks) {
                         cb(this._canvas as unknown as BridgeCanvas, this._ctx);
                     }
                     this._readyCallbacks = [];
                 }
-            } else if (this._canvas.width !== width || this._canvas.height !== height) {
+            } else {
+                // First, so that a resize in the same frame is redrawn at the new scale.
+                const rescaled = this._ctx?._setDeviceScale(scale) ?? false;
                 // The widget was resized. Gtk.DrawingArea already emits the inherited
                 // 'resize' signal itself; the DOM event, the ResizeObserver notification
                 // (ancestor walk included, for Excalibur's FillContainer mode) and the
                 // onResize callbacks are what this adds.
-                this._canvas.width = width;
-                this._canvas.height = height;
-                this._canvas.dispatchEvent(new Event('resize'));
-                notifyElementResize(this._canvas, width, height);
-                for (const cb of this._resizeCallbacks) {
-                    cb(width, height);
+                const resized = this._canvas.width !== width || this._canvas.height !== height;
+                if (resized) {
+                    this._canvas.width = width;
+                    this._canvas.height = height;
+                }
+                // A new scale asks the same way: until the app draws again, what it shows is
+                // only resampled.
+                if (resized || rescaled) {
+                    this._canvas.dispatchEvent(new Event('resize'));
+                    notifyElementResize(this._canvas, width, height);
+                    for (const cb of this._resizeCallbacks) {
+                        cb(width, height);
+                    }
                 }
             }
 

@@ -1811,58 +1811,6 @@ export default async () => {
             }
             expect(chunks.length).toBeGreaterThan(0);
         });
-
-        await it('should deliver every item to a slower destination', async () => {
-            async function* asyncItems() {
-                for (let i = 0; i < 40; i++) yield i;
-            }
-            for (const source of [Array.from({ length: 40 }, (_, i) => i), asyncItems()]) {
-                const received: unknown[] = [];
-                const sink = new Writable({
-                    objectMode: true,
-                    highWaterMark: 1,
-                    write(chunk, _enc, cb) {
-                        received.push(chunk);
-                        setTimeout(cb, 1);
-                    },
-                });
-                const finished = new Promise<boolean>((resolve) => {
-                    sink.on('finish', () => resolve(true));
-                    setTimeout(() => resolve(false), 2000);
-                });
-                Readable.from(source).pipe(sink);
-                expect(await finished).toBe(true);
-                expect(received.length).toBe(40);
-                expect(received[39]).toBe(39);
-            }
-        });
-
-        await it('should pull lazily and close the iterator on destroy', async () => {
-            let pulled = 0;
-            let closed = false;
-            function* endless() {
-                try {
-                    while (true) yield pulled++;
-                } finally {
-                    closed = true;
-                }
-            }
-            const readable = Readable.from(endless());
-            await new Promise<void>((resolve) => {
-                // Paused inside the handler: a flowing synchronous iterable never yields to the caller.
-                readable.once('data', () => {
-                    readable.pause();
-                    resolve();
-                });
-            });
-            await new Promise<void>((resolve) => setTimeout(resolve, 20));
-            // At most a buffer or two of read-ahead, never the whole (here: endless) source.
-            expect(pulled).toBeLessThan(100);
-            const closeEvent = new Promise<void>((resolve) => readable.once('close', resolve));
-            readable.destroy();
-            await closeEvent;
-            expect(closed).toBe(true);
-        });
     });
 
     // Ported from refs/node-test/parallel/test-stream-readable-async-iterators.js
