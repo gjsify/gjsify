@@ -58,6 +58,7 @@ import { GtkPopoverMenuBarTest } from './gtk-popover-menu-bar.spec.js';
 import { GioMenuTest } from './gio-menu.spec.js';
 import { GtkValueDoorsTest } from './gtk-value-doors.spec.js';
 import { GtkButtonTest } from './gtk-button.spec.js';
+import { RenderedStateTest } from './rendered-state.spec.js';
 import { GtkAboutDialogTest } from './gtk-about-dialog.spec.js';
 import { GtkEmojiChooserTest } from './gtk-emoji-chooser.spec.js';
 import { GtkPrintDialogsTest } from './gtk-print-dialogs.spec.js';
@@ -325,6 +326,7 @@ run({
     GioMenuTest,
     GtkValueDoorsTest,
     GtkButtonTest,
+    RenderedStateTest,
     GtkAboutDialogTest,
     GtkEmojiChooserTest,
     GtkPrintDialogsTest,

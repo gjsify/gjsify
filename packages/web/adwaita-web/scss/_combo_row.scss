@@ -95,3 +95,28 @@ adw-combo-row[data-presents-chooser='false'] {
     cursor: default;
   }
 }
+
+// A long choice gives way to the title, as GtkListItem's ellipsizing label does: the title
+// keeps its words and the value is cut with an ellipsis.
+adw-combo-row {
+  > .adw-row-text {
+    min-width: min-content;
+  }
+
+  > .adw-row-value {
+    display: block;
+    flex: 0 1 auto;
+    min-width: 0;
+    position: relative;
+    padding-inline-end: 16px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+
+    &::after {
+      position: absolute;
+      inset-inline-end: 0;
+      top: calc(50% - 6px);
+    }
+  }
+}

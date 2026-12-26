@@ -68,6 +68,12 @@ adw-tab-overview > .adw-tab-overview-toolbar {
 
 adw-tab-overview .overview-header-bar {
   flex-shrink: 0;
+  // A `div.adw-header-bar`, not the element, so the bar's own layout is restated here.
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  padding: 0 6px;
+  min-height: 47px;
   background-color: var(--headerbar-bg-color);
   color: var(--headerbar-fg-color);
   box-shadow: inset 0 -1px var(--headerbar-shade-color);

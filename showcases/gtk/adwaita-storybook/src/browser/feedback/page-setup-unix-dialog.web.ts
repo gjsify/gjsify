@@ -50,7 +50,7 @@ export class PageSetupUnixDialogWebStory extends StoryElement {
         center.style.justifyContent = 'center';
         center.style.minHeight = '160px';
 
-        const button = document.createElement('button');
+        const button = document.createElement('gtk-button');
         button.textContent = 'Page Setup…';
         button.setAttribute('pill', '');
         button.setAttribute('suggested', '');

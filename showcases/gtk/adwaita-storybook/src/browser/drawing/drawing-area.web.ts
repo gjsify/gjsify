@@ -26,9 +26,9 @@ export class DrawingAreaWebStory extends StoryElement {
         const area = this._area;
         area.setDrawFunc((_area, cr, width, height) => {
             // The area paints itself in the widget's own colour, which is what
-            // `gtk_widget_get_color` is for (gtkdrawingarea.c:98-101) — `currentColor` is
-            // the browser's spelling of the same question.
-            cr.fillStyle = 'currentColor';
+            // `gtk_widget_get_color` is for (gtkdrawingarea.c:98-101) — the computed
+            // `color` is the browser's spelling of the same question.
+            cr.fillStyle = getComputedStyle(area).color;
             cr.globalCompositeOperation = 'source-over';
             cr.fillRect(0, 0, width, height);
             cr.globalCompositeOperation = 'difference';

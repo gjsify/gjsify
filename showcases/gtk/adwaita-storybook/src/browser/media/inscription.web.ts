@@ -23,6 +23,10 @@ export class InscriptionWebStory extends StoryElement {
         this._frame.style.cssText =
             'width:320px;height:160px;border:1px solid var(--separator-color);display:flex;align-items:stretch;justify-content:stretch;';
         this._inscription = document.createElement('gtk-inscription');
+        // The GTK widget fills its allocation (halign / valign FILL); the counts are only
+        // its size request.
+        this._inscription.style.width = '100%';
+        this._inscription.style.height = '100%';
         this._frame.appendChild(this._inscription);
         this._apply();
         this.addContent(this._frame);

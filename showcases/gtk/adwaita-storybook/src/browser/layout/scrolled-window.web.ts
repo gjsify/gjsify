@@ -17,7 +17,9 @@ export class ScrolledWindowWebStory extends StoryElement {
     initialize(): void {
         const window = document.createElement('gtk-scrolled-window');
         // An ALLOCATION, which is what GTK hands this widget and what makes it scroll rather
-        // than grow: an auto-height box grows with its content and has nothing to scroll.
+        // than grow. Written as `min-height`, `set_size_request`'s own meaning: the window
+        // is a flex item with a zero basis, which overrides a plain `height`.
+        window.style.minHeight = '240px';
         window.style.height = '240px';
         window.style.width = '260px';
         const box = document.createElement('gtk-box');

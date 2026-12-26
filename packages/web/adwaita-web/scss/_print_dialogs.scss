@@ -326,3 +326,12 @@ gtk-print-unix-dialog {
     opacity: 0.45;
   }
 }
+// Both windows are wider than the generic dialog's 360px default: their grids are laid out
+// in two columns. An authored `content-width` still wins.
+gtk-print-unix-dialog:not([content-width]) .adw-dialog-box {
+  width: min(600px, calc(100vw - 2 * var(--spacing-l)));
+}
+
+gtk-page-setup-unix-dialog:not([content-width]) .adw-dialog-box {
+  width: min(480px, calc(100vw - 2 * var(--spacing-l)));
+}

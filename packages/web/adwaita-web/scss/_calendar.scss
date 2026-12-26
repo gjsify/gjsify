@@ -69,6 +69,20 @@ gtk-calendar {
   flex: 0 0 auto;
   // `@extend %button_basic_flat` with `border-radius: 0` (_calendar.scss:15-16).
   border-radius: 0;
+  border: none;
+  padding: 2px 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+
+  &:hover:not([disabled]) {
+    background-color: var(--button-hover-color);
+  }
+
+  &:active:not([disabled]) {
+    background-color: var(--button-active-color);
+  }
 
   &[disabled] {
     opacity: var(--disabled-opacity);

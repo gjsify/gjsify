@@ -192,6 +192,8 @@ export function bindSlottedChildren(
         install(...nodes: readonly Node[]) {
             const unplaced: Node[] = [];
             for (const node of Array.from(host.childNodes)) {
+                // An element may attach a part of its structure before installing.
+                if (nodes.includes(node)) continue;
                 if (route(node) !== null || node.parentNode !== host || !isContent(node)) continue;
                 // `replaceChildren` below would delete it, and a child the author wrote that
                 // vanishes without a word is the silent drop this used to be. It stays beside

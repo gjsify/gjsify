@@ -5,7 +5,9 @@
 // behaviour (present/close events, can-close gating, header/content, focus return).
 import { describe, it, expect } from '@gjsify/unit';
 
-import type { AdwDialog } from './elements/adw-dialog.js';
+import { exportedElementClasses } from './exported-elements.js';
+import * as adwaitaWeb from './index.js';
+import { AdwDialog } from './elements/adw-dialog.js';
 
 function makeDialog(html = '<p>Body</p>'): AdwDialog {
     const el = document.createElement('adw-dialog') as AdwDialog;
@@ -15,6 +17,29 @@ function makeDialog(html = '<p>Body</p>'): AdwDialog {
 }
 
 export const AdwDialogTest = async () => {
+    await describe('every AdwDialog subclass gets the dialog chrome', async () => {
+        const tags = exportedElementClasses(adwaitaWeb as unknown as Record<string, unknown>)
+            .filter((ctor) => ctor === AdwDialog || ctor.prototype instanceof AdwDialog)
+            .map((ctor) => customElements.getName(ctor) as string);
+
+        await it('finds the subclasses', () => {
+            expect(tags.length > 3).toBe(true);
+        });
+
+        for (const tag of tags) {
+            await it(`<${tag}> is hidden while closed and a fixed scrim while open`, () => {
+                const dialog = document.createElement(tag) as AdwDialog;
+                document.body.appendChild(dialog);
+                expect(getComputedStyle(dialog).display).toBe('none');
+                dialog.present();
+                expect(getComputedStyle(dialog).display).toBe('block');
+                const scrim = dialog.querySelector('.adw-dialog-scrim') as HTMLElement;
+                expect(getComputedStyle(scrim).position).toBe('fixed');
+                dialog.remove();
+            });
+        }
+    });
+
     await describe('adw-dialog present/close', async () => {
         await it('present() reveals + fires notify::open(true)', async () => {
             const dialog = makeDialog();

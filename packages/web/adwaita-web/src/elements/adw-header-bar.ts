@@ -119,6 +119,8 @@ export class AdwHeaderBar extends WidgetElement {
                 // `center` stays because it is what this package published and what the
                 // gallery's own fences are written in.
                 { name: 'title-widget', into: this._centerEl },
+                // `AdwHeaderBar`'s GtkBuildable child type for the same position.
+                { name: 'title', into: this._centerEl },
                 { name: 'end', into: this._endEl },
                 // An untyped `<child>` packs from the start (adw-header-bar.c:1040-1041). A
                 // Blueprint `[start]` tags only the NEXT child, so every button after it

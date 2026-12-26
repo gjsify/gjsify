@@ -171,6 +171,8 @@ export class AdwTabButton extends WidgetElement {
 
     /** `update_icon` and `update_needs_attention`, in that order. */
     private _render(): void {
+        // `view` may be set before connect, which builds the label and renders it then.
+        if (!this._initialized) return;
         const view = this._view;
         const nPages = view?.nPages ?? 0;
         const displayLabel = nPages < OVERFLOW_PAGES;

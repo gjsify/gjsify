@@ -95,17 +95,28 @@ export class GtkButton extends TooltipElement {
         // An authored `child: …` names the `child` slot, and a bare element child means the
         // same thing, as GtkBuildable's untyped `<child>` does. Consumed rather than moved:
         // `_render` rebuilds the inner button's content, so it is `_render` that places it.
-        // Stray text is claimed by nothing and leaves with the host's old children.
-        bindSlottedChildren(this, [
-            {
-                name: 'child',
-                claims: (node) => node instanceof Element,
-                consume: (node) => {
-                    this._child = node as Element;
-                    this._render();
+        // Text is the label, read above, so it is consumed too: unclaimed it stays beside
+        // the inner button and the label shows twice.
+        bindSlottedChildren(
+            this,
+            [
+                {
+                    name: 'child',
+                    claims: (node) => node instanceof Element,
+                    consume: (node) => {
+                        this._child = node as Element;
+                        this._render();
+                    },
                 },
+                { claims: (node) => node.nodeType === Node.TEXT_NODE, consume: () => {} },
+            ],
+            (node) => {
+                const text = node.nodeType === Node.TEXT_NODE ? (node.textContent ?? '').trim() : '';
+                if (!text) return;
+                this._label = text;
+                this._render();
             },
-        ]).install(this._button);
+        ).install(this._button);
         this._render();
     }
 

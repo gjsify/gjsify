@@ -52,12 +52,14 @@ gtk-scrollbar {
   // `> range > trough` — the trough is the whole node and the slider rides inside it.
   .adw-scrollbar-trough {
     position: absolute;
-    margin: 9px;
     border-radius: 99px;
     transition: $_scrollbar_transition;
 
     > .adw-scrollbar-slider {
       position: absolute;
+      // The 8px transparent border sits OUTSIDE the slider's width, as in GTK; under the
+      // package's `border-box` reset it swallowed the width and left no handle to see.
+      box-sizing: content-box;
       min-width: $_slider_width;
       min-height: $_slider_width;
       margin: -8px;
@@ -209,6 +211,10 @@ gtk-scrollbar {
       &:not(.hovering) > .adw-scrollbar-trough {
         margin-top: 4px;
         margin-bottom: 4px;
+
+        > .adw-scrollbar-slider {
+          height: 3px;
+        }
       }
     }
 
@@ -224,6 +230,10 @@ gtk-scrollbar {
       &:not(.hovering) > .adw-scrollbar-trough {
         margin-left: 4px;
         margin-right: 4px;
+
+        > .adw-scrollbar-slider {
+          width: 3px;
+        }
       }
     }
   }
