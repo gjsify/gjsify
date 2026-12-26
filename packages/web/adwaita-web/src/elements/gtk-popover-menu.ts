@@ -79,11 +79,16 @@ import type { AdwMenuActions, AdwMenuModel, AdwMenuPath, AdwMenuTree } from '@gj
 import { GtkPopover } from './gtk-popover.js';
 import { MenuSlot } from './menu-slot.js';
 import { PopoverMenuView } from './popover-menu.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** The name the ROOT page carries — `gtk_popover_menu_open_submenu`'s own "main". */
 const MAIN_PAGE = 'main';
 
 export class GtkPopoverMenu extends GtkPopover {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     /** The model, its tree snapshot and its `items-changed` subscription (ADR 0128). */
     private readonly _slot = new MenuSlot(() => {
         if (this._menuInitialized) this._renderMenu();

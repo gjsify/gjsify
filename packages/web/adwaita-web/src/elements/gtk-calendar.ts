@@ -69,6 +69,7 @@ import {
 
 import { createGtkImage } from './gtk-image.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** The seven abbreviated day names, Sunday first — `default_abbreviated_dayname` (:745-757). */
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -223,9 +224,10 @@ export class GtkCalendar extends WidgetElement {
         return this._marked.flatMap((mark, index) => (mark ? [index + 1] : []));
     }
 
-    constructor() {
+    constructor(properties?: ConstructProperties) {
         super();
         this._date = today();
+        construct(this, properties);
     }
 
     connectedCallback() {

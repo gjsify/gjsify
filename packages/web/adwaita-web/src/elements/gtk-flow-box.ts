@@ -68,6 +68,7 @@ import { attachRovingFocus } from './roving-focus.js';
 // registration with it.
 import './gtk-flow-box-child.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** `GtkFlowBox:max-children-per-line`'s default — `DEFAULT_MAX_CHILDREN_PER_LINE` (:728). */
 export const ADW_FLOW_BOX_MAX_CHILDREN_PER_LINE = 7;
@@ -76,6 +77,10 @@ export const ADW_FLOW_BOX_MAX_CHILDREN_PER_LINE = 7;
 export type AdwFlowBoxOrientation = 'horizontal' | 'vertical';
 
 export class GtkFlowBox extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _children: GtkFlowBoxChild[] = [];
     private _selection: number[] = [];
     /** `priv->selected_child`, `-1` for the C's NULL. */

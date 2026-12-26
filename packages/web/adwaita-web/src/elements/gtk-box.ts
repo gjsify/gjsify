@@ -41,6 +41,7 @@ import {
 import { WidgetElement } from '../widget-element.js';
 
 import { computeExpand, explicitExpand, type ExpandOrientation } from '../compute-expand.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** The attributes that carry a property — also the `notify::` roster. */
 const PROPERTY_ATTRIBUTES = ['orientation', 'spacing', 'homogeneous'] as const;
@@ -52,6 +53,10 @@ const COMPUTED_EXPAND: Record<ExpandOrientation, string> = {
 };
 
 export class GtkBox extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _expandObserver: MutationObserver | null = null;
 
     static get observedAttributes() {

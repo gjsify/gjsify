@@ -49,6 +49,7 @@ import { normalizeBoxOrientation, type BoxOrientation } from '@gjsify/adwaita-co
 
 import type { GtkStack } from './gtk-stack.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** The `GtkStackPageInfo` half this element reads — it never looks inside `child`. */
 interface SwitcherPage {
@@ -68,6 +69,10 @@ interface SwitcherButton {
 }
 
 export class GtkStackSwitcher extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _stack: GtkStack | null = null;
     private _initialized = false;
     private _nodes: SwitcherButton[] = [];

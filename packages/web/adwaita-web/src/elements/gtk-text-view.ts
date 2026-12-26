@@ -53,6 +53,7 @@ import { normalizeLabelJustify, type LabelJustification } from '@gjsify/adwaita-
 
 import { JUSTIFY_TEXT_ALIGN } from './justification.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** `Gtk.WrapMode`'s four nicks, in enum order — Pango's enum, and the DEFAULT is `none`. */
 const WRAP_MODES = ['none', 'char', 'word', 'word-char'] as const;
@@ -79,6 +80,10 @@ const WRAP_WHITE_SPACE: Record<TextViewWrapMode, string> = {
 };
 
 export class GtkTextView extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _area!: HTMLTextAreaElement;
     private _initialized = false;
     private _buffer: GtkTextBuffer | null = null;

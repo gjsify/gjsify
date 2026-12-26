@@ -30,8 +30,13 @@ import { installActionMap, type ActionLike } from '@gjsify/adwaita-core';
 import type { DispatchedSignals } from '../signals.js';
 import type { AdwSlot } from '../slotted-children.js';
 import { GtkWindow } from './gtk-window.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 export class GtkApplicationWindow extends GtkWindow {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     /** `Gio.ActionMap.add_action`: installed by `installActionMap`; the action is reachable as `win.<name>`. */
     declare add_action: (action: ActionLike) => void;
     /** `Gio.ActionMap.lookup_action`: the window's own action, or `null`. */

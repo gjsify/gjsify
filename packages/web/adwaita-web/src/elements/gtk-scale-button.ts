@@ -55,6 +55,7 @@ import { createGtkImage } from './gtk-image.js';
 import './gtk-popover.js';
 import type { GtkPopover } from './gtk-popover.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** `gtk_adjustment_new (0, 0, 100, 2, 20, 0)` — the adjustment a bare scale button has. */
 const GTK_ADJUSTMENT: AdwAdjustmentInput = {
@@ -66,6 +67,10 @@ const GTK_ADJUSTMENT: AdwAdjustmentInput = {
 };
 
 export class GtkScaleButton extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private readonly _state = new SpinState();
     private _buttonEl!: HTMLButtonElement;
     private _glyph!: HTMLElement;

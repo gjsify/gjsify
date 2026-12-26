@@ -57,6 +57,17 @@ export const VALUE_TYPES_FILE = 'packages/framework/gtk-host/src/generated/value
  */
 export const CONSTRUCTIBLE_VALUES = [
     {
+        member: 'Adw.BreakpointCondition',
+        gir: 'BreakpointCondition',
+        struct: true,
+        why: "`Adw.BreakpointCondition.parse('max-width: 500px')` is how code writes the condition an `Adw.Breakpoint` takes. A boxed value, not a widget.",
+    },
+    {
+        member: 'Gtk.Widget',
+        gir: 'Widget',
+        why: 'The abstract base code names in `instanceof Gtk.Widget` and `Gtk.Widget.$gtype`. Constructing it refuses, as in GJS, and no tag stands behind it.',
+    },
+    {
         member: 'Gio.Menu',
         gir: 'Menu',
         why: "GJS writes `new Gio.Menu(); menu.append('Save as…', 'app.save-as')`, and ADR 0042 already made the VALUE behind it portable. The ports carry the constructor so the two dialects are one text rather than two — the gallery's `Adw.SplitButton` pair went 9 lines to 2 on it.",

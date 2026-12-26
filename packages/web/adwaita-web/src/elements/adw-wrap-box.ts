@@ -43,6 +43,7 @@ import {
     type AdwLengthUnit,
 } from '@gjsify/adwaita-core';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /**
  * The attributes that carry a property, in the order the C installs them.
@@ -83,6 +84,10 @@ function alignToJustifyContent(align: number): string {
 }
 
 export class AdwWrapBox extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _initialized = false;
 
     static get observedAttributes() {

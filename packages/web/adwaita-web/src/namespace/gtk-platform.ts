@@ -20,7 +20,6 @@ export const CssProvider = platform.CssProvider;
 export const StyleContext = platform.StyleContext;
 export const Settings = platform.Settings;
 export const IconTheme = platform.IconTheme;
-export const EventControllerKey = platform.EventControllerKey;
 export const show_uri = platform.show_uri;
 
 const launchers = createLaunchers(webPlatformHost);

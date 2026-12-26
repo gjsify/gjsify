@@ -43,6 +43,7 @@ import type { GtkSwitch } from './gtk-switch.js';
 import { type GtkImage, createGtkImage } from './gtk-image.js';
 import { attachRowActivation } from './row-activation.js';
 import { TooltipElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 export class AdwExpanderRow extends TooltipElement {
     private _headerEl!: HTMLDivElement;
@@ -63,7 +64,7 @@ export class AdwExpanderRow extends TooltipElement {
      */
     private _reflectingEnable = false;
 
-    constructor() {
+    constructor(properties?: ConstructProperties) {
         super();
         // Subscribed in the constructor, NOT connectedCallback, so a disclosure set
         // before the element is connected still reflects to the attribute. The
@@ -73,6 +74,7 @@ export class AdwExpanderRow extends TooltipElement {
             this._reflectExpanded(expanded);
             if (this._initialized) this._render();
         });
+        construct(this, properties);
     }
 
     static get observedAttributes() {

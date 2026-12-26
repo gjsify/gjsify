@@ -176,6 +176,7 @@ export class GtkSettings {
  * when a lookup has scanned since the last change, and `changed` runs on a later task (GTK: idle).
  */
 export class IconTheme {
+    readonly #searchPath: string[] = [];
     #paths: string[] | null = ['/org/gtk/libgtk/icons/'];
     #scanned = false;
     #serial = 0;
@@ -193,6 +194,19 @@ export class IconTheme {
     }
 
     /** Appends, as GTK does: a path added twice is scanned twice. */
+    /**
+     * `gtk_icon_theme_add_search_path`: recorded and answered. No directory is read where there is no
+     * file system, which GTK answers for an absent directory too: nothing is found in it.
+     */
+    add_search_path(path: string): void {
+        if (typeof path !== 'string') throw new TypeError('Gtk.IconTheme.add_search_path: path must not be null');
+        this.#searchPath.push(path);
+    }
+
+    get_search_path(): string[] {
+        return [...this.#searchPath];
+    }
+
     add_resource_path(path: string): void {
         if (typeof path !== 'string') throw new TypeError('Gtk.IconTheme.add_resource_path: path must not be null');
         this.set_resource_path([...(this.#paths ?? []), path]);
@@ -236,6 +250,8 @@ type KeyHandler = (controller: EventControllerKey, keyval: number, keycode: numb
 
 /** `Gtk.EventControllerKey`: `key-pressed` and `key-released`, the first one's return value counts. */
 export class EventControllerKey {
+    static readonly emittedSignals: readonly string[] = ['key-pressed', 'key-released'];
+
     readonly #handlers = new Map<number, { signal: string; handler: KeyHandler }>();
     #next = 1;
     #detach: (() => void) | null = null;

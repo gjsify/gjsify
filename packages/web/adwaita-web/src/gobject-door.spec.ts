@@ -42,7 +42,6 @@ class GoWebHexdump extends Adw.Bin {
     clicks = 0;
     seenInConstructor = false;
     constructor(params?: Record<string, unknown>) {
-        // @ts-expect-error the element's own constructor takes none; the registered class's takes the params
         super(params);
         this.seenInConstructor = this._btn !== undefined;
         (this._btn as unknown as { connect(s: string, h: () => void): number }).connect('clicked', () => {
@@ -77,7 +76,6 @@ class GoWebSensitive extends Adw.Bin {
     declare _lbl: HTMLElement;
     declare enabled: boolean;
     constructor(params?: Record<string, unknown>) {
-        // @ts-expect-error the element's own constructor takes none; the registered class's takes the params
         super(params);
     }
 }
@@ -117,7 +115,6 @@ class GoWebSiblings extends Adw.Bin {
     declare _peer: GoWebPeer;
     declare _caption: HTMLElement & { label: string };
     constructor(params?: Record<string, unknown>) {
-        // @ts-expect-error the element's own constructor takes none; the registered class's takes the params
         super(params);
     }
 }

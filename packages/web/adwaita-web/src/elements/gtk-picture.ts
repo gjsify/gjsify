@@ -64,6 +64,7 @@
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web.
 import { enumNick, GdkTexture, GTK_CONTENT_FITS, textureBytes, type PaintableLike } from '@gjsify/adwaita-core';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** `GtkContentFit`, in enum order — the four nicks the GIR and CSS share. */
 export const PICTURE_CONTENT_FIT_MODES = ['fill', 'contain', 'cover', 'scale-down'] as const;
@@ -93,6 +94,10 @@ function dataUrl(data: Uint8Array): string {
 }
 
 export class GtkPicture extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _initialized = false;
     private _paintable: PaintableLike | null = null;
     private _drawn: HTMLImageElement | null = null;

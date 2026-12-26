@@ -71,6 +71,7 @@ import { glibClamp, normalizeBoxOrientation, type BoxOrientation } from '@gjsify
 
 import { bindSlottedChildren } from '../slotted-children.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** `gtkpaned.c:131` — `HANDLE_EXTRA_SIZE`, how far the hit area reaches past the node. */
 const HANDLE_EXTRA_SIZE = 6;
@@ -165,6 +166,10 @@ export function computePanedPosition(input: PanedPositionInput): PanedPosition {
 }
 
 export class GtkPaned extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _startEl!: HTMLDivElement;
     private _handleEl!: HTMLDivElement;
     private _endEl!: HTMLDivElement;

@@ -86,7 +86,7 @@ const KNOWN_GAPS = {
     'adw-bottom-sheet': ['align', 'full-width'],
     'adw-carousel': ['reveal-duration'],
     'adw-clamp': ['unit'],
-    'adw-combo-row': ['enable-search', 'search-match-mode', 'use-subtitle'],
+    'adw-combo-row': ['enable-search', 'search-match-mode'],
     'adw-dialog': ['follows-content-size'],
     'adw-entry-row': ['enable-emoji-completion', 'input-hints', 'input-purpose'],
     'adw-expander-row': ['icon-name'],
@@ -106,7 +106,7 @@ const KNOWN_GAPS = {
     'adw-preferences-group': ['separate-rows'],
     'adw-preferences-page': ['description', 'description-centered'],
     'adw-sidebar': ['drop-preload'],
-    'adw-spin-row': ['climb-rate', 'digits', 'numeric', 'snap-to-ticks', 'update-policy', 'wrap'],
+    'adw-spin-row': ['climb-rate', 'numeric', 'snap-to-ticks', 'update-policy', 'wrap'],
     'adw-split-button': ['can-shrink'],
     'adw-tab-view': ['shortcuts'],
     'adw-toggle': [
@@ -178,7 +178,6 @@ const KNOWN_GAPS = {
         'has-frame',
         'im-module',
         'input-hints',
-        'input-purpose',
         'invisible-char',
         'invisible-char-set',
         'max-length',
@@ -249,7 +248,6 @@ const KNOWN_GAPS = {
         // The two INPUT-METHOD hints, which GTK hands to GDK's input method and which a text
         // field has no way to pass on. `<gtk-entry>` carries both for the same reasons.
         'input-hints',
-        'input-purpose',
     ],
     'gtk-spin-button': [
         // Same default-widget concept `gtk-search-entry` records above. `climb-rate` and

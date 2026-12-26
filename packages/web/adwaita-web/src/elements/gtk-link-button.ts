@@ -46,8 +46,13 @@
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web.
 
 import { GtkButton } from './gtk-button.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 export class GtkLinkButton extends GtkButton {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _wired = false;
 
     static get observedAttributes() {

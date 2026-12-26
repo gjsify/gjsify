@@ -46,6 +46,7 @@ import type { GtkPopover } from './gtk-popover.js';
 
 import { createGtkImage } from './gtk-image.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /**
  * Where the popover sits, per `GtkArrowType`. `menuButtonPopupDirection` folds `none`
@@ -63,6 +64,10 @@ const POPOVER_POSITIONS = {
 } as const;
 
 export class GtkMenuButton extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _buttonEl!: HTMLButtonElement;
     private _popoverEl!: GtkPopover;
     /** The model, its tree snapshot and its `items-changed` subscription (ADR 0128). */
@@ -74,13 +79,53 @@ export class GtkMenuButton extends WidgetElement {
     private _initialized = false;
     private _menuView!: PopoverMenuView;
 
+    private _custom: GtkPopover | null = null;
+    private _createPopup: ((button: GtkMenuButton) => void) | null = null;
+
+    /**
+     * `Gtk.MenuButton:popover` — the application's own popover, in place of the menu model's. The
+     * property itself is defined in `../code/containers.ts`: `HTMLElement.popover` is a string.
+     */
+    get_popover(): GtkPopover | null {
+        return this._custom;
+    }
+
+    set_popover(popover: GtkPopover | null): void {
+        if (popover === this._custom) return;
+        this._custom?.remove();
+        this._custom = popover;
+        if (this._initialized && popover) this._adopt(popover);
+    }
+
+    /** `gtk_menu_button_set_create_popup_func`: called before each opening. */
+    set_create_popup_func(create: ((button: GtkMenuButton) => void) | null): void {
+        this._createPopup = create;
+    }
+
+    /** `gtk_menu_button_set_active`: open or close the popover. */
+    set_active(active: boolean): void {
+        this.active = active;
+    }
+
+    private _adopt(popover: GtkPopover): void {
+        this.append(popover);
+        popover.anchor = this._buttonEl;
+        popover.subscribe((open) => this.classList.toggle('active', open));
+    }
+
     static get observedAttributes() {
         return ['icon-name', 'menu-title', 'menu-model', 'disabled', 'flat', 'circular', 'direction'];
     }
 
     /** Whether the popover menu is currently open. */
     get active(): boolean {
-        return this._popoverEl?.open ?? false;
+        return (this._custom ?? this._popoverEl)?.open ?? false;
+    }
+
+    set active(value: boolean) {
+        if (value) this._createPopup?.(this);
+        const popover = this._custom ?? this._popoverEl;
+        if (popover) popover.open = value;
     }
 
     /**
@@ -181,6 +226,7 @@ export class GtkMenuButton extends WidgetElement {
         this.replaceChildren(this._buttonEl, this._popoverEl);
         this._popoverEl.anchor = this._buttonEl;
         this._popoverEl.subscribe((open) => this._onPopoverToggled(open));
+        if (this._custom) this._adopt(this._custom);
 
         this._menuView = new PopoverMenuView(this._popoverEl, 'adw-menu-button', (path) => {
             const item = menuItemAt(this._slot.tree, path);
@@ -200,8 +246,8 @@ export class GtkMenuButton extends WidgetElement {
         this._buttonEl.addEventListener('click', () => {
             if (this.hasAttribute('disabled')) return;
             // Nothing to show is not a menu — never open an empty popover.
-            if (!this._popoverEl.open && this._slot.isEmpty) return;
-            this._popoverEl.open = !this._popoverEl.open;
+            if (!this.active && !this._custom && !this._createPopup && this._slot.isEmpty) return;
+            this.active = !this.active;
         });
 
         // Seed the menu from the attribute if the property was not set — and "not set"
