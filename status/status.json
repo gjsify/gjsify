@@ -490,7 +490,7 @@
     },
     "@gjsify/secret-store": {
       "status": "partial",
-      "missing": "Only the Android Keystore driver persists (`@gjsify/native-secret-store-bridge`, NativeScript); libsecret, portal-secret and Keychain drivers are ADR 0152 steps 3-4, and until then `openSecretStore` throws on GJS and iOS unless a test installs the memory driver.",
+      "missing": "iOS has no driver yet (ADR 0152): `openSecretStore` throws there unless a test installs the memory driver.",
       "note": "Secrets an app owns, per namespace: get, set, delete, keys, clear, plus secretStoreInfo() diagnostics. No driver means a throw naming the platform, never a plaintext fallback (ADR 0152)."
     },
     "@gjsify/semver": {
@@ -721,7 +721,7 @@
     },
     "@gjsify/secret-store-native": {
       "status": "native",
-      "note": "C/GObject library (GI namespace GjsifySecret-1.0): the macOS Keychain (Security.framework generic passwords, service `org.gjsify.SecretStore:<namespace>`) and the Windows Credential Manager (wincred generic credentials, target `org.gjsify.SecretStore:<namespace>/<key>` (namespace percent-encoded)) behind Store.get/set/delete/keys/clear, each an async/finish pair on a GTask worker thread (ADR 0152). Contains no JavaScript. One portable GObject layer, one backend per OS; Linux compiles a backend that fails every call so g-ir-scanner can emit the GIR the win32 build compiles. Secrets are UTF-8, never logged, never in an error; Windows refuses more than 2560 bytes. The driver-contract vectors run against the real store in CI: under gjs on the macOS runner, under Node through @gjsify/node-gi on the Windows runner. Targets: darwin-arm64 and win32-x64; darwin-x64 is no longer a target (ADR 0161). Prebuilds are committed by commit-prebuilds after the first merge."
+      "note": "C/GObject library (GI namespace GjsifySecret-1.0): the macOS Keychain (Security.framework generic passwords, service `org.gjsify.SecretStore:<namespace>`) and the Windows Credential Manager (wincred generic credentials, target `org.gjsify.SecretStore:<namespace>/<key>` (both percent-encoded)) behind Store.get/set/delete/keys/clear, each an async/finish pair on a GTask worker thread (ADR 0152). Contains no JavaScript. One portable GObject layer, one backend per OS; Linux compiles a backend that fails every call so g-ir-scanner can emit the GIR the win32 build compiles. Secrets are UTF-8, never logged, never in an error; Windows refuses more than 2560 bytes. The driver-contract vectors run against the real store in CI: under gjs on the macOS runner, under Node through @gjsify/node-gi on the Windows runner. Targets: darwin-arm64 and win32-x64; darwin-x64 is no longer a target (ADR 0161). Prebuilds are committed by commit-prebuilds after the first merge."
     },
     "@gjsify/sherpa-native": {
       "status": "native",
