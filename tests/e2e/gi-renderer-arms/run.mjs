@@ -28,7 +28,7 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -378,6 +378,19 @@ describe('gjsify build --gi-renderer: the gi:// arms', { timeout: 15 * 60 * 1000
             assert.equal(control.status, 0, `the flag-less build stopped accepting gi://Soup\n${control.output}`);
         });
 
+        it(`--app ${app} builds an &optional namespace with no renderer as undefined`, () => {
+            for (const [flag, adw] of [
+                [true, 'function'],
+                [false, 'undefined'],
+            ]) {
+                const built = build('optional-namespace.ts', app, { arm: flag, name: `optional-${flag}` });
+                assert.equal(built.status, 0, `build failed (arm: ${flag})\n${built.output}`);
+                const report = evaluate(built.outFile, app, 'application');
+                assert.equal(report.error, null, `bundle failed to evaluate: ${report.error}`);
+                assert.deepEqual(report.application, { absent: true, adw }, `arm: ${flag}`);
+            }
+        });
+
         it(`--app ${app} --gi-renderer refuses a version it does not answer, by name`, () => {
             const built = build('wrong-version.ts', app);
             assert.notEqual(built.status, 0, `a mismatched ?version= built anyway\n${built.output}`);
@@ -427,6 +440,51 @@ describe('gjsify build --gi-renderer: the gi:// arms', { timeout: 15 * 60 * 1000
             assert.match(report.refusal, /ActionRow/, 'the refusal does not print the members that exist');
         });
     }
+
+    // A renderer is installed on its own: whatever its sources import, a package manager has to
+    // bring along. An OPTIONAL peer is left out, so a static import of one breaks that build.
+    it('every package a renderer imports is installed with it', () => {
+        for (const dir of ['packages/web/adwaita-web', 'packages/nativescript-bridge/adwaita']) {
+            const root = join(MONOREPO_ROOT, dir);
+            const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf-8'));
+            const installed = new Set([pkg.name, ...Object.keys(pkg.dependencies ?? {})]);
+            for (const peer of Object.keys(pkg.peerDependencies ?? {})) {
+                if (!pkg.peerDependenciesMeta?.[peer]?.optional) installed.add(peer);
+            }
+            for (const file of readdirSync(join(root, 'src'), { recursive: true })) {
+                if (!file.endsWith('.ts') || /\.(spec|d)\.ts$|(^|\/)(testing|conformance)\//.test(file)) continue;
+                const source = readFileSync(join(root, 'src', file), 'utf-8');
+                const specifiers = source.matchAll(
+                    /^(?:import|export)\s+(?!type\b)(?:[^'";]*?\sfrom\s+)?'(@gjsify\/[^/']+)[^']*'/gm,
+                );
+                for (const [, name] of specifiers) {
+                    assert.ok(
+                        installed.has(name),
+                        `${dir}/src/${file} imports ${name}, which is not installed with it`,
+                    );
+                }
+            }
+        }
+    });
+
+    // ADR 0009: only the browser; the package's root imports `system` and `gettext`.
+    it('--app browser --gi-renderer loads @gjsify/adwaita-app and runs its application', () => {
+        const built = build('adwaita-app.ts', 'browser', { name: 'adwaita-app' });
+        assert.equal(built.status, 0, `build failed\n${built.output}`);
+        const report = evaluate(built.outFile, 'browser', 'application');
+        assert.equal(report.error, null, `bundle failed to evaluate: ${report.error}`);
+        assert.equal(report.kind, 'function', 'AdwaitaApp is not a class');
+        assert.equal(report.applicationError, undefined, `the run failed: ${report.applicationError}`);
+        assert.deepEqual(report.application, { seen: ['startup', 'about', 'quit', 'dialog'], code: 0 });
+    });
+
+    // `--app gjs` resolves with the `browser` condition as well, and must still get GNOME's shell.
+    it('--app gjs builds @gjsify/adwaita-app from its root, not its browser entry', () => {
+        const built = build('adwaita-app.ts', 'gjs', { arm: false, name: 'adwaita-app' });
+        assert.equal(built.status, 0, `build failed\n${built.output}`);
+        // The devtools export is wired by the root entry alone.
+        assert.match(readFileSync(built.outFile, 'utf-8'), /org\.gjsify\.Devtools/);
+    });
 
     // ADR 0094: both rows answer `GtkSource` — NativeScript out of its own package, the browser out of
     // the renderer's root barrel — and a member neither implements is refused by name.

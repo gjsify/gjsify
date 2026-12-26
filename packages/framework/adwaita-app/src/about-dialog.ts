@@ -22,6 +22,7 @@ import Gio from 'gi://Gio?version=2.0';
 import GLib from 'gi://GLib?version=2.0';
 import Gtk from 'gi://Gtk?version=4.0';
 
+import { applyAboutLinks } from './about-info.js';
 import { type AppdataFields, appdataLocale, parseAppdata } from './appdata.js';
 
 /**
@@ -304,12 +305,4 @@ export function createAboutDialog(options: CreateAboutDialogOptions = {}): Adw.A
     return dialog;
 }
 
-/** Add each of `links` to `dialog` via `Adw.AboutDialog.add_link`, skipping entries with no title or url. */
-export function applyAboutLinks(
-    dialog: Adw.AboutDialog,
-    links: readonly { title: string; url: string }[] | undefined,
-): void {
-    for (const link of links ?? []) {
-        if (link.title && link.url) dialog.add_link(link.title, link.url);
-    }
-}
+export { applyAboutLinks };

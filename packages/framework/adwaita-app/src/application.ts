@@ -17,7 +17,8 @@ import Gtk from 'gi://Gtk?version=4.0';
 // bridge (AGENTS.md § The legacy imports.* object is NOT an API).
 import system from 'system';
 import { type InstallDevtoolsOptions, installDevtools } from '@gjsify/devtools';
-import { type CreateAboutDialogOptions, applyAboutLinks, createAboutDialog } from './about-dialog.js';
+import { type CreateAboutDialogOptions, createAboutDialog } from './about-dialog.js';
+import { buildAboutDialog } from './about-info.js';
 import { addAppIconDir } from './app-icon.js';
 import { installDockReopen } from './dock-reopen.js';
 import { launchArgv } from './launch-argv.js';
@@ -195,19 +196,7 @@ export class AdwaitaApp extends Adw.Application {
         }
         const info = this._options.about;
         if (!info) return;
-        const dialog = new Adw.AboutDialog({
-            application_name: info.applicationName,
-            application_icon: info.applicationIcon ?? this._options.applicationId,
-        });
-        if (info.version) dialog.version = info.version;
-        if (info.developerName) dialog.developer_name = info.developerName;
-        if (info.website) dialog.website = info.website;
-        if (info.issueUrl) dialog.issue_url = info.issueUrl;
-        if (info.license) dialog.license = info.license;
-        if (info.comments) dialog.comments = info.comments;
-        if (info.copyright) dialog.copyright = info.copyright;
-        if (info.developers?.length) dialog.set_developers(info.developers);
-        applyAboutLinks(dialog, info.links);
+        const dialog = buildAboutDialog(info, this._options.applicationId);
         dialog.present(this.get_active_window());
     }
 }

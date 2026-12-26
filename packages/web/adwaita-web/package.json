@@ -67,11 +67,6 @@
     "peerDependencies": {
         "@gjsify/app-settings": "workspace:^"
     },
-    "peerDependenciesMeta": {
-        "@gjsify/app-settings": {
-            "optional": true
-        }
-    },
     "devDependencies": {
         "@gjsify/app-settings": "workspace:^",
         "@gjsify/blueprint": "workspace:^",

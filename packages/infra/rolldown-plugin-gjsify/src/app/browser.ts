@@ -33,6 +33,7 @@ import { globToEntryPoints } from '../utils/entry-points.js';
 import { gjsImportsEmptyPlugin } from '../plugins/gjs-imports-empty.js';
 import { platformResolvePlugin, browserSuffixChain, BROWSER_REFUSED_SUFFIXES } from '../plugins/platform-resolve.js';
 import { giRendererPlugin } from '../plugins/gi-renderer.js';
+import { giOptionalAbsentPlugin } from '../plugins/gi-optional.js';
 import { blueprintTemplateExit } from '../utils/blueprint-template-exit.js';
 import { cssAsStringPlugin } from '../plugins/css-as-string.js';
 import { unresolvedWorkspaceImportPlugin } from '../plugins/unresolved-workspace-import.js';
@@ -81,13 +82,12 @@ export const setupForBrowser = async (input: BrowserFactoryInput): Promise<Brows
         nodePrefixAliases[`node:${bare}`] = target;
     }
 
-    // Legacy overrides — kept as a separate Record so future per-target
-    // shims have an explicit landing pad. Today: empty. The `process` /
-    // `assert` entries that lived here historically have moved into
-    // `ALIASES_NODE_FOR_BROWSER` (assert → `@gjsify/assert`, process →
-    // `@gjsify/process`) — pulling them out of this layer means the new
-    // tabular values are not silently shadowed by a stale `@gjsify/empty`.
-    const browserPolyfillAliases: Record<string, string> = {};
+    // Browser entries the slot table cannot route (the root slot is `none`, the entry
+    // `partial`). An alias of THIS target and never an `exports` condition: `--app gjs`
+    // resolves with `browser` too, so a condition hands a GNOME app the page's shell.
+    const browserPolyfillAliases: Record<string, string> = {
+        '@gjsify/adwaita-app': '@gjsify/adwaita-app/browser',
+    };
 
     // Derived `@gjsify/<X>` aliases driven by per-package `gjsify.runtimes`
     // triplet declarations. Merge order: derived (lowest priority) → curated
@@ -159,6 +159,9 @@ export const setupForBrowser = async (input: BrowserFactoryInput): Promise<Brows
         // target. `emptyGirs` follows it: with the arm on, `@girs/<ns>-<ver>` must
         // reach its real body so its inner `gi://` lands here instead of being
         // stranded as `{}`.
+        // ADR 0087: an `&optional` namespace nothing here answers is `undefined`, so it
+        // claims the specifier before the arm refuses it (or the redirect empties it).
+        giOptionalAbsentPlugin({ app: 'browser', answered: giRenderer?.namespaces }),
         ...(giRenderer ? [giRendererPlugin({ app: 'browser', ...giRenderer })] : []),
         gjsImportsEmptyPlugin({ emptyGirs: !giRenderer }),
         aliasPlugin({ entries: aliasEntries }),

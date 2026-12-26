@@ -92,9 +92,6 @@
     "peerDependenciesMeta": {
         "@nativescript/core": {
             "optional": true
-        },
-        "@gjsify/app-settings": {
-            "optional": true
         }
     },
     "devDependencies": {

@@ -10,6 +10,7 @@ import { describe, it, expect } from '@gjsify/unit';
 import {
     GI_OPTIONAL_MARKER,
     giOptionalMarkerSource,
+    giOptionalAbsentPlugin,
     giOptionalNodeShimSource,
     giOptionalPlugin,
     giOptionalShimSource,
@@ -184,6 +185,25 @@ export default async () => {
         await it('does not load ids it did not mint', () => {
             expect(loadOf(giOptionalPlugin('gjs'))('/some/file.js')).toBeNull();
             expect(loadOf(giOptionalPlugin('node'))('/some/file.js')).toBeNull();
+        });
+    });
+
+    await describe('giOptionalAbsentPlugin', async () => {
+        const resolve = (answered?: Record<string, string>) => {
+            const hook = giOptionalAbsentPlugin({ app: 'browser', answered }).resolveId as unknown as Hook;
+            return (source: string) => hook.handler.call({}, source);
+        };
+
+        await it('claims a flagged namespace nothing answers, with or without an arm', () => {
+            expect(resolve()('gi://Priel?version=0&optional')).not.toBeNull();
+            expect(resolve({ Adw: '1' })('gi://Priel?version=0&optional')).not.toBeNull();
+            expect(resolve()('gi://Priel?version=0')).toBeNull();
+        });
+
+        await it('leaves an answered namespace to the arm, unless the version is not its own', () => {
+            expect(resolve({ Adw: '1' })('gi://Adw?version=1&optional')).toBeNull();
+            expect(resolve({ Adw: '1' })('gi://Adw?optional')).toBeNull();
+            expect(resolve({ Adw: '1' })('gi://Adw?version=2&optional')).not.toBeNull();
         });
     });
 };

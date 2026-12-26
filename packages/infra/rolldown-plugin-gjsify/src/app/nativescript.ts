@@ -51,6 +51,7 @@ import { resolveShim } from '../utils/resolve-shim.js';
 import { globToEntryPoints } from '../utils/entry-points.js';
 import { gjsImportsEmptyPlugin } from '../plugins/gjs-imports-empty.js';
 import { giRendererPlugin } from '../plugins/gi-renderer.js';
+import { giOptionalAbsentPlugin } from '../plugins/gi-optional.js';
 import { giRealPlugin } from '../plugins/gi-real.js';
 import { nativescriptLocalePlugin } from '../plugins/nativescript-locale.js';
 import { blueprintTemplateExit } from '../utils/blueprint-template-exit.js';
@@ -244,6 +245,9 @@ export const setupForNativescript = async (input: NativescriptFactoryInput): Pro
         ...(giRenderer && input.pluginOptions.giReal?.length
             ? [giRealPlugin({ namespaces: input.pluginOptions.giReal })]
             : []),
+        // ADR 0087: after `--gi-real`, whose namespaces are real here; before the arm that
+        // would refuse an `&optional` one it cannot answer.
+        giOptionalAbsentPlugin({ app: 'nativescript', answered: giRenderer?.namespaces }),
         ...(giRenderer ? [giRendererPlugin({ app: 'nativescript', ...giRenderer })] : []),
         gjsImportsEmptyPlugin({ emptyGirs: !giRenderer }),
         // Platform-specific source variants (`*.android` / `*.ios` /
