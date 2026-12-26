@@ -481,6 +481,9 @@ export class GtkAboutDialog extends AdwDialog {
         const shown = current !== 'main' && !this._pageVisible(current as ExtraPage) ? 'main' : current;
         this._stackEl.dataset.visible = shown;
         for (const [key, page] of this._pages) page.hidden = key !== shown;
+        const name = this.contentArea.querySelector('.adw-gtk-about-dialog-name');
+        if (name !== null) name.textContent = this.programName || document.title;
+        this._renderLogo();
         this._renderMain();
         this._renderSwitcher();
     }
@@ -539,7 +542,9 @@ export class GtkAboutDialog extends AdwDialog {
         // `set_logo_icon_name` overwrites the paintable, and notifies `logo` back to NULL:
         // the icon name wins whenever it is set, which is the only precedence there is.
         if (this.logoIconName.length > 0) {
-            slot.replaceChildren(createGtkImage(this.logoIconName, 'adw-gtk-about-dialog-logo'));
+            const icon = createGtkImage(this.logoIconName, 'adw-gtk-about-dialog-logo');
+            icon.size = 128;
+            slot.replaceChildren(icon);
             return;
         }
         if (this._logo.length > 0) {

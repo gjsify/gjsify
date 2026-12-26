@@ -216,7 +216,7 @@ const KNOWN_GAPS = {
     // `max-width-chars`, `yalign`) reach a real CSS mechanism now — see `gtk-label.ts`'s
     // header.
     'gtk-label': ['natural-wrap-mode', 'single-line-mode'],
-    'gtk-menu-button': ['active', 'always-show-arrow', 'can-shrink', 'has-frame', 'label', 'primary', 'use-underline'],
+    'gtk-menu-button': ['active', 'always-show-arrow', 'can-shrink', 'has-frame', 'primary', 'use-underline'],
     'gtk-password-entry': [
         // "Whether to activate the default widget when Enter is pressed." A default widget
         // is a GTK toplevel concept: it is the widget a toplevel activates, resolved through

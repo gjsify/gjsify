@@ -44,6 +44,16 @@ export const GtkAboutDialogTest = async () => {
             host.remove();
         });
 
+        await it('draws the logo and a program name written after it was built', () => {
+            const { el, host } = mount({ 'logo-icon-name': 'application-x-executable' });
+            expect(el.querySelector('.adw-gtk-about-dialog-logo')?.getAttribute('size')).toBe('128');
+            el.setAttribute('program-name', 'Calculator');
+            expect(el.querySelector('.adw-gtk-about-dialog-name')?.textContent).toBe('Calculator');
+            el.removeAttribute('logo-icon-name');
+            expect(el.querySelector('.adw-gtk-about-dialog-logo')).toBe(null);
+            host.remove();
+        });
+
         await it('presenting traps focus and closing gives it back', () => {
             const opener = document.createElement('button');
             document.body.appendChild(opener);

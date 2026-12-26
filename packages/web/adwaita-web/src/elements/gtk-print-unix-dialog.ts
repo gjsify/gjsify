@@ -480,7 +480,7 @@ export class GtkPrintUnixDialog extends AdwDialog {
         });
         this._pageRangeInput = document.createElement('input');
         this._pageRangeInput.type = 'text';
-        this._pageRangeInput.className = 'adw-print-page-range-entry';
+        this._pageRangeInput.className = 'adw-entry adw-print-page-range-entry';
         this._pageRangeInput.title = 'Specify one or more page ranges, e.g. 1–3, 7, 11';
         this._pageRangeInput.setAttribute('aria-label', 'Pages');
         // `page_range_entry_focus_changed`: focusing the entry picks its radio.
@@ -506,7 +506,7 @@ export class GtkPrintUnixDialog extends AdwDialog {
         this._copiesInput = document.createElement('input');
         this._copiesInput.type = 'number';
         this._copiesInput.min = '1';
-        this._copiesInput.className = 'adw-print-copies';
+        this._copiesInput.className = 'adw-entry adw-print-copies';
         this._copiesInput.value = this._settings.copies ?? '1';
         this._copiesInput.setAttribute('aria-label', 'Copies');
         // `copies_spin`'s `changed` and `value-changed` both run the capability pass.
@@ -567,7 +567,7 @@ export class GtkPrintUnixDialog extends AdwDialog {
         scaleInput.type = 'number';
         scaleInput.min = '10';
         scaleInput.max = '400';
-        scaleInput.className = 'adw-print-scale';
+        scaleInput.className = 'adw-entry adw-print-scale';
         scaleInput.value = this._settings.scale ?? '100';
         scaleInput.setAttribute('aria-label', 'Scale in percent');
         scaleInput.addEventListener('input', () => {
@@ -679,7 +679,7 @@ export class GtkPrintUnixDialog extends AdwDialog {
             if (value === 'at') {
                 this._atInput = document.createElement('input');
                 this._atInput.type = 'text';
-                this._atInput.className = 'adw-print-at-entry';
+                this._atInput.className = 'adw-entry adw-print-at-entry';
                 this._atInput.setAttribute('aria-label', 'Print at');
                 this._atInput.disabled = true;
                 this._atInput.addEventListener('input', () => {
