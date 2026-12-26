@@ -1,6 +1,6 @@
 {
     "name": "@gjsify/path",
-    "version": "0.65.0",
+    "version": "0.66.0",
     "description": "Node.js path module for Gjs",
     "type": "module",
     "module": "lib/esm/index.js",

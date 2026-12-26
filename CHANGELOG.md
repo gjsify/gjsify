@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.66.0](https://github.com/gjsify/gjsify/compare/v0.65.0...v0.66.0) (2026-12-26)
+
+### ⚠ BREAKING CHANGES
+
+* **peer:** a relay of one's own, over WebSocket (#2886)
+
+### Features
+
+* answer gi://Pango and desktop GLib members ([#2897](https://github.com/gjsify/gjsify/issues/2897)) ([1db4b03](https://github.com/gjsify/gjsify/commit/1db4b03802f145c7ff412f2c16fa7979c684d35c))
+* **peer:** a relay of one's own, over WebSocket ([#2886](https://github.com/gjsify/gjsify/issues/2886)) ([2bc7b09](https://github.com/gjsify/gjsify/commit/2bc7b0926822f2e6e9cb376438efd35bd52ddb95))
+
+### Bug Fixes
+
+* **adwaita-web:** a viewport's child fills it ([#2901](https://github.com/gjsify/gjsify/issues/2901)) ([61071fa](https://github.com/gjsify/gjsify/commit/61071fa5f2c30a7b073f288cf244144adf70cc0c))
+* **adwaita-web:** unbreak the storybook widgets ([#2903](https://github.com/gjsify/gjsify/issues/2903)) ([461e907](https://github.com/gjsify/gjsify/commit/461e907c1e036cc7c55ac578675dc01cbe1e6a22))
+* **canvas2d:** draw at the widget's scale ([#2900](https://github.com/gjsify/gjsify/issues/2900)) ([c1c0716](https://github.com/gjsify/gjsify/commit/c1c07163c3bcd2fbfe531428f74aaeeffc980d9e))
+* forward ctor args in registerClass ([#2899](https://github.com/gjsify/gjsify/issues/2899)) ([8a55647](https://github.com/gjsify/gjsify/commit/8a5564755d3ec50adbada8d5e92c8dbba1d01e94))
+
+### Maintenance
+
+* update native prebuilds [skip ci] ([ac7503a](https://github.com/gjsify/gjsify/commit/ac7503a5bd26a3c657c91faabd6b52859ecb880f))
+
 ## [0.65.0](https://github.com/gjsify/gjsify/compare/v0.64.75...v0.65.0) (2026-12-26)
 
 ### ⚠ BREAKING CHANGES
