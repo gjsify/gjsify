@@ -224,13 +224,20 @@ describe('Phase F — install.mjs bootstrap', { timeout: 120_000 }, async () => 
                         res.writeHead(302, { location: `${base}${pathname.replace('latest', 'v1')}` }).end();
                         return;
                     }
-                    const sig = pathname.includes('dead') || search === '' ? 'shared' : 'fresh';
+                    const isDigest = pathname.endsWith('.sha256');
+                    const dead = pathname.includes('/dead/') || (pathname.includes('/half-dead/') && !isDigest);
+                    const wrong = pathname.includes('/wrong/') && isDigest;
+                    const sig = dead || search === '' ? 'shared' : wrong ? 'wrong' : 'fresh';
                     const to = `http://localhost:${server.address().port}/signed/${pathname.split('/').pop()}?sig=${sig}`;
                     res.writeHead(302, { location: to }).end();
                     return;
                 }
                 if (url.startsWith('/signed/')) {
                     releaseSeen.push(url);
+                    if (url.endsWith('?sig=wrong')) {
+                        res.writeHead(200).end(`${'0'.repeat(64)}\n`);
+                        return;
+                    }
                     if (!url.endsWith('?sig=fresh')) {
                         res.writeHead(403, { 'x-cache': 'MISS-mock' }).end('<Code>MockRefusal</Code>');
                         return;
@@ -238,7 +245,7 @@ describe('Phase F — install.mjs bootstrap', { timeout: 120_000 }, async () => 
                     res.writeHead(200).end(url.includes('.sha256') ? `${cliBundleSha256}\n` : cliBundleBytes);
                     return;
                 }
-                if (url === '/@mock%2Fbootstrap/latest') {
+                if (url === '/@gjsify%2Fcli/latest') {
                     npmHits++;
                     res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(npmManifest));
                     return;
@@ -620,12 +627,13 @@ describe('Phase F — install.mjs bootstrap', { timeout: 120_000 }, async () => 
         function publish(bundle, dist = {}) {
             npmTarball = gzipSync(packageTar({ 'package.json': '{}', 'dist/cli.gjs.mjs': bundle }));
             npmManifest = {
-                name: '@mock/bootstrap',
+                name: '@gjsify/cli',
                 version: '1.2.3',
                 dist: { tarball: `${registryUrl}bootstrap.tgz`, integrity: sriSha512(npmTarball), ...dist },
             };
         }
-        const NPM = { GJSIFY_INSTALL_BOOTSTRAP_NPM_PACKAGE: '@mock/bootstrap' };
+        /** Makes `release` the default download, the only one npm stands in for. */
+        const asDefault = (release) => ({ GJSIFY_INSTALL_BOOTSTRAP_NPM_FOR: `${registryUrl}${release}` });
 
         it('asks for another signed address on a retry, on every hop to the host itself', async () => {
             const r = await fetchOnly('releases/latest/download/cli.gjs.mjs');
@@ -647,7 +655,7 @@ describe('Phase F — install.mjs bootstrap', { timeout: 120_000 }, async () => 
 
         it('takes the bundle from npm, checked against the integrity of the registry', async () => {
             publish(cliBundleBytes);
-            const r = await fetchOnly('releases/dead/cli.gjs.mjs', NPM);
+            const r = await fetchOnly('releases/dead/cli.gjs.mjs', asDefault('releases/dead/cli.gjs.mjs'));
             assert.equal(r.status, 0, r.out);
             assert.equal(r.stdout.trim(), join(r.cache, `cli-${cliBundleSha256}.gjs.mjs`), 'stdout is the path alone');
             assert.equal(sha256Hex(readFileSync(r.stdout.trim())), cliBundleSha256);
@@ -667,7 +675,7 @@ describe('Phase F — install.mjs bootstrap', { timeout: 120_000 }, async () => 
             it(`refuses ${what}`, async () => {
                 publish(cliBundleBytes);
                 spoil();
-                const r = await fetchOnly('releases/dead/cli.gjs.mjs', NPM);
+                const r = await fetchOnly('releases/dead/cli.gjs.mjs', asDefault('releases/dead/cli.gjs.mjs'));
                 assert.notEqual(r.status, 0, r.out);
                 assert.equal(npmHits, 1, 'npm was not asked');
                 assert.match(r.out, /integrity/);
@@ -678,10 +686,7 @@ describe('Phase F — install.mjs bootstrap', { timeout: 120_000 }, async () => 
 
         it('holds the bundle from npm to the published SHA-256 when that one arrived', async () => {
             publish('print("another build");\n');
-            const r = await fetchOnly('releases/dead/cli.gjs.mjs', {
-                ...NPM,
-                GJSIFY_INSTALL_BOOTSTRAP_SHA256_URL: `${registryUrl}releases/latest/download/cli.gjs.mjs.sha256`,
-            });
+            const r = await fetchOnly('releases/half-dead/cli.gjs.mjs', asDefault('releases/half-dead/cli.gjs.mjs'));
             assert.notEqual(r.status, 0, r.out);
             assert.equal(npmHits, 1, 'npm was not asked');
             assert.match(r.out, /SHA-256 mismatch/);
@@ -690,21 +695,29 @@ describe('Phase F — install.mjs bootstrap', { timeout: 120_000 }, async () => 
 
         it('does not ask npm when the release answered with the wrong bytes', async () => {
             publish(cliBundleBytes);
-            const wrong = join(tmpRoot, 'wrong-release.sha256');
-            writeFileSync(wrong, `${'0'.repeat(64)}\n`);
-            const r = await fetchOnly('releases/v1/cli.gjs.mjs', {
-                ...NPM,
-                GJSIFY_INSTALL_BOOTSTRAP_SHA256_URL: `file://${wrong}`,
-            });
+            const r = await fetchOnly('releases/wrong/cli.gjs.mjs', asDefault('releases/wrong/cli.gjs.mjs'));
             assert.notEqual(r.status, 0, r.out);
             assert.match(r.out, /SHA-256 mismatch/);
             assert.equal(npmHits, 0, 'a mismatch is an answer, not an outage');
         });
 
-        it('does not replace a bundle somebody chose with one from npm', async () => {
+        // npm can only offer its newest version. Swapped in for a pinned release, or for a digest
+        // somebody named, that would be another program than the one asked for.
+        it('does not replace a pinned release with the newest one from npm', async () => {
             publish(cliBundleBytes);
-            const r = await fetchOnly('releases/dead/cli.gjs.mjs');
+            const r = await fetchOnly('releases/download/dead/cli.gjs.mjs', asDefault('releases/dead/cli.gjs.mjs'));
             assert.notEqual(r.status, 0, r.out);
+            assert.equal(npmHits, 0);
+        });
+
+        it('does not go around a digest somebody named', async () => {
+            publish(cliBundleBytes);
+            const r = await fetchOnly('releases/dead/cli.gjs.mjs', {
+                ...asDefault('releases/dead/cli.gjs.mjs'),
+                GJSIFY_INSTALL_BOOTSTRAP_SHA256_URL: `${registryUrl}releases/download/dead/cli.gjs.mjs.sha256`,
+            });
+            assert.notEqual(r.status, 0, r.out);
+            assert.match(r.out, /Refusing to install an UNVERIFIED bootstrap bundle/);
             assert.equal(npmHits, 0);
         });
     });

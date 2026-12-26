@@ -15,7 +15,7 @@
  *
  * `--help` documents the user-facing flags and env vars. Three more exist only for
  * tests/e2e/install-script/run.mjs: GJSIFY_INSTALL_BOOTSTRAP_SHA256_URL,
- * GJSIFY_INSTALL_BOOTSTRAP_CACHE and GJSIFY_INSTALL_BOOTSTRAP_NPM_PACKAGE.
+ * GJSIFY_INSTALL_BOOTSTRAP_CACHE and GJSIFY_INSTALL_BOOTSTRAP_NPM_FOR.
  */
 
 import GLib from 'gi://GLib?version=2.0';
@@ -95,11 +95,15 @@ const DEFAULT_BOOTSTRAP_SHA256_URL = `${DEFAULT_BOOTSTRAP_URL}.sha256`;
 
 /**
  * The npm package that carries the same bundle, and where in it. It stands in for
- * {@link RELEASE_BASE} only: a bundle somebody chose is never swapped for another one.
+ * the newest gjsify release and its own digest only: npm offers its newest version, so a
+ * pinned release, a digest or a mirror somebody chose must never be swapped for it. Not
+ * DEFAULT_BOOTSTRAP_URL, which `generate-installer` may have set to such a mirror.
  */
 const BOOTSTRAP_NPM_PACKAGE = '@gjsify/cli';
 const BOOTSTRAP_NPM_FILE = 'package/dist/cli.gjs.mjs';
-const RELEASE_BASE = 'https://github.com/gjsify/gjsify/releases/';
+const BOOTSTRAP_NPM_FOR =
+    GLib.getenv('GJSIFY_INSTALL_BOOTSTRAP_NPM_FOR') ||
+    'https://github.com/gjsify/gjsify/releases/latest/download/cli.gjs.mjs';
 
 const USER_AGENT = 'gjsify-installer/1.0';
 
@@ -552,8 +556,9 @@ function newestCachedBootstrap(dir) {
  */
 async function resolveBootstrap(session, bootstrapUrl, sha256Url) {
     const npmPackage =
-        GLib.getenv('GJSIFY_INSTALL_BOOTSTRAP_NPM_PACKAGE') ||
-        (bootstrapUrl.startsWith(RELEASE_BASE) ? BOOTSTRAP_NPM_PACKAGE : null);
+        bootstrapUrl === BOOTSTRAP_NPM_FOR && sha256Url === `${BOOTSTRAP_NPM_FOR}.sha256`
+            ? BOOTSTRAP_NPM_PACKAGE
+            : null;
     let expected = null;
     if (sha256Url) {
         info(`Fetching published SHA-256 from ${sha256Url} ...`);
