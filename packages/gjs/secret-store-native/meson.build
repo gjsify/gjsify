@@ -127,11 +127,15 @@ if is_darwin
     endif
 endif
 
-if is_windows
+# Under node-gi too, on both OSes: it is a different host from gjs. On darwin the
+# dylib binds GLib and GIO to whatever the host loaded before it (dynamic_lookup),
+# and gjs always has both, so only the node run sees a host that lacks one.
+if is_windows or is_darwin
     node = find_program('node', required: false)
     node_gi_dir = '../../node-gi/node-gi'
+    node_gi_target = is_windows ? 'win32-x64' : 'darwin-arm64'
     node_gi_addon = [
-        node_gi_dir / 'prebuilds' / 'win32-x64' / 'node_gi.node',
+        node_gi_dir / 'prebuilds' / node_gi_target / 'node_gi.node',
         node_gi_dir / 'build' / 'Release' / 'node_gi.node',
         node_gi_dir / 'build' / 'Debug' / 'node_gi.node',
     ]
@@ -145,10 +149,10 @@ if is_windows
     endif
     if node_gi_built
         # prepend, never replace: GTK's typelib directory and bin (GLib's DLLs)
-        # are already on the path, and the DLL the typelib names sits beside it.
+        # are already on the path, and the library the typelib names sits beside it.
         node_env = environment()
         node_env.prepend('GI_TYPELIB_PATH', meson.current_build_dir())
-        node_env.prepend('PATH', meson.current_build_dir())
+        node_env.prepend(is_windows ? 'PATH' : 'DYLD_LIBRARY_PATH', meson.current_build_dir())
         test('contract-node', node,
              args: [files('test/contract.node.js')],
              depends: [libgjsifysecret, gir],
