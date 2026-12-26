@@ -20,6 +20,8 @@ interface BlobDir {
 
 let blobDir: BlobDir | null = null;
 let fileCounter = 0;
+let onAppShutdown = false;
+let onProcessExit = false;
 
 /** Write `bytes` to a file only this process and user can reach. `ext` includes the dot. */
 export function writeBlobFile(bytes: Uint8Array, ext: string): string {
@@ -30,9 +32,42 @@ export function writeBlobFile(bytes: Uint8Array, ext: string): string {
         blobDir = createBlobDir();
         removeAbandonedBlobDirs(GLib.get_tmp_dir());
     }
+    removeOwnDirAtEnd();
     const path = GLib.build_filenamev([blobDir.path, `${fileCounter++}${ext}`]);
     GLib.file_set_contents(path, bytes);
     return path;
+}
+
+/**
+ * A browser drops the blobs nobody revoked when the page goes away; here that is the end of
+ * the program. Both hooks are tried again with every blob, because the application and
+ * `process` may come later than the first one.
+ *
+ * No signal handler: one that is installed runs in the main loop, so SIGTERM would no longer
+ * end a program that is busy. A program that quits its application on SIGTERM comes by here,
+ * and `removeAbandonedBlobDirs` finds what any other one left.
+ */
+function removeOwnDirAtEnd(): void {
+    if (!onAppShutdown) {
+        const app = Gio.Application.get_default();
+        app?.connect('shutdown', removeOwnBlobDir);
+        onAppShutdown = app !== null;
+    }
+    if (!onProcessExit) {
+        const { process } = globalThis as { process?: { on?(event: 'exit', listener: () => void): unknown } };
+        if (typeof process?.on === 'function') {
+            process.on('exit', removeOwnBlobDir);
+            onProcessExit = true;
+        }
+    }
+}
+
+function removeOwnBlobDir(): void {
+    if (!blobDir) return;
+    const { path, owner } = blobDir;
+    blobDir = null;
+    owner?.close();
+    if (isOwnDir(path)) removeBlobDir(path);
 }
 
 /** `mkdtemp`: a random name, created exclusively, mode 0700. */
@@ -57,9 +92,9 @@ function createBlobDir(): BlobDir {
 /**
  * Remove the directories of programs that have ended.
  *
- * GJS runs no code when a program ends, so the next one cleans up. "Ended" is read off the
- * owner's socket, never a pid: a pid can be reused, or live in another pid namespace that
- * shares this /tmp, and removing a live program's files is the fault described above.
+ * One that was killed or crashed ran no code at its end, so the next one cleans up. "Ended" is
+ * read off the owner's socket, never a pid: a pid can be reused, or live in another pid namespace
+ * that shares this /tmp, and removing a live program's files is the fault described above.
  */
 export function removeAbandonedBlobDirs(tmpDir: string): void {
     const names: string[] = [];
