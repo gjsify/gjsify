@@ -8,6 +8,7 @@ import devicesSuite from './devices.spec.js';
 import framesSuite from './frames.spec.js';
 import websocketSuite from './websocket.spec.js';
 import channelSuite from './channel.spec.js';
+import channelLimitSuite from './channel-limit.spec.js';
 import blobSuite from './blob.spec.js';
 import beaconSuite from './beacon.spec.js';
 import beaconProcessSuite, { CHILD_ENV } from './beacon.gjs.spec.js';
@@ -30,6 +31,7 @@ if (child) {
         framesSuite,
         websocketSuite,
         channelSuite,
+        channelLimitSuite,
         blobSuite,
         beaconSuite,
         beaconProcessSuite,

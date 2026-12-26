@@ -7,7 +7,7 @@ import { WsConnection } from './websocket.js';
 const tick = (ms = 10) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** A socket whose other end takes bytes only when the test says so. */
-class StuckSocket extends Duplex {
+export class StuckSocket extends Duplex {
     readonly #waiting: Array<() => void> = [];
     readonly written: Buffer[] = [];
     isStuck = false;
@@ -33,7 +33,7 @@ class StuckSocket extends Duplex {
     }
 }
 
-async function accepted(): Promise<{ socket: StuckSocket; ws: WsConnection }> {
+export async function accepted(): Promise<{ socket: StuckSocket; ws: WsConnection }> {
     const socket = new StuckSocket();
     const accepting = WsConnection.accept(socket, '/');
     socket.push(
