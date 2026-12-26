@@ -74,6 +74,10 @@ const ROOT = rootFlag === -1 ? join(dirname(fileURLToPath(import.meta.url)), '..
  * `check-storybook-widget-coverage.mjs`'s `ONE_RENDERER_ONLY`).
  */
 const NOT_ON_THIS_TARGET = {
+    'context-bin@nativescript':
+        'status/open-todos/adwaita-ports.md, "Priel on NativeScript": gi://Priel has no NativeScript half, so the story is rendered by the other two targets only.',
+    'refresh-view@nativescript':
+        'status/open-todos/adwaita-ports.md, "Priel on NativeScript": gi://Priel has no NativeScript half, so the story is rendered by the other two targets only.',
     'editable-label@nativescript':
         'status/open-todos/adwaita-ports.md, "the Adwaita renderer asymmetries with no verdict yet": the port has no editable label — GtkLabel and GtkEntry are the two halves and the commit/discard keys between them are the widget.',
     'search-bar@nativescript':

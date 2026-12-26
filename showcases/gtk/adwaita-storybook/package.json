@@ -57,6 +57,7 @@
     "@gjsify/adwaita-web": "workspace:^",
     "@gjsify/cli": "workspace:^",
     "@gjsify/node-gi": "file:../../../packages/node-gi/node-gi",
+    "@gjsify/priel-native": "workspace:^",
     "@gjsify/storybook": "workspace:^",
     "@gjsify/adwaita-storybook": "workspace:^",
     "@types/node": "^25.9.2",

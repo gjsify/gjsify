@@ -34,6 +34,7 @@ export const STORYBOOK_CATEGORY_ORDER: readonly string[] = [
     'Overview',
     'Presentation',
     'Boxed Lists',
+    'Priel',
     'Navigation',
     'View Switching',
     'Feedback',

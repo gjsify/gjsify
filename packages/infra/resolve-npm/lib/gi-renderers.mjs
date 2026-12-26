@@ -49,6 +49,7 @@ export const GI_RENDERERS = {
             Graphene: '1.0',
             Pango: '1.0',
             GtkSource: '5',
+            Priel: '0',
         },
     },
     nativescript: {
