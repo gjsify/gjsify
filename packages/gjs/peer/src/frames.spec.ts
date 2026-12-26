@@ -49,6 +49,44 @@ export default async () => {
             expect(out[0].payload.toString()).toBe('hello');
         });
 
+        await it('joins any number of fragments without keeping an object for each', async () => {
+            const fragment = (opcode: number, payload: string, isLast = false): Buffer => {
+                const frame = encodeFrame(opcode, text(payload), false);
+                if (!isLast) frame[0] &= 0x7f;
+                return frame;
+            };
+            // Joined as they come, no list of buffers is ever longer than what is there and what is new.
+            const concat = Buffer.concat;
+            let longest = 0;
+            Buffer.concat = ((list: Uint8Array[], length?: number) => {
+                longest = Math.max(longest, list.length);
+                return concat(list, length);
+            }) as typeof Buffer.concat;
+            try {
+                const parser = new FrameParser(false, 1000);
+                parser.push(fragment(OP_TEXT, ''));
+                for (let i = 0; i < 2000; i++) parser.push(fragment(0x0, i % 2 ? 'x' : ''));
+                expect(parser.push(encodeFrame(0x9, text('between'), false)).length).toBe(1);
+                const [message, ...others] = parser.push(fragment(0x0, '', true));
+                expect(others.length).toBe(0);
+                expect(message.opcode).toBe(OP_TEXT);
+                expect(message.payload.toString()).toBe('x'.repeat(1000));
+                expect(longest <= 2).toBe(true);
+                // The next message starts anew, and the limit counts all fragments of one.
+                parser.push(fragment(OP_TEXT, 'y'.repeat(999)));
+                expect(rejects(() => parser.push(fragment(0x0, 'yy', true)))).toBe(1009);
+            } finally {
+                Buffer.concat = concat;
+            }
+        });
+
+        await it('drops everything after a malformed frame', async () => {
+            const parser = new FrameParser(false);
+            expect(rejects(() => parser.push(Buffer.from([0xff, 0xff])))).toBe(1002);
+            expect(rejects(() => parser.push(Buffer.alloc(100, 0xff)))).toBe(undefined);
+            expect(parser.push(encodeFrame(OP_TEXT, text('valid'), false)).length).toBe(0);
+        });
+
         await it('refuses a payload over 1 MiB before buffering it', async () => {
             const header = Buffer.from([0x81, 127, 0, 0, 0, 0, 0, 0x10, 0x00, 0x01]); // 1 MiB + 1
             expect(rejects(() => new FrameParser(false).push(header))).toBe(1009);

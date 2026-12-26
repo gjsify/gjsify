@@ -53,15 +53,20 @@ export function encodeFrame(opcode: number, payload: Uint8Array, mask: boolean):
     return Buffer.concat([Buffer.from(head), key, body]);
 }
 
+const EMPTY = Buffer.alloc(0);
+
 /**
  * Incremental frame reader. Joins fragments, enforces the size cap before buffering a payload and
- * the masking rule of the role (a server only accepts masked frames, a client only unmasked).
+ * the masking rule of the role (a server only accepts masked frames, a client only unmasked). After
+ * a {@link FrameError} there is no telling where a frame starts, so all that follows is dropped.
  */
 export class FrameParser {
-    #buffer: Buffer = Buffer.alloc(0);
-    #fragments: Buffer[] = [];
-    #fragmentOpcode = 0;
-    #fragmentBytes = 0;
+    #buffer: Buffer = EMPTY;
+    #isBroken = false;
+    /** The fragments so far, joined as they come: a list would cost far more than the bytes a peer sends for it. */
+    #joined: Buffer = EMPTY;
+    #joinedBytes = 0;
+    #joinedOpcode: number | undefined;
 
     constructor(
         private readonly expectMasked: boolean,
@@ -69,16 +74,17 @@ export class FrameParser {
     ) {}
 
     push(chunk: Uint8Array): WireMessage[] {
+        if (this.#isBroken) return [];
         this.#buffer = this.#buffer.length === 0 ? Buffer.from(chunk) : Buffer.concat([this.#buffer, chunk]);
         const out: WireMessage[] = [];
         for (;;) {
             const buf = this.#buffer;
             if (buf.length < 2) break;
             const fin = (buf[0] & 0x80) !== 0;
-            if ((buf[0] & 0x70) !== 0) throw new FrameError('reserved bits set', 1002);
+            if ((buf[0] & 0x70) !== 0) throw this.#broken('reserved bits set', 1002);
             const opcode = buf[0] & 0x0f;
             const masked = (buf[1] & 0x80) !== 0;
-            if (masked !== this.expectMasked) throw new FrameError('bad masking', 1002);
+            if (masked !== this.expectMasked) throw this.#broken('bad masking', 1002);
             let length = buf[1] & 0x7f;
             let offset = 2;
             if (length === 126) {
@@ -87,13 +93,13 @@ export class FrameParser {
                 offset = 4;
             } else if (length === 127) {
                 if (buf.length < 10) break;
-                if (buf.readUInt32BE(2) !== 0) throw new FrameError('frame too large', 1009);
+                if (buf.readUInt32BE(2) !== 0) throw this.#broken('frame too large', 1009);
                 length = buf.readUInt32BE(6);
                 offset = 10;
             }
-            if (length > this.maxBytes) throw new FrameError('frame too large', 1009);
+            if (length > this.maxBytes) throw this.#broken('frame too large', 1009);
             const isControl = (opcode & 0x8) !== 0;
-            if (isControl && (!fin || length > 125)) throw new FrameError('bad control frame', 1002);
+            if (isControl && (!fin || length > 125)) throw this.#broken('bad control frame', 1002);
             const total = offset + (masked ? 4 : 0) + length;
             if (buf.length < total) break;
             const payload = Buffer.from(buf.subarray(offset + (masked ? 4 : 0), total));
@@ -108,20 +114,43 @@ export class FrameParser {
                 continue;
             }
             if (opcode === OP_CONT) {
-                if (this.#fragments.length === 0) throw new FrameError('unexpected continuation', 1002);
+                if (this.#joinedOpcode === undefined) throw this.#broken('unexpected continuation', 1002);
             } else {
-                if (this.#fragments.length > 0) throw new FrameError('interleaved data frames', 1002);
-                this.#fragmentOpcode = opcode;
+                if (this.#joinedOpcode !== undefined) throw this.#broken('interleaved data frames', 1002);
+                if (fin) {
+                    out.push({ opcode, payload });
+                    continue;
+                }
+                this.#joinedOpcode = opcode;
             }
-            this.#fragmentBytes += length;
-            if (this.#fragmentBytes > this.maxBytes) throw new FrameError('message too large', 1009);
-            this.#fragments.push(payload);
+            if (this.#joinedBytes + length > this.maxBytes) throw this.#broken('message too large', 1009);
+            this.#join(payload);
             if (fin) {
-                out.push({ opcode: this.#fragmentOpcode, payload: Buffer.concat(this.#fragments) });
-                this.#fragments = [];
-                this.#fragmentBytes = 0;
+                out.push({ opcode: this.#joinedOpcode, payload: this.#joined.subarray(0, this.#joinedBytes) });
+                this.#joined = EMPTY;
+                this.#joinedBytes = 0;
+                this.#joinedOpcode = undefined;
             }
         }
         return out;
+    }
+
+    #join(payload: Buffer): void {
+        const bytes = this.#joinedBytes + payload.length;
+        if (bytes > this.#joined.length) {
+            // Doubling keeps the copying in proportion to the bytes, however small the fragments are.
+            const larger = Buffer.alloc(Math.min(Math.max(bytes, 2 * this.#joined.length), this.maxBytes));
+            this.#joined.copy(larger, 0, 0, this.#joinedBytes);
+            this.#joined = larger;
+        }
+        payload.copy(this.#joined, this.#joinedBytes);
+        this.#joinedBytes = bytes;
+    }
+
+    #broken(message: string, code: number): FrameError {
+        this.#isBroken = true;
+        this.#buffer = EMPTY;
+        this.#joined = EMPTY;
+        return new FrameError(message, code);
     }
 }
