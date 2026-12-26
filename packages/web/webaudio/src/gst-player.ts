@@ -1,12 +1,13 @@
 // GStreamer playback pipeline: AudioBuffer PCM → audio output
 //
-// Pipeline: appsrc(F32LE) → audioconvert → volume → autoaudiosink
+// Pipeline: appsrc(F32LE) → audioconvert → volume → playsink (the reason is in gst-output.ts)
 // Each GstPlayer instance is single-use (matches W3C AudioBufferSourceNode).
 //
 // Reference: GStreamer 1.0 via gi://Gst
 
 import { ensureGstInit, Gst } from './gst-init.js';
-import { stopPipelineSoon, trackPipeline, watchPipeline } from './gst-teardown.js';
+import { chooseOutput, PLAY_SINK } from './gst-output.js';
+import { someDeviceHangs, stopPipeline, stopPipelineSoon, trackPipeline, watchPipeline } from './gst-teardown.js';
 import type { AudioBuffer } from './audio-buffer.js';
 import type Gst1 from '@girs/gst-1.0';
 import type GstApp1 from '@girs/gstapp-1.0';
@@ -58,8 +59,9 @@ export class GstPlayer {
         // Build pipeline — format=3 (TIME) ensures downstream gets TIME-based
         // segments, preventing gst_segment_to_stream_time assertion failures.
         const capsStr = `audio/x-raw,format=F32LE,rate=${sr},channels=${ch},layout=interleaved`;
-        const desc = `appsrc name=src caps="${capsStr}" format=3 ! audioconvert ! volume name=vol ! autoaudiosink`;
+        const desc = `appsrc name=src caps="${capsStr}" format=3 ! audioconvert ! volume name=vol ! ${PLAY_SINK}.audio_sink playsink name=${PLAY_SINK}`;
         this._pipeline = Gst.parse_launch(desc) as Gst1.Pipeline;
+        chooseOutput(this._pipeline, someDeviceHangs());
         trackPipeline(this._pipeline);
         this._volumeElement = this._pipeline.get_by_name('vol');
         const appsrc = this._pipeline.get_by_name('src')! as GstApp1.AppSrc;
@@ -68,8 +70,12 @@ export class GstPlayer {
         this._volumeElement.set_property('volume', Math.max(0, Math.min(volume, 10)));
 
         // Set up bus watch for EOS/ERROR
+        let rateApplied = false;
         watchPipeline(this._pipeline, (msg) => {
-            if (msg.type === Gst.MessageType.EOS) {
+            if (msg.type === Gst.MessageType.ASYNC_DONE && playbackRate !== 1.0 && !rateApplied) {
+                rateApplied = true;
+                this._playAtRate(playbackRate);
+            } else if (msg.type === Gst.MessageType.EOS) {
                 if (this._loop && !this._ended) {
                     // Restart: push data again
                     this._restartPlayback(appsrc, pcmData);
@@ -100,22 +106,21 @@ export class GstPlayer {
         appsrc.push_buffer(gstBuf);
         appsrc.end_of_stream();
 
-        // Apply playback rate if not 1.0
-        if (playbackRate !== 1.0) {
-            this._pipeline.set_state(Gst.State.PAUSED);
-            // Seek with rate change
-            this._pipeline.seek(
-                playbackRate,
-                Gst.Format.TIME,
-                Gst.SeekFlags.FLUSH | Gst.SeekFlags.ACCURATE,
-                Gst.SeekType.SET,
-                0,
-                Gst.SeekType.NONE,
-                -1,
-            );
-        }
+        // Another rate takes a seek, and that has to wait until the device is open.
+        this._pipeline.set_state(playbackRate === 1.0 ? Gst.State.PLAYING : Gst.State.PAUSED);
+    }
 
-        this._pipeline.set_state(Gst.State.PLAYING);
+    private _playAtRate(rate: number): void {
+        this._pipeline?.seek(
+            rate,
+            Gst.Format.TIME,
+            Gst.SeekFlags.FLUSH | Gst.SeekFlags.ACCURATE,
+            Gst.SeekType.SET,
+            0,
+            Gst.SeekType.NONE,
+            -1,
+        );
+        this._pipeline?.set_state(Gst.State.PLAYING);
     }
 
     /** Last volume applied to the pipeline */
@@ -142,6 +147,12 @@ export class GstPlayer {
         this._fireEnded();
     }
 
+    /** Let go of the pipeline now and never report an end: the context is closed */
+    discard(): void {
+        this._ended = true;
+        this._cleanup(stopPipeline);
+    }
+
     /** Whether playback has ended */
     get ended(): boolean {
         return this._ended;
@@ -157,17 +168,18 @@ export class GstPlayer {
     private _fireEnded(): void {
         if (this._ended) return;
         this._ended = true;
-        this._cleanup();
+        // Not at once: this may run inside the bus callback of a game that is drawing.
+        this._cleanup(stopPipelineSoon);
         this._onEnded();
     }
 
-    private _cleanup(): void {
+    private _cleanup(stop: (pipeline: Gst1.Element) => void): void {
         const pipeline = this._pipeline;
+        // It may live on until its device is open, and must not be heard then.
+        this._volumeElement?.set_property('volume', 0);
         this._pipeline = null;
         this._volumeElement = null;
-
-        // Not at once: this may run inside the bus callback of a game that is drawing.
-        if (pipeline) stopPipelineSoon(pipeline);
+        if (pipeline) stop(pipeline);
     }
 
     /**

@@ -14,7 +14,8 @@
 import GLib from 'gi://GLib?version=2.0';
 import { Event, EventTarget } from '@gjsify/dom-events';
 import { tryEnsureGstInit, Gst } from './gst-init.js';
-import { stopPipeline, trackPipeline, watchPipeline } from './gst-teardown.js';
+import { chooseOutput } from './gst-output.js';
+import { someDeviceHangs, stopPipeline, trackPipeline, watchPipeline } from './gst-teardown.js';
 import type { MediaElementAudioSourceNode } from './media-element-audio-source-node.js';
 import type Gst1 from '@girs/gst-1.0';
 
@@ -69,8 +70,13 @@ export class HTMLAudioElement extends EventTarget {
 
     private _pipeline: Gst1.Element | null = null;
     private _metadataLoaded = false;
-    /** From the first look at the file until its metadata or an error arrived. */
+    /**
+     * From the first look at the file until its metadata or an error arrived. The playbin opens its
+     * audio device in that time, and nearly every call into it waits for that (`gst-teardown.ts`). So
+     * whatever is asked for meanwhile is only noted, and done in `_onAsyncDone()`.
+     */
     private _loading = false;
+    private _pipelineVolumeWanted = 1;
     private _seeking = false;
     private _segmentMode = false;
     private _timeUpdateId: number | null = null;
@@ -123,7 +129,7 @@ export class HTMLAudioElement extends EventTarget {
     }
 
     get currentTime(): number {
-        if (!this._pipeline) return 0;
+        if (!this._pipeline || this._loading) return 0;
         if (this._ended && Number.isFinite(this.duration)) return this.duration;
         const [ok, pos] = this._pipeline.query_position(Gst.Format.TIME);
         return ok ? Number(pos) / NS_PER_SECOND : 0;
@@ -157,7 +163,7 @@ export class HTMLAudioElement extends EventTarget {
         this.paused = false;
         this._holdWhileBusy();
         if (this._metadataLoaded) this._ensureSegmentMode();
-        pipeline.set_state(Gst.State.PLAYING);
+        if (!this._loading) pipeline.set_state(Gst.State.PLAYING);
         this._startTimeUpdate();
         if (wasPaused) this.dispatchEvent(new Event('play'));
         this.dispatchEvent(new Event('playing'));
@@ -166,7 +172,7 @@ export class HTMLAudioElement extends EventTarget {
 
     pause(): void {
         this._stopTimeUpdate();
-        if (this._pipeline) this._pipeline.set_state(Gst.State.PAUSED);
+        if (this._pipeline && !this._loading) this._pipeline.set_state(Gst.State.PAUSED);
         if (!this.paused) {
             this.paused = true;
             this._holdWhileBusy();
@@ -182,8 +188,9 @@ export class HTMLAudioElement extends EventTarget {
         this._prepare();
     }
 
-    /** @internal the live `volume` property of the playbin, or null before one exists */
+    /** @internal the live `volume` property of the playbin, while it loads the one it will get; null before one exists */
     get _pipelineVolume(): number | null {
+        if (this._loading) return this._pipelineVolumeWanted;
         return this._pipeline ? (this._pipeline as Gst1.Element & { volume: number }).volume : null;
     }
 
@@ -209,7 +216,8 @@ export class HTMLAudioElement extends EventTarget {
         if (!this._pipeline) return;
         const graph = this._source ? this._source._pathVolume() : 1;
         const value = this._muted ? 0 : this._volume * graph;
-        this._pipeline.set_property('volume', Math.max(0, Math.min(10, value)));
+        this._pipelineVolumeWanted = Math.max(0, Math.min(10, value));
+        if (!this._loading) this._pipeline.set_property('volume', this._pipelineVolumeWanted);
     }
 
     /** @internal stop and release the pipeline (AudioContext.close()) */
@@ -232,6 +240,7 @@ export class HTMLAudioElement extends EventTarget {
         }
         const pipeline = Gst.ElementFactory.make('playbin', null);
         if (!pipeline) return;
+        chooseOutput(pipeline, someDeviceHangs());
 
         // Registered so a quit while playing still reaches NULL — an element
         // disposed in PLAYING is a GStreamer-CRITICAL per element.
@@ -287,6 +296,7 @@ export class HTMLAudioElement extends EventTarget {
             this._metadataLoaded = true;
             this._loading = false;
             this._holdWhileBusy();
+            this._applyVolume();
             this._updateDuration();
             this.readyState = 1;
             this.dispatchEvent(new Event('loadedmetadata'));
@@ -294,7 +304,10 @@ export class HTMLAudioElement extends EventTarget {
             this.dispatchEvent(new Event('loadeddata'));
             this.dispatchEvent(new Event('canplay'));
             this.dispatchEvent(new Event('canplaythrough'));
-            if (!this.paused) this._ensureSegmentMode();
+            // A listener may have taken another file, which has a pipeline of its own.
+            if (this.paused || this._loading) return;
+            this._ensureSegmentMode();
+            this._pipeline?.set_state(Gst.State.PLAYING);
         } else if (this._seeking) {
             this._seeking = false;
             this._holdWhileBusy();
@@ -304,7 +317,7 @@ export class HTMLAudioElement extends EventTarget {
     }
 
     private _updateDuration(): void {
-        if (!this._pipeline) return;
+        if (!this._pipeline || this._loading) return;
         const [ok, dur] = this._pipeline.query_duration(Gst.Format.TIME);
         if (!ok || Number(dur) <= 0) return;
         const seconds = Number(dur) / NS_PER_SECOND;

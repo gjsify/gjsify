@@ -45,7 +45,8 @@ source.start();
 - **Streaming music via `createMediaElementSource(audio)`.** The node's player is the element's own `playbin` (no appsink/appsrc copy, so streaming stays streaming). Its pipeline volume is `element.volume · every GainNode on the path to the destination`, recomputed live on gain changes, ramps, `connect` and `disconnect`; `muted` forces 0. A node with no path to the destination is silent. One source node per element.
 - **`HTMLAudioElement` is a real `EventTarget`.** `volume`/`muted` apply live; `loadedmetadata`, `durationchange`, `loadeddata`, `canplay`, `canplaythrough`, `play`, `playing`, `pause`, `ended`, `seeking`/`seeked`, `volumechange`, `error` fire from the pipeline bus; `timeupdate` fires every 250 ms only while playing. `duration`, `currentTime`, `readyState`, `ended` are live.
 - **`loop` is gap-free.** A SEGMENT seek makes the sinks post `SEGMENT_DONE` on the bus; it is answered with a non-flushing seek to 0. `about-to-finish` was not used because playbin emits it on a streaming thread, where a JS handler is unsafe.
-- **`AudioContext.close()`** stops and releases every element pipeline connected through `createMediaElementSource`.
+- **`AudioContext.close()`** stops the sounds of that context and releases every element connected through `createMediaElementSource`. Other contexts and free audio elements play on.
+- **A device that does not open holds up nobody.** Devices are opened on GStreamer threads. While one is opening, a sound can be changed, stopped and closed; it takes effect once the device is open. After five seconds without an answer, later sounds play silently until the device opens; the sounds already waiting keep waiting.
 
 ## Limitations
 
@@ -75,7 +76,12 @@ opens, in well under 100ms — deranking `openalsink` restores that existing
 fallback instead of leaving it reachable through the one candidate that
 defeats it.
 
-Set `GJSIFY_GST_KEEP_OPENAL=1` to opt out, if a host genuinely needs OpenAL
+`alsasink` is taken out in the same way, but only while ALSA's default device is
+PipeWire's plugin and no PipeWire socket exists: it could only fail then, and up
+to PipeWire 1.6.11 that failure can block for ever. This is asked again for every
+sound, so a server that starts later is used.
+
+Set `GJSIFY_GST_KEEP_OPENAL=1` to opt out of the first, if a host genuinely needs OpenAL
 Soft as its audio backend. This also un-deranks `openalsrc`/`openalsink`
 for `@gjsify/webrtc` if both are loaded in the same process — the two
 packages share the one GStreamer registry.
