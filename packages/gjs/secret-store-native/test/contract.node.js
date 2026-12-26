@@ -1,5 +1,7 @@
-// The contract vectors against the Windows Credential Manager, through the typelib
-// on the @gjsify/node-gi bridge (Windows has no GJS host). The specifier is
+// The contract vectors against the OS store, through the typelib on the
+// @gjsify/node-gi bridge: the host of a packaged Node app on macOS and Windows.
+// Nothing but the store is required first, on purpose: a Gio loaded here would
+// hide a dylib that cannot bind it itself. The specifier is
 // relative for the reason monitor-lifecycle.node.js in gamepad-native gives.
 import { runContract } from './contract-vectors.js';
 
@@ -29,7 +31,7 @@ const makeStore = (ns) => {
 };
 
 try {
-    await runContract(makeStore, { windows: true });
+    await runContract(makeStore, { windows: process.platform === 'win32' });
     console.log('contract: ok');
 } catch (error) {
     console.error(`FAIL: ${error.message}`);
