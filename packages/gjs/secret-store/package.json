@@ -99,8 +99,8 @@
             "win32": "partial"
         },
         "osNotes": {
-            "darwin": "The Keychain driver needs @gjsify/secret-store-native-darwin-arm64; its prebuild is built and contract-tested in CI but not published yet. Intel Macs (darwin-x64) have no prebuild, and opening a store there throws, saying so.",
-            "win32": "The Credential Manager driver needs @gjsify/secret-store-native-win32-x64; its prebuild is built and contract-tested in CI but not published yet. A secret is limited to 2560 bytes."
+            "darwin": "The Keychain driver needs @gjsify/secret-store-native-darwin-arm64, which the optional dependency @gjsify/secret-store-native brings in. Intel Macs (darwin-x64) have no prebuild, and opening a store there throws, saying so.",
+            "win32": "The Credential Manager driver needs @gjsify/secret-store-native-win32-x64, which the optional dependency @gjsify/secret-store-native brings in. A secret is limited to 2560 bytes."
         },
         "headless": true
     }
