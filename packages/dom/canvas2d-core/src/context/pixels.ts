@@ -53,18 +53,18 @@ const pixelMethods: PixelMethods & ThisType<CanvasRenderingContext2D> = {
         const image = new OurImageData(width, height);
 
         this._ensureSurface();
-        this._surface.flush();
+        const surface = this._canvasSurface(true);
 
         // GDK leaves what lies outside the surface undefined: read only the overlap.
         const left = Math.max(x, 0);
         const top = Math.max(y, 0);
-        const columns = Math.min(x + width, this._surface.getWidth()) - left;
-        const rows = Math.min(y + height, this._surface.getHeight()) - top;
+        const columns = Math.min(x + width, surface.getWidth()) - left;
+        const rows = Math.min(y + height, surface.getHeight()) - top;
         if (columns <= 0 || rows <= 0) return image;
 
         // Cairo exposes no pixel accessor in GJS — read through the platform
         // pixel bridge (GDK's `pixbuf_get_from_surface` today).
-        const pixbuf = getCanvasPixelBridge().imageFromSurface(this._surface, left, top, columns, rows);
+        const pixbuf = getCanvasPixelBridge().imageFromSurface(surface, left, top, columns, rows);
         if (!pixbuf) return image;
 
         const pixels = pixbuf.get_pixels();
@@ -148,6 +148,8 @@ const pixelMethods: PixelMethods & ThisType<CanvasRenderingContext2D> = {
         const cr = new Cairo.Context(this._surface);
         cr.setOperator(Cairo.Operator.SOURCE);
         getCanvasPixelBridge().setSourcePixels(cr, regionData, sw, sh, x0 + sx, y0 + sy);
+        // One canvas pixel is a block of surface pixels on a scaled canvas: keep its edges hard.
+        if (this._deviceScale !== 1) (cr.getSource() as Cairo.SurfacePattern).setFilter(Cairo.Filter.NEAREST);
         cr.rectangle(x0 + sx, y0 + sy, sw, sh);
         cr.fill();
         cr.$dispose();

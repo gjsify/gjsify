@@ -43,6 +43,11 @@ to `set_draw_func`, and there is no cairo context on NativeScript. `Canvas2DBrid
 
 ## Known deviations (not fixed here)
 
+- **The browser bridge draws soft on a HiDPI screen.** Its `<canvas>` has one backing pixel per
+  CSS pixel, and the browser scales it up (measured at `devicePixelRatio` 2). The canvas is the
+  browser's own (clause 3), where `canvas.width` IS the backing size, so a sharp one would break
+  clause 5 or need a wrapper around the context that reports logical sizes. GTK has the sharp
+  behaviour (amendment below); the browser needs that decision first.
 - **adwaita-web's `Gtk.DrawingArea` passes a `CanvasRenderingContext2D` to `set_draw_func`, not a
   cairo context.** The two APIs differ (`cr.setSourceRGB` against `ctx.fillStyle`), so cairo code
   does not run there unchanged. Fixing it means either removing that behaviour or emulating cairo.
@@ -69,3 +74,20 @@ to `set_draw_func`, and there is no cairo context on NativeScript. `Canvas2DBrid
 
 `packages/framework/canvas2d/src/{browser,nativescript,conformance}.ts`;
 `packages/web/adwaita-web/src/canvas2d/`; `packages/nativescript-bridge/adwaita/src/canvas2d/`.
+
+## Amendment 2026-12-26 — the GTK surface has device pixels
+
+Clause 5 keeps `canvas.width/height` and every coordinate in logical pixels. Behind them the GTK
+bridge's Cairo surface now has device pixels (`cairo_surface_set_device_scale`, the surface's
+scale, fractional included); blitted 1:1 in logical pixels it was upscaled by GTK and soft.
+
+- `getImageData`, `putImageData`, `createPattern` and `toDataURL` stay in canvas pixels: they
+  resample. `drawImage` of the canvas keeps the device pixels.
+- At a scale other than 1 a `getImageData` → `putImageData` round trip therefore returns the same
+  values and drops the sub-pixel detail of what it touched.
+- A change of scale without a change of size (a window moved to another monitor) carries the
+  pixels over, resampled, and sends the same `resize` event and `onResize` as a resize, so an app
+  that redraws there is sharp again. The `resize` signal of GTK does not fire.
+
+Android already has a `logical x density` bitmap (clause 5); iOS creates no view.
+
