@@ -85,6 +85,8 @@ function needs<T>(listen: T | undefined, typeName: string): T {
 
 /** `Gtk.EventControllerFocus`: `enter` and `leave`. */
 export class EventControllerFocus extends WidgetEventController {
+    static readonly GTypeName: string = 'GtkEventControllerFocus';
+    static readonly emittedSignals: readonly string[] = ['enter', 'leave'];
     protected readonly typeName = 'GtkEventControllerFocus';
     protected readonly signals = ['enter', 'leave'];
     #inside = false;

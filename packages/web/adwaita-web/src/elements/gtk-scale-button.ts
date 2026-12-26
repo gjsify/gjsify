@@ -45,6 +45,7 @@
 // Copyright (c) GNOME contributors (libadwaita). LGPLv2.1+.
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web.
 
+import { GTK_ORIENTATIONS, enumNick } from '@gjsify/adwaita-core';
 import { SpinState, adjustmentRange, parseAdjustment, type AdwAdjustmentInput } from '@gjsify/adwaita-core';
 
 import { createGtkImage } from './gtk-image.js';
@@ -118,8 +119,8 @@ export class GtkScaleButton extends WidgetElement {
         return this.getAttribute('orientation') === 'horizontal' ? 'horizontal' : 'vertical';
     }
 
-    set orientation(value: 'horizontal' | 'vertical') {
-        this.setAttribute('orientation', value);
+    set orientation(value: 'horizontal' | 'vertical' | number) {
+        this.setAttribute('orientation', enumNick(value, GTK_ORIENTATIONS));
     }
 
     connectedCallback() {

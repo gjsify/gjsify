@@ -46,6 +46,7 @@
 // Copyright (c) The GTK Team. LGPLv2.1+.
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web.
 
+import { GTK_ORIENTATIONS, enumNick } from '@gjsify/adwaita-core';
 import { normalizeBoxOrientation, type BoxOrientation } from '@gjsify/adwaita-core';
 import { WidgetElement } from '../widget-element.js';
 
@@ -142,8 +143,8 @@ export class GtkLevelBar extends WidgetElement {
         return normalizeBoxOrientation(this.getAttribute('orientation'));
     }
 
-    set orientation(v: BoxOrientation) {
-        this._write('orientation', v);
+    set orientation(v: BoxOrientation | number) {
+        this._write('orientation', enumNick(v, GTK_ORIENTATIONS));
     }
 
     /**

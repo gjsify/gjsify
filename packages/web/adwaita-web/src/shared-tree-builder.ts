@@ -34,6 +34,8 @@
 // package's `exports` map ships only `.`, and a new subpath would buy nothing for a module
 // this small, most of which (the `SharedTreeNode` type) is erased at build anyway.
 
+import { EventControllerFocus, takeBuiltObject, GtkTextBuffer } from '@gjsify/adwaita-core';
+import { webPlatformHost } from './platform-host.js';
 import {
     buildMenu,
     createBreakpointDriver,
@@ -589,10 +591,60 @@ function writeGridCell(parent: HTMLElement, childEl: HTMLElement, child: SharedT
     childEl.style.gridColumn = `${cell.column + 1} / span ${cell['column-span']}`;
 }
 
+/** The nodes that are objects a widget takes, not elements (`takeBuiltObject`). */
+const OBJECT_CLASSES: Readonly<Record<string, ObjectClass>> = {
+    GtkEventControllerFocus: EventControllerFocus,
+    GtkTextBuffer: GtkTextBuffer,
+};
+
+type ObjectClass = typeof EventControllerFocus | typeof GtkTextBuffer;
+
+/** A controller or a buffer: its id and its handlers. Nothing else is authored on one. */
+function buildObject(objectClass: ObjectClass, node: SharedTreeNode, record: BuildRecord): object {
+    const written = Object.keys({ ...node.props, ...node.bindings, ...node.extensions });
+    if (written.length > 0 || (node.children?.length ?? 0) > 0) {
+        throw new Error(
+            `\`${node.tag}\` takes a signal handler and an id here, not ${written.join(', ') || 'children'}.`,
+        );
+    }
+    const object = new objectClass();
+    if (node.id !== undefined) {
+        if (record.ids.has(node.id)) {
+            throw new Error(`Two nodes of this tree carry the id '${node.id}'; GtkBuilder refuses a duplicate id.`);
+        }
+        // The id map is how `InternalChildren` reaches any object of a template, element or not.
+        record.ids.set(node.id, object as unknown as HTMLElement);
+    }
+    for (const signal of node.signals ?? []) {
+        if (!objectClass.emittedSignals.includes(signal.name)) {
+            throw new Error(`\`${node.tag}\` declares no signal '${signal.name}'.`);
+        }
+        const connectable = object as { connect(name: string, handler: (...args: unknown[]) => unknown): number };
+        if (record.template !== undefined) {
+            connectable.connect(signal.name, record.template.handler(signal.handler, { flags: signal.flags }));
+            continue;
+        }
+        const handler = record.scope?.[signal.handler];
+        if (typeof handler !== 'function') {
+            throw new Error(`the tree binds the handler '${signal.handler}', which the scope does not have.`);
+        }
+        connectable.connect(signal.name, (...args) => handler.apply(record.scope, args));
+    }
+    return object;
+}
+
 /** The built children of `node`, placed (`page`, `slot`) but not yet appended to `el`. */
 function buildChildren(el: HTMLElement, node: SharedTreeNode, record: BuildRecord): HTMLElement[] {
     const built: HTMLElement[] = [];
     for (const child of node.children ?? []) {
+        const objectClass = OBJECT_CLASSES[child.tag];
+        if (objectClass !== undefined) {
+            const object = buildObject(objectClass, child, record);
+            if (!takeBuiltObject(el, object, child.slot, webPlatformHost)) {
+                throw new Error(`\`${child.tag}\` has no place in <${el.localName}>.`);
+            }
+            continue;
+        }
         const childEl = buildNode(child, record);
         if (child.layout !== undefined) writeGridCell(el, childEl, child);
         if (child.page !== undefined) writePage(el, childEl, child);

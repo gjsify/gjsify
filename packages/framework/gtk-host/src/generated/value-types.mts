@@ -93,6 +93,7 @@ export const VALUE_TYPES: Readonly<Record<string, { gtype: string; widget: boole
     'Gtk.StringList': { gtype: 'GtkStringList', widget: false },
     'Gtk.StringObject': { gtype: 'GtkStringObject', widget: false },
     'Gtk.StyleContext': { gtype: 'GtkStyleContext', widget: false },
+    'Gtk.TextBuffer': { gtype: 'GtkTextBuffer', widget: false },
     'Gtk.UriLauncher': { gtype: 'GtkUriLauncher', widget: false },
     'Gtk.show_uri': { gtype: 'Gtk.show_uri', widget: false },
 };

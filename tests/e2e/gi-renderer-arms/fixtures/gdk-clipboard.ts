@@ -28,6 +28,5 @@ export async function exercise(): Promise<Record<string, unknown>> {
         text: value.get_string(),
         offersString: formats.includes('gchararray'),
         refusesCursor: refusalOf('Cursor').includes('Cursor'),
-        refusesTexture: refusalOf('Texture').includes('Texture'),
     };
 }

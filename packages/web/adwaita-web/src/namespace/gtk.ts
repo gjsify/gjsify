@@ -28,7 +28,34 @@ export { GtkAdjustment as Adjustment } from '@gjsify/adwaita-core';
 // ADR 0100: the file dialog is no element either — `present`-less, it asks the driver
 // `../file-chooser-host.ts` registers (imported by `./gio.ts`) and resolves a `Gio.File`.
 export { GtkFileDialog as FileDialog, GtkFileFilter as FileFilter, DialogError } from '@gjsify/adwaita-core';
-export { License, PolicyType, TextDirection, TextExtendSelection, TextWindowType } from './gtk-enums.js';
+export {
+    AccessibleProperty,
+    AccessibleRole,
+    Align,
+    ArrowType,
+    ContentFit,
+    DirectionType,
+    InputPurpose,
+    Justification,
+    License,
+    NaturalWrapMode,
+    Orientation,
+    PolicyType,
+    PropagationPhase,
+    SelectionMode,
+    SizeGroupMode,
+    StackTransitionType,
+    TextDirection,
+    TextExtendSelection,
+    TextWindowType,
+    WrapMode,
+} from './gtk-enums.js';
+export {
+    GtkEventControllerFocus as EventControllerFocus,
+    DropTarget,
+    GestureDrag,
+    EventSequenceState,
+} from '@gjsify/adwaita-core';
 export { GtkAboutDialog as AboutDialog } from '../elements/gtk-about-dialog.js';
 export { GtkActionBar as ActionBar } from '../elements/gtk-action-bar.js';
 export { GtkApplicationWindow as ApplicationWindow } from '../elements/gtk-application-window.js';
@@ -115,4 +142,16 @@ export {
     STYLE_PROVIDER_PRIORITY_THEME,
     STYLE_PROVIDER_PRIORITY_USER,
 } from '@gjsify/adwaita-core';
-export { CssProvider, EventControllerKey, IconTheme, show_uri, StyleContext, Settings } from './gtk-platform.js';
+export {
+    CssProvider,
+    EventControllerKey,
+    FileLauncher,
+    IconTheme,
+    show_uri,
+    StyleContext,
+    Settings,
+    UriLauncher,
+} from './gtk-platform.js';
+export { SizeGroup } from './size-group.js';
+export { GtkTextBuffer as TextBuffer } from '@gjsify/adwaita-core';
+export type { TextIter } from '@gjsify/adwaita-core';

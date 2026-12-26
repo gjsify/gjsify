@@ -285,6 +285,11 @@ const MODULE_REASONS = {
     'gdk-texture': { gap: NO_TABLE_LEDGER },
     'gtk-event-controllers': { gap: NO_TABLE_LEDGER },
     'gtk-launchers': { gap: NO_TABLE_LEDGER },
+    'size-group': { gap: NO_TABLE_LEDGER },
+    'gtk-enums': { gap: NO_TABLE_LEDGER },
+    'adw-enums': { gap: NO_TABLE_LEDGER },
+    'built-objects': { gap: NO_TABLE_LEDGER },
+    'text-buffer': { gap: NO_TABLE_LEDGER },
     glib: { table: 'GLIB_CLAMP_VECTORS', gap: NO_DRIVER_LEDGER },
     // `GLib.Bytes` and `GLib.Error` (ADR 0100) are reached through the subject's `GLib`
     // namespace, never imported, so the file-chooser table carries their `bytes`/`error` rows.

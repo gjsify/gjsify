@@ -68,6 +68,7 @@
 // Reference: refs/libadwaita/src/stylesheet/widgets/_labels.scss (`label {}`)
 // Copyright (c) The GTK Team, GNOME contributors. LGPLv2.1+.
 
+import { LABEL_JUSTIFICATIONS, enumNick } from '@gjsify/adwaita-core';
 import {
     labelActivateLink,
     labelDisplayText,
@@ -208,8 +209,8 @@ export class GtkLabel extends WidgetElement {
         return normalizeLabelJustify(this.getAttribute('justify'));
     }
 
-    set justify(value: LabelJustification) {
-        this.setAttribute('justify', value);
+    set justify(value: LabelJustification | number) {
+        this.setAttribute('justify', enumNick(value, LABEL_JUSTIFICATIONS));
     }
 
     /** `Gtk.Label:xalign` — where the text sits in the label's box, 0…1. Defaults to 0.5. */

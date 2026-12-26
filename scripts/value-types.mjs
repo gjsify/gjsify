@@ -299,6 +299,11 @@ export const CONSTRUCTIBLE_VALUES = [
         why: 'Opens a file in the application that shows its type; the port hands the path to the platform. A GObject, not a widget.',
     },
     {
+        member: 'Gtk.TextBuffer',
+        gir: 'TextBuffer',
+        why: 'The text of a `Gtk.TextView`: `buffer: Gtk.TextBuffer id {};`, `set_text`, `get_text`, `changed`. A GObject, not a widget.',
+    },
+    {
         member: 'Gtk.SizeGroup',
         gir: 'SizeGroup',
         why: 'Widgets that ask for one size: `new Gtk.SizeGroup({ mode })`, `add_widget`. A GObject, not a widget.',

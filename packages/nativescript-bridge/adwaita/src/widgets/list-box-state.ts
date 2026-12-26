@@ -10,8 +10,9 @@
 // Copyright (c) The GTK Team. LGPLv2.1+.
 
 import { transitionNick } from './transition-type.js';
+import { GTK_SELECTION_MODES } from '@gjsify/adwaita-core';
 
-export const GTK_SELECTION_MODES = ['none', 'single', 'browse', 'multiple'] as const;
+export { GTK_SELECTION_MODES };
 
 export type GtkSelectionModeNick = (typeof GTK_SELECTION_MODES)[number];
 
