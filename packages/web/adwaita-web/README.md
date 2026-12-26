@@ -55,6 +55,15 @@ Vite preset (or any Vite/bundler setup). Type declarations are shipped
 pre-built at `lib/types/index.d.ts`, so `gjsify tsc` consumers resolve the
 package's types without compiling its source.
 
+## Widgets built in code
+
+`Adw` and `Gtk` widgets take GJS's constructor properties and verbs, so UI code written against
+`gi://` runs on them: `new Adw.ActionRow({ title })`, `row.add_suffix(button)`,
+`view.set_content(box)`, `get_`/`set_` for every property, `window.present()`,
+`window.add_breakpoint(breakpoint)`. A property nothing answers throws by name. The members are
+installed by the package entry (`src/code/`); the element classes' TypeScript types do not list them,
+since an application checks against `@girs`.
+
 ## Slots are live
 
 These are light-DOM custom elements, so `slot="…"` is emulated rather than native
@@ -159,7 +168,12 @@ path that creates an element for a name the parser did not recognise, and a
 `<span>` attribute becomes a CSS declaration (or is dropped), never a DOM
 attribute.
 
-Without `use-markup` every one of these strings is literal text — that is
+A boxed-list row (`<adw-action-row>` and the rows like it) draws its `title` and
+`subtitle` as markup unless `use-markup="false"`, the libadwaita default: set it for
+text that comes from data. A link in it asks `activate-link` before it opens, and a
+`javascript:`, `data:` or `vbscript:` URL is never followed.
+
+Without `use-markup` every one of the strings above is literal text — that is
 `Adw.Banner:use-markup`'s deliberate departure from the libadwaita default of
 `TRUE`, documented in `src/elements/adw-banner.ts`.
 `scripts/check-adwaita-no-markup-sinks.mjs` holds the no-`innerHTML` rule for

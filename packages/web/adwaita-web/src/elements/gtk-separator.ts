@@ -16,10 +16,16 @@
 // Copyright (c) GNOME contributors (libadwaita). LGPLv2.1+.
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web.
 
+import { GTK_ORIENTATIONS, enumNick } from '@gjsify/adwaita-core';
 import { normalizeBoxOrientation, type BoxOrientation } from '@gjsify/adwaita-core';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 export class GtkSeparator extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     static get observedAttributes() {
         return ['orientation'];
     }
@@ -29,8 +35,8 @@ export class GtkSeparator extends WidgetElement {
         return normalizeBoxOrientation(this.getAttribute('orientation'));
     }
 
-    set orientation(value: BoxOrientation) {
-        this.setAttribute('orientation', value);
+    set orientation(value: BoxOrientation | number) {
+        this.setAttribute('orientation', enumNick(value, GTK_ORIENTATIONS));
     }
 
     connectedCallback() {

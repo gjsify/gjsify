@@ -95,10 +95,10 @@
  *
  * `styles` left it under ADR 0068, which found the two spellings of `GtkWidget:css-classes` and
  * gave them one field. `value-list` STAYED and is now the kind to read carefully: it is where a
- * bracketed value that is neither a style class nor a string-list item leaves — `widgets [ ]`
- * holds object REFERENCES — and where an ident inside any of those lists leaves too, because
- * the reference compiler refuses that construct. `strings [ ]` left it under ADR 0072, and
- * `responses` left the list with it: both fill `extensions`.
+ * bracketed value that is no style class, string-list item or widget reference leaves — an
+ * ident among styles or strings included, because the reference compiler refuses that
+ * construct. `strings [ ]` and `widgets [ ]` left it under ADR 0072, and `responses` left the
+ * list with them: all fill `extensions`.
  *
  * `translation-domain` stays, and is the marking's remainder: `translation-domain "app";` is a
  * fact about the FILE, and this shape is a tree — ADR 0067 § 4.
@@ -470,16 +470,10 @@ export const RULE_EXPECTATIONS = [
                 { tag: 'GtkLabel', id: 'labelA' },
                 { tag: 'GtkLabel', id: 'labelB' },
             ],
-            siblings: [{ tag: 'GtkSizeGroup' }],
+            siblings: [{ tag: 'GtkSizeGroup', extensions: { widgets: ['labelA', 'labelB'] } }],
         },
-        lost: [
-            {
-                kind: 'value-list',
-                line: 12,
-                detail: 'the `widgets [ ]` of the `Gtk.SizeGroup` beside the box, a list of object REFERENCES — the group itself is carried as a sibling, and what it groups is not',
-            },
-        ],
-        note: 'Two losses that only matter together: dropping the ids is survivable until something else references them, and here the reference is what carries the meaning.',
+        lost: [],
+        note: 'The reference list is what carries the meaning here: the ids are survivable to drop only until something names them.',
     },
     {
         file: '24-unqualified-type.blp',
@@ -503,12 +497,16 @@ export const RULE_EXPECTATIONS = [
             tag: 'AdwBreakpointBin',
             props: { 'width-request': 200, 'height-request': 200 },
             breakpoints: [
-                { condition: 'max-width: 400px', setters: [{ object: 'labelOne', property: 'visible', value: false }] },
+                {
+                    id: 'narrow',
+                    condition: 'max-width: 400px',
+                    setters: [{ object: 'labelOne', property: 'visible', value: false }],
+                },
             ],
             children: [{ tag: 'GtkLabel', id: 'labelOne' }],
         },
         lost: [],
-        note: 'Written to settle a case `14-breakpoint.blp` leaves open: a bracket and a refused construct on the same child. The bracket wins nothing: the breakpoint is carried on the PARENT as `breakpoints` (ADR 0093), never as a child, so it has no slot to keep.',
+        note: 'Written to settle a case `14-breakpoint.blp` leaves open: a bracket and a refused construct on the same child. The bracket wins nothing: the breakpoint is carried on the PARENT as `breakpoints` (ADR 0093), never as a child, so it has no slot to keep. Its id goes with it, because a template child may name the breakpoint.',
     },
     {
         file: '26-one-line-members.blp',
@@ -708,16 +706,10 @@ export const RULE_EXPECTATIONS = [
                 { tag: 'GtkMenuButton', props: { 'menu-model': 'null' } },
                 { tag: 'GtkLabel', id: 'labelA' },
             ],
-            siblings: [{ tag: 'GtkSizeGroup' }],
+            siblings: [{ tag: 'GtkSizeGroup', extensions: { widgets: ['labelA'] } }],
             menus: { null: [{ kind: 'item', label: 'Preferences' }] },
         },
-        lost: [
-            {
-                kind: 'value-list',
-                line: 19,
-                detail: 'the `widgets [ ]` of the `Gtk.SizeGroup` beside the box, which is carried as a sibling without what it groups',
-            },
-        ],
+        lost: [],
         note: 'The projection keeps `menu-model` as the four characters `null`, exactly as it keeps an enum member: it reads the identifier and never asks what it points at. That is the same reading the XML exit had before this change, and it is right HERE — the object exists — which is why the fix is a lookup and not a ban on the spelling. The projection cannot make that distinction at all, holding no id index, so it is the XML exit that carries the rule and this expectation records the asymmetry rather than papering over it.',
     },
     {

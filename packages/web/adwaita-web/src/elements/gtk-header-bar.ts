@@ -65,8 +65,13 @@ import { bindSlottedChildren } from '../slotted-children.js';
 // the bar alone must still define them.
 import './gtk-window-controls.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 export class GtkHeaderBar extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _initialized = false;
     private _handle!: HTMLDivElement;
     private _box!: HTMLDivElement;

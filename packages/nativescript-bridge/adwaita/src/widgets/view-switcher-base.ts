@@ -30,7 +30,7 @@ import { GridLayout, ItemSpec, Label, StackLayout, type EventData } from '@nativ
 import { buildViewSwitcherButtons } from '@gjsify/adwaita-core';
 import type { AdwInlineViewSwitcherDisplayMode, AdwViewSwitcherPolicy, ViewSwitcherState } from '@gjsify/adwaita-core';
 import { GtkImage } from './gtk-image.js';
-import type { AdwViewStack } from './adw-view-stack.js';
+import { NOTIFY_PAGES, type AdwViewStack } from './adw-view-stack.js';
 import { attachRowPressFeedback } from './row-press.js';
 import {
     applyViewSwitcherVisibility,
@@ -117,7 +117,7 @@ export abstract class AdwViewSwitcherBase extends withSignals(GridLayout) {
     private _nodes: ButtonNodes[] = [];
     /** The bound `Adw.ViewSwitcher:stack`, or `null` when this switcher carries its own pages. */
     private _stack: AdwViewStack | null = null;
-    private _stackHandlerId: number | null = null;
+    private _stackHandlerIds: number[] = [];
     /**
      * Whether the CONTENT views are this widget's children.
      *
@@ -260,10 +260,8 @@ export abstract class AdwViewSwitcherBase extends withSignals(GridLayout) {
      * widget renders its BUTTONS only: the stack keeps its pages and stays the thing
      * that shows them, exactly as {@link AdwViewSwitcherBar} already does.
      *
-     * The page list is read once here. It is re-read when the stack's page COUNT moves,
-     * which reaches us through `notify::visible-child` — `AdwViewStack.add` notifies on
-     * the auto-pick, and libadwaita rebuilds on the pages model's `items-changed`, which
-     * this surface has no counterpart for.
+     * The page list is read here and again whenever the stack says it moved ({@link NOTIFY_PAGES}):
+     * a page added, removed, hidden or renamed later changes the buttons.
      */
     set_stack(stack: AdwViewStack | null): void {
         this._unbindStack();
@@ -274,8 +272,10 @@ export abstract class AdwViewSwitcherBase extends withSignals(GridLayout) {
             this._installPages([], true);
             return;
         }
-        const handlerId = stack.connect('notify::visible-child', () => this._syncFromStack());
-        this._stackHandlerId = handlerId;
+        this._stackHandlerIds = [
+            stack.connect('notify::visible-child', () => this._syncFromStack()),
+            stack.connect(NOTIFY_PAGES, () => this._syncFromStack()),
+        ];
         this._syncFromStack();
     }
 
@@ -289,10 +289,7 @@ export abstract class AdwViewSwitcherBase extends withSignals(GridLayout) {
     }
 
     private _unbindStack(): void {
-        if (this._stack !== null && this._stackHandlerId !== null) {
-            this._stack.disconnect(this._stackHandlerId);
-        }
-        this._stackHandlerId = null;
+        for (const id of this._stackHandlerIds.splice(0)) this._stack?.disconnect(id);
         this._stack = null;
     }
 
@@ -308,7 +305,12 @@ export abstract class AdwViewSwitcherBase extends withSignals(GridLayout) {
         if (stack === null || this._syncingFromStack) return;
         this._syncingFromStack = true;
         try {
-            if (stack.pages.length !== this._pages.length) this._installPages(viewPagesOfStack(stack), false);
+            const pages = viewPagesOfStack(stack);
+            if (pages.length !== this._pages.length) this._installPages(pages, false);
+            else {
+                this._pages.splice(0, this._pages.length, ...pages);
+                this._state.setPages(viewSwitcherPageSpecs(pages));
+            }
             this._state.setSelected(stack.visibleChildIndex);
             this._applySelection();
         } finally {

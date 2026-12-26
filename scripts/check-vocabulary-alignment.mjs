@@ -864,6 +864,8 @@ const CHILD_DOOR_INSERT =
 const CHILD_DOOR_REMOVE =
     "`removeChild` is `LayoutBase`'s way out, and the GIR `remove` is offered beside it. The container overrides it so a removed child gives back what it was handed (a gap, a listener, a selection) and the tracks are re-derived.";
 
+const CREATE_NATIVE_VIEW =
+    "`View.createNativeView` is where NativeScript asks a widget for its platform view. GTK has no counterpart: a GtkWidget measures and allocates through its layout manager. The override answers with a view that lays its children out by GTK's rules where the platform's own cannot (box-view.ts, flex-view.ts, viewport-view.ts), and the platform's view elsewhere.";
 const ON_LOADED =
     "`onLoaded` is NativeScript's view lifecycle hook, called once the native view is attached; GTK has no such method, and the port uses it to read what is only settled by then (a single-child container's alignment).";
 
@@ -898,12 +900,20 @@ const NS_METHOD_ALIGNMENT = {
     'gtk-button.onMeasure': {
         own: "`View.onMeasure` is NativeScript's measure pass, which GTK has no method for — a GtkWidget measures through the `measure` vfunc its class table carries, not through a public method a consumer calls. The override measures twice, so the button's single `star` cell is as big as the button itself and the content's centre alignment has something to centre in (widgets/star-cell.ts).",
     },
+    'gtk-box.createNativeView': { own: CREATE_NATIVE_VIEW },
+    'gtk-entry.createNativeView': { own: CREATE_NATIVE_VIEW },
+    'gtk-flow-box.createNativeView': { own: CREATE_NATIVE_VIEW },
+    'adw-action-row.createNativeView': { own: CREATE_NATIVE_VIEW },
+    'gtk-viewport.createNativeView': { own: CREATE_NATIVE_VIEW },
+    'adw-wrap-box.createNativeView': { own: CREATE_NATIVE_VIEW },
     'adw-bin.onLoaded': { own: ON_LOADED },
     'adw-bin.onUnloaded': { own: ON_UNLOADED_SINGLE_CHILD },
     'adw-dialog.onLoaded': { own: ON_LOADED },
     'gtk-popover.close': {
         own: "A popover is closed with `gtk_popover_popdown()`, which this port keeps; `close()` is the name the window's Back handling calls on the topmost open overlay (`window-base.ts`), so a popover answers it the way a dialog does and the Back button dismisses it for free.",
     },
+    'gtk-list-box-row.onLoaded': { own: ON_LOADED },
+    'gtk-list-box-row.onUnloaded': { own: ON_UNLOADED_SINGLE_CHILD },
     'gtk-popover.onLoaded': { own: ON_LOADED },
     'gtk-popover.onUnloaded': { own: ON_UNLOADED_SINGLE_CHILD },
     'adw-dialog.onUnloaded': { own: ON_UNLOADED_SINGLE_CHILD },
@@ -940,6 +950,15 @@ const NS_METHOD_ALIGNMENT = {
     },
     'adw-navigation-view.backButtonTooltip': {
         own: "`Adw.NavigationView` computes its back button's tooltip internally from the previous page's title (adw-navigation-view.c) and offers no method for it. The port has to hand the string to a host-drawn button.",
+    },
+    'adw-navigation-split-view.popFromShortcut': {
+        own: 'Collapsed, libadwaita puts the two panes into a private `AdwNavigationView`, whose shortcut pops from the content to the sidebar. The port switches the panes itself, so the split view answers the header bar and the back key under the name `adw-navigation-view.popFromShortcut` has.',
+    },
+    'adw-navigation-split-view.get_previous_page': {
+        own: 'The same private `AdwNavigationView`: its `get_previous_page` is what tells the header bar of the content that the sidebar lies behind it.',
+    },
+    'gtk-image.syncColor': {
+        own: 'A GTK icon inherits `color` from its parent through CSS. Here it is a bitmap already drawn in its colour, so a row that changes its style classes tells the icons in it to draw again (image-style-classes.ts).',
     },
     'adw-navigation-view.popFromShortcut': {
         own: 'Alt+Left and the mouse back button are handled INSIDE `Adw.NavigationView` by a shortcut controller; no method. The port has no key events of its own and exposes the entry point for a host that receives them (adw-navigation-view.ts).',
@@ -1584,6 +1603,9 @@ function namespaceProblems(surface) {
             // `enum-values.mts` is the oracle, so a member cannot be excused by naming an enum
             // the GIR does not have.
             if (enums?.has(`${name}${member}`)) continue;
+            // The abstract base code names (`instanceof Gtk.Widget`): no widget a port ships
+            // and no value, since the GIR calls it a widget and nothing constructs it.
+            if (`${name}.${member}` === 'Gtk.Widget') continue;
             problems.push(
                 `${source} names \`${name}.${member}\`, which no ${pkg} widget corresponds to — drop it, ` +
                     'ship the widget it promises, or declare it a constructible value in ' +

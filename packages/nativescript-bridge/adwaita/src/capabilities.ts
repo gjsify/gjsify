@@ -12,6 +12,7 @@ export const capabilities: ConstructCapabilities = {
     accessibility: 'implemented',
     strings: 'implemented',
     responses: 'implemented',
+    widgets: 'implemented',
     page: {
         refused:
             'adwaita-nativescript builds no pages: there is no NS widget yet for Gtk.Notebook, and Gtk.StackPage is not on this branch',

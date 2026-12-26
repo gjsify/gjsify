@@ -73,11 +73,16 @@ import './gtk-popover-menu.js';
 import type { GtkPopoverMenu } from './gtk-popover-menu.js';
 import { bindSlottedChildren } from '../slotted-children.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** How long a press must last to count as a long press — GTK's own default. */
 const LONG_PRESS_MS = 500;
 
 export class GtkPopoverBin extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     /**
      * The model's door and `items-changed` subscription (ADR 0128), with NOTHING to do
      * when the menu it holds mutates: this bin draws no rows. The `<gtk-popover-menu>` it

@@ -35,6 +35,7 @@
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web; the range state
 //   composed from @gjsify/adwaita-core.
 
+import { GTK_ORIENTATIONS, enumNick } from '@gjsify/adwaita-core';
 import {
     SpinState,
     glibClamp,
@@ -44,6 +45,7 @@ import {
 } from '@gjsify/adwaita-core';
 import type { AdwAdjustment, AdwAdjustmentInput, BoxOrientation } from '@gjsify/adwaita-core';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** `Gtk.PositionType` nicks, as `GtkScale:value-pos` spells them. */
 const VALUE_POSITIONS = ['left', 'right', 'top', 'bottom'] as const;
@@ -92,6 +94,10 @@ export function formatScaleValue(value: number, digits: number): string {
 }
 
 export class GtkScale extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     /** The headless `Gtk.Adjustment`: the range, the clamp and the two signals (ADR 0004, ADR 0047). */
     private readonly _range = new SpinState();
     private _trough!: HTMLElement;
@@ -125,8 +131,8 @@ export class GtkScale extends WidgetElement {
         return normalizeBoxOrientation(this.getAttribute('orientation'));
     }
 
-    set orientation(value: BoxOrientation) {
-        this.setAttribute('orientation', value);
+    set orientation(value: BoxOrientation | number) {
+        this.setAttribute('orientation', enumNick(value, GTK_ORIENTATIONS));
     }
 
     /** The numeric range — `Gtk.Range:adjustment`, as the portable value. Writes MERGE. */

@@ -101,7 +101,7 @@ const BINDINGS =
     "- bindings?: Record<string, { source: string; property: string; flags?: ('bidirectional' | " +
     "'inverted' | 'no-sync-create')[]; }>";
 const BREAKPOINTS =
-    '- breakpoints?: { condition: string; setters: { object: string; property: string; value: string | number | ' +
+    '- breakpoints?: { id?: string; condition: string; setters: { object: string; property: string; value: string | number | ' +
     'boolean; translatable?: { context?: string }; }[]; }[]';
 const SIBLINGS = '- siblings?: Self[]';
 const MENUS = '- menus?: Record<string, MenuNodeShape[]>';
@@ -110,7 +110,7 @@ const SIGNALS =
     "- signals?: { name: string; detail?: string; handler: string; object?: string; flags?: ('swapped' | " +
     "'after' | 'not-swapped')[]; }[]";
 const EXTENSIONS =
-    '- extensions?: { strings?: { value: string; translatable?: { context?: string } }[]; responses?: ' +
+    '- extensions?: { strings?: { value: string; translatable?: { context?: string } }[]; widgets?: string[]; responses?: ' +
     "{ id: string; label: string; translatable?: { context?: string }; appearance?: 'suggested' | " +
     "'destructive'; enabled?: boolean; }[]; }";
 
@@ -486,6 +486,7 @@ export interface SharedTreeNode {
     styleClasses?: readonly string[];
     extensions?: {
         strings?: { value: string; translatable?: { context?: string } }[];
+        widgets?: string[];
         responses?: {
             id: string;
             label: string;
@@ -514,6 +515,7 @@ export interface SharedTreeNode {
         >
     >;
     breakpoints?: readonly {
+        readonly id?: string;
         readonly condition: string;
         readonly setters: readonly {
             readonly object: string;
@@ -544,6 +546,7 @@ const VECTORS = [
     page?: { label?: string; name?: string };
     extensions?: {
         strings?: { value: string; translatable?: { context?: string } }[];
+        widgets?: string[];
         responses?: {
             id: string;
             label: string;
@@ -566,6 +569,7 @@ const VECTORS = [
         { source: string; property: string; flags?: ('bidirectional' | 'inverted' | 'no-sync-create')[]; }
     >;
     breakpoints?: {
+        id?: string;
         condition: string;
         setters: {
             object: string;
@@ -596,6 +600,7 @@ const VECTORS = [
     page?: { label?: string; name?: string };
     extensions?: {
         strings?: { value: string; translatable?: { context?: string } }[];
+        widgets?: string[];
         responses?: {
             id: string;
             label: string;
@@ -618,6 +623,7 @@ const VECTORS = [
         { source: string; property: string; flags?: ('bidirectional' | 'inverted' | 'no-sync-create')[]; }
     >;
     breakpoints?: {
+        id?: string;
         condition: string;
         setters: {
             object: string;
@@ -677,6 +683,7 @@ const VECTORS = [
     page?: { label?: string; name?: string };
     extensions?: {
         strings?: { value: string; translatable?: { context?: string } }[];
+        widgets?: string[];
         responses?: {
             id: string;
             label: string;
@@ -699,6 +706,7 @@ const VECTORS = [
         { source: string; property: string; flags?: ('bidirectional' | 'inverted' | 'no-sync-create')[]; }
     >;
     breakpoints?: {
+        id?: string;
         condition: string;
         setters: {
             object: string;
@@ -730,6 +738,7 @@ const VECTORS = [
     page?: { label?: string; name?: string };
     extensions?: {
         strings?: { value: string; translatable?: { context?: string } }[];
+        widgets?: string[];
         responses?: {
             id: string;
             label: string;
@@ -752,6 +761,7 @@ const VECTORS = [
         { source: string; property: string; flags?: ('bidirectional' | 'inverted' | 'no-sync-create')[]; }
     >;
     breakpoints?: {
+        id?: string;
         condition: string;
         setters: {
             object: string;
@@ -782,6 +792,7 @@ const VECTORS = [
     page?: { label?: string; name?: string };
     extensions?: {
         strings?: { value: string; translatable?: { context?: string } }[];
+        widgets?: string[];
         responses?: {
             id: string;
             label: string;
@@ -804,6 +815,7 @@ const VECTORS = [
         { source: string; property: string; flags?: ('bidirectional' | 'inverted' | 'no-sync-create')[]; }
     >;
     breakpoints?: {
+        id?: string;
         condition: string;
         setters: {
             object: string;

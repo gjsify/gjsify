@@ -29,8 +29,7 @@
 // WHAT IT DOES NOT DO: `baseline-child` and `baseline-position` are declared gaps in
 // `check-nativescript-widget-coverage.mjs`. NativeScript aligns boxes rather than text
 // baselines — the same absence `gtk-align.ts` already declares for the three baseline members
-// of `Gtk.Align`. An expanding DESCENDANT does not make this box expand; `box-layout.ts` says
-// so.
+// of `Gtk.Align`.
 //
 // Reference: refs/gtk gtk/gtkbox.c (GtkBox)
 // Copyright (c) The GTK Team. LGPLv2.1+.
@@ -53,12 +52,18 @@ import { normalizeBoxOrientation } from '@gjsify/adwaita-core';
 import { xmlBoolean, xmlNumber } from './xml-values.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
 import { AdwStyledLayoutBase } from './styled-layout-base.js';
-import { NOTIFY_HEXPAND, NOTIFY_VEXPAND, type GtkWidgetLayout } from './widget-layout.js';
+import { createBoxView } from './box-view.js';
+import { linkChildren, unlinkChild } from './linked.js';
+import {
+    CHILDREN_EXPAND,
+    CHILDREN_EXPAND_CHANGED,
+    computesExpand,
+    NOTIFY_HEXPAND,
+    NOTIFY_VEXPAND,
+    NOTIFY_VISIBLE,
+} from './widget-layout.js';
 
 export { DEFAULT_BOX_SPACING };
-
-/** The two expand flags a child may carry — a plain `@nativescript/core` view carries neither. */
-type ExpandFlags = Partial<Pick<GtkWidgetLayout, 'hexpand' | 'vexpand'>>;
 
 export class GtkBox extends AdwStyledLayoutBase {
     static readonly GTypeName: string = 'GtkBox';
@@ -66,6 +71,8 @@ export class GtkBox extends AdwStyledLayoutBase {
     private _spacing = DEFAULT_BOX_SPACING;
     private _orientation: BoxOrientation = 'horizontal';
     private _homogeneous = false;
+    private _linked = false;
+    private _childrenExpand: readonly [boolean, boolean] = [false, false];
     // The track list along the axis as it was last APPLIED, the axis it was applied for, and
     // the specs that carry it. NOT `_rows`/`_cols`: `GridLayoutBase` owns those and assigns
     // them in its constructor, so a subclass field of either name replaces the platform's own
@@ -90,6 +97,12 @@ export class GtkBox extends AdwStyledLayoutBase {
         // empty string through the CSS engine.
 
         applyConstructProps(this, props);
+    }
+
+    /** The platform's grid, or one that cuts labels where the box gets too little (`box-view.ts`). */
+    createNativeView(): object {
+        const gap = () => (this._orientation === 'vertical' || this._homogeneous ? null : this._spacing);
+        return createBoxView(this, { gap }) ?? super.createNativeView();
     }
 
     // --- child list ---
@@ -223,6 +236,8 @@ export class GtkBox extends AdwStyledLayoutBase {
         this._followers.set(view, follower);
         view.addEventListener(NOTIFY_HEXPAND, follower);
         view.addEventListener(NOTIFY_VEXPAND, follower);
+        view.addEventListener(CHILDREN_EXPAND_CHANGED, follower);
+        view.addEventListener(NOTIFY_VISIBLE, follower);
     }
 
     private _unfollow(view: View): void {
@@ -230,6 +245,9 @@ export class GtkBox extends AdwStyledLayoutBase {
         if (follower === undefined) return;
         view.removeEventListener(NOTIFY_HEXPAND, follower);
         view.removeEventListener(NOTIFY_VEXPAND, follower);
+        view.removeEventListener(CHILDREN_EXPAND_CHANGED, follower);
+        view.removeEventListener(NOTIFY_VISIBLE, follower);
+        unlinkChild(view);
         this._followers.delete(view);
     }
 
@@ -247,10 +265,10 @@ export class GtkBox extends AdwStyledLayoutBase {
     private _applyChildren(): void {
         const vertical = this._orientation === 'vertical';
         const children = this._childViews();
-        const expands = children.map((child) => {
-            const flags = child as ExpandFlags;
-            return (vertical ? flags.vexpand : flags.hexpand) === true;
-        });
+        this._passExpandOn(children);
+        const expands = children.map((child) =>
+            child.visibility === 'collapse' ? null : computesExpand(child, this._orientation),
+        );
         const plan = boxTrackPlan(expands, this._spacing, this._homogeneous);
 
         if (vertical !== this._tracksVertical) {
@@ -289,5 +307,37 @@ export class GtkBox extends AdwStyledLayoutBase {
             GridLayout.setRow(child, vertical ? boxChildTrack(index) : 0);
         }
         this._placed = children;
+        this._relink();
+    }
+
+    protected _restyle(): void {
+        super._restyle();
+        this._relink();
+    }
+
+    /** `.linked` joins the visible children, so it follows the children, their order and the class. */
+    private _relink(): void {
+        const linked = this.has_css_class('linked');
+        // Nearly every box is not linked, and this runs on every child that comes or goes.
+        if (!linked && !this._linked) return;
+        this._linked = linked;
+        linkChildren(this._childViews(), this._orientation, linked);
+    }
+
+    /** What this box answers for its children, for the container around it. */
+    get [CHILDREN_EXPAND](): readonly [boolean, boolean] {
+        return this._childrenExpand;
+    }
+
+    /** A hidden child asks for nothing, as in `gtk_widget_compute_expand`. */
+    private _passExpandOn(children: readonly View[]): void {
+        const shown = children.filter((child) => child.visibility !== 'collapse');
+        const next = (['horizontal', 'vertical'] as const).map((axis) =>
+            shown.some((child) => computesExpand(child, axis)),
+        );
+        const [horizontal, vertical] = this._childrenExpand;
+        if (next[0] === horizontal && next[1] === vertical) return;
+        this._childrenExpand = [next[0], next[1]];
+        this.notify({ eventName: CHILDREN_EXPAND_CHANGED, object: this });
     }
 }

@@ -40,6 +40,7 @@
 // Copyright (c) 2020 Purism SPC / GNOME contributors (libadwaita). LGPLv2.1+.
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web.
 
+import { GTK_ORIENTATIONS, enumNick } from '@gjsify/adwaita-core';
 import {
     ADW_CLAMP_DEFAULTS,
     ADW_CLAMP_SIZE_CLASSES,
@@ -54,6 +55,7 @@ import {
 
 import { bindSlottedChildren } from '../slotted-children.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** `Gtk.ScrollablePolicy`'s three nicks, in enum order. */
 export type ScrollPolicy = 'automatic' | 'always' | 'never';
@@ -66,6 +68,10 @@ const POLICY_OVERFLOW: Record<ScrollPolicy, string> = {
 };
 
 export class AdwClampScrollable extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _resize: ResizeObserver | null = null;
     private _mutations: MutationObserver | null = null;
 
@@ -105,8 +111,8 @@ export class AdwClampScrollable extends WidgetElement {
         return normalizeBoxOrientation(this.getAttribute('orientation'));
     }
 
-    set orientation(value: BoxOrientation) {
-        this.setAttribute('orientation', value);
+    set orientation(value: BoxOrientation | number) {
+        this.setAttribute('orientation', enumNick(value, GTK_ORIENTATIONS));
     }
 
     connectedCallback() {

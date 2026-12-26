@@ -57,6 +57,12 @@ export const VALUE_TYPES_FILE = 'packages/framework/gtk-host/src/generated/value
  */
 export const CONSTRUCTIBLE_VALUES = [
     {
+        member: 'Adw.BreakpointCondition',
+        gir: 'BreakpointCondition',
+        struct: true,
+        why: "`Adw.BreakpointCondition.parse('max-width: 500px')` is how code writes the condition an `Adw.Breakpoint` takes. A boxed value, not a widget.",
+    },
+    {
         member: 'Gio.Menu',
         gir: 'Menu',
         why: "GJS writes `new Gio.Menu(); menu.append('Save as…', 'app.save-as')`, and ADR 0042 already made the VALUE behind it portable. The ports carry the constructor so the two dialects are one text rather than two — the gallery's `Adw.SplitButton` pair went 9 lines to 2 on it.",
@@ -257,6 +263,56 @@ export const CONSTRUCTIBLE_VALUES = [
         member: 'Gtk.EventControllerKey',
         gir: 'EventControllerKey',
         why: "GJS writes `new Gtk.EventControllerKey()`, `widget.add_controller(c)` and `c.connect('key-pressed', …)`; the ports carry `key-pressed` / `key-released` with GTK's return-value rule. A GObject, not a widget.",
+    },
+    {
+        member: 'Adw.Breakpoint',
+        gir: 'Breakpoint',
+        why: 'A template names its breakpoints and code compares them with `window.current_breakpoint`; the port hands out the same object. A GObject, not a widget.',
+    },
+    {
+        member: 'Adw.ShortcutsItem',
+        gir: 'ShortcutsItem',
+        why: 'One row of an `Adw.ShortcutsDialog`: `section.add(new Adw.ShortcutsItem({ title, accelerator }))`. A GObject, not a widget.',
+    },
+    {
+        member: 'Adw.ShortcutsSection',
+        gir: 'ShortcutsSection',
+        why: 'What `Adw.ShortcutsDialog.add` takes: a title and its items. A GObject, not a widget.',
+    },
+    {
+        member: 'Gtk.EventControllerFocus',
+        gir: 'EventControllerFocus',
+        why: '`enter` / `leave` when the keyboard focus moves into or out of a widget, attached with `add_controller`. A GObject, not a widget.',
+    },
+    {
+        member: 'Gtk.GestureDrag',
+        gir: 'GestureDrag',
+        why: '`drag-begin` / `drag-update` / `drag-end` with the offset from the start, for a drawing one can move things in. A GObject, not a widget.',
+    },
+    {
+        member: 'Gtk.DropTarget',
+        gir: 'DropTarget',
+        why: 'A window that takes dropped files attaches one; the port keeps it quiet where nothing can be dropped, so the same window code runs. A GObject, not a widget.',
+    },
+    {
+        member: 'Gtk.UriLauncher',
+        gir: 'UriLauncher',
+        why: "`Gtk.show_uri` as an async/finish pair, GTK 4.10's replacement for it. A GObject, not a widget.",
+    },
+    {
+        member: 'Gtk.FileLauncher',
+        gir: 'FileLauncher',
+        why: 'Opens a file in the application that shows its type; the port hands the path to the platform. A GObject, not a widget.',
+    },
+    {
+        member: 'Gtk.TextBuffer',
+        gir: 'TextBuffer',
+        why: 'The text of a `Gtk.TextView`: `buffer: Gtk.TextBuffer id {};`, `set_text`, `get_text`, `changed`. A GObject, not a widget.',
+    },
+    {
+        member: 'Gtk.SizeGroup',
+        gir: 'SizeGroup',
+        why: 'Widgets that ask for one size: `new Gtk.SizeGroup({ mode })`, `add_widget`. A GObject, not a widget.',
     },
     {
         member: 'Gtk.show_uri',

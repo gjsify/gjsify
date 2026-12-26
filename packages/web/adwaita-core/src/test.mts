@@ -81,10 +81,13 @@ import acceleratorsTestSuite from './accelerators.spec.js';
 import glibTimersTestSuite from './glib-timers.spec.js';
 import glibTimersOracleTestSuite from './glib-timers.gjs.spec.js';
 import gdkTestSuite from './gdk.spec.js';
+import gtkDesktopMembersTestSuite from './gtk-desktop-members.spec.js';
 import gdkOracleTestSuite from './gdk.gjs.spec.js';
 import grapheneTestSuite from './graphene.spec.js';
 import gtkPlatformTestSuite from './gtk-platform.spec.js';
 import gtkCssOracleTestSuite from './gtk-css.gjs.spec.js';
+import glibDesktopTestSuite from './glib-desktop.spec.js';
+import glibDesktopOracleTestSuite from './glib-desktop.gjs.spec.js';
 import glibTestSuite from './glib.spec.js';
 import glibPathsTestSuite from './glib-paths.spec.js';
 import glibPathsOracleTestSuite from './glib-paths.gjs.spec.js';
@@ -197,11 +200,14 @@ run({
     glibTimersTestSuite,
     glibTimersOracleTestSuite,
     gdkTestSuite,
+    gtkDesktopMembersTestSuite,
     gdkOracleTestSuite,
     grapheneTestSuite,
     gtkPlatformTestSuite,
     gtkCssOracleTestSuite,
     glibTestSuite,
+    glibDesktopTestSuite,
+    glibDesktopOracleTestSuite,
     glibPathsTestSuite,
     glibPathsOracleTestSuite,
     glibUriTestSuite,

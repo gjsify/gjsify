@@ -43,6 +43,8 @@ import type { GtkSwitch } from './gtk-switch.js';
 import { type GtkImage, createGtkImage } from './gtk-image.js';
 import { attachRowActivation } from './row-activation.js';
 import { TooltipElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
+import { renderRowText, rowUsesMarkup } from '../row-markup.js';
 
 export class AdwExpanderRow extends TooltipElement {
     private _headerEl!: HTMLDivElement;
@@ -63,7 +65,7 @@ export class AdwExpanderRow extends TooltipElement {
      */
     private _reflectingEnable = false;
 
-    constructor() {
+    constructor(properties?: ConstructProperties) {
         super();
         // Subscribed in the constructor, NOT connectedCallback, so a disclosure set
         // before the element is connected still reflects to the attribute. The
@@ -73,10 +75,12 @@ export class AdwExpanderRow extends TooltipElement {
             this._reflectExpanded(expanded);
             if (this._initialized) this._render();
         });
+        construct(this, properties);
     }
 
     static get observedAttributes() {
         return [
+            'use-markup',
             'title',
             'subtitle',
             'expanded',
@@ -255,9 +259,9 @@ export class AdwExpanderRow extends TooltipElement {
             title: this.getAttribute('title'),
             subtitle: this.getAttribute('subtitle'),
         });
-        this._titleEl.textContent = labels.title;
+        renderRowText(this._titleEl, labels.title, rowUsesMarkup(this));
         this._titleEl.hidden = !labels.titleVisible;
-        this._subtitleEl.textContent = labels.subtitle;
+        renderRowText(this._subtitleEl, labels.subtitle, rowUsesMarkup(this));
         this._subtitleEl.hidden = !labels.subtitleVisible;
 
         const showSwitch = this.hasAttribute('show-enable-switch');

@@ -100,6 +100,7 @@ import {
 import { FORWARDED_ARIA, forwardAccessibleName } from '../accessible.js';
 import type { DispatchedSignals } from '../signals.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /**
  * The document's radio groups. ONE registry, as global as a bare
@@ -258,6 +259,10 @@ abstract class AdwCheckBase extends WidgetElement {
 
 /** The Adwaita checkbox — `checkbutton > check` as a custom element. */
 export class GtkCheckButton extends AdwCheckBase {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     /** The GTK signals this element dispatches, each with the DOM event it arrives as (ADR 0093). */
     static readonly signals: DispatchedSignals = {
         toggled: 'toggled',

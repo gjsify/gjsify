@@ -94,9 +94,11 @@
 
 import { GridLayout, ItemSpec, TextField } from '@nativescript/core';
 import { clampEntryMaxLength, clampEntryText, entryTextLength } from '@gjsify/adwaita-core';
+import { createBoxView } from './box-view.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
 import { applyInputMethod, INPUT_HINTS_PROPERTY, INPUT_PURPOSE_PROPERTY } from './input-method.js';
 import { readDeclaredValue, withSignals, type GObjectNotify } from './signals.js';
+import { xmlNumber } from './xml-values.js';
 
 /** Event name emitted when {@link GtkEntry.text} changes. Mirrors GObject `notify::text`. */
 export const NOTIFY_TEXT = 'notify::text';
@@ -240,6 +242,7 @@ export class GtkEntry extends withSignals(GridLayout, {
      * {@link _applyText} emits in, and nothing else — see the module header's measurement.
      */
     private _typing = false;
+    private _xalign = 0;
 
     /** The entry's contents, truncated to {@link maxLength}. Declared above; the seam installs it. */
     declare text: string;
@@ -259,6 +262,11 @@ export class GtkEntry extends withSignals(GridLayout, {
 
     /** Placeholder shown while the entry is empty (`Gtk.Entry:placeholder-text`). */
     declare placeholderText: string;
+
+    /** An entry a taller neighbour stretched keeps its text in the middle. */
+    override createNativeView(): object {
+        return createBoxView(this, { gap: () => null }) ?? super.createNativeView();
+    }
 
     /**
      * `GtkEditable:width-chars` — characters of room the entry asks for; `-1` leaves it to the
@@ -296,6 +304,8 @@ export class GtkEntry extends withSignals(GridLayout, {
         // `borderWidth` is outside the ambient `ns-core.d.ts` slice.
         field.set('backgroundColor', 'transparent');
         field.set('borderWidth', 0);
+        // The text sits in the middle of the box, whose height comes from the theme.
+        field.verticalAlignment = 'middle';
         this.addChild(field);
         this._field = field;
 
@@ -371,6 +381,16 @@ export class GtkEntry extends withSignals(GridLayout, {
     /** `editable` gates the keyboard only — see the declaration. */
     private _applyEditable(): void {
         this._field.editable = this.editable;
+    }
+
+    /** `Gtk.Editable:xalign` — start, middle or end of the field; a value between is the nearest of them. */
+    get xalign(): number {
+        return this._xalign;
+    }
+
+    set xalign(value: number | string) {
+        this._xalign = Math.min(1, Math.max(0, xmlNumber(value, this._xalign)));
+        this._field.textAlignment = this._xalign < 0.25 ? 'initial' : this._xalign > 0.75 ? 'right' : 'center';
     }
 
     /** `gtk_editable_get_text`. */

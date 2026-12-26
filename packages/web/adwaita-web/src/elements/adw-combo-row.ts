@@ -64,16 +64,26 @@
 //   title/subtitle text column added to match Adw.ComboRow; the selection state
 //   machine composed from @gjsify/adwaita-core.
 
+import type { DispatchedSignals } from '../signals.js';
 import { ComboState, deriveRowLabels, GjsifyOptionList, parseListModel, readModelWrite } from '@gjsify/adwaita-core';
 import type { AdwComboOption, AdwListItemsChanged, ComboWatchableModel } from '@gjsify/adwaita-core';
 
 import { applyRowTooltip } from '../row-tooltip.js';
+import { bindEmptySections } from '../empty-sections.js';
 import { bindSlottedChildren } from '../slotted-children.js';
 import { stringListSlot } from '../string-list-slot.js';
 import { applyRowLineClamp, parseRowLinesAttribute } from '../row-line-clamp.js';
 import { TooltipElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
+import { renderRowText, rowUsesMarkup } from '../row-markup.js';
 
 export class AdwComboRow extends TooltipElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
+    static readonly signals: DispatchedSignals = { 'notify::selected': 'notify::selected' };
+
     private _select!: HTMLSelectElement;
     private _valueEl!: HTMLSpanElement;
     /** The label column — kept for `tooltip-text`, which the browser reads off a PART. */
@@ -92,8 +102,27 @@ export class AdwComboRow extends TooltipElement {
     private readonly _authored = GjsifyOptionList.new(null);
     private _initialized = false;
 
+    /** `Adw.ComboRow:use-subtitle` — the selected item as the subtitle, instead of at the end. */
+    get useSubtitle(): boolean {
+        return this.hasAttribute('use-subtitle');
+    }
+
+    set useSubtitle(value: boolean) {
+        this.toggleAttribute('use-subtitle', Boolean(value));
+    }
+
     static get observedAttributes() {
-        return ['title', 'subtitle', 'model', 'selected', 'tooltip-text', 'title-lines', 'subtitle-lines'];
+        return [
+            'use-markup',
+            'title',
+            'subtitle',
+            'model',
+            'selected',
+            'tooltip-text',
+            'title-lines',
+            'subtitle-lines',
+            'use-subtitle',
+        ];
     }
 
     /**
@@ -212,12 +241,19 @@ export class AdwComboRow extends TooltipElement {
         // The slot hands over DESCRIPTORS, which the authored list adopts — the same list the
         // `model` attribute fills, because the two are one markup door and an author who wrote
         // both should not get two lists.
+        const prefix = document.createElement('div');
+        prefix.className = 'adw-action-row-prefix';
+        const suffix = document.createElement('div');
+        suffix.className = 'adw-action-row-suffix';
         bindSlottedChildren(this, [
             stringListSlot((options) => {
                 this._authored.reconcile(options);
                 this._state.setModel(this._authored);
             }),
-        ]).install(text, this._valueEl, this._select);
+            { name: 'prefix', into: prefix },
+            { name: 'suffix', into: suffix },
+        ]).install(prefix, text, this._valueEl, this._select, suffix);
+        bindEmptySections(prefix, suffix);
         // Two tests, and both are needed. `model === null` and no longer "holds no items" is
         // the test for "the slot above did not already set it": a model is an object now, so
         // an EMPTY one is a model the author meant and the count test would have thrown it
@@ -239,6 +275,7 @@ export class AdwComboRow extends TooltipElement {
         // and the notify::selected event only on an interactive pick.
         this._state.subscribe((change) => {
             this._valueEl.textContent = change.label;
+            if (this.useSubtitle) this._renderText();
             if (this._select.selectedIndex !== change.selected) this._select.selectedIndex = change.selected;
             this._syncChooser();
             if (!change.interactive) return;
@@ -323,6 +360,7 @@ export class AdwComboRow extends TooltipElement {
         this._select.replaceChildren(...this._state.options.map((option) => this._createOption(option)));
         this._select.selectedIndex = this._state.selectedIndex;
         this._valueEl.textContent = this._state.selectedLabel;
+        if (this.useSubtitle) this._renderText();
         this._syncChooser();
     }
 
@@ -345,11 +383,12 @@ export class AdwComboRow extends TooltipElement {
         // The `string_is_not_empty` label rule, from core — it hides the TITLE too.
         const labels = deriveRowLabels({
             title: this.getAttribute('title'),
-            subtitle: this.getAttribute('subtitle'),
+            subtitle: this.useSubtitle ? this._state.selectedLabel : this.getAttribute('subtitle'),
         });
-        this._titleEl.textContent = labels.title;
+        this._valueEl.hidden = this.useSubtitle;
+        renderRowText(this._titleEl, labels.title, rowUsesMarkup(this));
         this._titleEl.hidden = !labels.titleVisible;
-        this._subtitleEl.textContent = labels.subtitle;
+        renderRowText(this._subtitleEl, labels.subtitle, !this.useSubtitle && rowUsesMarkup(this));
         this._subtitleEl.hidden = !labels.subtitleVisible;
         // The <select> is stretched over the whole row (`position: absolute; inset: 0`,
         // `_combo_row.scss`), so it is what the pointer actually lands on — the label column

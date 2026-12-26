@@ -68,6 +68,15 @@ const STYLE_TAGS: readonly (readonly [keyof LabelMarkupStyle, string])[] = [
     ['bold', 'b'],
 ];
 
+/**
+ * Whether following `uri` would run it as script in this page. Markup is often built from
+ * data, and GTK hands a URI to the desktop, which runs none of these.
+ */
+export function uriRunsScript(uri: string): boolean {
+    // The URL parser drops controls and blanks before it reads the scheme.
+    return /^(javascript|vbscript|data):/i.test(uri.replace(/[\s\p{Cc}]/gu, ''));
+}
+
 /** One element of {@link TAG_STYLES}, with the CSS that table gives it. */
 function tagElement(tag: string, doc: Document): HTMLElement {
     const spec = TAG_STYLES[tag];
@@ -130,7 +139,7 @@ function buildAnchor(render: LabelMarkupRender, index: number, doc: Document): H
     const link = render.links[index]!;
     const anchor = doc.createElement('a');
     anchor.setAttribute(LABEL_LINK_ATTRIBUTE, String(index));
-    anchor.href = link.href;
+    if (!uriRunsScript(link.href)) anchor.href = link.href;
     anchor.classList.add('link');
     if (link.cssClass !== null && link.cssClass !== '') anchor.classList.add(link.cssClass);
     anchor.classList.toggle('visited', link.visited);

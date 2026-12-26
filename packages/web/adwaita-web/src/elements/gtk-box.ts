@@ -31,6 +31,7 @@
 // Reference: refs/gtk/gtk/gtkbox.c (the three properties, the `box` CSS name)
 // Copyright (c) The GTK Team. LGPLv2.1+.
 
+import { GTK_ORIENTATIONS, enumNick } from '@gjsify/adwaita-core';
 import {
     normalizeBoxOrientation,
     normalizeBoxSpacing,
@@ -40,6 +41,7 @@ import {
 import { WidgetElement } from '../widget-element.js';
 
 import { computeExpand, explicitExpand, type ExpandOrientation } from '../compute-expand.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** The attributes that carry a property — also the `notify::` roster. */
 const PROPERTY_ATTRIBUTES = ['orientation', 'spacing', 'homogeneous'] as const;
@@ -51,6 +53,10 @@ const COMPUTED_EXPAND: Record<ExpandOrientation, string> = {
 };
 
 export class GtkBox extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _expandObserver: MutationObserver | null = null;
 
     static get observedAttributes() {
@@ -62,8 +68,8 @@ export class GtkBox extends WidgetElement {
         return normalizeBoxOrientation(this.getAttribute('orientation'));
     }
 
-    set orientation(value: BoxOrientation) {
-        this.setAttribute('orientation', value);
+    set orientation(value: BoxOrientation | number) {
+        this.setAttribute('orientation', enumNick(value, GTK_ORIENTATIONS));
     }
 
     /** `Gtk.Box:spacing` — the gap between children, in px. Defaults to 0. */

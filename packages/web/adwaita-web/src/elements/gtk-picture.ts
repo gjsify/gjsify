@@ -62,7 +62,9 @@
 //   `gtk_picture_set_content_fit` :1092-1131)
 // Copyright (c) The GTK Team. LGPLv2.1+.
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web.
+import { enumNick, GdkTexture, GTK_CONTENT_FITS, textureBytes, type PaintableLike } from '@gjsify/adwaita-core';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** `GtkContentFit`, in enum order — the four nicks the GIR and CSS share. */
 export const PICTURE_CONTENT_FIT_MODES = ['fill', 'contain', 'cover', 'scale-down'] as const;
@@ -83,8 +85,22 @@ export function normalizePictureContentFit(value: unknown): PictureContentFit {
         : DEFAULT_PICTURE_CONTENT_FIT;
 }
 
+// A data URL rather than an object URL: nothing has to revoke it when the picture goes.
+function dataUrl(data: Uint8Array): string {
+    const type = data[0] === 0x89 ? 'png' : data[0] === 0x47 ? 'gif' : 'jpeg';
+    let binary = '';
+    for (let at = 0; at < data.length; at += 0x8000) binary += String.fromCharCode(...data.subarray(at, at + 0x8000));
+    return `data:image/${type};base64,${btoa(binary)}`;
+}
+
 export class GtkPicture extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _initialized = false;
+    private _paintable: PaintableLike | null = null;
+    private _drawn: HTMLImageElement | null = null;
 
     static get observedAttributes() {
         return ['alternative-text', 'can-shrink', 'content-fit', 'isolate-contents', 'keep-aspect-ratio'];
@@ -103,6 +119,43 @@ export class GtkPicture extends WidgetElement {
         this._write('alternative-text', value);
     }
 
+    /**
+     * `GtkPicture:paintable`: a `Gdk.Texture`, or `null` for an empty picture. It is drawn by an
+     * `<img>` of this element's own, beside whatever the page put there.
+     */
+    get paintable(): PaintableLike | null {
+        return this._paintable;
+    }
+
+    set paintable(value: PaintableLike | null) {
+        const paintable = value ?? null;
+        if (paintable === this._paintable) return;
+        const texture = paintable instanceof GdkTexture ? paintable : null;
+        if (paintable !== null && texture === null) {
+            throw new TypeError('Gtk.Picture.paintable: only a Gdk.Texture can be drawn on this platform.');
+        }
+        this._paintable = paintable;
+        if (texture === null) {
+            this._drawn?.remove();
+            this._drawn = null;
+        } else {
+            this._drawn ??= this.appendChild(document.createElement('img'));
+            this._drawn.alt = '';
+            this._drawn.src = dataUrl(textureBytes(texture));
+        }
+        this.dispatchEvent(new CustomEvent('notify::paintable', { bubbles: true, detail: { paintable } }));
+    }
+
+    /** `gtk_picture_get_paintable`. */
+    get_paintable(): PaintableLike | null {
+        return this.paintable;
+    }
+
+    /** `gtk_picture_set_paintable`. */
+    set_paintable(paintable: PaintableLike | null): void {
+        this.paintable = paintable;
+    }
+
     /** `GtkPicture:can-shrink` (gtkpicture.c:486-497). Defaults to TRUE (gtkpicture.c:554). */
     get canShrink(): boolean {
         // The property is a plain `TRUE`-defaulted boolean (gtkpicture.c:489), so an ABSENT
@@ -119,8 +172,8 @@ export class GtkPicture extends WidgetElement {
         return normalizePictureContentFit(this.getAttribute('content-fit'));
     }
 
-    set contentFit(value: PictureContentFit) {
-        this._write('content-fit', value);
+    set contentFit(value: PictureContentFit | number) {
+        this._write('content-fit', enumNick(value, GTK_CONTENT_FITS));
     }
 
     /**

@@ -39,59 +39,9 @@
 //
 // Reference: refs/gtk gtk/gtkenums.h (GtkAlign)
 
-/**
- * Every `Gtk.Align` member, in GIR declaration order.
- *
- * Held against `GtkAlignNick` in `packages/framework/gtk-host/src/generated/props.ts` —
- * in-repo, GIR-derived, emitted by a generator that has never heard of this port — so this
- * array is a copy that cannot drift rather than a second source.
- */
-export const GTK_ALIGN_NICKS = [
-    'fill',
-    'start',
-    'end',
-    'center',
-    'baseline-fill',
-    'baseline',
-    'baseline-center',
-] as const;
+import { GTK_ALIGN, GTK_ALIGN_ALIASES, GTK_ALIGN_NICKS } from '@gjsify/adwaita-core';
 
-/**
- * The members that are a SECOND NAME for another member rather than a value of their own,
- * as alias to the member it stands for.
- *
- * The single authored GIR fact in this file. An alias takes its target's number and does
- * not consume one, which is what shifts every later member below its position.
- *
- * `baseline` is here because GTK 4.12 deprecated `GTK_ALIGN_BASELINE` in favour of
- * `GTK_ALIGN_BASELINE_FILL` and gave the new name the SAME value — "a different name for
- * `GTK_ALIGN_BASELINE`", as the GIR doc on `baseline-fill` puts it — rather than adding a
- * member. That is the whole of the off-by-one below it.
- */
-export const GTK_ALIGN_ALIASES: Readonly<Record<string, string>> = {
-    baseline: 'baseline-fill',
-};
-
-/**
- * Every `Gtk.Align` member, nick to constant.
- *
- * Six distinct values across seven nicks: `baseline` and `baseline-fill` are the same
- * member under two names.
- */
-export const GTK_ALIGN: Readonly<Record<string, number>> = (() => {
-    const values: Record<string, number> = {};
-    let next = 0;
-    for (const nick of GTK_ALIGN_NICKS) {
-        const target = GTK_ALIGN_ALIASES[nick];
-        if (target !== undefined && target in values) {
-            values[nick] = values[target];
-            continue;
-        }
-        values[nick] = next;
-        next += 1;
-    }
-    return values;
-})();
+export { GTK_ALIGN, GTK_ALIGN_ALIASES, GTK_ALIGN_NICKS };
 
 /**
  * `Gtk.Align` to `View.horizontalAlignment`.

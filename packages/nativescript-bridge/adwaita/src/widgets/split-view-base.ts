@@ -45,6 +45,12 @@ import { withSignals } from './signals.js';
 /** Event name emitted when the sidebar visibility changes. */
 export const NOTIFY_SHOW_SIDEBAR = 'notify::show-sidebar';
 
+/** Event name emitted when the panes stack or part. */
+export const NOTIFY_COLLAPSED = 'notify::collapsed';
+
+/** Event name emitted when the sidebar moves to the other side. */
+export const NOTIFY_SIDEBAR_POSITION = 'notify::sidebar-position';
+
 /** Payload of the `notify::show-sidebar` event. */
 export interface NotifyShowSidebarEventData extends EventData {
     showSidebar: boolean;
@@ -61,8 +67,12 @@ export abstract class AdwSplitViewBase<TState extends NsSplitViewState = NsSplit
     /** The names this widget's `_addChildFromBuilder` honours — see `./builder-slots.ts`. */
     static readonly builderSlots: readonly string[] = builderSlotsOf(SPLIT_VIEW_SLOTS, 'content');
 
-    /** What `connect()` and a `bind` on this widget may name: the one notify it dispatches. */
-    static readonly emittedSignals: readonly string[] = [NOTIFY_SHOW_SIDEBAR];
+    /** What `connect()` and a `bind` on this widget may name: the notifies it dispatches. */
+    static readonly emittedSignals: readonly string[] = [
+        NOTIFY_SHOW_SIDEBAR,
+        NOTIFY_COLLAPSED,
+        NOTIFY_SIDEBAR_POSITION,
+    ];
 
     protected _sidebar: View | null = null;
     protected _content: View | null = null;
@@ -89,6 +99,7 @@ export abstract class AdwSplitViewBase<TState extends NsSplitViewState = NsSplit
             applyLayout: () => this._applyLayout(),
             transitionSidebar: () => this._transitionSidebar(),
             notifyShowSidebar: (event) => this._emitShowSidebar(event),
+            notifyCollapsed: () => this.notify({ eventName: NOTIFY_COLLAPSED, object: this, value: this.collapsed }),
         });
         // NativeScript has no window-resize signal, so the container's own
         // post-layout size is the size source — the same one `addBreakpoints`
@@ -369,6 +380,7 @@ export abstract class AdwSplitViewBase<TState extends NsSplitViewState = NsSplit
         this._syncColumns();
         this._syncSidebarSide();
         this._applyLayout();
+        this.notify({ eventName: NOTIFY_SIDEBAR_POSITION, object: this, value: this.sidebarPosition });
     }
 
     /**

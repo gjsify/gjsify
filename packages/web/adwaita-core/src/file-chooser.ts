@@ -62,6 +62,8 @@ export interface FileChooserHandle {
     readonly basename: string;
     /** The URI GIO would give (`content://…` on Android); absent where there is none to give. */
     readonly uri?: string;
+    /** A local copy, where the driver made one: what `Gio.File.get_path()` then answers. */
+    readonly path?: string;
     read(): Promise<Uint8Array>;
     /** Opens for writing and truncates. `close()` commits. */
     openWriter(): Promise<FileChooserWriter>;
@@ -80,6 +82,10 @@ export interface FileChooserWriter {
 export interface FileChooserDriver {
     open(request: FileChooserRequest): Promise<FileChooserHandle>;
     save(request: FileChooserRequest): Promise<FileChooserHandle>;
+    /** Several files at once; a driver without it makes `open_multiple` fail with `Gtk.DialogError.FAILED`. */
+    openMultiple?(request: FileChooserRequest): Promise<readonly FileChooserHandle[]>;
+    /** A folder; a driver without it makes `select_folder` fail with `Gtk.DialogError.FAILED`. */
+    selectFolder?(request: FileChooserRequest): Promise<FileChooserHandle>;
 }
 
 let driver: FileChooserDriver | null = null;
@@ -101,12 +107,13 @@ export function dialogFailedError(message: string): GLibError {
 
 // --- Async results --------------------------------------------------------------------------
 
-type AsyncReadyCallback = ((source: object, result: AsyncResult) => void) | null;
+/** @internal */
+export type AsyncReadyCallback = ((source: object, result: AsyncResult) => void) | null;
 
 type Outcome = { ok: true; value: unknown } | { ok: false; error: unknown };
 
 /** `Gio.AsyncResult`: opaque to the caller, read once by the matching `_finish`. */
-class AsyncResult {
+export class AsyncResult {
     readonly #source: object;
     readonly #tag: string;
     readonly #outcome: Outcome;
@@ -146,7 +153,7 @@ function cancelledError(): GLibError {
 }
 
 /** Runs `work` and hands the callback a result once it settled, never synchronously. */
-function runAsync(
+export function runAsync(
     source: object,
     tag: string,
     cancellable: unknown,
@@ -166,7 +173,7 @@ function runAsync(
 }
 
 const ioError = (error: unknown): GLibError => asGLibError(error, IOErrorEnum, IOErrorEnum.FAILED);
-const dialogError = (error: unknown): GLibError => asGLibError(error, DialogError, DialogError.FAILED);
+export const dialogError = (error: unknown): GLibError => asGLibError(error, DialogError, DialogError.FAILED);
 
 // --- Gio._promisify -------------------------------------------------------------------------
 
@@ -288,10 +295,14 @@ export class FileFilter {
         }
         state.mimeTypes.push(mimeType);
     }
+
+    /** Every picture: GTK adds one type per GdkPixbuf loader, and here the platform decides what it decodes. */
+    add_pixbuf_formats(): void {
+        this.add_mime_type('image/*');
+    }
 }
 
 refuseMembers(FileFilter.prototype, 'Gtk.FileFilter', [
-    'add_pixbuf_formats',
     'get_attributes',
     'to_gvariant',
     'match',
@@ -369,6 +380,24 @@ refuseMembers(GioListStore.prototype, 'Gio.ListStore', [
     'items_changed',
 ]);
 
+/** The `Gio.ListModel` of files `open_multiple_finish` returns. */
+export class FileListModel {
+    readonly #files: readonly GioFile[];
+
+    /** @internal */
+    constructor(files: readonly GioFile[]) {
+        this.#files = files;
+    }
+
+    get_n_items(): number {
+        return this.#files.length;
+    }
+
+    get_item(position: number): GioFile | null {
+        return this.#files[position] ?? null;
+    }
+}
+
 // --- Gio.FileCreateFlags, Gio.OutputStream, Gio.FileOutputStream ----------------------------
 
 export const FileCreateFlags = Object.freeze({ NONE: 0, PRIVATE: 1, REPLACE_DESTINATION: 2 });
@@ -398,6 +427,14 @@ function streamOp(stream: object, closing: boolean, work: (writer: FileChooserWr
     };
 }
 
+/** The content of a `GLib.Bytes`: this package's own, or the real one of an app that loads GLib itself (ADR 0105). */
+function bytesOf(member: string, bytes: unknown): Uint8Array {
+    if (bytes instanceof Bytes) return Bytes.view(bytes);
+    const data = (bytes as { get_data?: () => unknown } | null)?.get_data?.();
+    if (data instanceof Uint8Array) return data.slice();
+    throw refuse(`${member} of a non-GLib.Bytes`, 'is not a GLib.Bytes');
+}
+
 export class OutputStream {
     /** @internal */
     constructor(writer: FileChooserWriter) {
@@ -406,8 +443,7 @@ export class OutputStream {
 
     write_bytes_async(bytes: Bytes, _io_priority: number, cancellable: unknown, callback: AsyncReadyCallback): void {
         requireArgs('Gio.OutputStream.write_bytes_async', 4, arguments.length);
-        if (!(bytes instanceof Bytes)) throw refuse('write_bytes_async of a non-GLib.Bytes', 'is not a GLib.Bytes');
-        const data = Bytes.view(bytes);
+        const data = bytesOf('write_bytes_async', bytes);
         const work = streamOp(this, false, async (writer) => {
             await writer.write(data);
             return data.length;
@@ -494,10 +530,9 @@ export class GioFile {
         return handleOf(this).basename;
     }
 
-    /** `null`, as GJS gives for a file with no local path (a portal `content://` file). */
+    /** `null`, as GJS gives for a file with no local path, unless the driver made a copy that has one. */
     get_path(): string | null {
-        handleOf(this);
-        return null;
+        return handleOf(this).path ?? null;
     }
 
     get_uri(): string {
@@ -529,11 +564,28 @@ export class GioFile {
         checkReplaceArgs('Gio.File.replace_contents_async', etag, make_backup, flags);
         const data = contents instanceof Bytes ? Bytes.view(contents) : contents;
         if (!(data instanceof Uint8Array)) throw refuse('replace_contents_async of a non-Uint8Array');
-        const copy = data.slice();
+        this.#replaceContents(data.slice(), cancellable, callback);
+    }
+
+    /** What GJS code calls to keep the content alive until it is written; `replace_contents_finish` ends it too. */
+    replace_contents_bytes_async(
+        contents: Bytes,
+        etag: string | null,
+        make_backup: boolean,
+        flags: number,
+        cancellable: unknown,
+        callback: AsyncReadyCallback,
+    ): void {
+        requireArgs('Gio.File.replace_contents_bytes_async', 6, arguments.length);
+        checkReplaceArgs('Gio.File.replace_contents_bytes_async', etag, make_backup, flags);
+        this.#replaceContents(bytesOf('replace_contents_bytes_async', contents), cancellable, callback);
+    }
+
+    #replaceContents(data: Uint8Array, cancellable: unknown, callback: AsyncReadyCallback): void {
         const handle = handleOf(this);
         const work = async () => {
             const writer = await handle.openWriter();
-            await writer.write(copy);
+            await writer.write(data);
             await writer.close();
         };
         runAsync(this, 'replace_contents', cancellable, callback, work, ioError);
@@ -731,11 +783,36 @@ export class FileDialog {
         return AsyncResult.take(result, this, 'save') as GioFile;
     }
 
-    #run(kind: 'open' | 'save', parent: unknown, cancellable: unknown, callback: AsyncReadyCallback): void {
+    open_multiple(parent: unknown, cancellable: unknown, callback: AsyncReadyCallback): void {
+        requireArgs('Gtk.FileDialog.open_multiple', 3, arguments.length);
+        this.#run('openMultiple', parent, cancellable, callback);
+    }
+
+    open_multiple_finish(result: unknown): FileListModel {
+        return AsyncResult.take(result, this, 'openMultiple') as FileListModel;
+    }
+
+    select_folder(parent: unknown, cancellable: unknown, callback: AsyncReadyCallback): void {
+        requireArgs('Gtk.FileDialog.select_folder', 3, arguments.length);
+        this.#run('selectFolder', parent, cancellable, callback);
+    }
+
+    select_folder_finish(result: unknown): GioFile {
+        return AsyncResult.take(result, this, 'selectFolder') as GioFile;
+    }
+
+    #run(kind: keyof FileChooserDriver, parent: unknown, cancellable: unknown, callback: AsyncReadyCallback): void {
         const request = this.#request(parent);
         const work = async () => {
             if (!driver) throw dialogFailedError('No file chooser driver is registered on this platform');
-            return new GioFile(await driver[kind](request));
+            const pick = driver[kind];
+            if (!pick) throw dialogFailedError(`The file chooser of this platform has no '${snake(kind)}'`);
+            const picked: FileChooserHandle | readonly FileChooserHandle[] = await (
+                pick as (request: FileChooserRequest) => Promise<FileChooserHandle | readonly FileChooserHandle[]>
+            ).call(driver, request);
+            return Array.isArray(picked)
+                ? new FileListModel(picked.map((handle: FileChooserHandle) => new GioFile(handle)))
+                : new GioFile(picked as FileChooserHandle);
         };
         runAsync(this, kind, cancellable, callback, work, dialogError);
     }
@@ -756,16 +833,12 @@ export class FileDialog {
 }
 
 refuseMembers(FileDialog.prototype, 'Gtk.FileDialog', [
-    'open_multiple',
-    'open_multiple_finish',
     'open_multiple_text_files',
     'open_multiple_text_files_finish',
     'open_text_file',
     'open_text_file_finish',
     'save_text_file',
     'save_text_file_finish',
-    'select_folder',
-    'select_folder_finish',
     'select_multiple_folders',
     'select_multiple_folders_finish',
     'set_initial_folder',

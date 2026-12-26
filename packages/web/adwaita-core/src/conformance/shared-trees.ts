@@ -180,6 +180,7 @@ export interface SharedTreeNode {
      */
     extensions?: Readonly<{
         strings?: readonly { readonly value: string; readonly translatable?: { readonly context?: string } }[];
+        widgets?: readonly string[];
         responses?: readonly {
             readonly id: string;
             readonly label: string;
@@ -239,6 +240,8 @@ export interface SharedTreeNode {
         >
     >;
     breakpoints?: readonly {
+        /** `Adw.Breakpoint phone { }`: the object a template child or `current-breakpoint` answers. */
+        readonly id?: string;
         readonly condition: string;
         readonly setters: readonly {
             readonly object: string;

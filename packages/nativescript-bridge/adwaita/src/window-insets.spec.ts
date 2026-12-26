@@ -11,6 +11,8 @@ import {
     NO_HOST_PAYMENT,
     NO_INSETS,
     WindowInsetsBroadcast,
+    dialogInsetsPaid,
+    insetBearerOf,
     insetsOwedBy,
     normaliseInsets,
     padWithInset,
@@ -22,6 +24,24 @@ import {
 const PHONE = { top: 24, bottom: 48, left: 0, right: 0 };
 
 export default async () => {
+    await describe('a toolbar view in a dialog', async () => {
+        await it('owes the top nothing, and the bottom only in a sheet', () => {
+            expect(insetsOwedBy(PHONE, dialogInsetsPaid(true, PHONE))).toStrictEqual({ ...PHONE, top: 0 });
+            expect(insetsOwedBy(PHONE, dialogInsetsPaid(false, PHONE))).toStrictEqual({ ...PHONE, top: 0, bottom: 0 });
+        });
+
+        await it('still clears the keyboard in a floating card', () => {
+            expect(dialogInsetsPaid(false, { ...PHONE, ime: 300 }).bottom).toBe(false);
+            expect(dialogInsetsPaid(false, { ...PHONE, ime: 0 }).bottom).toBe(true);
+        });
+
+        await it('finds the card however deep it sits, and none right under the window', () => {
+            const card = { insetsPaidFor: () => ({ top: true, bottom: false }), onInsetsPaidChange: () => () => {} };
+            expect(insetBearerOf({ parent: { parent: card as object } }) as unknown).toBe(card);
+            expect(insetBearerOf({ parent: { parent: null } })).toBe(null);
+        });
+    });
+
     await describe('toolbarViewInsetPadding', async () => {
         await it('gives each edge to the bar that sits on it', () => {
             const p = toolbarViewInsetPadding(PHONE, { hasTopBar: true, hasBottomBar: true });

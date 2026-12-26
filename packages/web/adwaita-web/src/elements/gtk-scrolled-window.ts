@@ -84,6 +84,7 @@
 // Copyright (c) The GTK Team. LGPLv2.1+.
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web.
 
+import { GTK_POLICY_TYPES, enumNick } from '@gjsify/adwaita-core';
 import { GtkAdjustment } from '@gjsify/adwaita-core';
 import type { AdwAdjustment } from '@gjsify/adwaita-core';
 
@@ -92,6 +93,7 @@ import { bindSlottedChildren } from '../slotted-children.js';
 import type { GtkScrollType } from './gtk-scrollbar.js';
 import type { GtkViewport } from './gtk-viewport.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /**
  * `INDICATOR_FADE_OUT_DELAY` — how long an indicator waits, after the last scroll, before
@@ -198,6 +200,10 @@ function resolveScrollKey(event: KeyboardEvent): { scroll: GtkScrollType; horizo
 }
 
 export class GtkScrolledWindow extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _viewport!: GtkViewport;
     private _bars: Record<'horizontal' | 'vertical', HTMLElement> | null = null;
     /** The size clamps `_writeSize` last wrote, which are the only ones it may clear. */
@@ -233,8 +239,8 @@ export class GtkScrolledWindow extends WidgetElement {
         return normalizePolicy(this.getAttribute('hscrollbar-policy'));
     }
 
-    set hscrollbarPolicy(value: GtkPolicyType) {
-        this.setAttribute('hscrollbar-policy', value);
+    set hscrollbarPolicy(value: GtkPolicyType | number) {
+        this.setAttribute('hscrollbar-policy', enumNick(value, GTK_POLICY_TYPES));
     }
 
     /** `GtkScrolledWindow:vscrollbar-policy` — `automatic` in the pspec. */
@@ -242,8 +248,8 @@ export class GtkScrolledWindow extends WidgetElement {
         return normalizePolicy(this.getAttribute('vscrollbar-policy'));
     }
 
-    set vscrollbarPolicy(value: GtkPolicyType) {
-        this.setAttribute('vscrollbar-policy', value);
+    set vscrollbarPolicy(value: GtkPolicyType | number) {
+        this.setAttribute('vscrollbar-policy', enumNick(value, GTK_POLICY_TYPES));
     }
 
     /** `gtk_scrolled_window_get_policy`: `[hscrollbar, vscrollbar]` as `Gtk.PolicyType` constants. */

@@ -860,7 +860,40 @@ function readOnlyMembers(sources, klass) {
     return new Set([...getters].filter((name) => !setters.has(name)));
 }
 
-function checkNativescriptFence(fence, where, nsWidgets, coreProperties, coreMethods, spellings) {
+/**
+ * Whether `method` is a verb derived from an accessor: `set_start_widget` from `set startWidget(…)`.
+ * `property-verbs.ts` fills those in when a class is first constructed, so no class body spells them.
+ * Only the port's own accessors have them, never a name the platform owns (ADR 0112).
+ */
+function isDerivedVerb(sources, klass, method, layoutAccessors) {
+    const verb = /^(get|set)_([a-z][a-z0-9_]*)$/.exec(method);
+    if (verb === null) return false;
+    const property = verb[2].replace(/_([a-z0-9])/g, (_m, next) => next.toUpperCase());
+    const accessor = `${verb[1]} ${property}`;
+    if (layoutAccessors.has(accessor)) return true;
+    const declared = new RegExp(`^ {4}${accessor}[(<]`, 'm');
+    return chainOf(sources, klass).some((text) => declared.test(text));
+}
+
+const VERB_FIXTURES = [
+    ['set_start_widget', true],
+    ['get_start_widget', true],
+    ['set_reading', false],
+    ['get_reading', true],
+    ['set_hexpand', true],
+    ['set_rows', false],
+    ['append', false],
+];
+for (const [method, want] of VERB_FIXTURES) {
+    const source =
+        'export class Box extends GridLayout {\n    get startWidget(): View {}\n' +
+        '    set startWidget(view: View) {}\n    get reading(): string {}\n}\n';
+    if (isDerivedVerb(new Map([['Box', { text: source }]]), 'Box', method, new Set(['set hexpand'])) === want) continue;
+    fail('nativescript/self-test', `isDerivedVerb read ${method} as ${!want}; it must be ${want}.`);
+}
+
+function checkNativescriptFence(fence, where, nsWidgets, core, spellings) {
+    const { properties: coreProperties, methods: coreMethods, layoutAccessors } = core;
     const held = new Map();
     for (const [, variable, spelling] of fence.body.matchAll(NS_CONSTRUCTION)) {
         const klass = widgetClassOf(spelling, spellings);
@@ -921,6 +954,7 @@ function checkNativescriptFence(fence, where, nsWidgets, coreProperties, coreMet
         if (klass === undefined) continue;
         calls += 1;
         if (coreMethods.has(method) || membersOf(nsWidgets, klass).has(method)) continue;
+        if (isDerivedVerb(nsWidgets, klass, method, layoutAccessors)) continue;
         fail(
             `${where}:${fence.line}`,
             `\`${variable}.${method}(…)\` — ${klass} declares no such method, and neither does the ambient ` +
@@ -990,7 +1024,9 @@ const styled = readStyledClasses();
 const { sources: nsWidgets } = readWidgets(ROOT);
 const nsSpellings = readNamespaceSpellings(ROOT);
 const nsCoreProperties = readCoreProperties(ROOT);
-// The `GtkWidget` properties every `withSignals` class answers to (`widget-layout.ts`) are applied by
+const nsCoreMethods = readCoreMethods(ROOT);
+const nsLayoutAccessors = new Set();
+// The `GtkWidget` members every `withSignals` class answers to (`widget-layout.ts`) are applied by
 // a mixin, so no class body declares them and the chain reader cannot see them. They are written
 // out once, in `GtkWidgetLayoutMembers`; read them from there rather than listing them twice.
 const widgetLayoutPath = join(ROOT, 'packages/nativescript-bridge/adwaita/src/widgets/widget-layout.ts');
@@ -999,12 +1035,14 @@ if (existsSync(widgetLayoutPath)) {
     const start = layoutText.indexOf('export declare abstract class GtkWidgetLayoutMembers');
     const end = start === -1 ? -1 : layoutText.indexOf('\n}', start);
     if (start !== -1 && end !== -1) {
-        for (const [, name] of layoutText.slice(start, end).matchAll(/^ {4}(?:get|set) (\w+)\(/gm)) {
+        const members = layoutText.slice(start, end);
+        for (const [, door, name] of members.matchAll(/^ {4}(get|set) (\w+)\(/gm)) {
             nsCoreProperties.add(name);
+            nsLayoutAccessors.add(`${door} ${name}`);
         }
+        for (const [, name] of members.matchAll(/^ {4}(\w+)\(/gm)) nsCoreMethods.add(name);
     }
 }
-const nsCoreMethods = readCoreMethods(ROOT);
 
 const sources = [
     ...DOCS_SECTIONS.flatMap((section) =>
@@ -1060,8 +1098,7 @@ try {
                         fence,
                         rel,
                         nsWidgets,
-                        nsCoreProperties,
-                        nsCoreMethods,
+                        { properties: nsCoreProperties, methods: nsCoreMethods, layoutAccessors: nsLayoutAccessors },
                         nsSpellings,
                     );
                     nsWrites += seen.writes;

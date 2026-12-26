@@ -66,6 +66,7 @@
 // Copyright (c) The GTK Team. LGPLv2.1+.
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web.
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** The four overlay glyphs, in the order `update_overlay_icon` tests them (gtkvideo.c:626-646). */
 export type VideoOverlayIcon =
@@ -101,6 +102,10 @@ export const READY_ICON = 'media-playback-start-symbolic';
 export const CONTROLS_HIDE_MS = 3000;
 
 export class GtkVideo extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _initialized = false;
     private _overlayIcon!: HTMLButtonElement;
     private _controlsRevealer!: HTMLDivElement;

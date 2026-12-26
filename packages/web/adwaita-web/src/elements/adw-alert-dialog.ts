@@ -64,6 +64,7 @@
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web; the
 // response model composed from @gjsify/adwaita-core.
 
+import { ADW_RESPONSE_APPEARANCES, enumNick } from '@gjsify/adwaita-core';
 import { AdwAlertResponses } from '@gjsify/adwaita-core';
 import type { AdwResponseAppearance } from '@gjsify/adwaita-core';
 import { propertyOf } from '@gjsify/adwaita-core/tags';
@@ -478,7 +479,8 @@ export class AdwAlertDialog extends WidgetElement {
     }
 
     /** `adw_alert_dialog_set_response_appearance`. */
-    set_response_appearance(id: string, appearance: AdwResponseAppearance): void {
+    set_response_appearance(id: string, response: AdwResponseAppearance | number): void {
+        const appearance = enumNick(response, ADW_RESPONSE_APPEARANCES);
         const button = this._buttons.get(id);
         if (!button) return;
         this._model.setResponseAppearance(id, appearance);

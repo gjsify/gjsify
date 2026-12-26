@@ -277,11 +277,35 @@ const MODULE_REASONS = {
     engine: { table: 'GOBJECT_VECTORS', gap: NO_DRIVER_LEDGER },
     // `gdk.ts` is tabled in `conformance/gdk-clipboard.ts`, driven by the core, both doors and real gi://Gdk.
     gdk: { table: 'GDK_CLIPBOARD_VECTORS' },
+    // The texture's header reader, the launchers, the focus/drag/drop controllers and the `Gdk` event
+    // constants. `gtk-desktop-members.spec.ts` holds them in core, and
+    // `desktop-window-members.spec.ts` drives the real classes on NativeScript; the web renderer
+    // has no door for them yet, so a table both drive is the open item.
+    'gdk-input': { gap: NO_TABLE_LEDGER },
+    'gdk-texture': { gap: NO_TABLE_LEDGER },
+    'gtk-event-controllers': { gap: NO_TABLE_LEDGER },
+    'gtk-launchers': { gap: NO_TABLE_LEDGER },
+    'size-group': { gap: NO_TABLE_LEDGER },
+    'property-verbs': { gap: NO_TABLE_LEDGER },
+    'gtk-enums': { gap: NO_TABLE_LEDGER },
+    'adw-enums': { gap: NO_TABLE_LEDGER },
+    'built-objects': { gap: NO_TABLE_LEDGER },
+    'text-buffer': { gap: NO_TABLE_LEDGER },
     glib: { table: 'GLIB_CLAMP_VECTORS', gap: NO_DRIVER_LEDGER },
     // `GLib.Bytes` and `GLib.Error` (ADR 0100) are reached through the subject's `GLib`
     // namespace, never imported, so the file-chooser table carries their `bytes`/`error` rows.
     'glib-bytes': { table: 'FILE_CHOOSER_VECTORS' },
     'glib-error': { table: 'FILE_CHOOSER_VECTORS' },
+    // The desktop members of GLib and the Pango enums share one table: real gi://GLib and
+    // gi://Pango are its oracle, core and both doors drive it. `enum-table` and `utf8` are the
+    // helpers its rows go through.
+    'enum-table': { table: 'GLIB_DESKTOP_VECTORS' },
+    'glib-base64': { table: 'GLIB_DESKTOP_VECTORS' },
+    'glib-random': { table: 'GLIB_DESKTOP_VECTORS' },
+    'glib-text': { table: 'GLIB_DESKTOP_VECTORS' },
+    'glib-time': { table: 'GLIB_DESKTOP_VECTORS' },
+    pango: { table: 'GLIB_DESKTOP_VECTORS' },
+    utf8: { table: 'GLIB_DESKTOP_VECTORS' },
     // The letter table `glib-unichar.ts` reads, generated from a pinned UCD. Its behaviour is
     // that module's: `GLIB_UNICHAR_VECTORS`, driven by the core, both doors and real gi://GLib.
     'glib-unichar.generated': { table: 'GLIB_UNICHAR_VECTORS' },

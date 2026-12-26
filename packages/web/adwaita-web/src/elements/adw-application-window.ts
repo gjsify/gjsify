@@ -41,8 +41,13 @@ import type { AdwSlot } from '../slotted-children.js';
 import { AdwWindowFeatures } from './adw-window-features.js';
 import { MenuSlot } from './menu-slot.js';
 import { GtkApplicationWindow } from './gtk-application-window.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 export class AdwApplicationWindow extends GtkApplicationWindow {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private readonly _features = new AdwWindowFeatures(this);
     private readonly _slot = new MenuSlot(() => this._renderMenubar());
     private _menubarEl: HTMLDivElement | null = null;

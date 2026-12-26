@@ -31,6 +31,7 @@ import {
     spinnerProgressAt,
 } from '@gjsify/adwaita-core';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -54,6 +55,10 @@ function startTicking(): void {
 }
 
 export class AdwSpinner extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     static get observedAttributes() {
         return ['size'];
     }

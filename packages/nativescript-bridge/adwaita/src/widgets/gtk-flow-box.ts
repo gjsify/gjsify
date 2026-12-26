@@ -11,8 +11,9 @@
 //     gap property. Half a gap on each facing edge adds up to the whole gap between two
 //     neighbours, so the outer edges carry an inset GTK does not have; the share is swapped
 //     rather than stacked, so a child's own margin survives;
-//   · `homogeneous`, as an equal `flex-grow` for every child. GTK gives every child the size of
-//     the largest one; equal shares of a line are equal but not minimal.
+//   · `homogeneous`, where every child is one column wide and as high as the highest
+//     (`flex-view.ts`, Android). Elsewhere it is an equal `flex-grow`, so the children of a
+//     last line that is not full come out wider than a column.
 //
 // A CHILD IS NOT WRAPPED. GTK puts every child in a `GtkFlowBoxChild`; this port appends the
 // view itself, so `get_first_child()` / `get_next_sibling()` walk the views a caller added.
@@ -38,8 +39,10 @@ import {
     DEFAULT_MIN_CHILDREN_PER_LINE,
     flowBoxCount,
     flowBoxGap,
+    flowBoxLines,
     flowBoxPlan,
 } from './flow-box-state.js';
+import { createFlexView, type FlexRules } from './flex-view.js';
 import { gridSpacing } from './grid-state.js';
 import { DEFAULT_LIST_SELECTION_MODE, selectionMode } from './list-box-state.js';
 import { lengthValue } from './ns-length.js';
@@ -79,11 +82,26 @@ export class GtkFlowBox extends withSignals(FlexboxLayout) {
         super();
         this.flexDirection = 'row';
         this.flexWrap = 'wrap';
-        // A line's children keep their own height; GTK does not stretch a short card to its
-        // neighbour's, and a `homogeneous` box equalises widths only.
-        this.alignItems = 'flex-start';
+        // A child gets the height of its line (`gtk_flow_box_size_allocate`), and fills it.
+        this.alignItems = 'stretch';
         this.alignContent = 'flex-start';
         applyConstructProps(this, props);
+    }
+
+    override createNativeView(): object {
+        const rules: FlexRules = {
+            gaps: () => (this._homogeneous ? { column: this._columnSpacing, row: this._rowSpacing } : null),
+            lines: (items, room, gap) =>
+                flowBoxLines(
+                    items.map((item) => item.natural),
+                    room,
+                    gap,
+                    this._minChildrenPerLine,
+                    this._maxChildrenPerLine,
+                ),
+            sameHeight: () => true,
+        };
+        return createFlexView(this, rules) ?? super.createNativeView();
     }
 
     // --- child list ---

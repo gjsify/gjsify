@@ -59,6 +59,19 @@ export class AdwShortcutsItem extends WidgetElement {
         return ['title', 'subtitle', 'accelerator', 'action-name', 'direction'];
     }
 
+    // Only a `new` with a bag writes: a constructor `createElement` calls may not add attributes.
+    constructor(props?: { title?: string; subtitle?: string; accelerator?: string }) {
+        super();
+        if (props?.title !== undefined) this.title = props.title;
+        if (props?.subtitle !== undefined) this.subtitle = props.subtitle;
+        if (props?.accelerator !== undefined) this.accelerator = props.accelerator;
+    }
+
+    /** `adw_shortcuts_item_new`. */
+    static new(title: string, accelerator: string): AdwShortcutsItem {
+        return new AdwShortcutsItem({ title, accelerator });
+    }
+
     /** The row's title (AdwShortcutsItem:title). */
     get title(): string {
         return this.getAttribute('title') ?? '';

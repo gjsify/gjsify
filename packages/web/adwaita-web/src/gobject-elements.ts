@@ -125,7 +125,7 @@ export function listenElement(el: HTMLElement, signal: string, handler: Handler)
     if (notification) ensureNotifying(el, signal.slice('notify::'.length));
     const listener = (domEvent: Event) => {
         // A notification bubbles, and a parent must not hear its child's property as its own.
-        if (notification && domEvent.target !== el) return;
+        if ((notification || EMITTED.has(domEvent)) && domEvent.target !== el) return;
         if (!notification && !EMITTED.has(domEvent) && signalOwner(domEvent.target, signal, event) !== el) return;
         const handled = handler(el, ...(EMITTED.has(domEvent) ? ((domEvent as CustomEvent).detail as unknown[]) : []));
         // A GTK handler of a boolean-handled signal (`close-request`) returns true to take it over,
@@ -144,32 +144,51 @@ export function listenElement(el: HTMLElement, signal: string, handler: Handler)
     };
 }
 
-export function dispatchElement(el: HTMLElement, signal: string, args: readonly unknown[]): void {
+export function dispatchElement(
+    el: HTMLElement,
+    signal: string,
+    args: readonly unknown[],
+    bubbles = signal.startsWith('notify::'),
+): void {
     const event = eventOf(el, signal);
-    const domEvent = new CustomEvent(event, { detail: args, bubbles: event.startsWith('notify::') });
+    const domEvent = new CustomEvent(event, { detail: args, bubbles });
     EMITTED.add(domEvent);
     el.dispatchEvent(domEvent);
 }
 
 /**
- * `Gtk.Widget:sensitive` for an element that has no member of that name. The DOM spells it
- * `disabled` on a form control and `aria-disabled` on anything else (`adw-action-row.ts` reads
- * both), so the accessor writes the spelling the element understands. An element that already
- * declares `sensitive` (`<adw-toggle-group>`) keeps its own.
+ * The DOM spells `Gtk.Widget:sensitive` as `disabled` on a form control and `aria-disabled` on
+ * anything else (`adw-action-row.ts` reads both), so a write takes the spelling the element
+ * understands.
+ */
+function isFormControl(el: HTMLElement): boolean {
+    const observed = (el.constructor as { observedAttributes?: string[] }).observedAttributes ?? [];
+    return 'disabled' in el || observed.includes('disabled');
+}
+
+export function isSensitive(el: HTMLElement): boolean {
+    return isFormControl(el) ? !el.hasAttribute('disabled') : el.getAttribute('aria-disabled') !== 'true';
+}
+
+export function writeSensitive(el: HTMLElement, value: boolean): void {
+    const before = isSensitive(el);
+    if (isFormControl(el)) el.toggleAttribute('disabled', !value);
+    else if (value) el.removeAttribute('aria-disabled');
+    else el.setAttribute('aria-disabled', 'true');
+    if (isSensitive(el) !== before && 'notify::sensitive' in dispatchedSignalsOf(el)) notifyElement(el, 'sensitive');
+}
+
+/**
+ * `sensitive` for an element that has no member of that name. A `WidgetElement` has one, and an
+ * element that declares its own (`<adw-toggle-group>`) keeps it.
  */
 export function installSensitive(el: HTMLElement): void {
     if ('sensitive' in el) return;
-    const observed = (el.constructor as { observedAttributes?: string[] }).observedAttributes ?? [];
-    const form = 'disabled' in el || observed.includes('disabled');
     Object.defineProperty(el, 'sensitive', {
         configurable: true,
         enumerable: false,
-        get: () => (form ? !el.hasAttribute('disabled') : el.getAttribute('aria-disabled') !== 'true'),
-        set: (value: boolean) => {
-            if (form) el.toggleAttribute('disabled', !value);
-            else if (value) el.removeAttribute('aria-disabled');
-            else el.setAttribute('aria-disabled', 'true');
-        },
+        get: () => isSensitive(el),
+        set: (value: boolean) => writeSensitive(el, value),
     });
 }
 

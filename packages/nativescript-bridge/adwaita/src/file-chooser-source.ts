@@ -6,7 +6,7 @@ import type { FileChooserHandle } from '@gjsify/adwaita-core';
 
 import type { SafIntentSpec } from './file-chooser-intent.js';
 
-/** Resolves the picked document, or `null` when the user backed out of the picker. */
-export function pickPlatformDocument(_intent: SafIntentSpec): Promise<FileChooserHandle | null> {
+/** Resolves the picked documents, or `null` when the user backed out of the picker. */
+export function pickPlatformDocuments(_intent: SafIntentSpec): Promise<readonly FileChooserHandle[] | null> {
     return Promise.reject(new Error('there is no platform file picker on this host'));
 }

@@ -4,6 +4,7 @@
 - Date: 2026-09-23
 - Deciders: Pascal Garber
 - Note: § 3 (what stays refused) is superseded by [ADR 0093](0093-template-constructs-are-carried-and-each-renderer-declares-what-it-builds.md), which turns the per-renderer refusals into `./capabilities` rows.
+- Amendment, 2026-12-26: `widgets [ ]` is carried too (below); § 3 no longer holds for it.
 - Related: [ADR 0051 (one authored tree, rendered)](0051-one-authored-tree-rendered.md),
   [ADR 0053 (Blueprint parsed in-repo)](0053-blueprint-parsed-in-repo.md),
   [ADR 0067 (the translatable marking becomes a field)](0067-the-translatable-marking-becomes-a-field.md),
@@ -144,3 +145,15 @@ projection.
 One PR: the field and its restatements, the projection, the corpus expectations and the
 stage-A and stage-D arms, the web and NativeScript builders with the `model` slots on both
 list widgets, the `gtk-host` refusal, and `VALUE_LIST_VECTORS` driven by both renderers.
+
+## Amendment, 2026-12-26 — `widgets [ ]` is carried
+
+`extensions.widgets` holds the object ids of a `Gtk.SizeGroup`'s `widgets [ ]`, in source order.
+An application that keeps two tables level needs it on every renderer, and without the list a
+size group is built and groups nothing. The ids are the case § 3 set aside: they are resolved
+after every object of the file exists, in the id scope bindings and breakpoint setters already
+use. A group needs no id of its own.
+
+`adwaita-web` and `adwaita-nativescript` build it and call `add_widget` for each id; `gtk-host`
+refuses it. An id nothing has is an error.
+

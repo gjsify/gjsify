@@ -79,6 +79,7 @@ import { attachRowActivation } from './row-activation.js';
 import './gtk-label.js';
 import type { GtkLabel } from './gtk-label.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** `expander { -gtk-icon-source: -gtk-icontheme('pan-end-symbolic') }` (_expanders.scss). */
 const ARROW_ICON = 'pan-end';
@@ -87,6 +88,10 @@ const ARROW_ICON = 'pan-end';
 let labelChildCounter = 0;
 
 export class GtkExpander extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _box!: HTMLDivElement;
     private _titleEl!: HTMLDivElement;
     private _arrowEl!: HTMLElement;

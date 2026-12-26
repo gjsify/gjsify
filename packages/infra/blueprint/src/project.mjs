@@ -187,6 +187,22 @@ const stringsOf = (property) => {
 };
 
 /**
+ * The object ids of a `widgets [ ]`, or `undefined` where the property is not a list of them:
+ * what a `Gtk.SizeGroup` groups, which GtkBuilder resolves once every object exists.
+ *
+ * ONE READER FOR BOTH SEAMS, for `styleClassesOf`'s reason.
+ *
+ * @param {ObjectBody['properties'][number]} property
+ * @returns {string[] | undefined}
+ */
+const widgetsOf = (property) => {
+    if (property.value.kind !== 'list' || property.name !== 'widgets') return undefined;
+    const items = property.value.items;
+    if (!items.every((item) => item.kind === 'ident')) return undefined;
+    return items.map((item) => /** @type {import('./ast.d.mts').IdentValue} */ (item).name);
+};
+
+/**
  * The responses of an `Adw.AlertDialog`, as `adw_alert_dialog_add_response` receives them.
  *
  * The flags become what the oracle writes for them: `destructive`/`suggested` the
@@ -331,7 +347,7 @@ const breakpointOf = (object, tag) => {
         } else return undefined;
     }
     if (condition === undefined) return undefined;
-    return { condition, setters };
+    return { ...(object.id === undefined ? {} : { id: object.id }), condition, setters };
 };
 
 /**
@@ -399,6 +415,8 @@ const projectBody = (body, tag) => {
             const strings = stringsOf(property);
             // Concatenated like the style classes: two `<items>` blocks append to one list.
             if (strings !== undefined) extensions.strings = [...(extensions.strings ?? []), ...strings];
+            const widgets = widgetsOf(property);
+            if (widgets !== undefined) extensions.widgets = [...(extensions.widgets ?? []), ...widgets];
             continue;
         }
         if (property.value.kind === 'binding') {
@@ -648,9 +666,10 @@ const lossesOf = (file, tag) => {
                 if (bindingOf(value) === undefined) lost.push({ kind: 'binding-expression', line: property.line });
             } else if (value.kind === 'list') {
                 // Style classes are carried since ADR 0068 and string-list items since ADR 0072,
-                // each through the one reader above. What is still a loss is `widgets [ ]`, a
-                // list of object REFERENCES, and a non-string item in either list.
-                if (styleClassesOf(property) === undefined && stringsOf(property) === undefined) {
+                // and `widgets [ ]` references as ids, each through the one reader above. What is
+                // still a loss is an item of any other kind.
+                const carried = styleClassesOf(property) ?? stringsOf(property) ?? widgetsOf(property);
+                if (carried === undefined) {
                     lost.push({ kind: 'value-list', line: property.line });
                 }
             } else if (value.kind === 'object') walkObject(value.object);
@@ -754,6 +773,8 @@ const usesOf = (file, tag) => {
                 uses.push({ kind: 'bind', line: property.line });
             } else if (property.value.kind === 'list' && stringsOf(property) !== undefined) {
                 uses.push({ kind: 'strings', line: property.line });
+            } else if (property.value.kind === 'list' && widgetsOf(property) !== undefined) {
+                uses.push({ kind: 'widgets', line: property.line });
             } else if (property.value.kind === 'object') walkObject(property.value.object);
         }
         for (const extension of body.extensions) {

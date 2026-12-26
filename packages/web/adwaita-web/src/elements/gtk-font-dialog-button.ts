@@ -72,6 +72,7 @@ import type { GtkPopover } from './gtk-popover.js';
 
 import './gtk-separator.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** `GtkFontLevel`'s four values, under the nicks a string property carries. */
 export type FontLevel = 'family' | 'face' | 'font' | 'features';
@@ -105,6 +106,10 @@ const FACE_GRID: readonly { weight: number; slant: PangoFontDescription['slant']
 ];
 
 export class GtkFontDialogButton extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _buttonEl!: HTMLButtonElement;
     private _labelEl!: HTMLSpanElement;
     private _sizeBoxEl!: HTMLSpanElement;

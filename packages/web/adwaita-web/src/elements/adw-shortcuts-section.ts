@@ -38,6 +38,22 @@ export class AdwShortcutsSection extends WidgetElement {
         return ['title'];
     }
 
+    // Only a `new` with a bag writes: a constructor `createElement` calls may not add attributes.
+    constructor(props?: { title?: string | null }) {
+        super();
+        if (props?.title) this.title = props.title;
+    }
+
+    /** `adw_shortcuts_section_new`. */
+    static new(title: string | null): AdwShortcutsSection {
+        return new AdwShortcutsSection({ title });
+    }
+
+    /** `adw_shortcuts_section_add`. */
+    add(item: HTMLElement): void {
+        this.append(item);
+    }
+
     /** The section title (AdwShortcutsSection:title). */
     get title(): string {
         return this.getAttribute('title') ?? '';
@@ -49,7 +65,8 @@ export class AdwShortcutsSection extends WidgetElement {
 
     /** The shortcuts in this section, in document order (AdwShortcutsSection:n-items' list). */
     get items(): readonly HTMLElement[] {
-        return [...this._bodyEl.children] as HTMLElement[];
+        // Before the first connect the items are still the element's own children.
+        return [...(this._bodyEl ?? this).children] as HTMLElement[];
     }
 
     connectedCallback() {

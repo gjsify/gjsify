@@ -29,6 +29,7 @@
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web; the
 // edit icon node is <gtk-image>.
 
+import type { DispatchedSignals } from '../signals.js';
 import {
     ENTRY_ROW_APPLY_ICON_NAME,
     ENTRY_ROW_APPLY_TOOLTIP,
@@ -42,6 +43,8 @@ import { applyRowTooltip } from '../row-tooltip.js';
 import { bindSlottedChildren, type AdwSlottedChildren } from '../slotted-children.js';
 import { type GtkImage, createGtkImage } from './gtk-image.js';
 import { TooltipElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
+import { renderRowText, rowUsesMarkup } from '../row-markup.js';
 
 /**
  * Show/hide a rendered part. `hidden` carries the semantics and is what the conformance
@@ -55,6 +58,17 @@ function setPartVisible(part: HTMLElement, visible: boolean): void {
 }
 
 export class AdwEntryRow extends TooltipElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
+    static readonly signals: DispatchedSignals = {
+        changed: 'changed',
+        apply: 'apply',
+        'entry-activated': 'entry-activated',
+        'notify::text': 'notify::text',
+    };
+
     /** The headless `update_empty` derivation + apply latch (ADR 0004). */
     protected readonly _state = new EntryRowState();
     protected _input!: HTMLInputElement;
@@ -79,7 +93,16 @@ export class AdwEntryRow extends TooltipElement {
     private _lastLength = 0;
 
     static get observedAttributes(): string[] {
-        return ['title', 'text', 'editable', 'max-length', 'show-apply-button', 'activates-default', 'tooltip-text'];
+        return [
+            'use-markup',
+            'title',
+            'text',
+            'editable',
+            'max-length',
+            'show-apply-button',
+            'activates-default',
+            'tooltip-text',
+        ];
     }
 
     /**
@@ -187,6 +210,7 @@ export class AdwEntryRow extends TooltipElement {
         if (!this._initialized) return;
         switch (name) {
             case 'title':
+            case 'use-markup':
                 this._renderTitle();
                 break;
             case 'text':
@@ -397,8 +421,8 @@ export class AdwEntryRow extends TooltipElement {
 
     private _renderTitle(): void {
         const title = this.getAttribute('title') ?? '';
-        this._emptyTitle.textContent = title;
-        this._title.textContent = title;
+        renderRowText(this._emptyTitle, title, rowUsesMarkup(this));
+        renderRowText(this._title, title, rowUsesMarkup(this));
     }
 
     /** Paint one render snapshot. Overridden (via `super`) by the password row. */

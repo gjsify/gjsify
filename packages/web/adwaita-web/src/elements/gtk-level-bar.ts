@@ -46,8 +46,10 @@
 // Copyright (c) The GTK Team. LGPLv2.1+.
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web.
 
+import { GTK_ORIENTATIONS, enumNick } from '@gjsify/adwaita-core';
 import { normalizeBoxOrientation, type BoxOrientation } from '@gjsify/adwaita-core';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** `GtkLevelBarMode`, spelled as the GIR's enum nicks (:1004-1008). */
 type LevelBarMode = 'continuous' | 'discrete';
@@ -83,6 +85,10 @@ function numberAttribute(element: HTMLElement, name: string, fallback: number): 
 }
 
 export class GtkLevelBar extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _trough!: HTMLSpanElement;
     private _initialized = false;
     /** Offset name → value, kept sorted ascending exactly as the C's `GList` is. */
@@ -142,8 +148,8 @@ export class GtkLevelBar extends WidgetElement {
         return normalizeBoxOrientation(this.getAttribute('orientation'));
     }
 
-    set orientation(v: BoxOrientation) {
-        this._write('orientation', v);
+    set orientation(v: BoxOrientation | number) {
+        this._write('orientation', enumNick(v, GTK_ORIENTATIONS));
     }
 
     /**

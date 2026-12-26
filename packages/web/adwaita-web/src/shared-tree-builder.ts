@@ -34,6 +34,8 @@
 // package's `exports` map ships only `.`, and a new subpath would buy nothing for a module
 // this small, most of which (the `SharedTreeNode` type) is erased at build anyway.
 
+import { EventControllerFocus, EventControllerKey, takeBuiltObject, GtkTextBuffer } from '@gjsify/adwaita-core';
+import { webPlatformHost } from './platform-host.js';
 import {
     buildMenu,
     createBreakpointDriver,
@@ -45,29 +47,19 @@ import {
     type TemplateScope,
 } from '@gjsify/adwaita-core';
 import { assertTreeConstructs, type SharedTreeNode } from '@gjsify/adwaita-core/conformance';
-import {
-    GTK_WIDGET_EXPAND,
-    attributeOf,
-    hostTagOf,
-    isValueBasedBooleanAttr,
-    propertyOf,
-    widgetLengthStyle,
-} from '@gjsify/adwaita-core/tags';
+import { attributeOf, hostTagOf, propertyOf } from '@gjsify/adwaita-core/tags';
 
 import { observeAdaptiveSize } from './breakpoints.js';
 import { capabilities } from './capabilities.mjs';
-import {
-    endpointOf,
-    hasElementApi,
-    hasInstalledVisible,
-    installElementApi,
-    installSensitive,
-    installVisible,
-} from './gobject-elements.js';
+import { endpointOf, hasElementApi, installElementApi, installSensitive, installVisible } from './gobject-elements.js';
 import { dispatchedSignalsOf } from './signals.js';
 import { slottedChildrenOf } from './slotted-children.js';
-import { isTemplateTag, templateTagFor } from './template-classes.js';
-import { writeBooleanAttribute } from './attributes.js';
+import { templateTagFor } from './template-classes.js';
+import { isWritable, writeProp } from './write-prop.js';
+import { GtkSizeGroup } from './namespace/size-group.js';
+import type { SizeGroupModeNick } from '@gjsify/adwaita-core';
+
+export { writeProp };
 
 /** One authored placement, kept so {@link mountSharedTree} can hold the renderer to it. */
 interface PlacedChild {
@@ -84,6 +76,8 @@ interface ExtendedNode {
 
 /** What one build collects for the checks that can only run once the tree is connected. */
 interface BuildRecord {
+    /** The size groups to fill once every id exists. */
+    readonly groups: { group: GtkSizeGroup; ids: readonly string[] }[];
     placed: PlacedChild[];
     extended: ExtendedNode[];
     /** Every authored id and the element it built, which a `bind` source is looked up in. */
@@ -115,20 +109,6 @@ interface PendingBind {
     source: string;
     sourceProperty: string;
     flags: readonly string[];
-}
-
-/**
- * Whether `member` can be assigned on `el`: the nearest descriptor up the prototype chain is
- * a writable data property or an accessor WITH a setter. `in` alone answers true for a
- * getter-only accessor, whose assignment throws in strict code.
- */
-function isWritable(el: object, member: string): boolean {
-    for (let at: object | null = el; at !== null; at = Object.getPrototypeOf(at) as object | null) {
-        const descriptor = Object.getOwnPropertyDescriptor(at, member);
-        if (descriptor === undefined) continue;
-        return descriptor.set !== undefined || descriptor.writable === true;
-    }
-    return false;
 }
 
 /**
@@ -225,17 +205,46 @@ export function buildWithSiblings(node: SharedTreeNode, options: BuildOptions = 
 }
 
 function refuseSiblings(node: SharedTreeNode, door: string): void {
-    if ((node.siblings?.length ?? 0) === 0) return;
+    // A size group with no id is nothing a caller could ask for, so it is not lost.
+    const asked = (node.siblings ?? []).filter((sibling) => !isSizeGroup(sibling) || sibling.id !== undefined);
+    if (asked.length === 0) return;
     throw new Error(
-        `\`${node.tag}\` carries ${node.siblings!.length} sibling object(s), and \`${door}\` returns one object ` +
+        `\`${node.tag}\` carries ${asked.length} sibling object(s), and \`${door}\` returns one object ` +
             'so they would be built and lost. Use `buildWithSiblings`, which hands them back by id.',
     );
+}
+
+/** A `Gtk.SizeGroup` beside the root: it acts on its widgets, so it needs no id to be of use. */
+const isSizeGroup = (node: SharedTreeNode): boolean =>
+    node.tag === 'GtkSizeGroup' && node.extensions?.widgets !== undefined;
+
+/** Builds one size group; its widgets are added once every id of the file exists. */
+function buildSizeGroup(node: SharedTreeNode, record: BuildRecord): GtkSizeGroup {
+    const group = new GtkSizeGroup(node.props as { mode?: SizeGroupModeNick });
+    record.groups.push({ group, ids: node.extensions?.widgets ?? [] });
+    return group;
+}
+
+function fillSizeGroups(record: BuildRecord): void {
+    for (const { group, ids } of record.groups) {
+        for (const id of ids) {
+            const widget = record.ids.get(id);
+            if (widget === undefined) throw new Error(`\`widgets\` names '${id}', which no object of this tree has.`);
+            group.add_widget(widget);
+        }
+    }
 }
 
 /** The sibling objects of `node` built in `record`'s id scope, by id; each has to have one, or nothing could ask for it. */
 function buildSiblings(node: SharedTreeNode, record: BuildRecord): Map<string, HTMLElement> {
     const siblings = new Map<string, HTMLElement>();
     for (const sibling of node.siblings ?? []) {
+        if (isSizeGroup(sibling)) {
+            const group = buildSizeGroup(sibling, record) as unknown as HTMLElement;
+            // Named in `objects`, and not among the siblings: it is no element a caller could place.
+            if (sibling.id !== undefined) record.ids.set(sibling.id, group);
+            continue;
+        }
         if (sibling.id === undefined) {
             throw new Error(
                 `the sibling \`${sibling.tag}\` has no id, so nothing could ever ask for it: give it one in the .blp.`,
@@ -254,6 +263,7 @@ function buildTree(node: SharedTreeNode, record: BuildRecord): BuiltTree {
     if (node.menus !== undefined) record.menus = node.menus;
     const root = buildNode(node, record);
     const siblings = buildSiblings(node, record);
+    fillSizeGroups(record);
     for (const bind of record.binds) bindProperty(bind, record);
     for (const host of record.breakpointHosts) bindBreakpoints(host.el, host.node, record);
     return { root, siblings, objects: new Map(record.ids) };
@@ -267,6 +277,7 @@ function newRecord(
 ): BuildRecord {
     return {
         placed: [],
+        groups: [],
         extended: [],
         ids: new Map(),
         binds: [],
@@ -415,55 +426,6 @@ function bindThroughEngine(bind: PendingBind, template: TemplateScope, record: B
     );
 }
 
-/**
- * One authored property, written as the element reads it; a breakpoint setter takes the same door.
- *
- * BOOLEAN ATTRIBUTES are written per (widget, property), not per attribute name. The same
- * attribute name (e.g. `revealed`) can be VALUE-BASED for one widget (`gtk-action-bar`,
- * default TRUE) and PRESENCE-BASED for another (`adw-banner`, default FALSE). The
- * per-widget map in `@gjsify/adwaita-core/tags` ({@link isValueBasedBooleanAttr}) records this.
- *
- * - VALUE-BASED: `attr="false"` means false, absent means true (the GTK default).
- *   The builder writes `attr="true"|"false"` directly via {@link writeBooleanAttribute}.
- * - PRESENCE-BASED (style classes like `flat`, `round`, `compact`): `toggleAttribute`
- *   writes the bare attribute for `true`, removes it for `false`.
- *
- * EXCEPT an authored `false` on a NON-value-based, WRITABLE property: the property is set
- * directly (bypassing the attribute) because the element's setter will reflect it correctly.
- * A getter-only property of the same name (e.g. `AdwSplitButton.active`) falls back to the
- * presence rule since assignment would throw. `hexpand` / `vexpand` keep an authored `false`
- * as the attribute `"false"` and a later `true` rewrites it — `GTK_WIDGET_EXPAND` says why.
- */
-export function writeProp(el: HTMLElement, prop: string, value: string | number | boolean): void {
-    const attr = attributeOf(prop);
-    const member = propertyOf(prop);
-    const expand = GTK_WIDGET_EXPAND.find((name) => name === attr);
-    if (expand !== undefined && typeof value === 'boolean') el.setAttribute(expand, value ? '' : 'false');
-    else if (attr === 'visible' && typeof value === 'boolean' && hasInstalledVisible(el)) {
-        (el as unknown as Record<string, unknown>)[member] = value;
-    } else if (isTemplateTag(el.localName) && member in el) {
-        // An application class has no attributeChangedCallback: its properties are GObject properties,
-        // set the way `Gtk.Builder` sets them, after the constructor.
-        (el as unknown as Record<string, unknown>)[member] = value;
-    } else if (typeof value === 'boolean' && isValueBasedBooleanAttr(el.localName, attr)) {
-        writeBooleanAttribute(el, attr, value);
-    } else if (value === false && isWritable(el, member)) {
-        // Non-value-based, writable property: set the property directly (bypasses attribute).
-        (el as unknown as Record<string, unknown>)[member] = false;
-    } else if (typeof value === 'boolean') {
-        // Presence-based (style classes) or true for non-value-based: use toggleAttribute.
-        el.toggleAttribute(attr, value);
-    } else {
-        el.setAttribute(attr, String(value));
-    }
-    // A margin or a size request is also inline style (`GTK_WIDGET_MARGIN_CSS` says why); the
-    // attribute stays, since it is what the tree authored and what a reader of the DOM looks for.
-    const length = widgetLengthStyle(attr, value);
-    if (length === undefined) return;
-    if (length[1] === null) el.style.removeProperty(length[0]);
-    else el.style.setProperty(length[0], length[1]);
-}
-
 function buildNode(node: SharedTreeNode, record: BuildRecord): HTMLElement {
     // An `extern` node is built by the class the application registered under its name (ADR 0093).
     const el = document.createElement(node.extern === true ? templateTagFor(node.tag) : hostTagOf(node.tag));
@@ -589,10 +551,61 @@ function writeGridCell(parent: HTMLElement, childEl: HTMLElement, child: SharedT
     childEl.style.gridColumn = `${cell.column + 1} / span ${cell['column-span']}`;
 }
 
+/** The nodes that are objects a widget takes, not elements (`takeBuiltObject`). */
+const OBJECT_CLASSES: Readonly<Record<string, ObjectClass>> = {
+    GtkEventControllerFocus: EventControllerFocus,
+    GtkEventControllerKey: EventControllerKey,
+    GtkTextBuffer: GtkTextBuffer,
+};
+
+type ObjectClass = typeof EventControllerFocus | typeof EventControllerKey | typeof GtkTextBuffer;
+
+/** A controller or a buffer: its id and its handlers. Nothing else is authored on one. */
+function buildObject(objectClass: ObjectClass, node: SharedTreeNode, record: BuildRecord): object {
+    const written = Object.keys({ ...node.props, ...node.bindings, ...node.extensions });
+    if (written.length > 0 || (node.children?.length ?? 0) > 0) {
+        throw new Error(
+            `\`${node.tag}\` takes a signal handler and an id here, not ${written.join(', ') || 'children'}.`,
+        );
+    }
+    const object = new objectClass();
+    if (node.id !== undefined) {
+        if (record.ids.has(node.id)) {
+            throw new Error(`Two nodes of this tree carry the id '${node.id}'; GtkBuilder refuses a duplicate id.`);
+        }
+        // The id map is how `InternalChildren` reaches any object of a template, element or not.
+        record.ids.set(node.id, object as unknown as HTMLElement);
+    }
+    for (const signal of node.signals ?? []) {
+        if (!objectClass.emittedSignals.includes(signal.name)) {
+            throw new Error(`\`${node.tag}\` declares no signal '${signal.name}'.`);
+        }
+        const connectable = object as { connect(name: string, handler: (...args: unknown[]) => unknown): number };
+        if (record.template !== undefined) {
+            connectable.connect(signal.name, record.template.handler(signal.handler, { flags: signal.flags }));
+            continue;
+        }
+        const handler = record.scope?.[signal.handler];
+        if (typeof handler !== 'function') {
+            throw new Error(`the tree binds the handler '${signal.handler}', which the scope does not have.`);
+        }
+        connectable.connect(signal.name, (...args) => handler.apply(record.scope, args));
+    }
+    return object;
+}
+
 /** The built children of `node`, placed (`page`, `slot`) but not yet appended to `el`. */
 function buildChildren(el: HTMLElement, node: SharedTreeNode, record: BuildRecord): HTMLElement[] {
     const built: HTMLElement[] = [];
     for (const child of node.children ?? []) {
+        const objectClass = OBJECT_CLASSES[child.tag];
+        if (objectClass !== undefined) {
+            const object = buildObject(objectClass, child, record);
+            if (!takeBuiltObject(el, object, child.slot, webPlatformHost)) {
+                throw new Error(`\`${child.tag}\` has no place in <${el.localName}>.`);
+            }
+            continue;
+        }
         const childEl = buildNode(child, record);
         if (child.layout !== undefined) writeGridCell(el, childEl, child);
         if (child.page !== undefined) writePage(el, childEl, child);
@@ -634,6 +647,7 @@ export function buildTemplateTree(tree: SharedTreeNode, scope: TemplateScope, ho
     bindSignals(host, tree, record);
     const children = buildChildren(host, tree, record);
     buildSiblings(tree, record);
+    fillSizeGroups(record);
     for (const connect of record.connects ?? []) connect();
     for (const bind of record.binds) bindProperty(bind, record);
     for (const breakpointHost of record.breakpointHosts) {

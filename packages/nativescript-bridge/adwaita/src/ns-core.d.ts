@@ -265,6 +265,8 @@ declare module '@nativescript/core' {
         /** Accessibility role announced to the platform screen reader —
          *  NS's counterpart to `gtk_widget_class_set_accessible_role`. */
         accessibilityRole: string | undefined;
+        /** What the screen reader says a range control stands at. */
+        accessibilityValue: string | undefined;
         /** The view's resolved style. `direction` is an INHERITED CSS property
          *  (`ui/styling/style-properties`: `new InheritedCssProperty({ name:
          *  'direction', cssName: 'direction' })`, default null), which is the
@@ -297,6 +299,8 @@ declare module '@nativescript/core' {
         getActualSize(): { width: number; height: number };
         /** Location of the view in the window's coordinate system, in DIPs. */
         getLocationInWindow(): { x: number; y: number };
+        /** Location of the view in another view's coordinates, in DIPs; `undefined` before layout. */
+        getLocationRelativeTo(other: View): { x: number; y: number } | undefined;
         /** Add a CSS pseudo-class (e.g. `'highlighted'`) and reapply matching
          *  style. NS aliases `highlighted` → `active`/`pressed`. */
         addPseudoClass(name: string): void;
@@ -352,6 +356,8 @@ declare module '@nativescript/core' {
 
     /** A view that can hold children. */
     export class LayoutBase extends View {
+        /** A touch on the layout or on its children goes to what lies below it. */
+        isPassThroughParentEnabled: boolean;
         addChild(view: View): void;
         /** Insert a child at a specific index (paint/stacking order). */
         insertChild(view: View, atIndex: number): boolean;
@@ -392,6 +398,7 @@ declare module '@nativescript/core' {
     /** A row/column sizing spec for {@link GridLayout}. */
     export class ItemSpec {
         constructor(value: number, type: GridUnitType);
+        readonly gridUnitType: GridUnitType;
     }
 
     export type GridUnitType = 'auto' | 'star' | 'pixel';
@@ -409,6 +416,9 @@ declare module '@nativescript/core' {
         protected _rows: ItemSpec[];
         addColumn(itemSpec: ItemSpec): void;
         addRow(itemSpec: ItemSpec): void;
+        /** Copies, in order. */
+        getRows(): ItemSpec[];
+        getColumns(): ItemSpec[];
         /**
          * `GridLayoutBase.removeRow(itemSpec: ItemSpec)`
          * (`ui/layouts/grid-layout/grid-layout-common.d.ts:41`). While this file listed
@@ -542,9 +552,9 @@ declare module '@nativescript/core' {
          */
         textOverflow: string;
         /**
-         * A line cap. `value <= 0` means UNLIMITED (`ui/text-base/index.android.js`'s
-         * `maxLinesProperty.setNative`, `Number.MAX_SAFE_INTEGER`); `value > 0` caps the
-         * text AND force-sets a native end-ellipsize, independent of `textOverflow`.
+         * A line cap: `value > 0` caps the text AND force-sets a native end-ellipsize,
+         * independent of `textOverflow`. `value <= 0` is meant as "unlimited" and crashes
+         * Android; `widgets/line-limit.ts` has the measurement and is the way to lift a cap.
          *
          * UNSET LIKE {@link View.className}, and for the same measured reason:
          * `maxLinesProperty` (`ui/text-base/text-base-common.ts`) is registered with NO
@@ -582,6 +592,9 @@ declare module '@nativescript/core' {
         autocorrect: boolean | undefined;
         /** Whether the field accepts edits. */
         editable: boolean;
+        /** What the keyboard's return key says; `returnPress` reports the press. */
+        returnKeyType: 'done' | 'next' | 'go' | 'search' | 'send' | undefined;
+        textAlignment: 'initial' | 'left' | 'center' | 'right' | 'justify';
     }
 
     /** A multi-line text input — `<TextView>`. Fires `'textChange'` as it is edited. */
@@ -697,12 +710,16 @@ declare module '@nativescript/core' {
      * a number this port does not define.
      */
     export const Utils: {
+        /** Opens a local file with the application that shows its type; answers whether one took it. */
+        openFile(path: string): boolean;
         readonly layout: {
             /** The three `MeasureSpec` modes, with `@nativescript/core`'s own values. */
             readonly UNSPECIFIED: number;
             readonly EXACTLY: number;
             readonly AT_MOST: number;
             makeMeasureSpec(size: number, mode: number): number;
+            toDevicePixels(dips: number): number;
+            toDeviceIndependentPixels(pixels: number): number;
             getMeasureSpecMode(spec: number): number;
             getMeasureSpecSize(spec: number): number;
         };

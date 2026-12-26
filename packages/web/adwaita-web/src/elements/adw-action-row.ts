@@ -32,6 +32,8 @@ import type { DispatchedSignals } from '../signals.js';
 import { type AdwRowActivation, attachRowActivation } from './row-activation.js';
 import { applyRowLineClamp, parseRowLinesAttribute } from '../row-line-clamp.js';
 import { TooltipElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
+import { renderRowText, rowUsesMarkup } from '../row-markup.js';
 
 /**
  * Attributes whose change means the activatable widget's sensitivity may have
@@ -65,7 +67,7 @@ export class AdwActionRow extends TooltipElement {
     private _activation?: AdwRowActivation;
 
     static get observedAttributes() {
-        return ['title', 'subtitle', 'activatable', 'tooltip-text', 'title-lines', 'subtitle-lines'];
+        return ['use-markup', 'title', 'subtitle', 'activatable', 'tooltip-text', 'title-lines', 'subtitle-lines'];
     }
 
     /** The end (suffix) section — append controls here imperatively. */
@@ -99,9 +101,10 @@ export class AdwActionRow extends TooltipElement {
         return this._state.activatable;
     }
 
-    constructor() {
+    constructor(properties?: ConstructProperties) {
         super();
         installElementApi(this);
+        construct(this, properties);
     }
 
     connectedCallback() {
@@ -216,10 +219,10 @@ export class AdwActionRow extends TooltipElement {
 
     private _render() {
         const { title, titleVisible, subtitle, subtitleVisible } = this._state.state;
-        this._titleEl.textContent = title;
+        renderRowText(this._titleEl, title, rowUsesMarkup(this));
         // `string_is_not_empty` applies to the TITLE as much as to the subtitle.
         this._titleEl.hidden = !titleVisible;
-        this._subtitleEl.textContent = subtitle;
+        renderRowText(this._subtitleEl, subtitle, rowUsesMarkup(this));
         this._subtitleEl.hidden = !subtitleVisible;
         this.classList.toggle('activatable', this._state.activatable);
         applyRowTooltip(this, [this._prefixEl, this._textEl, this._suffixEl]);

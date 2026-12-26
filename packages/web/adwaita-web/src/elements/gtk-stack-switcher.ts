@@ -44,10 +44,12 @@
 // Copyright (c) The GTK Team. LGPLv2.1+.
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web.
 
+import { GTK_ORIENTATIONS, enumNick } from '@gjsify/adwaita-core';
 import { normalizeBoxOrientation, type BoxOrientation } from '@gjsify/adwaita-core';
 
 import type { GtkStack } from './gtk-stack.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** The `GtkStackPageInfo` half this element reads — it never looks inside `child`. */
 interface SwitcherPage {
@@ -67,6 +69,10 @@ interface SwitcherButton {
 }
 
 export class GtkStackSwitcher extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _stack: GtkStack | null = null;
     private _initialized = false;
     private _nodes: SwitcherButton[] = [];
@@ -90,9 +96,9 @@ export class GtkStackSwitcher extends WidgetElement {
         return normalizeBoxOrientation(this.getAttribute('orientation'));
     }
 
-    set orientation(v: BoxOrientation) {
-        if (this.getAttribute('orientation') === v) return;
-        this.setAttribute('orientation', v);
+    set orientation(v: BoxOrientation | number) {
+        if (this.getAttribute('orientation') === enumNick(v, GTK_ORIENTATIONS)) return;
+        this.setAttribute('orientation', enumNick(v, GTK_ORIENTATIONS));
     }
 
     /**

@@ -61,6 +61,7 @@ import { easeOutCubic } from '@gjsify/adwaita-core';
 
 import { bindSlottedChildren } from '../slotted-children.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** Every `GtkRevealerTransitionType` nick, in GIR order. */
 const TRANSITION_TYPES = [
@@ -118,6 +119,10 @@ const RTL_FLIP: Partial<Record<RevealerTransitionType, RevealerTransitionType>> 
 };
 
 export class GtkRevealer extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _clipEl!: HTMLDivElement;
     private _initialized = false;
     /** `current_pos` — 0 hidden, 1 shown. */

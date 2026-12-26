@@ -178,23 +178,23 @@ had. **can-shrink** decides whether it may be smaller than its content, and
   </Fragment>
   <Fragment slot="nativescript">
     ```ts
+    import Gdk from 'gi://Gdk?version=4.0';
+    import Gio from 'gi://Gio?version=2.0';
     import Gtk from 'gi://Gtk?version=4.0';
 
-    // The paintable comes from a file, a texture or anything else GdkPaintable-shaped.
+    // The paintable is a `Gdk.Texture`; the platform decodes it.
     const photo = new Gtk.Picture({ contentFit: Gtk.ContentFit.COVER });
-    photo.set_paintable(Gdk.Texture.new_from_filename('photo.jpg'));
+    const [photoBytes] = Gio.File.new_for_path('photo.jpg').load_bytes(null);
+    photo.set_paintable(Gdk.Texture.new_from_bytes(photoBytes));
     photo.set_size_request(320, 240);
 
-    // `can-shrink` is the MEASURE: a picture that may shrink reports a minimum of zero on
-    // both axes whatever the paintable is, which is what every thumbnail needs.
+    // `can-shrink` is read back only: a picture may always be smaller than its file here.
     const thumb = new Gtk.Picture({ canShrink: true });
-    thumb.set_paintable(Gdk.Texture.new_from_filename('thumb.jpg'));
+    const [thumbBytes] = Gio.File.new_for_path('thumb.jpg').load_bytes(null);
+    thumb.set_paintable(Gdk.Texture.new_from_bytes(thumbBytes));
 
-    // Deprecated in 4.8 and still a MAPPING onto content-fit, not a stored boolean.
-    const old = new Gtk.Picture();
-    old.keep_aspect_ratio = true; // → content-fit: CONTAIN
-
-    photo.alternative_text = 'A tangerine';
+    // What a screen reader says.
+    photo.alternativeText = 'A tangerine';
     ```
   </Fragment>
 </AdwWidget>

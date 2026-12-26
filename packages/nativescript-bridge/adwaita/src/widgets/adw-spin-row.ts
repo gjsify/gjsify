@@ -25,15 +25,16 @@
 // Reference: refs/libadwaita/src/stylesheet/widgets/_spin-button.scss
 // Copyright (c) GNOME contributors (libadwaita). LGPLv2.1+.
 
-import { Label, StackLayout } from '@nativescript/core';
+import { StackLayout, TextField } from '@nativescript/core';
 import type { EventData, View } from '@nativescript/core';
 import { valueDecreaseSymbolic, valueIncreaseSymbolic } from '@gjsify/adwaita-icons/actions';
 import { SpinState, parseAdjustment } from '@gjsify/adwaita-core';
 import type { AdwAdjustment, AdwAdjustmentInput } from '@gjsify/adwaita-core';
 import { AdwActionRow } from './adw-action-row.js';
 import { AdwImageButton } from './adw-image-button.js';
+import { formatSpinValue, parseSpinText } from './spin-text.js';
 import { builderSlotsOf, resolveBuilderSlot } from './builder-slots.js';
-import { xmlNumber } from './xml-values.js';
+import { xmlBoolean, xmlNumber } from './xml-values.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
 
 // Re-export the headless state machine so consumers can reach it from
@@ -66,10 +67,15 @@ export class AdwSpinRow extends AdwActionRow {
     protected readonly _minusButton: AdwImageButton;
     /** The `+` increment button (circular icon button, value-increase symbolic). */
     protected readonly _plusButton: AdwImageButton;
-    /** The value display before the stepper buttons. */
-    protected readonly _valueLabel: Label;
+    /** The value before the stepper buttons, which can be typed over. */
+    protected readonly _field: TextField;
     /** The headless adjustment: clamp, step and the two signals (ADR 0004, ADR 0047). */
     private readonly _state = new SpinState();
+    private _digits = 0;
+    private _numeric = false;
+    /** What the field says and the state does not know yet. */
+    private _typed: string | null = null;
+    private _painting = false;
 
     constructor(props?: ConstructProps<AdwSpinRow>) {
         super();
@@ -80,9 +86,11 @@ export class AdwSpinRow extends AdwActionRow {
         control.orientation = 'horizontal';
         control.className = 'adw-spin-control';
 
-        const valueLabel = new Label();
-        valueLabel.className = 'adw-spin-value';
-        valueLabel.text = String(this._state.value);
+        const field = new TextField();
+        field.className = 'adw-spin-value';
+        field.returnKeyType = 'done';
+        // Android draws the underline of its field as a background, which no rule of the theme can take off.
+        field.set('backgroundColor', 'transparent');
 
         // REAL Adwaita symbolic icons in circular flat buttons (value-decrease /
         // value-increase), matching Adw.SpinRow's stepper — not `−`/`+` glyphs.
@@ -95,19 +103,21 @@ export class AdwSpinRow extends AdwActionRow {
         plus.className = `${plus.className} adw-spin-button adw-spin-plus`.trim();
 
         // Native order: the value sits BEFORE the stepper buttons (`16  −  +`).
-        control.addChild(valueLabel);
+        control.addChild(field);
         control.addChild(minus);
         control.addChild(plus);
         this.add_suffix(control);
 
         this._minusButton = minus;
         this._plusButton = plus;
-        this._valueLabel = valueLabel;
+        this._field = field;
+        this._syncKeyboard();
+        this._paint();
 
         // The core state drives the label on every change and the notify::value
         // on an interactive stepper press.
         this._state.subscribe((change) => {
-            this._valueLabel.text = String(change.value);
+            if (!this._painting) this._paint();
             if (change.interactive) {
                 const data: NotifyValueEventData = {
                     eventName: NOTIFY_VALUE,
@@ -118,8 +128,19 @@ export class AdwSpinRow extends AdwActionRow {
             }
         });
 
-        minus.addEventListener('tap', () => this._state.decrement());
-        plus.addEventListener('tap', () => this._state.increment());
+        minus.addEventListener('tap', () => {
+            this._finishTyping();
+            this._state.decrement();
+        });
+        plus.addEventListener('tap', () => {
+            this._finishTyping();
+            this._state.increment();
+        });
+        field.addEventListener('textChange', () => {
+            if (!this._painting) this._typed = field.text;
+        });
+        field.addEventListener('blur', () => this._finishTyping());
+        field.addEventListener('returnPress', () => this._finishTyping());
 
         applyConstructProps(this, props);
     }
@@ -137,13 +158,76 @@ export class AdwSpinRow extends AdwActionRow {
         super._addChildFromBuilder(name, child);
     }
 
-    /** The current numeric value (always within the adjustment's range). */
+    /**
+     * `Adw.SpinRow:value`, always within the adjustment's range.
+     *
+     * A READ TAKES IN WHAT IS TYPED. In GTK a click on a button takes the focus from the field, and
+     * that commits the text. A tap here leaves the focus where it is, so a "Save" button would read
+     * the number from before the typing.
+     */
     get value(): number {
+        this._takeTyped();
         return this._state.value;
     }
 
     set value(v: number | string) {
+        this._typed = null;
         this._state.setValue(xmlNumber(v, this._state.value));
+        this._paint();
+    }
+
+    /** `Adw.SpinRow:digits` — how many decimal places the row shows and rounds typed text to. */
+    get digits(): number {
+        return this._digits;
+    }
+
+    set digits(v: number | string) {
+        this._digits = Math.min(20, Math.max(0, Math.trunc(xmlNumber(v, this._digits))));
+        this._syncKeyboard();
+        this._paint();
+    }
+
+    /** `Adw.SpinRow:numeric` — held; the platform's number keyboard types nothing else anyway. */
+    get numeric(): boolean {
+        return this._numeric;
+    }
+
+    set numeric(v: boolean | string) {
+        this._numeric = xmlBoolean(v, this._numeric);
+    }
+
+    /** `adw_spin_row_update`: read the text now, and show the value it became. */
+    update(): void {
+        this._finishTyping();
+    }
+
+    private _takeTyped(): void {
+        const typed = this._typed;
+        if (typed === null) return;
+        this._typed = null;
+        // The text stays as typed: rewriting it under the cursor would disturb the person.
+        this._painting = true;
+        const moved = this._state.setValue(parseSpinText(typed, this._digits));
+        this._painting = false;
+        if (!moved) return;
+        this.notify({ eventName: NOTIFY_VALUE, object: this, value: this._state.value } as NotifyValueEventData);
+    }
+
+    private _finishTyping(): void {
+        this._takeTyped();
+        this._paint();
+    }
+
+    private _paint(): void {
+        this._painting = true;
+        this._field.text = formatSpinValue(this._state.value, this._digits);
+        this._painting = false;
+    }
+
+    /** `number` types a sign and a decimal point, `integer` neither. */
+    private _syncKeyboard(): void {
+        const plain = this._digits === 0 && this._state.adjustment.lower >= 0;
+        this._field.keyboardType = plain ? 'integer' : 'number';
     }
 
     /**
@@ -161,5 +245,6 @@ export class AdwSpinRow extends AdwActionRow {
 
     set adjustment(v: AdwAdjustmentInput | string) {
         this._state.configure(typeof v === 'string' ? parseAdjustment(v) : v);
+        this._syncKeyboard();
     }
 }

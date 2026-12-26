@@ -37,6 +37,7 @@ import type { CarouselScrollRequest, CarouselScrollSource, CarouselStateChange }
 
 import { attachSwipeDrag, type AdwSwipeDrag } from './swipe-drag.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** Common surface an indicator binds to. The concrete element is AdwCarousel. */
 interface CarouselHost extends WidgetElement {
@@ -111,7 +112,7 @@ export class AdwCarousel extends WidgetElement implements CarouselHost {
         return ['allow-scroll-wheel', 'allow-mouse-drag', 'allow-long-swipes', 'interactive', 'spacing', 'position'];
     }
 
-    constructor() {
+    constructor(properties?: ConstructProperties) {
         super();
         // Legal in a custom-element constructor: subscribing touches no attributes
         // and no children, unlike anything DOM-shaped.
@@ -119,6 +120,7 @@ export class AdwCarousel extends WidgetElement implements CarouselHost {
         this._state.onPageChanged((index) => {
             this.dispatchEvent(new CustomEvent('page-changed', { bubbles: true, detail: { index } }));
         });
+        construct(this, properties);
     }
 
     get nPages(): number {
@@ -823,6 +825,10 @@ abstract class AdwCarouselIndicator extends WidgetElement {
 }
 
 export class AdwCarouselIndicatorDots extends AdwCarouselIndicator {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     protected _render(): void {
         renderIndicator(this, 'adw-carousel-dot', this.nPages(), this.position(), this.currentPage(), (i) =>
             this.goTo(i),
@@ -831,6 +837,10 @@ export class AdwCarouselIndicatorDots extends AdwCarouselIndicator {
 }
 
 export class AdwCarouselIndicatorLines extends AdwCarouselIndicator {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     protected _render(): void {
         renderIndicator(this, 'adw-carousel-line', this.nPages(), this.position(), this.currentPage(), (i) =>
             this.goTo(i),

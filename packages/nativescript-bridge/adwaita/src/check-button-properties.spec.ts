@@ -61,7 +61,7 @@ export const GtkCheckButtonPropertiesNsTest = async () => {
 
         await it('declares what it emits: widget signals, then its signals, then one notify each', () => {
             expect(emittedSignalsOf(Gtk.CheckButton).join()).toBe(
-                'map,unmap,toggled,activate,notify::active,notify::inconsistent,notify::label,notify::use-underline',
+                'map,unmap,notify::root,toggled,activate,notify::active,notify::inconsistent,notify::label,notify::use-underline',
             );
         });
 

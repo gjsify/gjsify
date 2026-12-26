@@ -16,8 +16,9 @@
 // Copyright (c) The GTK Team. LGPLv2.1+.
 
 import { gtkBuilderInteger } from './xml-values.js';
+import { GTK_POLICY_TYPES } from '@gjsify/adwaita-core';
 
-export const GTK_POLICY_TYPES = ['always', 'automatic', 'never', 'external'] as const;
+export { GTK_POLICY_TYPES };
 
 export type GtkPolicyNick = (typeof GTK_POLICY_TYPES)[number];
 

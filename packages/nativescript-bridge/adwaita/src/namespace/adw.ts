@@ -52,12 +52,13 @@
 
 export { AdwAboutDialog as AboutDialog } from '../widgets/adw-about-dialog.js';
 export { AdwActionRow as ActionRow } from '../widgets/adw-action-row.js';
-export { ResponseAppearance } from '../widgets/adw-enums.js';
+export { JustifyMode, ResponseAppearance } from '../widgets/adw-enums.js';
 export { AdwAlertDialog as AlertDialog } from '../widgets/adw-alert-dialog.js';
 export { AdwApplicationWindow as ApplicationWindow } from '../widgets/adw-application-window.js';
 export { AdwAvatar as Avatar } from '../widgets/adw-avatar.js';
 export { AdwBanner as Banner } from '../widgets/adw-banner.js';
 export { AdwBin as Bin } from '../widgets/adw-bin.js';
+export { AdwBreakpoint as Breakpoint } from '@gjsify/adwaita-core';
 export { AdwBreakpointBin as BreakpointBin } from '../widgets/adw-breakpoint-bin.js';
 export { AdwBottomSheet as BottomSheet } from '../widgets/adw-bottom-sheet.js';
 export { AdwButtonContent as ButtonContent } from '../widgets/adw-button-content.js';
@@ -81,6 +82,8 @@ export { AdwPreferencesDialog as PreferencesDialog } from '../widgets/adw-prefer
 export { AdwPreferencesGroup as PreferencesGroup } from '../widgets/adw-preferences-group.js';
 export { AdwPreferencesPage as PreferencesPage } from '../widgets/adw-preferences-page.js';
 export { AdwShortcutLabel as ShortcutLabel } from '../widgets/adw-shortcut-label.js';
+export { AdwShortcutsDialog as ShortcutsDialog } from '../widgets/adw-shortcuts-dialog.js';
+export { AdwShortcutsItem as ShortcutsItem, AdwShortcutsSection as ShortcutsSection } from '../values/shortcuts.js';
 export { AdwSidebar as Sidebar } from '../widgets/adw-sidebar.js';
 export { AdwSidebarItem as SidebarItem } from '../values/sidebar.js';
 export { AdwSidebarSection as SidebarSection } from '../values/sidebar.js';

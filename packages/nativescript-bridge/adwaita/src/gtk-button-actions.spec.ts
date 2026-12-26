@@ -70,15 +70,17 @@ export const GtkButtonActionsNsTest = async () => {
     });
 
     await describe('Gtk.Button: icon-only and tooltip', async () => {
-        await it('an icon-only button wears image-button, a labelled one does not', () => {
+        await it('an icon-only button wears image-button, a labelled one text-button, one with a child neither', () => {
             const button = new Gtk.Button({ iconName: 'move-to-window-symbolic' });
             button.styleClasses = 'osd';
             expect(button.className).toBe('adw-button osd image-button');
             expect(button.styleClasses).toStrictEqual(['osd']);
             button.label = 'Copy';
-            expect(button.className).toBe('adw-button osd');
+            expect(button.className).toBe('adw-button osd text-button');
             button.iconName = 'list-add-symbolic';
             expect(button.className).toBe('adw-button osd image-button');
+            button.set_child(new Gtk.Box());
+            expect(button.className).toBe('adw-button osd');
         });
 
         await it('an osd icon button pins its glyph white, in either order of writes', () => {

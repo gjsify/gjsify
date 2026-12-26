@@ -84,6 +84,7 @@ import { stringListSlot } from '../string-list-slot.js';
 
 import { createGtkImage } from './gtk-image.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /**
  * A dropdown option — `value` is the stable id, `label` the shown text. An alias of
@@ -93,6 +94,10 @@ import { WidgetElement } from '../widget-element.js';
 export type GtkDropDownOption = AdwComboOption;
 
 export class GtkDropDown extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     /** The GTK signals this element dispatches, each with the DOM event it arrives as (ADR 0093). */
     static readonly signals: DispatchedSignals = {
         'notify::selected': 'notify::selected',

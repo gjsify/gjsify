@@ -13,6 +13,9 @@
 // gtk/gtkicontheme.c
 // Copyright (c) GNOME contributors (GTK). LGPLv2.1+.
 
+import { WidgetEventController, type ControllerHost } from './gtk-event-controllers.js';
+import type { LauncherHost } from './gtk-launchers.js';
+
 /** What a key event carries into {@link EventControllerKey}. `key` is a DOM `KeyboardEvent.key`. */
 export interface HostKeyEvent {
     readonly key: string;
@@ -23,7 +26,7 @@ export interface HostKeyEvent {
 }
 
 /** How a port reaches the platform. Every member may be absent on a platform that has no such thing. */
-export interface PlatformHost {
+export interface PlatformHost extends ControllerHost, LauncherHost {
     /** Replaces the style sheet of `owner`; an empty list removes it. The host orders by priority. */
     setStyles(sheets: readonly { owner: object; css: string; priority: number }[]): void;
     openUri(uri: string): void;
@@ -59,6 +62,8 @@ export const GDK_KEYS = Object.freeze({
     KEY_Down: 0xff54,
     /** XF86Back: the hardware / mouse back key, and what Android's back button is delivered as. */
     KEY_Back: 0x1008ff26,
+    KEY_KP_Enter: 0xff8d,
+    KEY_F9: 0xffc6,
 } as const);
 
 const NAMED_KEYS: Readonly<Record<string, number>> = {
@@ -70,6 +75,7 @@ const NAMED_KEYS: Readonly<Record<string, number>> = {
     ArrowRight: GDK_KEYS.KEY_Right,
     ArrowDown: GDK_KEYS.KEY_Down,
     BrowserBack: GDK_KEYS.KEY_Back,
+    F9: GDK_KEYS.KEY_F9,
 };
 
 /** A DOM `key` as the keysym GTK would deliver: a Latin-1 character is its own code point, lowercased. */
@@ -170,6 +176,7 @@ export class GtkSettings {
  * when a lookup has scanned since the last change, and `changed` runs on a later task (GTK: idle).
  */
 export class IconTheme {
+    readonly #searchPath: string[] = [];
     #paths: string[] | null = ['/org/gtk/libgtk/icons/'];
     #scanned = false;
     #serial = 0;
@@ -187,6 +194,19 @@ export class IconTheme {
     }
 
     /** Appends, as GTK does: a path added twice is scanned twice. */
+    /**
+     * `gtk_icon_theme_add_search_path`: recorded and answered. No directory is read where there is no
+     * file system, which GTK answers for an absent directory too: nothing is found in it.
+     */
+    add_search_path(path: string): void {
+        if (typeof path !== 'string') throw new TypeError('Gtk.IconTheme.add_search_path: path must not be null');
+        this.#searchPath.push(path);
+    }
+
+    get_search_path(): string[] {
+        return [...this.#searchPath];
+    }
+
     add_resource_path(path: string): void {
         if (typeof path !== 'string') throw new TypeError('Gtk.IconTheme.add_resource_path: path must not be null');
         this.set_resource_path([...(this.#paths ?? []), path]);
@@ -230,6 +250,8 @@ type KeyHandler = (controller: EventControllerKey, keyval: number, keycode: numb
 
 /** `Gtk.EventControllerKey`: `key-pressed` and `key-released`, the first one's return value counts. */
 export class EventControllerKey {
+    static readonly emittedSignals: readonly string[] = ['key-pressed', 'key-released'];
+
     readonly #handlers = new Map<number, { signal: string; handler: KeyHandler }>();
     #next = 1;
     #detach: (() => void) | null = null;
@@ -324,11 +346,15 @@ export function deliverKeyToControllers(widget: object, event: HostKeyEvent): bo
 
 /** `Gtk.Widget.add_controller` / `remove_controller` for the widgets of a port. */
 export function widgetControllerMembers(host: PlatformHost): {
-    add_controller(this: object, controller: EventControllerKey): void;
-    remove_controller(this: object, controller: EventControllerKey): void;
+    add_controller(this: object, controller: EventControllerKey | WidgetEventController): void;
+    remove_controller(this: object, controller: EventControllerKey | WidgetEventController): void;
 } {
     return {
         add_controller(this: object, controller) {
+            if (controller instanceof WidgetEventController) {
+                WidgetEventController.attach(controller, host, this);
+                return;
+            }
             forget(controller);
             EventControllerKey.attach(
                 controller,
@@ -340,6 +366,10 @@ export function widgetControllerMembers(host: PlatformHost): {
             ownerOf.set(controller, this);
         },
         remove_controller(controller) {
+            if (controller instanceof WidgetEventController) {
+                WidgetEventController.attach(controller, host, null);
+                return;
+            }
             forget(controller);
             EventControllerKey.attach(controller, null);
         },

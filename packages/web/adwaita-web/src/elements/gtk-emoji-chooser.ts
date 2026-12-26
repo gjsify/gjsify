@@ -71,6 +71,7 @@ import {
 
 import { createGtkImage } from './gtk-image.js';
 import { GtkPopover } from './gtk-popover.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** One section of the list: its heading, its flow box and its toolbar button. */
 interface EmojiSection {
@@ -86,6 +87,10 @@ interface EmojiSection {
 const BOX_SPACE = 6;
 
 export class GtkEmojiChooser extends GtkPopover {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _built = false;
     private _entry!: HTMLInputElement;
     private _listEl!: HTMLDivElement;
