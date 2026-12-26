@@ -153,6 +153,22 @@ const APPLICATION_DEFINE = {
 // The second: `Canvas2DBridge` (ADR 0107) is the web half of an `@gjsify/canvas2d` widget, not an
 // Adwaita or Gtk element, so it has no matrix row and no ADR 0010 reset entry to miss. The tag is
 // `gjsify-canvas2d-bridge`; any other unreadable call in that file still fails.
+/**
+ * `gi://Priel`'s two web widgets: another library's, so they have no Adwaita GIR name to be held
+ * against, no NativeScript half and no matrix row. Their parity is `PRIEL_DOOR_VECTORS`, which
+ * real libpriel answers too.
+ */
+const PRIEL_DEFINES = [
+    {
+        file: 'packages/web/adwaita-web/src/elements/priel-context-bin.ts',
+        call: /customElements\s*\.\s*define\(\s*'priel-context-bin'/g,
+    },
+    {
+        file: 'packages/web/adwaita-web/src/elements/priel-refresh-view.ts',
+        call: /customElements\s*\.\s*define\(\s*'priel-refresh-view'/g,
+    },
+];
+
 const CANVAS2D_BRIDGE_DEFINE = {
     file: `${ADWAITA_WEB_SRC}/canvas2d/canvas2d-bridge.ts`,
     call: /customElements\s*\.\s*define\(\s*TAG\s*,/g,
@@ -1053,7 +1069,7 @@ export function adwaitaWebElements(root) {
         const calls = (text.match(DEFINE_CALL) ?? []).length;
         const posix = toPosixPath(relative(root, file));
         let matched = 0;
-        for (const allowed of [APPLICATION_DEFINE, CANVAS2D_BRIDGE_DEFINE]) {
+        for (const allowed of [APPLICATION_DEFINE, CANVAS2D_BRIDGE_DEFINE, ...PRIEL_DEFINES]) {
             if (posix === allowed.file) matched += (text.match(allowed.call) ?? []).length;
         }
         for (const [, tag, registered] of text.matchAll(DEFINE_PATTERN)) {

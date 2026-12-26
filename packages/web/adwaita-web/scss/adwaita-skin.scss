@@ -72,6 +72,7 @@
 // puts both in the same file as `popover.menu` for the same reason.
 @use 'popover_menu_bar';
 @use 'popover_bin';
+@use 'priel';
 @use 'split_button';
 @use 'menu_button';
 @use 'drop_down';
