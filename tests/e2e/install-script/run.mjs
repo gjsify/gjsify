@@ -54,6 +54,11 @@ describe('Phase F — install.mjs bootstrap', { timeout: 120_000 }, async () => 
     let forbiddenHits = 0;
     /** Authorization header seen per path by the token cases. */
     let authSeen = {};
+    /** Full request URLs of the release mock, and what the npm mock answers. */
+    let releaseSeen = [];
+    let npmHits = 0;
+    let npmManifest = null;
+    let npmTarball = null;
     // Path to the freshly-built gjs bundle we ship as the "bootstrap" asset.
     // In production this would be the GitHub-release-download URL.
     const cliBundlePath = fileURLToPath(new URL('../../../packages/infra/cli/dist/cli.gjs.mjs', import.meta.url));
@@ -206,6 +211,40 @@ describe('Phase F — install.mjs bootstrap', { timeout: 120_000 }, async () => 
                     }
                     res.writeHead(200, { 'content-type': 'text/plain' });
                     res.end(`${cliBundleSha256}\n`);
+                    return;
+                }
+                // github.com hands out ONE signed address for about a minute, whoever asks and however
+                // often; only a query of its own gets another. `/signed` refuses the shared one.
+                if (url.startsWith('/releases/')) {
+                    releaseSeen.push(url);
+                    const { pathname, search } = new URL(url, 'http://mock');
+                    const base = `http://127.0.0.1:${server.address().port}`;
+                    // Like `latest/download`: a hop of its own that DROPS the query.
+                    if (pathname.startsWith('/releases/latest/')) {
+                        res.writeHead(302, { location: `${base}${pathname.replace('latest', 'v1')}` }).end();
+                        return;
+                    }
+                    const sig = pathname.includes('dead') || search === '' ? 'shared' : 'fresh';
+                    const to = `http://localhost:${server.address().port}/signed/${pathname.split('/').pop()}?sig=${sig}`;
+                    res.writeHead(302, { location: to }).end();
+                    return;
+                }
+                if (url.startsWith('/signed/')) {
+                    releaseSeen.push(url);
+                    if (!url.endsWith('?sig=fresh')) {
+                        res.writeHead(403, { 'x-cache': 'MISS-mock' }).end('<Code>MockRefusal</Code>');
+                        return;
+                    }
+                    res.writeHead(200).end(url.includes('.sha256') ? `${cliBundleSha256}\n` : cliBundleBytes);
+                    return;
+                }
+                if (url === '/@mock%2Fbootstrap/latest') {
+                    npmHits++;
+                    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(npmManifest));
+                    return;
+                }
+                if (url === '/bootstrap.tgz') {
+                    res.writeHead(200).end(npmTarball);
                     return;
                 }
                 if (url === '/forbidden.sha256') {
@@ -552,5 +591,121 @@ describe('Phase F — install.mjs bootstrap', { timeout: 120_000 }, async () => 
             GJSIFY_INSTALL_BOOTSTRAP_SHA256_URL: `${registryUrl}auth.sha256`,
         });
         assert.equal(authSeen['/auth.sha256'], null);
+    });
+
+    // THE THIRD INCIDENT (2026-12): five attempts, five times 403, five times the SAME signed
+    // address, because github.com answers the same request with the same signature for about a minute.
+    describe('a release download that is refused', () => {
+        let n = 0;
+        /** `--fetch-only` with a cache of its own; the release answers from `release`. */
+        async function fetchOnly(release, extraEnv = {}) {
+            releaseSeen = [];
+            npmHits = 0;
+            const cache = join(tmpRoot, `refused-${n++}`);
+            mkdirSync(cache, { recursive: true });
+            const r = await runBootstrap(['--fetch-only'], {
+                GJSIFY_INSTALL_AUTH_HOSTS: '127.0.0.1',
+                GITHUB_TOKEN: '',
+                GH_TOKEN: '',
+                GJSIFY_INSTALL_FETCH_ATTEMPTS: '2',
+                GJSIFY_INSTALL_BOOTSTRAP_URL: `${registryUrl}${release}`,
+                GJSIFY_INSTALL_BOOTSTRAP_SHA256_URL: `${registryUrl}${release}.sha256`,
+                GJSIFY_INSTALL_REGISTRY: registryUrl,
+                GJSIFY_INSTALL_BOOTSTRAP_CACHE: cache,
+                ...extraEnv,
+            });
+            return { ...r, cache, out: r.stderr + r.stdout, cached: readdirSync(cache) };
+        }
+        /** What the npm mock serves: `bundle` inside a package tarball. */
+        function publish(bundle, dist = {}) {
+            npmTarball = gzipSync(packageTar({ 'package.json': '{}', 'dist/cli.gjs.mjs': bundle }));
+            npmManifest = {
+                name: '@mock/bootstrap',
+                version: '1.2.3',
+                dist: { tarball: `${registryUrl}bootstrap.tgz`, integrity: sriSha512(npmTarball), ...dist },
+            };
+        }
+        const NPM = { GJSIFY_INSTALL_BOOTSTRAP_NPM_PACKAGE: '@mock/bootstrap' };
+
+        it('asks for another signed address on a retry, on every hop to the host itself', async () => {
+            const r = await fetchOnly('releases/latest/download/cli.gjs.mjs');
+            assert.equal(r.status, 0, r.out);
+            assert.deepEqual(r.cached, [`cli-${cliBundleSha256}.gjs.mjs`]);
+            const digest = releaseSeen.filter((url) => url.includes('.sha256'));
+            assert.equal(digest.filter((url) => url.endsWith('sig=shared')).length, 1, digest.join('\n'));
+            assert.equal(digest.at(-1), '/signed/cli.gjs.mjs.sha256?sig=fresh', 'the signed address was changed');
+        });
+
+        it('says who refused, without printing the signed address', async () => {
+            const r = await fetchOnly('releases/dead/cli.gjs.mjs');
+            assert.notEqual(r.status, 0);
+            assert.match(r.out, /HTTP 403 from http:\/\/localhost:\d+\/signed\/cli\.gjs\.mjs\.sha256 /);
+            assert.match(r.out, /MISS-mock/);
+            assert.match(r.out, /MockRefusal/);
+            assert.doesNotMatch(r.out, /sig=shared/);
+        });
+
+        it('takes the bundle from npm, checked against the integrity of the registry', async () => {
+            publish(cliBundleBytes);
+            const r = await fetchOnly('releases/dead/cli.gjs.mjs', NPM);
+            assert.equal(r.status, 0, r.out);
+            assert.equal(r.stdout.trim(), join(r.cache, `cli-${cliBundleSha256}.gjs.mjs`), 'stdout is the path alone');
+            assert.equal(sha256Hex(readFileSync(r.stdout.trim())), cliBundleSha256);
+        });
+
+        for (const [what, spoil] of [
+            [
+                'a tarball that does not match the integrity',
+                () => (npmTarball = Buffer.concat([npmTarball, Buffer.from('x')])),
+            ],
+            [
+                'a manifest without a sha512 integrity',
+                () => (npmManifest.dist.integrity = 'sha1-2jmj7l5rSw0yVb/vlWAYkK/YBwk='),
+            ],
+            ['a manifest without any integrity', () => delete npmManifest.dist.integrity],
+        ]) {
+            it(`refuses ${what}`, async () => {
+                publish(cliBundleBytes);
+                spoil();
+                const r = await fetchOnly('releases/dead/cli.gjs.mjs', NPM);
+                assert.notEqual(r.status, 0, r.out);
+                assert.equal(npmHits, 1, 'npm was not asked');
+                assert.match(r.out, /integrity/);
+                assert.match(r.out, /Refusing to install an UNVERIFIED bootstrap bundle/);
+                assert.deepEqual(r.cached, []);
+            });
+        }
+
+        it('holds the bundle from npm to the published SHA-256 when that one arrived', async () => {
+            publish('print("another build");\n');
+            const r = await fetchOnly('releases/dead/cli.gjs.mjs', {
+                ...NPM,
+                GJSIFY_INSTALL_BOOTSTRAP_SHA256_URL: `${registryUrl}releases/latest/download/cli.gjs.mjs.sha256`,
+            });
+            assert.notEqual(r.status, 0, r.out);
+            assert.equal(npmHits, 1, 'npm was not asked');
+            assert.match(r.out, /SHA-256 mismatch/);
+            assert.deepEqual(r.cached, []);
+        });
+
+        it('does not ask npm when the release answered with the wrong bytes', async () => {
+            publish(cliBundleBytes);
+            const wrong = join(tmpRoot, 'wrong-release.sha256');
+            writeFileSync(wrong, `${'0'.repeat(64)}\n`);
+            const r = await fetchOnly('releases/v1/cli.gjs.mjs', {
+                ...NPM,
+                GJSIFY_INSTALL_BOOTSTRAP_SHA256_URL: `file://${wrong}`,
+            });
+            assert.notEqual(r.status, 0, r.out);
+            assert.match(r.out, /SHA-256 mismatch/);
+            assert.equal(npmHits, 0, 'a mismatch is an answer, not an outage');
+        });
+
+        it('does not replace a bundle somebody chose with one from npm', async () => {
+            publish(cliBundleBytes);
+            const r = await fetchOnly('releases/dead/cli.gjs.mjs');
+            assert.notEqual(r.status, 0, r.out);
+            assert.equal(npmHits, 0);
+        });
     });
 });

@@ -13,9 +13,9 @@
  * `gjsify generate-installer` re-emits this file for end-user GJS apps with the
  * marked constants substituted.
  *
- * `--help` documents the user-facing flags and env vars. Two more exist only for
- * tests/e2e/install-script/run.mjs: GJSIFY_INSTALL_BOOTSTRAP_SHA256_URL and
- * GJSIFY_INSTALL_BOOTSTRAP_CACHE.
+ * `--help` documents the user-facing flags and env vars. Three more exist only for
+ * tests/e2e/install-script/run.mjs: GJSIFY_INSTALL_BOOTSTRAP_SHA256_URL,
+ * GJSIFY_INSTALL_BOOTSTRAP_CACHE and GJSIFY_INSTALL_BOOTSTRAP_NPM_PACKAGE.
  */
 
 import GLib from 'gi://GLib?version=2.0';
@@ -93,6 +93,14 @@ const DEFAULT_BIN_NAME = 'gjsify';
 const DEFAULT_BOOTSTRAP_URL = 'https://github.com/gjsify/gjsify/releases/latest/download/cli.gjs.mjs';
 const DEFAULT_BOOTSTRAP_SHA256_URL = `${DEFAULT_BOOTSTRAP_URL}.sha256`;
 
+/**
+ * The npm package that carries the same bundle, and where in it. It stands in for
+ * {@link RELEASE_BASE} only: a bundle somebody chose is never swapped for another one.
+ */
+const BOOTSTRAP_NPM_PACKAGE = '@gjsify/cli';
+const BOOTSTRAP_NPM_FILE = 'package/dist/cli.gjs.mjs';
+const RELEASE_BASE = 'https://github.com/gjsify/gjsify/releases/';
+
 const USER_AGENT = 'gjsify-installer/1.0';
 
 // Content-addressed cache: `cli-<sha256>.gjs.mjs`. Why the digest and not a
@@ -165,7 +173,8 @@ Env vars:
   GJSIFY_INSTALL_BOOTSTRAP_URL   alternate bootstrap bundle URL (file:// OK)
   GJSIFY_GLOBAL_PREFIX           install prefix (default: ~/.local/share/gjsify/global)
   GJSIFY_GLOBAL_BIN_DIR          bin dir       (default: ~/.local/bin)
-  GJSIFY_INSTALL_REGISTRY        npm registry override
+  GJSIFY_INSTALL_REGISTRY        npm registry the bootstrap falls back to when
+                                 GitHub refuses it
 
 Examples:
   # Install / update the gjsify CLI itself:
@@ -204,6 +213,12 @@ function checkGjsVersion() {
 const FETCH_ATTEMPTS = Number(GLib.getenv('GJSIFY_INSTALL_FETCH_ATTEMPTS') || '5');
 const RETRY_BACKOFF_MS = [1000, 2000, 4000, 8000];
 
+/** Half to one and a half times the step: jobs refused together must not come back together. */
+function backoffMs(attempt) {
+    const step = RETRY_BACKOFF_MS[Math.min(attempt - 1, RETRY_BACKOFF_MS.length - 1)];
+    return Math.round(step * (0.5 + Math.random()));
+}
+
 function sleepMs(ms) {
     return new Promise((resolve) => {
         GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
@@ -234,12 +249,47 @@ function authorizationFor(url, token = GLib.getenv('GITHUB_TOKEN') || GLib.geten
     return `Bearer ${token}`;
 }
 
-async function fetchOnce(session, startUrl, { forceHttp1 = false } = {}) {
+/**
+ * `url` with a query of its own when it asks GitHub for a release file.
+ *
+ * github.com answers the same request with the SAME signed CDN address for about a minute, so a
+ * plain retry asks the address that just refused. A query it does not know changes nothing
+ * but gets another signature. Only for the host itself: a signed address must stay as it is.
+ */
+function withFreshSignature(url, nonce) {
+    const uri = GLib.Uri.parse(url, GLib.UriFlags.NONE);
+    if (!AUTH_HOSTS.includes(uri.get_host()) || !uri.get_path().includes('/releases/')) return url;
+    return `${url}${uri.get_query() ? '&' : '?'}retry=${nonce}`;
+}
+
+/** A URL without its query: a signed address is long, and its signature is nobody's business. */
+function withoutQuery(url) {
+    return url.split('?')[0];
+}
+
+/** Who refused and why, as far as the answer says: the next incident should not need guessing. */
+function describeRefusal(message, bytes) {
+    const headers = message.get_response_headers();
+    const named = ['server', 'x-served-by', 'x-cache', 'x-ms-error-code', 'x-github-request-id']
+        .map((name) => [name, headers.get_one(name)])
+        .filter(([, value]) => value)
+        .map(([name, value]) => `${name}: ${value}`);
+    const body = new TextDecoder()
+        .decode(bytes.get_data() ?? new Uint8Array())
+        .replace(/[^\x20-\x7e]+/g, ' ')
+        .trim()
+        .slice(0, 200);
+    return [...named, ...(body ? [`body: ${body}`] : [])].join('; ');
+}
+
+async function fetchOnce(session, startUrl, { attempt = 1 } = {}) {
+    const nonce = `${attempt}-${GLib.random_int()}`;
     // Redirects are followed by hand: libsoup would replay our headers on every hop, and a
     // redirect to another host must not carry the token. The header is recomputed per hop.
     let url = startUrl;
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-        const message = Soup.Message.new('GET', url);
+        // Per hop: `latest/download` redirects to the tag and drops the query.
+        const message = Soup.Message.new('GET', attempt > 1 ? withFreshSignature(url, nonce) : url);
         message.set_flags(Soup.MessageFlags.NO_REDIRECT);
         message.request_headers.append('User-Agent', USER_AGENT);
         const auth = authorizationFor(url);
@@ -249,7 +299,7 @@ async function fetchOnce(session, startUrl, { forceHttp1 = false } = {}) {
         // HTTP/1.1 sidesteps the multiplexing that produces it, so the first attempt keeps the
         // faster protocol and every retry drops to the one that cannot fail that way. Guarded:
         // `set_force_http1` is libsoup 3.4+, and this script must still run on older hosts.
-        if (forceHttp1 && typeof message.set_force_http1 === 'function') message.set_force_http1(true);
+        if (attempt > 1 && typeof message.set_force_http1 === 'function') message.set_force_http1(true);
         const bytes = await session.send_and_read_async(message, GLib.PRIORITY_DEFAULT, null);
         const status = message.get_status();
         if ([301, 302, 303, 307, 308].includes(status)) {
@@ -260,7 +310,8 @@ async function fetchOnce(session, startUrl, { forceHttp1 = false } = {}) {
             continue;
         }
         if (status !== Soup.Status.OK) {
-            const err = new Error(`HTTP ${status} from ${url}`);
+            const details = describeRefusal(message, bytes);
+            const err = new Error(`HTTP ${status} from ${withoutQuery(url)}${details ? ` (${details})` : ''}`);
             err.httpStatus = status;
             // Who said no: a refusal from a redirect TARGET is the CDN's signed URL
             // misbehaving; from the first hop it is the host we asked answering.
@@ -292,15 +343,20 @@ async function fetchOnce(session, startUrl, { forceHttp1 = false } = {}) {
  * SECOND INCIDENT (2026-11-14, PR #2639): three CI attempts in a row died on `HTTP 403 from
  * https://release-assets.githubusercontent.com/…`, for the `.sha256` and the bundle alike.
  * github.com answers 302 to a short-lived SIGNED CDN URL and that CDN transiently answers
- * 403. So a 403 from a REDIRECT TARGET (hop > 0) is a hiccup too and is retried — each
- * retry restarts at the original URL, which mints a fresh signed URL. A 403 from the FIRST
+ * 403. So a 403 from a REDIRECT TARGET (hop > 0) is a hiccup too and is retried. A 403 from the FIRST
  * hop (the host we asked, github.com itself) stays an answer, exactly like a 404.
+ *
+ * THIRD INCIDENT (2026-12-25/26): five attempts, five times 403, in three jobs of three runs,
+ * while other jobs in the same region fetched the same file. All five carried the SAME
+ * signature: restarting at the original URL does NOT mint a fresh signed URL, github.com
+ * hands out one for about a minute. Hence {@link withFreshSignature}, and npm as a second source
+ * ({@link bootstrapFromNpm}) for the case that a fresh signature does not help either.
  *
  * FIVE attempts, not three, and the numbers come from a run rather than a preference:
  * with three the CI log showed `retry 2/3` and `retry 3/3` and still failed, because each
  * attempt takes ~20 s to give up — so the 500ms/1500ms backoff was noise beside it and the
  * whole sequence covered barely 40 s of a longer wobble. 1/2/4/8 s over five attempts
- * covers about two minutes. Beyond that it is an outage, not a hiccup, and waiting longer
+ * covers about two minutes of slow failures (a refusal comes at once: about 15 s). Beyond that it is an outage, not a hiccup, and waiting longer
  * only turns a clear failure into a hang.
  */
 async function fetchBytes(session, url) {
@@ -314,7 +370,7 @@ async function fetchBytes(session, url) {
     let lastErr = null;
     for (let attempt = 1; attempt <= attempts; attempt++) {
         try {
-            return await fetchOnce(session, url, { forceHttp1: attempt > 1 });
+            return await fetchOnce(session, url, { attempt });
         } catch (err) {
             lastErr = err;
             const status = err.httpStatus;
@@ -324,7 +380,7 @@ async function fetchBytes(session, url) {
                 status >= 500 ||
                 (status === 403 && err.fromRedirect === true);
             if (!retriable || attempt === attempts) break;
-            const wait = RETRY_BACKOFF_MS[Math.min(attempt - 1, RETRY_BACKOFF_MS.length - 1)];
+            const wait = backoffMs(attempt);
             info(`Fetch of ${url} failed (${err.message}) — retry ${attempt + 1}/${attempts} in ${wait}ms`);
             await sleepMs(wait);
         }
@@ -336,6 +392,70 @@ function sha256Hex(bytes) {
     const checksum = GLib.Checksum.new(GLib.ChecksumType.SHA256);
     checksum.update(bytes);
     return checksum.get_string();
+}
+
+/** The file `name` out of a gzipped tarball, or null. */
+function fileFromTarball(tarball, name) {
+    const out = Gio.MemoryOutputStream.new_resizable();
+    out.splice(
+        Gio.ConverterInputStream.new(
+            Gio.MemoryInputStream.new_from_bytes(GLib.Bytes.new(tarball)),
+            Gio.ZlibDecompressor.new(Gio.ZlibCompressorFormat.GZIP),
+        ),
+        Gio.OutputStreamSpliceFlags.CLOSE_SOURCE | Gio.OutputStreamSpliceFlags.CLOSE_TARGET,
+        null,
+    );
+    const tar = out.steal_as_bytes().get_data();
+    const text = (start, length) =>
+        new TextDecoder()
+            .decode(tar.subarray(start, start + length))
+            .split('\0')[0]
+            .trim();
+    for (let at = 0; at + 512 <= tar.length && tar[at] !== 0;) {
+        const size = Number.parseInt(text(at + 124, 12), 8);
+        if (!Number.isFinite(size)) return null;
+        if (text(at, 100) === name) return tar.slice(at + 512, at + 512 + size);
+        at += 512 + Math.ceil(size / 512) * 512;
+    }
+    return null;
+}
+
+/** The sha512 of an npm `integrity` string as hex, or null when it names none. */
+function sha512OfIntegrity(integrity) {
+    const entry = String(integrity ?? '')
+        .split(/\s+/)
+        .find((part) => /^sha512-[A-Za-z0-9+/]{86}==$/.test(part));
+    if (!entry) return null;
+    return Array.from(GLib.base64_decode(entry.slice('sha512-'.length)), (b) => b.toString(16).padStart(2, '0')).join(
+        '',
+    );
+}
+
+/**
+ * The bundle out of the npm package, when GitHub's release files cannot be had.
+ *
+ * As strict as the first source, and independent of it: the tarball must match the SHA-512
+ * the REGISTRY publishes for it, never a sum of the source that just failed. It asks for no
+ * new trust either: the install this bundle then runs takes its packages from the same
+ * registry by the same rule. Throws when anything is missing or does not match.
+ */
+async function bootstrapFromNpm(session, packageName) {
+    const registry = (GLib.getenv('GJSIFY_INSTALL_REGISTRY') || 'https://registry.npmjs.org').replace(/\/+$/, '');
+    info(`Taking the bootstrap from the npm package ${packageName} instead (${registry}) ...`);
+    const manifestBytes = await fetchBytes(session, `${registry}/${packageName.replace('/', '%2F')}/latest`);
+    const { version, dist } = JSON.parse(new TextDecoder().decode(manifestBytes));
+    const expected = sha512OfIntegrity(dist?.integrity);
+    if (!expected) throw new Error(`the registry names no sha512 integrity for ${packageName}@${version}`);
+    const tarball = await fetchBytes(session, dist.tarball);
+    const checksum = GLib.Checksum.new(GLib.ChecksumType.SHA512);
+    checksum.update(tarball);
+    if (checksum.get_string() !== expected) {
+        throw new Error(`${dist.tarball} does not match the integrity the registry publishes`);
+    }
+    const bundle = fileFromTarball(tarball, BOOTSTRAP_NPM_FILE);
+    if (!bundle) throw new Error(`${packageName}@${version} carries no ${BOOTSTRAP_NPM_FILE}`);
+    info(`Integrity of ${packageName}@${version} verified.`);
+    return bundle;
 }
 
 function cacheDir() {
@@ -431,6 +551,9 @@ function newestCachedBootstrap(dir) {
  * (`GJSIFY_INSTALL_BOOTSTRAP_SHA256_URL=''`), and it says so on stderr.
  */
 async function resolveBootstrap(session, bootstrapUrl, sha256Url) {
+    const npmPackage =
+        GLib.getenv('GJSIFY_INSTALL_BOOTSTRAP_NPM_PACKAGE') ||
+        (bootstrapUrl.startsWith(RELEASE_BASE) ? BOOTSTRAP_NPM_PACKAGE : null);
     let expected = null;
     if (sha256Url) {
         info(`Fetching published SHA-256 from ${sha256Url} ...`);
@@ -438,12 +561,21 @@ async function resolveBootstrap(session, bootstrapUrl, sha256Url) {
         try {
             sumBytes = await fetchBytes(session, sha256Url);
         } catch (err) {
+            error(`Could not fetch ${sha256Url}: ${err.message}`);
+            if (npmPackage) {
+                try {
+                    const bundle = await bootstrapFromNpm(session, npmPackage);
+                    return cacheBootstrap(bundle, sha256Hex(bundle).toLowerCase());
+                } catch (npmErr) {
+                    error(`npm could not stand in: ${npmErr.message}`);
+                }
+            }
             // Before refusing: a bundle already in the cache carries its own digest in
             // its NAME, and re-hashing the bytes proves the name. Those bytes were
-            // verified against a digest that WAS fetched, on an earlier run — so reusing
-            // them installs nothing unverified. That is a different thing from the defect
-            // this function's header records, where a failed digest fetch waved a FRESH
-            // download through with no digest at all.
+            // verified on an earlier run, against a digest or an integrity that WAS
+            // fetched, so reusing them installs nothing unverified. That is a different
+            // thing from the defect this function's header records, where a failed digest
+            // fetch waved a FRESH download through with no digest at all.
             //
             // What it does concede is FRESHNESS: someone who can block the network can
             // hold you on the release you already have. So it is loud, it names the
@@ -453,12 +585,10 @@ async function resolveBootstrap(session, bootstrapUrl, sha256Url) {
             // because the digest fetch comes first.
             const cached = newestCachedBootstrap(cacheDir());
             if (cached) {
-                error(`Could not fetch ${sha256Url}: ${err.message}`);
                 info(`Falling back to the cached bootstrap verified earlier: ${cached.basename}`);
                 info('It may be OLDER than `latest` — re-run once the network recovers.');
                 return cached.path;
             }
-            error(`Could not fetch ${sha256Url}: ${err.message}`);
             error('Refusing to install an UNVERIFIED bootstrap bundle.');
             error("To bootstrap without verification, set GJSIFY_INSTALL_BOOTSTRAP_SHA256_URL='' explicitly.");
             exit(1);
@@ -472,13 +602,8 @@ async function resolveBootstrap(session, bootstrapUrl, sha256Url) {
         error("SHA-256 verification is DISABLED (GJSIFY_INSTALL_BOOTSTRAP_SHA256_URL='') — the bundle is unverified.");
     }
 
-    const dir = cacheDir();
-    const basename = expected
-        ? `${CACHE_PREFIX}${expected}${CACHE_SUFFIX}`
-        : `${CACHE_PREFIX}unverified${CACHE_SUFFIX}`;
-    const bundlePath = GLib.build_filenamev([dir, basename]);
-
     if (expected) {
+        const bundlePath = cachedBootstrapPath(expected);
         // Re-hash rather than trusting the filename: the name is only a CLAIM
         // about the contents, and a truncated entry keeps its name.
         const cached = readBytesOrNull(bundlePath);
@@ -489,8 +614,16 @@ async function resolveBootstrap(session, bootstrapUrl, sha256Url) {
     }
 
     info(`Downloading bootstrap from ${bootstrapUrl} ...`);
-    const bundleBytes = await fetchBytes(session, bootstrapUrl);
+    let bundleBytes;
+    try {
+        bundleBytes = await fetchBytes(session, bootstrapUrl);
+    } catch (err) {
+        if (!npmPackage) throw err;
+        error(`Could not fetch ${bootstrapUrl}: ${err.message}`);
+        bundleBytes = await bootstrapFromNpm(session, npmPackage);
+    }
     if (expected) {
+        // Also for the bundle from npm: where GitHub's digest arrived, both must agree.
         const actual = sha256Hex(bundleBytes).toLowerCase();
         if (actual !== expected) {
             error(`SHA-256 mismatch: expected ${expected}, got ${actual}`);
@@ -498,16 +631,26 @@ async function resolveBootstrap(session, bootstrapUrl, sha256Url) {
         }
         info('SHA-256 verified.');
     }
+    return cacheBootstrap(bundleBytes, expected);
+}
 
+/** Where the bundle with this digest lives; `null` is the one nobody verified. */
+function cachedBootstrapPath(digest) {
+    return GLib.build_filenamev([cacheDir(), `${CACHE_PREFIX}${digest ?? 'unverified'}${CACHE_SUFFIX}`]);
+}
+
+/** Keep `bytes` under their digest, drop every older entry, and return the path. */
+function cacheBootstrap(bytes, digest) {
+    const bundlePath = cachedBootstrapPath(digest);
     try {
-        ensureDir(dir);
+        ensureDir(cacheDir());
     } catch {
         /* exists */
     }
-    writeBytes(bundlePath, bundleBytes);
-    info(`Bootstrap cached at ${bundlePath} (${bundleBytes.length} bytes)`);
+    writeBytes(bundlePath, bytes);
+    info(`Bootstrap cached at ${bundlePath} (${bytes.length} bytes)`);
     try {
-        pruneCache(dir, basename);
+        pruneCache(cacheDir(), GLib.path_get_basename(bundlePath));
     } catch (err) {
         // Housekeeping only: a read-only or concurrently-modified cache dir
         // must never fail an install.
