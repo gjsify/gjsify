@@ -72,6 +72,7 @@ import { builderSlotsOf, resolveBuilderSlot } from './builder-slots.js';
 import { switchClassName } from './row-state.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
 import { readDeclaredValue, withProperties } from './signals.js';
+import { wearPlaceClass } from './style-classes.js';
 
 /** Event name emitted when {@link AdwExpanderRow.expanded} changes. Mirrors GObject `notify::expanded`. */
 export const NOTIFY_EXPANDED = 'notify::expanded';
@@ -373,7 +374,7 @@ export class AdwExpanderRow extends withProperties(AdwActionRow, {
      * The box is the first child of the trailing cluster, in front of the enable switch and the arrow.
      */
     override add_suffix(view: View): void {
-        view.className = `${view.className ?? ''} adw-row-suffix`.trim();
+        wearPlaceClass(view, 'adw-row-suffix');
         this._suffixes.insertChild(view, 0);
         this._suffixes.visibility = 'visible';
         this._slotSuffix = view;

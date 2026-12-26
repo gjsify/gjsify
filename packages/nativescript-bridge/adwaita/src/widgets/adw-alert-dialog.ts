@@ -34,6 +34,7 @@ import { AdwAlertResponses, AsyncResult, dialogError, runAsync } from '@gjsify/a
 import type { AdwResponseAppearance, AdwResponseOptions, AsyncReadyCallback } from '@gjsify/adwaita-core';
 import { responseAppearance } from './adw-enums.js';
 import { AlertDialogCard } from './alert-dialog-card.js';
+import { builderSlotsOf } from './builder-slots.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
 import { withSignals } from './signals.js';
 
@@ -49,6 +50,14 @@ export type {
 
 export class AdwAlertDialog extends withSignals(Observable) {
     static readonly GTypeName: string = 'AdwAlertDialog';
+
+    static override readonly emittedSignals: readonly string[] = [...super.emittedSignals, 'response'];
+
+    static readonly builderSlots: readonly string[] = builderSlotsOf(['extra-child'], 'extra-child');
+    static readonly builderReferences: readonly string[] = ['focusWidget'];
+
+    /** `Adw.Dialog:focus-widget` — held; on a phone the person's tap decides what has the focus. */
+    focusWidget: View | null = null;
 
     /** The headless response registry + ordering + resolution (ADR 0004). */
     private readonly _responses: AdwAlertResponses;
@@ -127,6 +136,11 @@ export class AdwAlertDialog extends withSignals(Observable) {
         this._responses.addResponses(...idLabelPairs);
     }
 
+    /** `adw_alert_dialog_remove_response`. */
+    remove_response(id: string): void {
+        this._responses.removeResponse(id);
+    }
+
     /** `adw_alert_dialog_has_response`. */
     has_response(id: string): boolean {
         return this._responses.hasResponse(id);
@@ -161,6 +175,7 @@ export class AdwAlertDialog extends withSignals(Observable) {
     /** Enable/disable a registered response — `adw_alert_dialog_set_response_enabled`. */
     set_response_enabled(id: string, enabled: boolean): void {
         this._responses.setResponseEnabled(id, enabled);
+        this._card?.setEnabled(id, enabled);
     }
 
     /** Whether a registered response is enabled — `adw_alert_dialog_get_response_enabled`; `true` for an unknown id. */
@@ -218,6 +233,11 @@ export class AdwAlertDialog extends withSignals(Observable) {
 
     set extraChild(view: View | null) {
         this._extraChild = view ?? null;
+    }
+
+    /** `extra-child: …` in a `.blp`, and a bare child, which upstream takes for the same. */
+    _addChildFromBuilder(_name: string, view: View): void {
+        this.extraChild = view;
     }
 
     /**

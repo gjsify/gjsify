@@ -23,7 +23,7 @@
 
 import { GridLayout } from '@nativescript/core';
 
-import { type AdwStyleClassesInput, classNameWith, StyleClassList } from './style-classes.js';
+import { type AdwStyleClassesInput, classNameOf, StyleClassList } from './style-classes.js';
 import { withSignals } from './signals.js';
 
 export abstract class AdwStyledLayoutBase extends withSignals(GridLayout) {
@@ -89,6 +89,6 @@ export abstract class AdwStyledLayoutBase extends withSignals(GridLayout) {
     }
 
     protected _restyle(): void {
-        this.className = classNameWith(this._ownClass, this._classList.classes);
+        this.className = classNameOf(this, this._ownClass, this._classList.classes);
     }
 }

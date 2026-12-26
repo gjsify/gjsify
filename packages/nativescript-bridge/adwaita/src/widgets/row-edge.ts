@@ -9,6 +9,8 @@
 
 import { GridLayout, StackLayout, type View } from '@nativescript/core';
 
+import { dropPlaceClass } from './style-classes.js';
+
 export class RowEdge {
     /** In the order they were added. */
     private readonly _views: View[] = [];
@@ -57,6 +59,7 @@ export class RowEdge {
         if (at === -1) return;
         this._views.splice(at, 1);
         (this._box ?? this._grid).removeChild(view);
+        dropPlaceClass(view, this._first ? 'adw-row-prefix' : 'adw-row-suffix');
     }
 
     private _place(view: View): void {

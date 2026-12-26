@@ -3,7 +3,7 @@
 // Renders a REAL NativeScript `GridLayout`: a message `Label` and an optional action
 // `Button` on a neutral tinted strip from edge to edge. The title stands in the middle of
 // the strip, at its start or above the button, as the width allows (`bannerArrangement`). Mirrors `Adw.Banner`: `title`, `buttonLabel`, `revealed`, `useMarkup`,
-// `buttonStyle`, and a `buttonClicked` event.
+// `buttonStyle`, and the `button-clicked` signal.
 //
 // The DEFAULTS and the derivations are headless in `@gjsify/adwaita-core` (ADR 0004),
 // reached through `chrome.ts` — including the two that are easy to get backwards
@@ -27,7 +27,7 @@
 // Reference: refs/libadwaita/src/stylesheet/widgets/_toolbars.scss
 // Copyright (c) GNOME contributors (libadwaita). LGPLv2.1+.
 
-import { Button, GridLayout, ItemSpec, Label, type EventData } from '@nativescript/core';
+import { Button, GridLayout, ItemSpec, Label } from '@nativescript/core';
 import {
     ADW_BANNER_BUTTON_MIN_WIDTH,
     ADW_BANNER_BUTTON_MIN_WIDTH_BELOW,
@@ -45,13 +45,16 @@ import { xmlBoolean } from './xml-values.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
 import { withSignals } from './signals.js';
 
-/** Event name emitted when the banner's action button is tapped. */
-export const BUTTON_CLICKED = 'buttonClicked';
+/** `Adw.Banner::button-clicked`: the action button was tapped. */
+export const BUTTON_CLICKED = 'button-clicked';
 
 /** The banner button's base class, before `button-style` adds its own. */
 const BUTTON_BASE_CLASS = 'adw-banner-button';
 
-export class AdwBanner extends withSignals(GridLayout) {
+export class AdwBanner extends withSignals(GridLayout, {
+    GTypeName: 'AdwBanner',
+    Signals: { [BUTTON_CLICKED]: {} },
+}) {
     static readonly GTypeName: string = 'AdwBanner';
 
     /** The message label (column 0). */
@@ -75,6 +78,7 @@ export class AdwBanner extends withSignals(GridLayout) {
         const titleLabel = new Label();
         titleLabel.className = 'adw-banner-title';
         titleLabel.textWrap = true;
+        titleLabel.verticalAlignment = 'middle';
         GridLayout.setColumn(titleLabel, 0);
         this.addChild(titleLabel);
         this._titleLabel = titleLabel;
@@ -90,10 +94,7 @@ export class AdwBanner extends withSignals(GridLayout) {
         // Inside the layout pass a track change is dropped, so the answer lands in the next turn.
         this.addEventListener('layoutChanged', () => setTimeout(() => this._rearrange(), 0));
 
-        button.addEventListener('tap', () => {
-            const data: EventData = { eventName: BUTTON_CLICKED, object: this };
-            this.notify(data);
-        });
+        button.addEventListener('tap', () => this.emit(BUTTON_CLICKED));
 
         // A banner is HIDDEN until revealed (adw-banner.c:456-459). Applying the
         // default here rather than leaving `visibility` untouched is the fix for

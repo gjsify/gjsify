@@ -11,8 +11,11 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 function probe(conditions, code) {
+    // The user directories of whoever runs the tests are not what an app on a device finds.
+    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('XDG_')));
     const r = spawnSync(process.execPath, [...conditions, '--input-type=module', '-e', code], {
         cwd: root,
+        env,
         encoding: 'utf8',
     });
     assert.equal(r.status, 0, r.stderr);
@@ -67,6 +70,23 @@ test('__NODE_GI_SYSTEM_DIR writes the system XDG dirs, and nothing without it', 
         Object.keys(without).filter((k) => k.endsWith('_DIRS') || k === 'FONTCONFIG_PATH'),
         [],
     );
+});
+
+test('the user directories the app put into process.env are the native ones too', () => {
+    const env = probe(
+        ['--conditions=nativescript'],
+        `import * as h from '#host';
+         globalThis.__non_webpack_require__ = () => ({ prependSearchPath() {} });
+         globalThis.__NODE_GI_APP_DIR = '/data/app';
+         process.env.XDG_CACHE_HOME = '/data/cache';
+         process.env.XDG_STATE_HOME = 'relative';
+         h.loadNativeHost();
+         console.log(JSON.stringify(h.runtimeProcess.env))`,
+    );
+    assert.equal(env.XDG_CACHE_HOME, '/data/cache');
+    assert.equal(env.XDG_CONFIG_HOME, '/data/app/.config');
+    // The specification says to ignore a relative one.
+    assert.equal(env.XDG_STATE_HOME, '/data/app/.local/state');
 });
 
 // Nothing else initializes GDK's Android backend: GIRepository's dlopen of libgtk-4.so

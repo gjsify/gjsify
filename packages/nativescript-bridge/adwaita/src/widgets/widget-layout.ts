@@ -485,6 +485,8 @@ export declare abstract class GtkWidgetLayoutMembers {
     get_next_sibling(): object | null;
     get_prev_sibling(): object | null;
     get_parent(): object | null;
+    /** `gtk_widget_get_ancestor`: the nearest one of the type, the widget itself included, or `null`. */
+    get_ancestor(type: GType): object | null;
     /** `gtk_widget_get_allocated_width`, the older name of {@link get_width}. */
     get_allocated_width(): number;
     /** `gtk_widget_get_allocated_height`, the older name of {@link get_height}. */
@@ -940,6 +942,14 @@ export function withGtkWidgetLayout<TBase extends ObservableConstructor>(
             const view = laidOut(this, 'cssClasses');
             view.className = replaceClasses(view.className, STYLE_CLASSES.get(this) ?? [], classes);
             STYLE_CLASSES.set(this, classes);
+        }
+
+        /** `gtk_widget_get_ancestor`: the nearest one of `type`, the widget itself included. */
+        get_ancestor(type: GType): object | null {
+            for (let at = this as unknown as object | null; at !== null; at = parentOf(at)) {
+                if (gtypeNames(at).includes(type.name)) return at;
+            }
+            return null;
         }
 
         /** `gtk_widget_get_root`: the window the widget is in, or `null`. */

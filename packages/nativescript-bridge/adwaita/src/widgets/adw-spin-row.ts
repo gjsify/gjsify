@@ -54,6 +54,8 @@ export interface NotifyValueEventData extends EventData {
 export class AdwSpinRow extends AdwActionRow {
     static readonly GTypeName: string = 'AdwSpinRow';
 
+    static override readonly emittedSignals: readonly string[] = [...super.emittedSignals, NOTIFY_VALUE];
+
     /**
      * The action row's edges, plus `adjustment`: `adjustment: Adjustment { … }` in a `.blp`
      * places a `Gtk.Adjustment` at the property it sets.

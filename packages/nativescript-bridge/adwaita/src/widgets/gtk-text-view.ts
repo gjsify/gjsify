@@ -16,7 +16,7 @@
 
 import { GridLayout, ItemSpec, TextView, type EventData } from '@nativescript/core';
 import { GTK_WRAP_MODES } from './gtk-enums.js';
-import { classNameWith } from './style-classes.js';
+import { classNameOf } from './style-classes.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
 import { withSignals } from './signals.js';
 import { gtkBuilderInteger, xmlBoolean, xmlNumber } from './xml-values.js';
@@ -94,7 +94,7 @@ export class GtkTextView extends withSignals(GridLayout) {
 
     set monospace(raw: boolean | string) {
         this._monospace = !!xmlBoolean(raw, this._monospace);
-        this.className = classNameWith('adw-text-view', this._monospace ? ['monospace'] : []);
+        this.className = classNameOf(this, 'adw-text-view', this._monospace ? ['monospace'] : []);
     }
 
     /** `Gtk.TextView:wrap-mode` — held and read back; the platform always wraps. */

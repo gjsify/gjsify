@@ -42,6 +42,7 @@ import {
 import { xmlBoolean, xmlNumber } from './xml-values.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
 import { pushDeclared, readDeclaredValue, withSignals, type GObjectNotify } from './signals.js';
+import { wearPlaceClass } from './style-classes.js';
 
 // Re-exported so the widget module stays the one import site, as
 // `widgets/index.ts` and every consumer already expect.
@@ -198,7 +199,7 @@ export class AdwCarousel extends withSignals(GridLayout, {
         const id = `page-${this._nextPageId++}`;
 
         view.width = this._pageWidth;
-        view.className = `${view.className ?? ''} adw-carousel-page`.trim();
+        wearPlaceClass(view, 'adw-carousel-page');
 
         // Registered BEFORE the model knows about the page: `insert` notifies
         // synchronously, and a bound indicator reads the pages back from the track.

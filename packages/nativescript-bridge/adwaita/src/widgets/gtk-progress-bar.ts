@@ -20,11 +20,12 @@
 // Reference: web/adwaita-web/scss/_progress_bar.scss
 // Copyright (c) The GTK Team. LGPLv2.1+.
 
-import { GridLayout, ItemSpec, Label, View } from '@nativescript/core';
+import { GridLayout, ItemSpec, Label, type View } from '@nativescript/core';
 
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
 import { AdwStyledLayoutBase } from './styled-layout-base.js';
 import { withProperties, type GObjectNotify } from './signals.js';
+import { shareColumn, troughFill } from './trough.js';
 
 /** How wide the pulse block is, as a share of the trough. */
 const PULSE_BLOCK = 0.2;
@@ -120,8 +121,7 @@ export class GtkProgressBar extends withProperties(AdwStyledLayoutBase, {
         this.addChild(trough);
         this._trough = trough;
 
-        const fill = new View();
-        fill.className = 'adw-progress-bar-progress';
+        const fill = troughFill();
         trough.addChild(fill);
         this._fill = fill;
 
@@ -261,7 +261,7 @@ export class GtkProgressBar extends withProperties(AdwStyledLayoutBase, {
 
         this._trough.removeColumns();
         shown.forEach((segment, index) => {
-            this._trough.addColumn(new ItemSpec(segment.share, 'star'));
+            this._trough.addColumn(shareColumn(segment.share));
             if (segment.fill) GridLayout.setColumn(this._fill, index);
         });
         this._fill.visibility = shown.some((segment) => segment.fill) ? 'visible' : 'collapse';

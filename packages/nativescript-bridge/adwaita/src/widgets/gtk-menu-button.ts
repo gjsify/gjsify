@@ -34,7 +34,7 @@ import { readDeclaredValue, withProperties } from './signals.js';
 import { showMenuPopup } from './popup-menu-view.js';
 import { xmlBoolean } from './xml-values.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
-import { classNameWith, normalizeStyleClasses, withCssClass, withoutCssClass } from './style-classes.js';
+import { classNameOf, normalizeStyleClasses, withCssClass, withoutCssClass } from './style-classes.js';
 
 /** Event name emitted when a menu item is chosen. */
 export const MENU_ITEM_ACTIVATED = 'menuItemActivated';
@@ -301,7 +301,7 @@ export class GtkMenuButton extends withProperties(AdwImageButton, {
         this._styleClasses = classes;
         // An icon has a square of its own; a child gives the button its size.
         const own = this._child === null ? this._baseClassName : `${this._baseClassName} ${CHILD_CLASS}`;
-        this.className = classNameWith(own, classes);
+        this.className = classNameOf(this, own, classes);
     }
 
     /**

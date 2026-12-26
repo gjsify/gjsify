@@ -47,7 +47,7 @@ import { gridSpacing } from './grid-state.js';
 import { DEFAULT_LIST_SELECTION_MODE, selectionMode } from './list-box-state.js';
 import { lengthValue } from './ns-length.js';
 import { withSignals } from './signals.js';
-import { type AdwStyleClassesInput, classNameWith, StyleClassList } from './style-classes.js';
+import { type AdwStyleClassesInput, classNameOf, StyleClassList } from './style-classes.js';
 import { NOTIFY_HEXPAND, type GtkWidgetLayout } from './widget-layout.js';
 import { xmlBoolean, xmlNumber } from './xml-values.js';
 
@@ -302,7 +302,7 @@ export class GtkFlowBox extends withSignals(FlexboxLayout) {
     // --- layout ---
 
     private _restyle(): void {
-        this.className = classNameWith('', this._classList.classes);
+        this.className = classNameOf(this, '', this._classList.classes);
     }
 
     private _notify(property: string): void {

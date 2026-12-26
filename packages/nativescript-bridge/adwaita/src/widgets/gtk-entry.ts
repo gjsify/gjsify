@@ -95,6 +95,7 @@
 import { GridLayout, ItemSpec, TextField } from '@nativescript/core';
 import { clampEntryMaxLength, clampEntryText, entryTextLength } from '@gjsify/adwaita-core';
 import { createBoxView } from './box-view.js';
+import { activateDefaultOf } from './default-response.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
 import { applyInputMethod, INPUT_HINTS_PROPERTY, INPUT_PURPOSE_PROPERTY } from './input-method.js';
 import { readDeclaredValue, withSignals, type GObjectNotify } from './signals.js';
@@ -214,6 +215,11 @@ export class GtkEntry extends withSignals(GridLayout, {
         },
         'input-purpose': INPUT_PURPOSE_PROPERTY,
         'input-hints': INPUT_HINTS_PROPERTY,
+        'activates-default': {
+            kind: 'boolean',
+            default: false,
+            blurb: 'Whether to activate the default widget when Enter is pressed',
+        },
         editable: {
             kind: 'boolean',
             default: true,
@@ -233,6 +239,9 @@ export class GtkEntry extends withSignals(GridLayout, {
     },
 }) {
     static readonly GTypeName: string = 'GtkEntry';
+
+    /** `Gtk.Entry:activates-default` — see `default-response.ts` for what a default is here. */
+    declare activatesDefault: boolean;
 
     /** The real input. Chrome-less: the box around it paints the Adwaita surface. */
     protected readonly _field: TextField;
@@ -321,7 +330,10 @@ export class GtkEntry extends withSignals(GridLayout, {
                 this._typing = outer;
             }
         });
-        field.addEventListener('returnPress', () => this.emit(ACTIVATE));
+        field.addEventListener('returnPress', () => {
+            this.emit(ACTIVATE);
+            if (this.activatesDefault) activateDefaultOf(this);
+        });
 
         applyConstructProps(this, props);
     }

@@ -99,8 +99,8 @@ export const GtkEntryPropertiesNsTest = async () => {
             // hand-written `static emittedSignals`. `construct-vectors.spec.ts` pins the same
             // string through the XML builder; this reads it off the class.
             expect(emittedSignalsOf(Gtk.Entry).join()).toBe(
-                'map,unmap,notify::root,changed,activate,notify::text,notify::text-length,notify::max-length,' +
-                    'notify::placeholder-text,notify::width-chars,notify::max-width-chars,notify::input-purpose,notify::input-hints,notify::editable',
+                'map,unmap,notify::root,notify::sensitive,notify::visible,changed,activate,notify::text,notify::text-length,notify::max-length,' +
+                    'notify::placeholder-text,notify::width-chars,notify::max-width-chars,notify::input-purpose,notify::input-hints,notify::activates-default,notify::editable',
             );
         });
 

@@ -7,10 +7,11 @@
 // Reference: refs/gtk/gtk/gtklevelbar.c
 // Copyright (c) GNOME contributors (GTK). LGPLv2.1+.
 
-import { GridLayout, ItemSpec, View } from '@nativescript/core';
+import { GridLayout, ItemSpec } from '@nativescript/core';
 
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
 import { AdwStyledLayoutBase } from './styled-layout-base.js';
+import { shareColumn, troughFill } from './trough.js';
 import { xmlNumber } from './xml-values.js';
 
 export class GtkLevelBar extends AdwStyledLayoutBase {
@@ -26,8 +27,7 @@ export class GtkLevelBar extends AdwStyledLayoutBase {
         this.addColumn(new ItemSpec(1, 'star'));
         this.addRow(new ItemSpec(1, 'auto'));
         this._trough.className = 'adw-progress-bar-trough';
-        const fill = new View();
-        fill.className = 'adw-progress-bar-progress';
+        const fill = troughFill();
         this._trough.addChild(fill);
         this.addChild(this._trough);
         // `gtk_widget_class_set_accessible_role (…, GTK_ACCESSIBLE_ROLE_METER)`; the closest one here.
@@ -70,8 +70,8 @@ export class GtkLevelBar extends AdwStyledLayoutBase {
         const range = this._maxValue - this._minValue;
         const share = range > 0 ? (this._value - this._minValue) / range : 0;
         this._trough.removeColumns();
-        this._trough.addColumn(new ItemSpec(share, 'star'));
-        this._trough.addColumn(new ItemSpec(1 - share, 'star'));
+        this._trough.addColumn(shareColumn(share));
+        this._trough.addColumn(shareColumn(1 - share));
         this.accessibilityValue = `${Math.round(share * 100)} %`;
     }
 }

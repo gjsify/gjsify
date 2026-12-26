@@ -56,6 +56,7 @@ import { createBoxView } from './box-view.js';
 import { drawTemplateText } from './template-label.js';
 import { xmlBoolean, xmlNumber } from './xml-values.js';
 import { GtkImage } from './gtk-image.js';
+import { wearPlaceClass } from './style-classes.js';
 
 /** Event name emitted when the row is activated. Mirrors `Adw.ActionRow::activated`. */
 export const ACTIVATED = 'activated';
@@ -243,7 +244,7 @@ export class AdwActionRow extends withSignals(GridLayout, {
     }
 
     private _addPrefix(view: View, where: 'start' | 'end'): void {
-        view.className = `${view.className ?? ''} adw-row-prefix`.trim();
+        wearPlaceClass(view, 'adw-row-prefix');
         this._prefixes.add(view, where);
     }
 
@@ -254,7 +255,7 @@ export class AdwActionRow extends withSignals(GridLayout, {
 
     /** Put a widget after the title — `adw_action_row_add_suffix`, which appends. */
     add_suffix(view: View): void {
-        view.className = `${view.className ?? ''} adw-row-suffix`.trim();
+        wearPlaceClass(view, 'adw-row-suffix');
         this._suffixesEdge.add(view, 'end');
     }
 

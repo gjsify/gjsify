@@ -1,16 +1,22 @@
 // GtkViewport — the box a `Gtk.ScrolledWindow` puts around a child that cannot scroll itself.
 //
-// Applications never write one; they meet it as `scrolled.get_child ()`, to call `scroll_to`.
+// Applications mostly meet it as `scrolled.get_child ()`, to call `scroll_to`. One written into a
+// `.blp` (`child: Viewport { vscroll-policy: natural; … }`) holds its child like a bin. The scroll
+// policies are held and read back: a page on a phone always gets its natural height.
 //
 // Reference: refs/gtk/gtk/gtkviewport.c (GtkViewport)
 // Copyright (c) GNOME contributors (GTK). LGPLv2.1+.
 
 import { ContentView, type View } from '@nativescript/core';
 
+import { builderSlotsOf } from './builder-slots.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
 import { GtkTextView } from './gtk-text-view.js';
 import { withSignals } from './signals.js';
 import { createViewportView } from './viewport-view.js';
+
+/** `Gtk.ScrollablePolicy`. */
+export type GtkScrollablePolicyNick = 'minimum' | 'natural';
 
 /** The part of the scrolled window a viewport moves. */
 export interface ViewportScroller {
@@ -20,6 +26,13 @@ export interface ViewportScroller {
 
 export class GtkViewport extends withSignals(ContentView) {
     static readonly GTypeName: string = 'GtkViewport';
+
+    static readonly builderSlots: readonly string[] = builderSlotsOf(['child'], 'child');
+
+    /** `Gtk.Scrollable:vscroll-policy`. */
+    vscrollPolicy: GtkScrollablePolicyNick = 'minimum';
+    /** `Gtk.Scrollable:hscroll-policy`. */
+    hscrollPolicy: GtkScrollablePolicyNick = 'minimum';
 
     private _scroller: ViewportScroller | null = null;
     private _child: View | null = null;
@@ -42,6 +55,19 @@ export class GtkViewport extends withSignals(ContentView) {
     /** `Gtk.Viewport:child` — the widget the window was given. */
     get child(): View | null {
         return this._child;
+    }
+
+    set child(view: View | null) {
+        this._child = view ?? null;
+        this.content = this._child as View;
+    }
+
+    set_child(view: View | null): void {
+        this.child = view;
+    }
+
+    _addChildFromBuilder(_name: string, view: View): void {
+        this.child = view;
     }
 
     get_child(): View | null {

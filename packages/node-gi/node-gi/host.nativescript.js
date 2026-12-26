@@ -288,6 +288,20 @@ function ensureJavaVm(native) {
     globalThis.java?.lang?.Class?.forName(bootstrap, true, loader);
 }
 
+/**
+ * The user directory `name`: the one the app put into `process.env` before the engine loaded, else
+ * `fallback`. The JavaScript of the app reads `process.env` and GLib the native environment, so
+ * without this a file written through the one is not where the other looks for it. Android sets no
+ * `XDG_*` itself.
+ */
+function userDirectory(name, fallback) {
+    // By name: a bundler that writes `process.env` anew drops the `?.` of `globalThis.process?.env`, and
+    // there may be no `process` yet.
+    const { process: host } = globalThis;
+    const own = host?.env?.[name];
+    return typeof own === 'string' && own.startsWith('/') ? own : fallback;
+}
+
 function configureEnvironment() {
     refreshLocale();
     followSystemLocale();
@@ -300,9 +314,14 @@ function configureEnvironment() {
     const appDir = appDirectory();
     if (appDir === null) return;
     setNativeEnv('HOME', appDir);
-    setNativeEnv('XDG_DATA_HOME', `${appDir}/.local/share`);
-    setNativeEnv('XDG_CONFIG_HOME', `${appDir}/.config`);
-    setNativeEnv('XDG_CACHE_HOME', `${appDir}/.cache`);
+    for (const [name, inside] of [
+        ['XDG_DATA_HOME', '.local/share'],
+        ['XDG_CONFIG_HOME', '.config'],
+        ['XDG_CACHE_HOME', '.cache'],
+        ['XDG_STATE_HOME', '.local/state'],
+    ]) {
+        setNativeEnv(name, userDirectory(name, `${appDir}/${inside}`));
+    }
     setNativeEnv('XDG_RUNTIME_DIR', `${appDir}/.run`);
     // An app-private directory that holds nothing: GIO must not scan the sysroot path compiled
     // into libgio, nor nativeLibraryDir (empty when libs stay in the APK, every lib*.so of the

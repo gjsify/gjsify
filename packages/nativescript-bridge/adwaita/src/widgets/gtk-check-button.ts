@@ -50,7 +50,7 @@ import { GtkImage } from './gtk-image.js';
 import { resolveIdReference, type ViewId } from './id-reference.js';
 import { attachRowPressFeedback } from './row-press.js';
 import { AdwStyledLayoutBase } from './styled-layout-base.js';
-import { classNameWith } from './style-classes.js';
+import { classNameOf, classNameWith } from './style-classes.js';
 import { readDeclaredValue, withProperties, type GObjectNotify } from './signals.js';
 
 /** Event name emitted when `active` changes. Mirrors `Gtk.CheckButton::toggled`. */
@@ -327,7 +327,7 @@ export class GtkCheckButton extends withProperties(AdwStyledLayoutBase, {
         const state: string[] = [];
         if (this.active) state.push(GTK_CHECK_BUTTON_CHECKED_CLASS);
         if (this.inconsistent) state.push(GTK_CHECK_BUTTON_INCONSISTENT_CLASS);
-        this.className = classNameWith(this._ownClass, [...this.styleClasses, ...state]);
+        this.className = classNameOf(this, this._ownClass, [...this.styleClasses, ...state]);
         this._indicator.className = classNameWith(
             'adw-check-indicator',
             isRadioCheck(this) ? [...state, 'radio'] : state,

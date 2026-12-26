@@ -15,6 +15,8 @@ import { run } from '@gjsify/unit';
 
 import { Canvas2DBridgeNsTest } from './canvas2d/canvas2d-bridge.spec.js';
 import { AdwApplicationNsTest } from './application.spec.js';
+import { TemplateChildrenTest } from './template-children.spec.js';
+import { RegisteredOverDeclaredTest } from './registered-over-declared.spec.js';
 import cssLengthNsTestSuite from './css-length.spec.js';
 import { GioResourceNsTest } from './gio-resource.spec.js';
 import { AdwBlueprintTreesNsTest } from './blueprint-trees.spec.js';
@@ -90,6 +92,8 @@ import { GtkEntryPropertiesNsTest } from './entry-properties.spec.js';
 
 run({
     AdwApplicationNsTest,
+    RegisteredOverDeclaredTest,
+    TemplateChildrenTest,
     cssLengthNsTestSuite,
     GioResourceNsTest,
     AdwSharedTreesNsTest,
