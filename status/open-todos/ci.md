@@ -72,7 +72,7 @@ Measured in one evening, 2026-09-11, across four parallel PRs:
 
 - `Build @gjsify/node-gi native addon (node-gyp)` fetches `node-vX-headers.tar.gz`
   from nodejs.org — `attempt 1 failed with ECONNRESET`, no retry, job red.
-- `brew install gtk4 libadwaita …` (darwin-x64) — exit 1 over `cairo … already
+- `brew install gtk4 libadwaita …` (on macOS) — exit 1 over `cairo … already
   installed and up-to-date`, red before `actions/checkout` had even run.
 - The AppImage pack fetched its runtime from a **rolling** tag — fixed on this
   branch: pinned, digest-checked, `--runtime-file`.
@@ -312,9 +312,6 @@ a same-named GATING step's legs counted too. `check-probe-outcomes-read.mjs` now
     locally built one (test: `packages/node-gi/node-gi/test/vfunc-out-params.test.mjs`).
     The seventh, a GTK diagnostic under `tabs` on the `Adw.ViewSwitcher` moving to a
     bottom bar, did not reproduce on that host.
-  - **darwin-x64 — no count at all.** The runner exited 1 with no summary line, dying after
-    `AppRegistry — the window the bootstrap builds (#1546, #1549) › publishes the window
-    chrome`. A different and worse shape than arm64's seven, and never attributed.
 
   **THE PROMOTION WAS MEASURED, not read off the clause** — which is the check's own rule, and
   the reason it fails on a ripe probe in both directions. Off `steps.rn-probe.outcome` through

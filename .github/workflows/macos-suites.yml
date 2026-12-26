@@ -40,8 +40,8 @@
 # It was not, and `windows-suites.yml` carries the long version of why that was
 # wrong; the same re-measurement (2026-08-16) settles this leg. The old text
 # named 10x macOS billing, and the multiplier applies to BILLED minutes — this
-# repository is public and both legs run on standard images (`macos-latest`,
-# `macos-15-intel`), so there are none. `node-gi.yml` already spawns macOS jobs
+# repository is public and both legs run on a standard image (`macos-latest`),
+# so there are none. `node-gi.yml` already spawns macOS jobs
 # on every pull request, so the pool this declined to touch was being used
 # anyway. And the `pull_request` trigger it did carry was path-filtered onto
 # this file alone: satisfiable only by editing the filter.
@@ -53,12 +53,10 @@
 #
 # What is NOT free here is CONCURRENCY: GitHub caps concurrent macOS jobs well
 # below the other classes (5, against 20 concurrent jobs overall), this workflow
-# asks for up to two per run, and `node-gi.yml` asks for more — measured median
-# ~40 min queue wait per stage against a saturated pool. The lever pulled for
-# that is narrowing THIS matrix on PRs — arm64 always, x64 only behind the
-# `ci:macos` label (see the `scope` job) — never withdrawing the leg from PRs
-# entirely, which is the change that produced the four defects above. `main`,
-# the nightly and a dispatch always get both arches.
+# asks for two per run, and `node-gi.yml` asks for more — measured median ~40 min queue
+# wait per stage against a saturated pool. Withdrawing the leg from PRs is not the lever
+# for that: it is the change that produced the four defects above. Dropping the Intel
+# legs (ADR 0161) halved this workflow's share of the pool.
 #
 # The required-check point is unchanged: `main` carries EXACTLY THREE required
 # checks and a fourth is a governance decision with a trap behind it (a required
@@ -71,19 +69,14 @@
 # while `main` goes red (#1183). `scripts/manifest-conformance/rules/pr-trigger-parity.mjs`
 # holds the two triggers to each other. The `scope` job below still lets a PR skip the
 # suites when it provably cannot reach them — what that has to prove, and why it is
-# not #1183, is under WHAT A PR MAY SKIP in `windows-suites.yml`. Together with the
-# `ci:macos`-gated Intel leg above, that is how the macOS concurrency caveat is paid
-# for.
+# not #1183, is under WHAT A PR MAY SKIP in `windows-suites.yml`.
 #
-# WHY BOTH ARCHITECTURES
+# WHY ONLY ARM64
 #
-# ADR 0018 declares `darwin-x64` AND `darwin-arm64`, and they are not the same
-# host. Homebrew's prefix differs (`/usr/local` vs `/opt/homebrew`) and dyld's
-# DEFAULT fallback search path contains the first and not the second, so a
-# leaf-name `dlopen` that resolves on Intel fails on Apple Silicon. Apple
-# Silicon also publishes neither `machdep.cpu.brand_string` nor
-# `hw.cpufrequency`, which is what once made `os.cpus()` THROW there rather
-# than degrade. A single-arch leg would have called both of those covered.
+# ADR 0161 dropped `darwin-x64`; `darwin-arm64` is the one macOS target, and GitHub's
+# `macos-latest` is the machine that tests it. It is also the harder host of the two:
+# dyld's DEFAULT fallback search path does not contain `/opt/homebrew/lib`, so a
+# leaf-name `dlopen` that resolved on Intel fails here.
 #
 # WHAT THIS LEG CANNOT SEE, STATED SO NOBODY READS IT AS MORE
 #
@@ -106,11 +99,7 @@ on:
     - cron: '0 6 * * *'
   workflow_dispatch:
   pull_request:
-    # `labeled` on top of GitHub's three defaults: the `scope` job below reads
-    # the `ci:macos` label at run start to decide the Intel leg (see WHY BOTH
-    # ARCHITECTURES), so a label added to an ALREADY-OPEN PR needs its own
-    # trigger to take effect — without it, opting in needed a throwaway push.
-    types: [opened, synchronize, reopened, labeled, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review]
 
 # Coalesced on `main` push, NOT on `pull_request`. This workflow is ADVISORY —
 # it is not one of the three required checks — and until now every merge
@@ -147,32 +136,12 @@ jobs:
     timeout-minutes: 10
     outputs:
       run: ${{ steps.scope.outputs.run }}
-      # arm64 always runs. The Intel leg doubles the macOS jobs this workflow
-      # asks of a pool that is already saturated on PRs (~40 min median queue
-      # wait — measured, see docs/ci-selective.md), so it is gated behind the
-      # SAME `ci:macos` label `main.yml` already uses for its own arm64-only
-      # leg — one convention, not a second one to learn. `main`, the nightly
-      # and a dispatch always get both arches.
-      macos-matrix: ${{ steps.matrix.outputs.matrix }}
     steps:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
       - id: scope
         uses: ./.github/actions/suite-scope
-      - id: matrix
-        name: Decide whether the macOS Intel (x64) leg runs
-        env:
-          EVENT: ${{ github.event_name }}
-          MACOS_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'ci:macos') }}
-        run: |
-          if [ "$EVENT" = "pull_request" ] && [ "$MACOS_LABEL" != "true" ]; then
-            echo 'matrix=[{"arch":"arm64","runner":"macos-latest"}]' >> "$GITHUB_OUTPUT"
-            echo "[ci] macOS Intel leg (macos-15-intel): skipped (pull_request without the ci:macos label) — arm64 still runs"
-          else
-            echo 'matrix=[{"arch":"arm64","runner":"macos-latest"},{"arch":"x64","runner":"macos-15-intel"}]' >> "$GITHUB_OUTPUT"
-            echo "[ci] macOS Intel leg (macos-15-intel): enabled ($EVENT)"
-          fi
 
   node-and-gjs-suites:
     name: Node-pillar suites (darwin-${{ matrix.arch }} / gjs + node)
@@ -183,11 +152,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Computed in `scope` above (an OBJECT per leg, same shape main.yml's
-        # macOS matrix uses): arm64 always, x64 only when the `scope` job's
-        # label check enabled it. A static `include:` here would spawn both
-        # legs unconditionally, defeating the gate.
-        include: ${{ fromJSON(needs.scope.outputs.macos-matrix) }}
+        include:
+          - arch: arm64
+            runner: macos-latest
 
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
@@ -574,11 +541,6 @@ jobs:
   # measurement lives, `status/open-todos/macos.md`;
   # `prebuilds.yml`'s `build-prebuilds-macos` pays exactly this price for
   # exactly this reason.
-  #
-  # The MATRIX is `scope`'s, not a second `if:` — the same `ci:macos` label
-  # `main.yml` uses decides the Intel leg for every job here, so a PR without
-  # it runs arm64-only and the reduced axis never spawns a phantom leg (the
-  # trap `docs/ci-selective.md` records). One convention, not a second one.
   node-free-cold-bootstrap:
     name: Node-free cold bootstrap (darwin-${{ matrix.arch }} / gjs, no node)
     needs: scope
@@ -588,11 +550,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Computed in `scope`, an OBJECT per leg: arm64 always, the Intel leg
-        # behind the same `ci:macos` label `main.yml` uses — so the reduced
-        # axis never spawns a phantom leg (the trap `docs/ci-selective.md`
-        # records).
-        include: ${{ fromJSON(needs.scope.outputs.macos-matrix) }}
+        include:
+          - arch: arm64
+            runner: macos-latest
 
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
@@ -601,9 +561,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      # WHICH HOST, because a green arm64 leg and a green x64 leg prove different
-      # code: the bundler engine comes from `rolldown-native-darwin-{arm64,x64}`,
-      # so this loads a different dylib on each. Before anything is built.
+      # Which host, before anything is built.
       - name: Report the host this run measured
         run: |
           sw_vers

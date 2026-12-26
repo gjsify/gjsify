@@ -105,16 +105,20 @@ skipped.
 ## macOS
 
 Every native piece gjsify ships for macOS — the prebuilt bridges, the GTK runtime
-bundles — needs **macOS 15 (Sequoia) or newer**, on Apple silicon and Intel alike.
+bundles — needs **Apple silicon and macOS 15 (Sequoia) or newer**.
 That is the oldest release Apple still ships security fixes for, and the oldest the
 Homebrew-built GTK runtime can reach.
 
 `--app node` is fully supported: builds, conformance and a real GTK/Adwaita
 window are all exercised on Apple silicon, and `@gjsify/gtk-runtime-darwin-arm64`
-ships the GTK 4 / Adwaita closure so you do not need a Homebrew GTK. Intel Macs
-get the same against `@gjsify/gtk-runtime-darwin-x64`: the same builds, the same
-display-free conformance, the same windowed GUI proof, each one a matrix leg
-beside its Apple-silicon twin rather than a reduced substitute.
+ships the GTK 4 / Adwaita closure so you do not need a Homebrew GTK.
+
+**Intel Macs are no longer supported.** Homebrew stopped building GTK for them, and
+GitHub's last Intel runner ends in 2027. Version `0.64.75` is the last one with Intel
+binaries and stays on npm: pin every `@gjsify/*` package to it to keep an Intel Mac or
+an Intel build of your app working. On a later version, an app stops with a message
+that says so as soon as it needs a native part, and `gjsify ship darwin --arch x64`
+refuses to pack.
 
 Web views come with the package here. `@gjsify/webkit-native` puts Apple's WebKit
 behind the same `WebKit-6.0` namespace `@gjsify/iframe` uses on Linux, so nothing
@@ -125,7 +129,7 @@ so it adds no requirement beyond the macOS 15 above, and a few page-level behavi
 
 What is not proven is the CLI on a `gjs` host. `gjsify build` under GJS needs a
 bundler, `@gjsify/rolldown-native` is the one that runs there, and it does
-publish `darwin-arm64` and `darwin-x64` prebuilds, along with
+publish `darwin-arm64` prebuilds, along with
 `@gjsify/lightningcss-native` and `@gjsify/oxfmt-native`. What is missing is a CI
 job that drives `gjs -m install.mjs` all the way to `gjsify build` with no Node
 on the machine. It may well work for you; nothing here promises it does.

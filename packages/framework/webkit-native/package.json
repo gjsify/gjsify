@@ -6,7 +6,6 @@
     "files": [],
     "gjsify": {
         "platforms": [
-            "darwin-x64",
             "darwin-arm64"
         ],
         "runtimes": {
@@ -54,7 +53,6 @@
     },
     "homepage": "https://github.com/gjsify/gjsify/tree/main/packages/framework/webkit-native#readme",
     "optionalDependencies": {
-        "@gjsify/webkit-native-darwin-arm64": "workspace:*",
-        "@gjsify/webkit-native-darwin-x64": "workspace:*"
+        "@gjsify/webkit-native-darwin-arm64": "workspace:*"
     }
 }

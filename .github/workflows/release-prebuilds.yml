@@ -73,10 +73,9 @@ env:
   GJSIFY_BOOTSTRAP_CLI_TAG: ${{ inputs.cli_dist_tag }}
 
 jobs:
-  # macOS publish legs for the batteries-included GTK runtime bundles — ONE JOB, one
-  # matrix leg per macOS arch (@gjsify/gtk-runtime-darwin-arm64 on `macos-15` — ADR 0074,
-  # @gjsify/gtk-runtime-darwin-x64 on `macos-15-intel`, the last x86_64 macOS image
-  # Actions offers).
+  # macOS publish leg for the batteries-included GTK runtime bundle:
+  # @gjsify/gtk-runtime-darwin-arm64 on `macos-15` (ADR 0074). ADR 0161 dropped the
+  # darwin-x64 sibling.
   #
   # WHY A SEPARATE JOB: each package ships a HEAVY, relocated macOS GTK/GI dylib +
   # typelib closure in its `gtk/` dir. That bundle is gitignored and can ONLY be
@@ -93,12 +92,10 @@ jobs:
   # `require('@gjsify/gtk-runtime-darwin-<arch>')` reports isPresent=true and the "no
   # brew needed" promise is actually delivered.
   #
-  # WHY A MATRIX RATHER THAN A SECOND JOB: the two packages share ONE builder (the
-  # relocation pass is arch-agnostic; the script derives its target from the running
-  # Node and cross-checks `--out` against the destination package's own os/cpu), so
-  # every path below derives from `matrix.arch`. Copying ~90 lines of job would have
-  # been the duplication. The Windows sibling stays its own job — its builder is
-  # genuinely different (no relocation; Windows resolves DLLs by search path).
+  # A ONE-LEG MATRIX: every path below derives from `matrix.arch`, and the
+  # `platforms-ci` rule reads the (arch, runner) pair. The Windows sibling stays its own
+  # job — its builder is genuinely different (no relocation; Windows resolves DLLs by
+  # search path).
   #
   # RACE SAFETY: `packages/node-gi/*` not being a workspace means the ubuntu job can
   # never enumerate — let alone shell-publish — these packages (nothing can overwrite
@@ -115,16 +112,6 @@ jobs:
     # and the one this run built is the only one reachable (a GitHub artifact belongs to
     # the run that produced it, so node-gi.yml's upload is not). Same `if` on both jobs,
     # so they skip and run together.
-    #
-    # THIS WIDENS THE COUPLING, deliberately: `needs` is per-JOB, and
-    # node-gi-prebuild-darwin is a two-arch MATRIX that GitHub reports failed if either
-    # leg failed — so an Intel Homebrew hiccup now also skips the arm64 bundle publish,
-    # not just the arm64 one, which is a weaker promise than the `fail-fast: false`
-    # note below makes on its own. Accepted rather than repaired by splitting the matrix
-    # into two per-arch jobs: publish-node-gi already needs the WHOLE matrix (a
-    # single-arch prebuild set must never publish), so that scenario already degrades
-    # the release, and a split would put a THIRD verbatim copy of the brew formula line
-    # on the release path — the copy that job's own header argues hardest against.
     needs: [node-gi-prebuild-darwin]
     # Same gate as the ubuntu npm-publish step: a real release, or a dispatch that
     # opts INTO publishing; never in verify_only (audit) mode. On an asset-only
@@ -135,10 +122,6 @@ jobs:
     # the PUT (see `budgetForPayload`), and the PUT comes ~7 min into the job.
     timeout-minutes: 45
     strategy:
-      # NOT fail-fast: one arch's leg here must not CANCEL the other arch's publish. A
-      # failed leg leaves that ONE package at the previous version, which is recoverable
-      # by re-dispatching; cancelling both is not better. NB this covers THIS matrix
-      # only — the `needs:` note above records the case where neither leg starts.
       fail-fast: false
       matrix:
         include:
@@ -148,8 +131,6 @@ jobs:
             # the 0.52.0 bundle required macOS 26. ADR 0074's floor is 15.0 and the builder
             # now refuses an image above it, so this label is what keeps the build green.
             runner: macos-15
-          - arch: x64
-            runner: macos-15-intel
     permissions:
       # id-token: write = npm Trusted Publishing (OIDC). The package's Trusted
       # Publisher is configured for THIS workflow file (release.yml), so an OIDC
@@ -184,9 +165,7 @@ jobs:
       # image's formula index (HOMEBREW_NO_AUTO_UPDATE would freeze it at image-build
       # time) and `brew upgrade` lifts a formula the image already carries, which
       # `brew install` leaves alone. GTK 4.24.0 lost the arrow keys on macOS and 4.24.1
-      # fixed it; a frozen index is how 4.24.0 would have shipped past that fix. Intel is the
-      # exception: it has no new bottles, so it installs from the homebrew-core commit pinned in
-      # .github/scripts/brew-install-gtk.sh (the one place; see the note there).
+      # fixed it; a frozen index is how 4.24.0 would have shipped past that fix.
       - name: Install GTK4 + Adwaita + GtkSource + icons + GObject-Introspection (build-time closure source)
         run: |
           formulae=(gtk4 libadwaita gtksourceview5 adwaita-icon-theme gobject-introspection cairo pango gdk-pixbuf graphene pkg-config gstreamer glib-networking)
@@ -201,7 +180,6 @@ jobs:
             echo "removing stale $p -> $(readlink "$p" || true)"
             rm -f "$p"
           fi
-          # arm64 tracks latest Homebrew, Intel is frozen on a pinned homebrew-core (see the script).
           bash .github/scripts/brew-install-gtk.sh "${formulae[@]}"
           brew list --versions gtk4 libadwaita glib pango
 
@@ -278,9 +256,8 @@ jobs:
       # Gate the publish on a genuinely populated, portable, COMPLETE bundle. The build
       # step is already the hard gate on relocation (it fails on any surviving reference
       # into the brew prefix), on typelib/library symmetry and on license coverage; this
-      # re-asserts the properties of the ARTIFACT — with a DERIVED prefix, because
-      # `/opt/homebrew` hardcoded is vacuously absent on the Intel leg, where the prefix
-      # is /usr/local — plus the two dirs index.js's isPresent check needs, plus that the
+      # re-asserts the properties of the ARTIFACT — with a DERIVED prefix, because a
+      # hardcoded one is vacuously absent wherever the prefix differs — plus the two dirs index.js's isPresent check needs, plus that the
       # bundle's own derived target stamp matches this leg.
       - name: Verify bundle (relocation clean + windowing data + licenses + layout)
         env:
@@ -1190,29 +1167,15 @@ jobs:
           path: packages/node-gi/node-gi/prebuilds/win32-arm64
           if-no-files-found: error
 
-  # darwin legs. Same gap, same shape: `gjsify.platforms` promises both darwin arches,
-  # node-gi.yml's `macos` job builds + load-tests + uploads each, and release.yml never
+  # darwin leg. Same gap, same shape: `gjsify.platforms` promises darwin-arm64,
+  # node-gi.yml's `macos` job builds + load-tests + uploads it, and release.yml never
   # picked them up — so every macOS `--runtime node` consumer of a published tarball hit
   # the identical "native addon not found" as Windows. Derived from that job, minus its
   # Node/Bun/Deno conformance legs (gated there on every node-gi PR).
   #
-  # A MATRIX, unlike the win32 leg beside it and like `node-gi-prebuild-linux` above —
-  # and the reason is the same one node-gi.yml's `macos` job states for its own matrix:
-  # nothing in these steps is arch-conditional. `brew --prefix` answers /opt/homebrew on
-  # Apple silicon and /usr/local on Intel, and `scripts/stage-prebuild.mjs` names its
-  # directory from `${process.platform}-${process.arch}` on the running machine, so the
-  # second leg differs from the first in its `runs-on` and in nothing else. The
-  # alternative — a second job — would be a THIRD copy of the brew formula line, the
-  # PKG_CONFIG/GI_TYPELIB/DYLD env block and the pkg-config gate, on the one path where
-  # a drifted copy is unrecoverable; the formula list is deliberately verbatim (below),
-  # which is exactly the kind of value copies get wrong. `fail-fast: false` keeps an
-  # Intel failure from cancelling the arm64 leg, and publish-node-gi needs the whole
-  # matrix, so neither can be silently dropped either way.
-  #
-  # `macos-15-intel` is the x64 image node-gi.yml's own `macos` matrix uses, and the one
-  # `archFromRunner` in the `platforms-ci` rule reads as darwin-x64. It is also the LAST
-  # x86_64 image Actions will offer (through August 2027), so this promise has a horizon
-  # — recorded in that rule, where the parser that has to keep believing it lives.
+  # A ONE-LEG MATRIX (ADR 0161 dropped darwin-x64): `scripts/stage-prebuild.mjs` names
+  # its directory from `${process.platform}-${process.arch}` on the running machine, and
+  # the `platforms-ci` rule reads the (arch, runner) pair.
   #
   # The brew line is kept VERBATIM rather than trimmed to the addon's actual link
   # closure (girepository-2.0 + cairo, per binding.gyp). Trimming would probably work
@@ -1230,8 +1193,6 @@ jobs:
         include:
           - arch: arm64
             runner: macos-latest
-          - arch: x64
-            runner: macos-15-intel
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
       HOMEBREW_NO_INSTALL_CLEANUP: '1'
@@ -1249,10 +1210,9 @@ jobs:
           # gobject-introspection provides the GLib/GObject/Gio typelibs (Homebrew
           # builds them there to break the glib<->g-i circular dep) + g-ir tools.
           #
-          # Same GTK as the runtime bundle job above per arch (#910): both install through
-          # .github/scripts/brew-install-gtk.sh (arm64 latest, Intel pinned homebrew-core).
+          # Same GTK as the runtime bundle job above (#910): both install through
+          # .github/scripts/brew-install-gtk.sh.
           formulae=(gtk4 libadwaita gobject-introspection cairo pango gdk-pixbuf graphene pkg-config adwaita-icon-theme)
-          # arm64 tracks latest Homebrew, Intel is frozen on a pinned homebrew-core (see the script).
           bash .github/scripts/brew-install-gtk.sh "${formulae[@]}"
           brew list --versions gtk4 libadwaita glib pango
           BREW_PREFIX="$(brew --prefix)"
@@ -1363,11 +1323,6 @@ jobs:
         with:
           name: node-gi-prebuild-darwin-arm64
           path: packages/node-gi/node-gi/prebuilds/darwin-arm64
-      - name: Download + stage the darwin-x64 prebuild
-        uses: actions/download-artifact@v4
-        with:
-          name: node-gi-prebuild-darwin-x64
-          path: packages/node-gi/node-gi/prebuilds/darwin-x64
       - name: Download + stage the win32-x64 prebuild
         uses: actions/download-artifact@v4
         with:
@@ -2009,7 +1964,7 @@ jobs:
             --tolerate-republish --tag "$DIST_TAG" --access public
 
   # ---------------------------------------------------------------------------
-  # @gjsify/node-runtime-{darwin-arm64,darwin-x64,win32-x64} — the bundled Node
+  # @gjsify/node-runtime-{darwin-arm64,win32-x64,win32-arm64} — the bundled Node
   # interpreters a `gjsify ship` artifact carries on macOS and Windows, where no
   # system Node can be assumed. Linux gets no package: a `.deb`/`.rpm` declares a
   # dependency on the distribution's Node instead.
@@ -2049,7 +2004,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [darwin-arm64, darwin-x64, win32-x64, win32-arm64]
+        target: [darwin-arm64, win32-x64, win32-arm64]
     permissions:
       # id-token: write = npm Trusted Publishing (OIDC). Each package's Trusted
       # Publisher is configured for THIS workflow file (release.yml), so an OIDC

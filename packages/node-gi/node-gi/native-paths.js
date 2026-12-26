@@ -59,6 +59,21 @@ export function hostTarget(platform = process.platform, arch = process.arch) {
 }
 
 /**
+ * Why a target gjsify used to ship has no addon and no GTK bundle, or `null` for every
+ * other target. The same text as `retiredTargetNotice()` in `@gjsify/utils`, which this
+ * package cannot import (it has no `@gjsify/*` dependency).
+ * @param {string} [target] defaults to the running host's target
+ * @returns {string | null}
+ */
+export function retiredTargetNotice(target = hostTarget()) {
+    if (target !== 'darwin-x64') return null;
+    return (
+        'Intel macOS (darwin-x64) is no longer a gjsify target, and no native part ships for it (ADR 0161). ' +
+        'Use an Apple-silicon Mac, or pin every @gjsify package to 0.64.75, the last release with darwin-x64 binaries.'
+    );
+}
+
+/**
  * Absolute path of the SHIPPED prebuild for a target. This is the path
  * `scripts/stage-prebuild.mjs` writes, `files: ["prebuilds"]` publishes,
  * `loadNative()` prefers, and `scripts/install.mjs` tests for.

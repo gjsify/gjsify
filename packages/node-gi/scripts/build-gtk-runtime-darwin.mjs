@@ -6,9 +6,8 @@
 //   node ../scripts/build-gtk-runtime-darwin.mjs [--out <dir>] [--windowing]
 //                                               [--addon <node_gi.node>] [--stage <dir>]
 //
-// ONE script for EVERY darwin target. It serves both
-// @gjsify/gtk-runtime-darwin-arm64 and @gjsify/gtk-runtime-darwin-x64, because the
-// only arch-dependent thing about the whole pass was a hard `process.arch` gate and
+// ONE script for EVERY darwin target. Today that is @gjsify/gtk-runtime-darwin-arm64
+// (ADR 0161 retired the Intel one it also served), because the only arch-dependent thing about the whole pass was a hard `process.arch` gate and
 // a hardcoded manifest stamp — the otool closure walk, the install_name_tool
 // rewrite to @loader_path, the ad-hoc codesign (mandatory on Apple silicon,
 // harmless on Intel) and the --windowing superset are arch-agnostic. Copying it per
@@ -1273,7 +1272,7 @@ console.log(
 // every image is a Homebrew bottle, and a bottle records the OS its bottle tag names. So the
 // floor is decided by the RUNNER this builder runs on — the 0.52.0 arm64 bundle, built on
 // `macos-latest`, required macOS 26 in 117 of its 119 images while nothing said so. The
-// workflows pin the runner (`macos-15`, `macos-15-intel`); this is what makes a future image
+// workflows pin the runner (`macos-15`); this is what makes a future image
 // bump that raises the floor fail HERE rather than at a user's `dlopen`.
 {
     const floor = measureDarwinTargets(OUT, DARWIN_DEPLOYMENT_TARGET);
@@ -1288,8 +1287,8 @@ console.log(
         console.error(
             `build-gtk-runtime: ${problems.length} bundled image(s) are not proven to load on macOS ` +
                 `${DARWIN_DEPLOYMENT_TARGET}, the declared floor (ADR 0074). Bottles record the OS they were ` +
-                'poured for — run this builder on the runner whose macOS IS the floor (`macos-15` / ' +
-                '`macos-15-intel`), not `macos-latest`. A bundle for local use on this machine only: pass ' +
+                'poured for — run this builder on the runner whose macOS IS the floor (`macos-15`), ' +
+                'not `macos-latest`. A bundle for local use on this machine only: pass ' +
                 '--host-floor.\n' +
                 problems.map((p) => `  - ${p}`).join('\n'),
         );

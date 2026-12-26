@@ -3,6 +3,9 @@
 - **Status:** Accepted (2026-07-26) — amended 2026-09-24: [the macOS port landed](#amendment-2026-09-24--the-macos-port-landed-and-one-fact-in-3-was-wrong), and one fact in §3 was wrong
 - **Scope:** `@gjsify/sab-native` (Tier 1, Node pillar) and its only consumer `@gjsify/worker_threads`. Binds the published `SharedBuffer` / `atomics` / `hasNativeSab()` contract and the `prebuilds/` platform matrix.
 
+> **Amended by [ADR 0161](0161-intel-macos-is-no-longer-a-target.md):** `darwin-x64` is no longer a
+> target. What this ADR says about it is history.
+
 ## Context
 
 `@gjsify/sab-native` exists because stock GJS has no usable `SharedArrayBuffer`.

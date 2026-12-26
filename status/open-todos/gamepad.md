@@ -80,13 +80,13 @@ events, haptic, sensor and HIDAPI, runtime deps = the OS only — is the ONE bac
 linux and win32. No Steam Input; WebHID over the same HIDAPI build is a future option needing its
 own permission decision; SDL3 is adopted for nothing else.
 
-1. **Built:** `@gjsify/gamepad-native` + `-darwin-arm64` / `-darwin-x64` (C shim, `GjsifyGamepad-1.0`,
+1. **Built:** `@gjsify/gamepad-native` + `-darwin-arm64` (C shim, `GjsifyGamepad-1.0`,
    SDL 3.4.16 static + trimmed, CFRunLoop drain, `build-prebuilds-macos` wiring, meson tests incl.
    `leaks`) and `sdl-source.ts` with the darwin branch importing `gi://GjsifyGamepad`. Measured size
-   and `otool -L` are in the ADR amendment. Both first-publish items are DONE: all three names are
-   on npm (`npm view @gjsify/gamepad-native-darwin-{arm64,x64} version` → `0.52.0`), which is why
+   and `otool -L` are in the ADR amendment. Both first-publish items are DONE: both names are
+   on npm (`npm view @gjsify/gamepad-native-darwin-arm64 version` → `0.52.0`), which is why
    `status/pending-npm-bootstrap.json` is empty, and `commit-prebuilds` has landed the darwin
-   artifacts — 3 files each under `gamepad-native-darwin-{arm64,x64}/prebuilds/darwin-<arch>/`.
+   artifacts — 3 files under `gamepad-native-darwin-arm64/prebuilds/darwin-arm64/`.
 2. ~~**Not run yet:** the shim under Node via `@gjsify/node-gi` on darwin.~~ **CLOSED.** Measured on
    macOS 27 arm64, Node 24.21.0, `@gjsify/node-gi` built from source against host GLib 2.90: the
    probe classifies `sdl` (not `absent`, not a fault), `hasGamepadBackend()` is `true`, and

@@ -40,6 +40,8 @@
 // {@link loadOptionalNativeModule}, so a missing dependency reads the same
 // {@link NativeLibraryLoadError} whichever bridge hit it.
 
+import { hostRetirableTarget, retiredTargetError } from './retired-targets.js';
+
 /** What {@link probeNativeLibrary} measured about a library that would not load. */
 export interface NativeLibraryFailure {
     /** The GI namespace whose library failed, e.g. `GjsifyRolldown`. */
@@ -312,8 +314,10 @@ export interface OptionalNativeModule<T> {
  * Load an OPTIONAL bridge: resolve `namespace` from `imports.gi`, open its
  * library ({@link openNativeLibrary}) and touch `classes`, so a namespace that
  * resolved while its library did not reads as absent rather than failing at
- * first use. Never throws — an optional bridge that cannot load is a fallback
- * path for the caller, not an error.
+ * first use. An optional bridge that cannot load is a fallback path for the
+ * caller, not an error, so this does not throw — with one exception: one of
+ * gjsify's own bridges on a target gjsify USED to ship throws a
+ * `RetiredTargetError` (ADR 0161), because there the fallback is a silent loss.
  *
  * Absent and broken are different diagnoses, so the result keeps the error:
  * a missing typelib is girepository's "not found", a found library that will
@@ -323,14 +327,29 @@ export interface OptionalNativeModule<T> {
  *
  * @param classes members to touch after the library opened — the safety net for
  *   a host on which the probe measures nothing (GLib < 2.86)
+ * @param target the host's `<os>-<arch>` — a parameter so the spec can drive it
  */
 export function loadOptionalNativeModule<T>(
     namespace: string,
     classes: readonly string[],
     gi: GiImportsView | undefined = hostGi(),
+    target: () => string | undefined = hostRetirableTarget,
 ): OptionalNativeModule<T> {
     if (!gi)
         return { module: null, error: new Error(`${namespace}: imports.gi is not available (not running on GJS)`) };
+    const loaded = tryLoadNativeModule<T>(namespace, classes, gi);
+    if (loaded.error && namespace.startsWith('Gjsify')) {
+        const retired = retiredTargetError(namespace, loaded.error, target());
+        if (retired) throw retired;
+    }
+    return loaded;
+}
+
+function tryLoadNativeModule<T>(
+    namespace: string,
+    classes: readonly string[],
+    gi: GiImportsView,
+): OptionalNativeModule<T> {
     try {
         const ns = (gi as Record<string, unknown>)[namespace] as Record<string, unknown> | undefined;
         if (!ns) return { module: null, error: new Error(`${namespace}: typelib not found`) };

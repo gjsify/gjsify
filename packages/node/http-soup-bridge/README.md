@@ -106,7 +106,6 @@ already references `@girs/gjsifyhttpsoupbridge-1.0`.
 | `linux-arm64` | ✅ | native runner |
 | `linux-ppc64`, `linux-s390x`, `linux-riscv64` | ✅ | QEMU emulation |
 | `darwin-arm64` (macOS, Apple silicon) | ✅ `.dylib` + `.gir` + `.typelib` | `macos-latest` runner |
-| `darwin-x64` (macOS, Intel) | ❌ | — no runner leg yet |
 | Windows | ❌ | — no Vala/GI bridge in this repo targets Windows |
 
 **Known gap — a `darwin-arm64` prebuild is built and shipped, but the CLI does not

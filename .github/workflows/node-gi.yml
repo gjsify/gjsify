@@ -1049,13 +1049,9 @@ jobs:
           if-no-files-found: error
 
   # macOS proof (Phase 1 — the reverse bridge BUILDS + RUNS on macOS). The whole
-  # team is Linux-only, so a hosted macOS runner is the only way to validate — and
-  # BOTH architectures need one, because they are different MACHINES, not different
-  # flags: `macos-latest` is Apple silicon (darwin-arm64), `macos-15-intel` is the
-  # last x86_64 image Actions offers (through August 2027). The Intel label is the
-  # STANDARD tier, so it bills like any other macOS runner and is free on public
-  # repos — unlike `macos-*-large`, which is also Intel and carries the 10x
-  # multiplier. Installs GTK4 + GObject-Introspection from Homebrew, builds the
+  # team is Linux-only, so a hosted macOS runner is the only way to validate.
+  # `macos-latest` is Apple silicon (darwin-arm64), the only macOS target since
+  # ADR 0161 dropped darwin-x64. Installs GTK4 + GObject-Introspection from Homebrew, builds the
   # N-API addon FROM SOURCE (node-gyp + pkg-config, binding.gyp's xcode_settings
   # carry the clang cflags), and runs the DISPLAY-FREE conformance subset on Node
   # (+ Bun/Deno) — the exact subset scripts/cross-runtime.mjs curates (GLib/GObject
@@ -1068,10 +1064,8 @@ jobs:
   # upload slots in beside it.
   #
   # Nothing here is arch-conditional: every path already derives its target from
-  # the running machine (`brew --prefix` is /opt/homebrew on arm64 and /usr/local
-  # on Intel; scripts/stage-prebuild.mjs names its directory from
-  # `${process.platform}-${process.arch}`), which is why the second leg is a
-  # matrix entry rather than a second job.
+  # the running machine (`brew --prefix`; scripts/stage-prebuild.mjs names its
+  # directory from `${process.platform}-${process.arch}`).
   macos:
     name: macOS build + conformance (Node+Bun+Deno / darwin-${{ matrix.arch }})
     needs: scope
@@ -1082,8 +1076,6 @@ jobs:
         include:
           - arch: arm64
             runner: macos-latest
-          - arch: x64
-            runner: macos-15-intel
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     env:
@@ -1101,11 +1093,9 @@ jobs:
           # gobject-introspection provides the GLib/GObject/Gio typelibs (Homebrew
           # builds them there to break the glib<->g-i circular dep) + g-ir tools.
           #
-          # Same GTK as release.yml per arch: this addon and the runtime bundle must come
-          # from one GTK. arm64 = latest Homebrew, Intel = the pinned homebrew-core that
-          # .github/scripts/brew-install-gtk.sh holds (Homebrew builds no new Intel bottles).
+          # Same GTK as release.yml: this addon and the runtime bundle must come from one
+          # GTK, the latest Homebrew bottles (.github/scripts/brew-install-gtk.sh).
           formulae=(gtk4 libadwaita gobject-introspection cairo pango gdk-pixbuf graphene pkg-config adwaita-icon-theme)
-          # arm64 tracks latest Homebrew, Intel is frozen on a pinned homebrew-core (see the script).
           bash .github/scripts/brew-install-gtk.sh "${formulae[@]}"
           brew list --versions gtk4 libadwaita glib pango
           BREW_PREFIX="$(brew --prefix)"
@@ -1188,9 +1178,7 @@ jobs:
       # registerClass resolves the parent's get_type() before any window, display
       # or main loop exists. Every DISPLAY/WAYLAND_DISPLAY-gated GTK test in this
       # package skips on macOS (quartz sets neither), so this is currently the
-      # only GTK-touching assertion the macOS legs execute. It runs on BOTH matrix
-      # arches, so the arm64 leg measures /opt/homebrew and the Intel leg
-      # /usr/local — the two prefixes the derivation must handle.
+      # only GTK-touching assertion the macOS leg executes, against /opt/homebrew.
       #
       # TWO invocations, because the derivation has two reachable halves and the
       # convenient one is not the one users take. (a) keeps GI_TYPELIB_PATH, so the
@@ -1464,22 +1452,14 @@ jobs:
   # the GTK stack as the closure SOURCE (build-time only; NOT shipped), CONSUMES
   # the darwin-<arch> node-gi addon prebuild the `macos` job produced (PR #767),
   # walks its dylib graph + relocates the whole display-free closure to
-  # @loader_path (+ ad-hoc re-sign — mandatory on arm64, harmless on Intel), and
+  # @loader_path (+ ad-hoc re-sign — mandatory on arm64), and
   # relocates a COPY of the addon to @rpath so it loads the bundled libgirepository
   # with no Homebrew. Uploads the bundle + the relocated addon for the no-brew
   # conformance job below.
   #
-  # A MATRIX, one leg per macOS arch. This job used to be single-arch, and its
-  # comment said a second arch "is a second package, not a matrix entry". That was
-  # true of the PACKAGE and false of the JOB, and the distinction only became
-  # visible once the second package existed: @gjsify/gtk-runtime-darwin-x64 is
-  # indeed its own npm package, but it SHARES one parameterised builder
-  # (packages/node-gi/scripts/build-gtk-runtime-darwin.mjs) whose target is derived
-  # from the running Node, so every path here derives from `matrix.arch` and two
-  # copies of a 70-line job would have been the duplication, not the fix.
-  # `macos-15-intel` is the Intel runner label (the last x86_64 macOS image Actions
-  # offers, through August 2027) — the same label the `macos` job's x64 addon leg
-  # uses, so the brew formula list below is already proven on it.
+  # The matrix has one leg, darwin-arm64: ADR 0161 dropped darwin-x64. It stays a
+  # matrix because every path below derives from `matrix.arch` and the `platforms-ci`
+  # rule reads its (arch, runner) pairs.
   macos-gtk-runtime:
     name: macOS GTK runtime bundle (build + relocate / darwin-${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
@@ -1516,16 +1496,14 @@ jobs:
             # the 0.52.0 bundle required macOS 26. ADR 0074's floor is 15.0 and the builder
             # now refuses an image above it, so this label is what keeps the build green.
             runner: macos-15
-          - arch: x64
-            runner: macos-15-intel
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
       HOMEBREW_NO_INSTALL_CLEANUP: '1'
     steps:
       # Build-time closure SOURCE only — these libraries are collected + relocated
       # into a self-contained bundle, they are NOT what the conformance job runs on.
-      # Same GTK a release would ship, per arch (latest Homebrew on arm64, the pinned
-      # homebrew-core on Intel: .github/scripts/brew-install-gtk.sh), not the image's index.
+      # Same GTK a release would ship: latest Homebrew (.github/scripts/brew-install-gtk.sh),
+      # not the image's index.
       - name: Checkout
         uses: actions/checkout@v4
 
@@ -1542,7 +1520,6 @@ jobs:
             rm -f "$p"
           fi
           formulae=(gtk4 libadwaita gobject-introspection cairo pango gdk-pixbuf graphene pkg-config)
-          # arm64 tracks latest Homebrew, Intel is frozen on a pinned homebrew-core (see the script).
           bash .github/scripts/brew-install-gtk.sh "${formulae[@]}"
           brew list --versions gtk4 libadwaita glib pango
 
@@ -1563,7 +1540,7 @@ jobs:
       # node-gi's prebuilds/darwin-<arch>/ (the layout the addon's @rpath expects,
       # and the layout the conformance job consumes). The script derives its own
       # target from the running Node and cross-checks --out against the destination
-      # package's os/cpu, so an Intel leg cannot populate the arm64 package.
+      # package's os/cpu.
       - name: Build + relocate the GTK runtime bundle
         run: |
           node packages/node-gi/scripts/build-gtk-runtime-darwin.mjs \
@@ -1664,8 +1641,6 @@ jobs:
         include:
           - arch: arm64
             runner: macos-latest
-          - arch: x64
-            runner: macos-15-intel
     steps:
       - name: Use Node.js 24
         uses: actions/setup-node@v4
@@ -1693,9 +1668,7 @@ jobs:
       # transitively via unrelated preinstalled formulae (imagemagick/graphviz),
       # but they DON'T interfere: node-gi PREPENDS the bundle's typelib dir, and
       # the explicit DYLD_FALLBACK_LIBRARY_PATH=<bundle>/lib:/usr/lib below removes
-      # /usr/local from the search (which is DIRECTLY load-bearing on the Intel leg,
-      # where /usr/local IS the Homebrew prefix AND is in dyld's DEFAULT fallback
-      # path — on Apple silicon /opt/homebrew/lib is never a leaf-dlopen dir anyway),
+      # /usr/local from the search (/opt/homebrew/lib is never a leaf-dlopen dir anyway),
       # so the bundle is authoritative regardless. Report them for transparency.
       - name: Assert the GTK toolkit is NOT installed (clean batteries-included host)
         run: |
@@ -1733,7 +1706,7 @@ jobs:
           echo "--- addon deps (should be @rpath, no Homebrew prefix) ---"
           otool -L "prebuilds/$TAG/node_gi.node" | head -20
           # The bundle carries its own derived target stamp; assert it is THIS leg's.
-          # An artifact-name mixup would otherwise run the arm64 closure on Intel and
+          # An artifact-name mixup would otherwise run another target's closure and
           # fail as an inscrutable dlopen error four steps later.
           node -e '
             const m = require(`./prebuilds/${process.env.TAG}/gtk/manifest.json`);
@@ -1805,21 +1778,14 @@ jobs:
   # feeds macos-gtk-windowing below, which runs BOTH the batteries-included conformance
   # and the GUI proof on it — this is the artifact `release.yml` publishes.
   #
-  # A MATRIX over BOTH macOS arches, and that is not a cost decision but a coverage
-  # one: `release.yml` publishes the `--windowing` SUPERSET for darwin-x64 AND
-  # darwin-arm64, so the bundle an Intel Mac installs is EXACTLY what this pair builds.
-  # It was arm64-only, which left the shipped x64 artifact built by the release and
-  # exercised by nothing — the missing-signal shape this whole change exists to remove.
-  # The display-free pair's x64 leg does NOT cover it: it consumes a different artifact
-  # (no libadwaita, no libgtksourceview, no data tree), so a defect in the superset's
-  # extra closure or its data is invisible there. The gdk-pixbuf image LOADERS were the
-  # last KNOWN gap here, shared by both arches: the bundle shipped 715 Adwaita SVGs with
-  # no decoder for any of them, so `Pixbuf.new_from_file()` on its OWN icon returned NULL
-  # on the published darwin-x64 0.28.0. The builder bundles + relocates them (§ 2b) and
-  # its data gate requires them on BOTH platforms now; the step below is the
-  # artifact-level echo of that claim.
-  # `macos-15-intel` is the Intel runner label, the same one macos-gtk-runtime's x64 leg
-  # already uses with this formula list.
+  # `release.yml` publishes this `--windowing` SUPERSET, so the bundle a Mac installs is
+  # EXACTLY what this job builds. The display-free job does NOT cover it: that is a
+  # different artifact (no libadwaita, no libgtksourceview, no data tree), so a defect in
+  # the superset's extra closure or its data is invisible there. The gdk-pixbuf image
+  # LOADERS were the last KNOWN gap: the bundle shipped 715 Adwaita SVGs with no decoder
+  # for any of them, so `Pixbuf.new_from_file()` on its OWN icon returned NULL on the
+  # published 0.28.0. The builder bundles + relocates them (§ 2b) and its data gate
+  # requires them; the step below is the artifact-level echo of that claim.
   macos-gtk-windowing-runtime:
     name: macOS windowing GTK runtime bundle (build + relocate / darwin-${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
@@ -1837,8 +1803,6 @@ jobs:
             # the 0.52.0 bundle required macOS 26. ADR 0074's floor is 15.0 and the builder
             # now refuses an image above it, so this label is what keeps the build green.
             runner: macos-15
-          - arch: x64
-            runner: macos-15-intel
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
       HOMEBREW_NO_INSTALL_CLEANUP: '1'
@@ -1909,7 +1873,7 @@ jobs:
       # --windowing adds libadwaita + libgtksourceview (+ their otool deps) to the
       # relocated closure, and the runtime data tree. The builder derives its own target
       # from the running Node and cross-checks --out against the destination package's
-      # os/cpu, so an Intel leg cannot populate the arm64 package.
+      # os/cpu.
       - name: Build + relocate the WINDOWING GTK runtime bundle
         run: |
           node packages/node-gi/scripts/build-gtk-runtime-darwin.mjs \
@@ -1957,7 +1921,7 @@ jobs:
           grep -qE '^"@loader_path/[^"]*\.(so|dylib)"$' "$B/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache" || { echo "loaders.cache module paths are not @loader_path-relative — dlopen would not find them off the build host"; exit 1; }
           echo "loaders: $(find "$B/lib/gdk-pixbuf-2.0/2.10.0/loaders" -type f | wc -l | tr -d ' ') module(s), cache @loader_path-relative"
           # Prefix-DERIVED, not the literal /opt/homebrew — see macos-gtk-runtime's
-          # note: the literal is vacuously absent on an Intel host. The loaders are
+          # note: a literal is vacuously absent wherever the prefix differs. The loaders are
           # INCLUDED: they are relocated with a ../../.. prefix, a harder rewrite than
           # the flat lib/ one, and a `lib/*.dylib` glob does not reach their nested dir.
           BREW_PREFIX="$(brew --prefix)"
@@ -1985,8 +1949,7 @@ jobs:
           if-no-files-found: error
 
   # macOS proof ON THE SHAPE THAT SHIPS — the darwin counterpart of
-  # windows-gtk-windowing, and a MATRIX over both arches for the same reason its build
-  # job is one: `release.yml` publishes this variant for darwin-x64 and darwin-arm64.
+  # windows-gtk-windowing: `release.yml` publishes this variant for darwin-arm64.
   #
   # It carries TWO claims, and the split matters:
   #   • the CONFORMANCE (`check-batteries.mjs` + the full display-free subset) on the
@@ -2022,8 +1985,6 @@ jobs:
         include:
           - arch: arm64
             runner: macos-latest
-          - arch: x64
-            runner: macos-15-intel
     steps:
       - name: Use Node.js 24
         uses: actions/setup-node@v4
@@ -2067,10 +2028,9 @@ jobs:
           ls -la "prebuilds/$TAG"
           echo "--- dylibs ---"; ls "prebuilds/$TAG/gtk/lib" | head
           echo "--- typelibs ---"; ls "prebuilds/$TAG/gtk/girepository-1.0" | head
-          # Two arches × two variants now share this artifact namespace, so assert the
-          # bundle's OWN derived stamp is this leg's and that it is the published shape.
-          # A name mixup would otherwise run the arm64 closure on Intel and surface four
-          # steps later as an inscrutable dlopen error.
+          # Two variants share this artifact namespace, so assert the bundle's OWN derived
+          # stamp is this leg's and that it is the published shape. A name mixup would
+          # otherwise surface four steps later as an inscrutable dlopen error.
           node -e '
             const m = require(`./prebuilds/${process.env.TAG}/gtk/manifest.json`);
             const want = `darwin-${process.arch}`;
@@ -2200,7 +2160,6 @@ jobs:
       matrix:
         include:
           - arch: arm64
-          - arch: x64
     steps:
       # Official nodejs.org build, NOT Fedora's dnf node (which crashes rolldown's
       # prebuilt napi binding). Same rationale as `build-test` and `consumer-suites`.
@@ -2321,8 +2280,6 @@ jobs:
         include:
           - arch: arm64
             runner: macos-latest
-          - arch: x64
-            runner: macos-15-intel
     steps:
       # NO `actions/setup-node`, and NO checkout. This job runs a downloaded
       # artifact and nothing else — the shape a stranger is in.

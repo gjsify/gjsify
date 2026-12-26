@@ -63,7 +63,7 @@ if (hasNativeSab()) {
 }
 ```
 
-Ships as a prebuilt library + `.typelib` for `linux-{x64,arm64,ppc64,s390x,riscv64}` (`.so`) and `darwin-{arm64,x64}` (`.dylib`), each in its own `@gjsify/sab-native-<os>-<arch>` package.
+Ships as a prebuilt library + `.typelib` for `linux-{x64,arm64,ppc64,s390x,riscv64}` (`.so`) and `darwin-arm64` (`.dylib`), each in its own `@gjsify/sab-native-<os>-<arch>` package.
 
 ## License
 

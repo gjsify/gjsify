@@ -22,7 +22,7 @@ The `@gjsify/webrtc-native` prebuild (library + `.typelib`) is loaded automatica
 | `linux-x64` | ✅ `.so` + `.typelib` | native runner |
 | `linux-arm64` | ✅ | native runner |
 | `linux-ppc64`, `linux-s390x`, `linux-riscv64` | ✅ | QEMU emulation |
-| macOS (`darwin-arm64` / `darwin-x64`) | ✅ `.dylib` + `.typelib` | native runners (`build-prebuilds-macos`) |
+| macOS (`darwin-arm64`) | ✅ `.dylib` + `.typelib` | native runners (`build-prebuilds-macos`) |
 | Windows | ❌ | — no Vala/GI bridge in this repo targets Windows |
 
 All prebuilds are produced by [`.github/workflows/prebuilds.yml`](../../../.github/workflows/prebuilds.yml)
