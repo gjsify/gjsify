@@ -984,7 +984,6 @@ export interface ShipGiCompanion {
 /** `gjsify.ship.giCompanions`: the companions of each target, keyed `<os>-<arch>`. */
 export interface ShipGiCompanions {
     'darwin-arm64'?: ShipGiCompanion[];
-    'darwin-x64'?: ShipGiCompanion[];
 }
 
 /**

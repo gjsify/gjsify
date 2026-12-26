@@ -59,8 +59,8 @@ namespace GjsifyTls {
          */
         NOT_SUPPORTED,
         /**
-         * The supplied `Gio.TlsConnection` is null or the handshake has
-         * not yet completed — the GnuTLS session is not ready.
+         * The data does not exist yet: a TLS 1.3 client has not received
+         * a session ticket.
          */
         NOT_READY,
         /**
@@ -155,6 +155,27 @@ namespace GjsifyTls {
             return new SessionAccess.with_connection (connection);
         }
 
+        /**
+         * A session ticket arrived, so {@link get_session_data} has new data.
+         * Emitted on the default main context after {@link watch_tickets}.
+         */
+        public signal void ticket_received ();
+
+        /**
+         * Start emitting {@link ticket_received}. Call on a client
+         * TLS 1.3 connection once its handshake has completed.
+         *
+         * @throws SessionAccessError if the native session cannot be
+         *         accessed.
+         */
+        public void watch_tickets () throws SessionAccessError {
+            try {
+                GjsifyTlsPrivate.watch_tickets (this._connection, this);
+            } catch (GjsifyTlsPrivate.Error e) {
+                throw _wrap (e);
+            }
+        }
+
         /** Internal constructor — use {@link for_connection}. */
         private SessionAccess.with_connection (GLib.TlsConnection connection) {
             this._connection = connection;
@@ -186,7 +207,10 @@ namespace GjsifyTls {
          * {@link set_session_data} (the `{session}` option on the
          * Node-side `tls.connect()`).
          *
-         * Wraps `gnutls_session_get_data2`.
+         * Wraps `gnutls_session_get_data2`, but never waits: a TLS 1.3
+         * client without a session ticket yet gets
+         * {@link SessionAccessError.NOT_READY}. {@link ticket_received}
+         * says when to ask again.
          *
          * @returns serialized session as `Bytes` on success.
          * @throws SessionAccessError if the native session cannot be
@@ -322,12 +346,14 @@ namespace GjsifyTls {
          * into the public {@link SessionAccessError} domain, preserving
          * the original message verbatim. The mapping is one-to-one:
          * `NOT_SUPPORTED` → `NOT_SUPPORTED`, `GNUTLS_FAILED` →
-         * `GNUTLS_ERROR`. The `NOT_READY` code stays reserved for the
-         * Vala-side `null`-connection guard in {@link for_connection}.
+         * `GNUTLS_ERROR`, `NOT_READY` → `NOT_READY`.
          */
         private SessionAccessError _wrap (GjsifyTlsPrivate.Error e) {
             if (e is GjsifyTlsPrivate.Error.GNUTLS_FAILED) {
                 return new SessionAccessError.GNUTLS_ERROR (e.message);
+            }
+            if (e is GjsifyTlsPrivate.Error.NOT_READY) {
+                return new SessionAccessError.NOT_READY (e.message);
             }
             return new SessionAccessError.NOT_SUPPORTED (e.message);
         }

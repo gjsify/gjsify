@@ -1,12 +1,11 @@
 {
     "name": "@gjsify/gtk-quartz-native",
-    "version": "0.64.75",
+    "version": "0.65.0",
     "description": "Adds the missing Dock-click reopen handler to GTK's macOS application delegate, so a click on a windowless app's Dock icon activates the GApplication (ADR 0141). Contains no JavaScript; the prebuilt library and typelib arrive through per-target optionalDependencies.",
     "type": "module",
     "files": [],
     "gjsify": {
         "platforms": [
-            "darwin-x64",
             "darwin-arm64"
         ],
         "runtimes": {
@@ -56,7 +55,6 @@
     },
     "homepage": "https://github.com/gjsify/gjsify/tree/main/packages/framework/gtk-quartz-native#readme",
     "optionalDependencies": {
-        "@gjsify/gtk-quartz-native-darwin-arm64": "workspace:*",
-        "@gjsify/gtk-quartz-native-darwin-x64": "workspace:*"
+        "@gjsify/gtk-quartz-native-darwin-arm64": "workspace:*"
     }
 }

@@ -14,7 +14,7 @@
 // GJS-only by construction: on Node, or any build without the prebuild, the lazy
 // load yields null and consumers MUST gate on `hasNativeSab()`.
 
-import { openNativeLibrary, type GiImportsView } from '@gjsify/utils/core';
+import { openNativeLibrary, retiredTargetError, type GiImportsView } from '@gjsify/utils/core';
 
 export interface NativeSharedBuffer {
     readonly fd: number;
@@ -94,8 +94,10 @@ export function resolveNativeSab(gi: Record<string, unknown> | undefined): Gjsif
     let candidate: unknown;
     try {
         candidate = gi['GjsifySabNative'];
-    } catch {
-        // Typelib not installed for this platform/arch.
+    } catch (error) {
+        // Typelib not installed for this platform/arch — an error where gjsify used to ship it.
+        const retired = retiredTargetError('GjsifySabNative', error);
+        if (retired) throw retired;
         return null;
     }
     if (!candidate || typeof candidate !== 'object') return null;
@@ -138,7 +140,7 @@ export const NATIVE_SAB_UNAVAILABLE =
     '@gjsify/sab-native: the native backend is not available on this platform. ' +
     'Cross-process SharedBuffer is supported on Linux (memfd_create + futex + SCM_RIGHTS; ' +
     'prebuilds for linux-{x64,arm64,ppc64,s390x,riscv64}) and on macOS 14.4+ (shm_open + ' +
-    'os_sync_wait_on_address; prebuilds for darwin-{arm64,x64}) — ' +
+    'os_sync_wait_on_address; prebuild for darwin-arm64) — ' +
     'Windows is unsupported (see docs/adr/0013-sab-native-platform-scope.md). ' +
     'Guard with hasNativeSab() before using SharedBuffer. ' +
     'On Linux or macOS, a missing prebuild can be built locally with `gjsify workspace @gjsify/sab-native build:prebuilds`.';

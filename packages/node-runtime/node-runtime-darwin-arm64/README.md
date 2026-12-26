@@ -32,13 +32,13 @@ So for an app author the answer is: **nothing to add**. `gjsify ship` resolves
 `bin/node` into the artifact. Overriding it is
 `GJSIFY_NODE_RUNTIME=/path/to/bin`.
 
-## Why only three targets, and not Linux
+## Why macOS and Windows only, and not Linux
 
 **Linux gets no package.** A `.deb` or `.rpm` declares a dependency on the
 distribution's Node instead — `Depends: nodejs (>= 24)` and
 `Requires: nodejs(engine) >= 24` — exactly as a `--app gjs` package declares
 `gjs`. Every Linux distribution ships a Node; macOS and Windows do not, which is
-the whole reason these three exist.
+the whole reason these packages exist.
 
 ⚠️ The rpm spelling is **not** `nodejs >= 24`. Measured with `dnf repoquery` on
 Fedora 44: `nodejs` as a name is provided only by `nodejs22-1:22.23.1`, whose

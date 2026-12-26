@@ -710,14 +710,14 @@ export const LAYOUTS: Record<LayoutName, Layout> = {
                       ]),
             ];
         },
-        // The two architectures macOS runs on, which is also exactly what
-        // `@gjsify/gtk-runtime-darwin-*` and `@gjsify/node-runtime-darwin-*` are
-        // published for. Nothing upstream blocks a third; there is no third.
+        // What `@gjsify/gtk-runtime-darwin-*` and `@gjsify/node-runtime-darwin-*` are
+        // published for. Without this row an x64 pack would find neither package and
+        // stage an app with no runtime in it (ADR 0161).
         arches: {
-            only: ['x64', 'arm64'],
+            only: ['arm64'],
             why:
-                'macOS runs on x86_64 and Apple silicon and nothing else, so those are the two ' +
-                '`@gjsify/gtk-runtime-darwin-*` and `@gjsify/node-runtime-darwin-*` targets that exist',
+                'Intel macOS (darwin-x64) is no longer a gjsify target (ADR 0161): no GTK closure and no Node ' +
+                'interpreter ship for it. Pack with gjsify 0.64.75 to keep an Intel build',
         },
     },
     windows: {

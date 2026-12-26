@@ -122,6 +122,10 @@ on:
       - 'packages/web/webusb-native/src/c/**'
       - 'packages/web/webusb-native/test/**'
       - 'packages/web/webusb-native/meson.build'
+      - 'packages/gjs/secret-store-native/src/**'
+      - 'packages/gjs/secret-store-native/test/**'
+      - 'packages/gjs/secret-store-native/meson.build'
+      - 'packages/gjs/secret-store-native/meson_options.txt'
       # `src/c/**` is the version script and `src/ts/**` is deliberately NOT here:
       # the TypeScript probe is bundled by the ordinary build, not by this workflow,
       # and listing it would rebuild libspiel for a comment change.
@@ -260,6 +264,10 @@ on:
       - 'packages/web/webusb-native/src/c/**'
       - 'packages/web/webusb-native/test/**'
       - 'packages/web/webusb-native/meson.build'
+      - 'packages/gjs/secret-store-native/src/**'
+      - 'packages/gjs/secret-store-native/test/**'
+      - 'packages/gjs/secret-store-native/meson.build'
+      - 'packages/gjs/secret-store-native/meson_options.txt'
       # `src/c/**` is the version script and `src/ts/**` is deliberately NOT here:
       # the TypeScript probe is bundled by the ordinary build, not by this workflow,
       # and listing it would rebuild libspiel for a comment change.
@@ -1386,7 +1394,7 @@ jobs:
           node scripts/check-staged-prebuild-libc.mjs
 
   # ----------------------------------------------------------------
-  # macOS — prebuilds/darwin-arm64 (Apple silicon) + prebuilds/darwin-x64 (Intel)
+  # macOS — prebuilds/darwin-arm64 (Apple silicon; ADR 0161 dropped darwin-x64)
   #
   # Until this job existed, EVERY native bridge shipped linux-<arch> only, which
   # made the Node-free gjsify toolchain a Linux-only feature: `gjsify install -g`
@@ -1426,36 +1434,14 @@ jobs:
     needs: [changes]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
-    # The Intel leg may fail without taking the commit of every other platform with
-    # it. Homebrew stopped building x86_64 bottles (Tier 3 since September 2026), so
-    # this leg compiles its closure from source and does not finish. While it was
-    # blocking, NO platform's binaries landed (last auto-commit 2026-12-11). The
-    # price: `prebuilds/darwin-x64/` keeps its old bytes until the leg is green
-    # again, and `commit-prebuilds` warns when that happens.
-    continue-on-error: ${{ matrix.arch == 'x64' }}
-
-    # Both macOS architectures from ONE job body — the steps are identical, so a
-    # second copy would be the drift this repo keeps paying for elsewhere. A
-    # static `include:` with an explicit `arch` per entry, per the OS-axis
-    # contract in AGENTS.md: `parseCiPlatforms` reads these entries as (arch,
-    # runner) PAIRS, which is what lets it derive `darwin-x64` for the Intel leg
-    # instead of crediting it with the arm64 target.
-    #
-    # `macos-15-intel` is the only x86_64 macOS image Actions still offers
-    # (`macos-13` retired December 2025) and it is a STANDARD runner, so it is
-    # free on this public repo. It is also time-boxed: available until August
-    # 2027, after which Apple's discontinuation of x86_64 ends GitHub's support
-    # for it. A `darwin-x64` prebuild therefore has a horizon — when that leg
-    # goes away, drop the target from `gjsify.platforms` rather than letting it
-    # rot into a promise nothing produces.
+    # A one-leg `include:` with an explicit `arch`: `parseCiPlatforms` reads the entry
+    # as an (arch, runner) PAIR, which is what credits this job with `darwin-arm64`.
     strategy:
       fail-fast: false
       matrix:
         include:
           - arch: arm64
             runner: macos-latest
-          - arch: x64
-            runner: macos-15-intel
 
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
@@ -1473,9 +1459,6 @@ jobs:
 
     steps:
       - name: Install GI toolchain + per-bridge libraries (Homebrew)
-        # A STEP limit, so that running out of time is a failure the job-level
-        # `continue-on-error` covers; a job timeout is a cancellation, which it does not.
-        timeout-minutes: ${{ matrix.arch == 'x64' && 45 || 75 }}
         run: |
           set -euo pipefail
           # gobject-introspection pulls glib (glib-2.0/gobject-2.0/gio-2.0 .pc)
@@ -1562,8 +1545,8 @@ jobs:
       # The same guard the Linux and musl legs carry, for the same reason: every
       # collect step below DERIVES its target directory from the host, while
       # `PREBUILD` (and therefore every verify step, every upload path) names it
-      # literally. On a two-runner matrix that is the one place an Intel leg could
-      # stage into `darwin-arm64/` and be believed.
+      # literally. A runner image of another arch would
+      # otherwise stage into `darwin-arm64/` and be believed.
       - name: Confirm this runner resolves as ${{ env.PREBUILD }}
         run: |
           set -euo pipefail
@@ -2115,8 +2098,6 @@ jobs:
                      --target "$PREBUILD" --skip "${PREBUILD_SKIP:-}")
           exit $rc
 
-      # Every upload sits after every check: the Intel leg may fail without blocking
-      # `commit-prebuilds`, which commits whatever was uploaded.
       # NOT optional, for two reasons that are easy to miss. Without an upload
       # the build is thrown away, so a `ci:macos` run would prove the shim
       # compiles and produce nothing to commit. And `changed-packages.mjs`
@@ -3636,6 +3617,229 @@ jobs:
   # makes the leg reproducible by hand, since the script takes the whole job.
   # ----------------------------------------------------------------
   # ════════════════════════════════════════════════════════════════════════════
+  # @gjsify/secret-store-native on macOS (ADR 0152), arm64 like every macOS target
+  # (ADR 0161). Its own job and not steps in `build-prebuilds-macos`: the contract
+  # vectors run against the REAL login keychain, in a test-only namespace removed after.
+  build-prebuilds-macos-secret-store:
+    name: Build prebuilds (darwin-arm64) [secret-store-native]
+    needs: [changes]
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      PREBUILD: darwin-arm64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Install the GI toolchain and gjs
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        run: |
+          set -euo pipefail
+          brew install gobject-introspection meson ninja pkgconf gjs
+          echo "PKG_CONFIG_PATH=$(brew --prefix)/lib/pkgconfig:$(brew --prefix)/share/pkgconfig" >> "$GITHUB_ENV"
+
+      - name: Target the declared macOS floor
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        uses: ./.github/actions/darwin-deployment-target
+
+      - name: Build @gjsify/secret-store-native (C, Security.framework)
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        working-directory: packages/gjs/secret-store-native
+        run: |
+          meson setup build .
+          meson compile -C build
+
+      - name: Test @gjsify/secret-store-native (Keychain contract vectors, gjs)
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        working-directory: packages/gjs/secret-store-native
+        run: meson test -C build --print-errorlogs
+
+      - name: Collect @gjsify/secret-store-native prebuilds
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        working-directory: packages/gjs/secret-store-native
+        run: node ../../../scripts/stage-prebuild.mjs . --scratch
+
+      # The gates `build-prebuilds-macos` applies to its bridges: reproducible bytes,
+      # a `.dylib` leaf in the typelib, resolvable siblings, and a load of the STAGED set.
+      - name: Verify the staged @gjsify/secret-store-native prebuild
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        run: |
+          set -euo pipefail
+          dir="packages/gjs/secret-store-native/prebuilds/$PREBUILD"
+          node scripts/check-prebuild-reproducible.mjs --target "$PREBUILD" "$dir"
+          node scripts/check-prebuild-loader-path.mjs "$dir"
+          grep -q 'shared-library="[^"]*\.dylib"' "$dir/GjsifySecret-1.0.gir"
+          GI_TYPELIB_PATH="$PWD/$dir" DYLD_LIBRARY_PATH="$PWD/$dir" \
+            DYLD_FALLBACK_LIBRARY_PATH="$(brew --prefix)/lib:/usr/lib" gjs -c \
+            "if (typeof imports.gi.GjsifySecret.Store !== 'function') throw new Error('GjsifySecret.Store did not resolve');"
+
+      - name: Upload @gjsify/secret-store-native darwin-arm64 prebuilds artifact
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: secret-store-native-prebuilds-darwin-arm64
+          path: packages/gjs/secret-store-native/prebuilds/darwin-arm64/
+          if-no-files-found: error
+          retention-days: 30
+
+  # @gjsify/secret-store-native on Windows (ADR 0152): the GIR is scanned on
+  # Linux, the DLL is built with MSVC, and the driver-contract vectors run
+  # against the real Credential Manager under Node through @gjsify/node-gi.
+  secret-store-native-gir-linux:
+    name: Emit GjsifySecret-1.0.gir for the win32 build (fedora)
+    runs-on: ubuntu-latest
+    needs: [changes]
+    timeout-minutes: 20
+    container:
+      image: ghcr.io/gjsify/ci-fedora:43
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Scan GjsifySecret-1.0.gir with g-ir-scanner
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        working-directory: packages/gjs/secret-store-native
+        run: |
+          meson setup _gir .
+          meson compile -C _gir
+
+      - name: Export the GIR and assert the API is in it
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        run: |
+          set -euo pipefail
+          mkdir -p gir-export
+          cp packages/gjs/secret-store-native/_gir/GjsifySecret-1.0.gir gir-export/
+          for want in get_async set_async delete_async keys_async clear_async; do
+            grep -q "name=\"$want\"" gir-export/GjsifySecret-1.0.gir \
+              || { echo "::error::the GIR has no $want"; exit 1; }
+          done
+
+      - name: Upload the GIR
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: secret-store-native-gir
+          path: gir-export/
+          if-no-files-found: error
+          retention-days: 1
+
+  build-prebuilds-win32-secret-store:
+    name: Build prebuilds (win32-x64) [secret-store-native via MSVC]
+    needs: [changes, secret-store-native-gir-linux]
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      PREBUILD: win32-x64
+      GVSBUILD_VERSION: '2026.6.0'
+      GTK_PREFIX: 'C:\gtk-build\gtk\x64\release'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Use Node.js 24
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Cache gvsbuild GTK4 bundle
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        id: cache-gtk
+        uses: actions/cache@v4
+        with:
+          path: C:\gtk-build\gtk\x64\release
+          key: gvsbuild-gtk4-${{ env.GVSBUILD_VERSION }}-x64-v1
+
+      - name: Download + extract gvsbuild GTK4 (MSVC-ABI, girepository-2.0)
+        if: ${{ steps.cache-gtk.outputs.cache-hit != 'true' && !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = "https://github.com/wingtk/gvsbuild/releases/download/$env:GVSBUILD_VERSION/GTK4_Gvsbuild_${env:GVSBUILD_VERSION}_x64.zip"
+          Write-Host "Downloading $url"
+          curl.exe -L --fail --retry 3 -o gtk4.zip $url
+          New-Item -ItemType Directory -Force -Path $env:GTK_PREFIX | Out-Null
+          tar.exe -xf gtk4.zip -C $env:GTK_PREFIX
+          Remove-Item gtk4.zip
+
+      - name: Put GTK on PATH + set GI/PKG env
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        shell: pwsh
+        run: |
+          "$env:GTK_PREFIX\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          "PKG_CONFIG_PATH=$env:GTK_PREFIX\lib\pkgconfig" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "GI_TYPELIB_PATH=$env:GTK_PREFIX\lib\girepository-1.0" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Install meson + ninja
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        run: python -m pip install --disable-pip-version-check meson ninja
+
+      - name: Download the GIR
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        uses: actions/download-artifact@v8
+        with:
+          name: secret-store-native-gir
+          path: packages/gjs/secret-store-native/gir-export
+
+      # node-gi BEFORE `meson setup`: meson registers `contract-node` only when
+      # the addon exists on disk (the gamepad leg has the same arrangement).
+      - name: Supply libffi headers (gvsbuild omits ffi.h)
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install libffi:x64-windows
+          $inc = "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows\include"
+          Copy-Item "$inc\ffi.h","$inc\ffitarget.h" -Destination "$env:GTK_PREFIX\include" -Force
+
+      - name: Build @gjsify/node-gi (node-gyp / MSVC)
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        working-directory: packages/node-gi/node-gi
+        run: npm install --no-audit --no-fund --foreground-scripts
+
+      - name: Build @gjsify/secret-store-native with MSVC
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        working-directory: packages/gjs/secret-store-native
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do set VSPATH=%%i
+          if not defined VSPATH ( echo ::error::vswhere found no Visual Studio installation & exit /b 1 )
+          call "%VSPATH%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          set INCLUDE=%GTK_PREFIX%\include;%INCLUDE%
+          meson setup build . -Dprebuilt_gir=gir-export || exit /b 1
+          meson compile -C build || exit /b 1
+
+      # THE GATE: the driver-contract vectors against the real Credential
+      # Manager (round trip, replace, keys, clear, namespace isolation,
+      # non-ASCII, the 2560-byte refusal), through the typelib under Node.
+      - name: Test @gjsify/secret-store-native (Credential Manager contract vectors, node-gi)
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        working-directory: packages/gjs/secret-store-native
+        shell: cmd
+        env:
+          NODE_GI_NATIVE: build
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do set VSPATH=%%i
+          call "%VSPATH%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          meson test -C build --print-errorlogs || exit /b 1
+
+      - name: Collect @gjsify/secret-store-native prebuilds
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node scripts/stage-prebuild.mjs packages/gjs/secret-store-native --scratch
+          Get-ChildItem "packages/gjs/secret-store-native/prebuilds/$env:PREBUILD" | Select-Object Name, Length
+
+      - name: Upload @gjsify/secret-store-native win32-x64 prebuilds artifact
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: secret-store-native-prebuilds-win32-x64
+          path: packages/gjs/secret-store-native/prebuilds/win32-x64/
+          if-no-files-found: error
+          retention-days: 30
+
   # @gjsify/gamepad-native beyond the matrix legs (ADR 0075 Amendment 1).
   #
   # Three jobs, each for something the fedora container legs cannot do:
@@ -4729,7 +4933,7 @@ jobs:
     # and leaving it out of this list would mean a leg that builds a prebuild
     # every run and hands it to nobody. It satisfies the corollary above: every
     # step of it is gated individually, so it never skips as a whole job.
-    needs: [changes, build-prebuilds, build-prebuilds-qemu, build-prebuilds-macos, build-prebuilds-musl, build-prebuilds-win32, build-prebuilds-win32-webview2, build-prebuilds-win32-gamepad, sherpa-native-prebuild, priel-native-prebuild, sherpa-tts-prebuild]
+    needs: [changes, build-prebuilds, build-prebuilds-qemu, build-prebuilds-macos, build-prebuilds-musl, build-prebuilds-win32, build-prebuilds-win32-webview2, build-prebuilds-win32-gamepad, build-prebuilds-macos-secret-store, secret-store-native-gir-linux, build-prebuilds-win32-secret-store, sherpa-native-prebuild, priel-native-prebuild, sherpa-tts-prebuild]
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     permissions:
@@ -4844,6 +5048,13 @@ jobs:
         with:
           name: gamepad-native-prebuilds-win32-x64
           path: packages/web/gamepad-native-win32-x64/prebuilds/win32-x64/
+
+      - name: Download secret-store-native win32-x64 prebuilds
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        uses: actions/download-artifact@v8
+        with:
+          name: secret-store-native-prebuilds-win32-x64
+          path: packages/gjs/secret-store-native-win32-x64/prebuilds/win32-x64/
 
       - name: Download gamepad-native x64 prebuilds
         if: ${{ !contains(needs.changes.outputs.skip, '"gamepad-native"') }}
@@ -5378,134 +5589,12 @@ jobs:
           name: gamepad-native-prebuilds-darwin-arm64
           path: packages/web/gamepad-native-darwin-arm64/prebuilds/darwin-arm64/
 
-      # -------- darwin-x64 (macOS, Intel) --------
-      # The SAME packages as the arm64 block above, because both come from
-      # the one matrixed `build-prebuilds-macos` job — the sets cannot drift.
-      - name: Download lightningcss-native darwin-x64 prebuilds
-        id: x64-1
-        continue-on-error: true
-        if: ${{ !contains(needs.changes.outputs.skip, '"lightningcss-native"') }}
+      - name: Download secret-store-native darwin-arm64 prebuilds
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
         uses: actions/download-artifact@v8
         with:
-          name: lightningcss-native-prebuilds-darwin-x64
-          path: packages/infra/lightningcss-native-darwin-x64/prebuilds/darwin-x64/
-
-      - name: Download oxfmt-native darwin-x64 prebuilds
-        id: x64-2
-        continue-on-error: true
-        if: ${{ !contains(needs.changes.outputs.skip, '"oxfmt-native"') }}
-        uses: actions/download-artifact@v8
-        with:
-          name: oxfmt-native-prebuilds-darwin-x64
-          path: packages/infra/oxfmt-native-darwin-x64/prebuilds/darwin-x64/
-
-      - name: Download rolldown-native darwin-x64 prebuilds
-        id: x64-3
-        continue-on-error: true
-        if: ${{ !contains(needs.changes.outputs.skip, '"rolldown-native"') }}
-        uses: actions/download-artifact@v8
-        with:
-          name: rolldown-native-prebuilds-darwin-x64
-          path: packages/infra/rolldown-native-darwin-x64/prebuilds/darwin-x64/
-
-      - name: Download terminal-native darwin-x64 prebuilds
-        id: x64-4
-        continue-on-error: true
-        if: ${{ !contains(needs.changes.outputs.skip, '"terminal-native"') }}
-        uses: actions/download-artifact@v8
-        with:
-          name: terminal-native-prebuilds-darwin-x64
-          path: packages/node/terminal-native-darwin-x64/prebuilds/darwin-x64/
-
-      - name: Download tls-native darwin-x64 prebuilds
-        id: x64-5
-        continue-on-error: true
-        if: ${{ !contains(needs.changes.outputs.skip, '"tls-native"') }}
-        uses: actions/download-artifact@v8
-        with:
-          name: tls-native-prebuilds-darwin-x64
-          path: packages/node/tls-native-darwin-x64/prebuilds/darwin-x64/
-
-      - name: Download http-soup-bridge darwin-x64 prebuilds
-        id: x64-6
-        continue-on-error: true
-        if: ${{ !contains(needs.changes.outputs.skip, '"http-soup-bridge"') }}
-        uses: actions/download-artifact@v8
-        with:
-          name: http-soup-bridge-prebuilds-darwin-x64
-          path: packages/node/http-soup-bridge-darwin-x64/prebuilds/darwin-x64/
-
-      - name: Download http2-native darwin-x64 prebuilds
-        id: x64-7
-        continue-on-error: true
-        if: ${{ !contains(needs.changes.outputs.skip, '"http2-native"') }}
-        uses: actions/download-artifact@v8
-        with:
-          name: http2-native-prebuilds-darwin-x64
-          path: packages/node/http2-native-darwin-x64/prebuilds/darwin-x64/
-
-      - name: Download sqlite-native darwin-x64 prebuilds
-        id: x64-8
-        continue-on-error: true
-        if: ${{ !contains(needs.changes.outputs.skip, '"sqlite-native"') }}
-        uses: actions/download-artifact@v8
-        with:
-          name: sqlite-native-prebuilds-darwin-x64
-          path: packages/node/sqlite-native-darwin-x64/prebuilds/darwin-x64/
-
-      - name: Download sab-native darwin-x64 prebuilds
-        id: x64-9
-        continue-on-error: true
-        if: ${{ !contains(needs.changes.outputs.skip, '"sab-native"') }}
-        uses: actions/download-artifact@v8
-        with:
-          name: sab-native-prebuilds-darwin-x64
-          path: packages/node/sab-native-darwin-x64/prebuilds/darwin-x64/
-
-      - name: Download webrtc-native darwin-x64 prebuilds
-        id: x64-10
-        continue-on-error: true
-        if: ${{ !contains(needs.changes.outputs.skip, '"webrtc-native"') }}
-        uses: actions/download-artifact@v8
-        with:
-          name: webrtc-native-prebuilds-darwin-x64
-          path: packages/web/webrtc-native-darwin-x64/prebuilds/darwin-x64/
-
-      - name: Download webgl darwin-x64 prebuilds
-        id: x64-11
-        continue-on-error: true
-        if: ${{ !contains(needs.changes.outputs.skip, '"webgl"') }}
-        uses: actions/download-artifact@v8
-        with:
-          name: webgl-prebuilds-darwin-x64
-          path: packages/framework/webgl-darwin-x64/prebuilds/darwin-x64/
-
-      - name: Download webkit-native darwin-x64 prebuilds
-        id: x64-12
-        continue-on-error: true
-        if: ${{ !contains(needs.changes.outputs.skip, '"webkit-native"') }}
-        uses: actions/download-artifact@v8
-        with:
-          name: webkit-native-prebuilds-darwin-x64
-          path: packages/framework/webkit-native-darwin-x64/prebuilds/darwin-x64/
-
-      - name: Download gtk-quartz-native darwin-x64 prebuilds
-        id: x64-13
-        continue-on-error: true
-        if: ${{ !contains(needs.changes.outputs.skip, '"gtk-quartz-native"') }}
-        uses: actions/download-artifact@v8
-        with:
-          name: gtk-quartz-native-prebuilds-darwin-x64
-          path: packages/framework/gtk-quartz-native-darwin-x64/prebuilds/darwin-x64/
-
-      - name: Download gamepad-native darwin-x64 prebuilds
-        id: x64-14
-        continue-on-error: true
-        if: ${{ !contains(needs.changes.outputs.skip, '"gamepad-native"') }}
-        uses: actions/download-artifact@v8
-        with:
-          name: gamepad-native-prebuilds-darwin-x64
-          path: packages/web/gamepad-native-darwin-x64/prebuilds/darwin-x64/
+          name: secret-store-native-prebuilds-darwin-arm64
+          path: packages/gjs/secret-store-native-darwin-arm64/prebuilds/darwin-arm64/
 
       # Two scratch paths, named ONCE, both OUTSIDE the repository so nothing
       # parked in them can be staged by accident. Four steps and two scripts have
@@ -5522,16 +5611,6 @@ jobs:
       # load reports the PR as GREEN": it is not a PR check, so `gh pr checks` does
       # not show it. `tests/e2e/prebuild-change-gate` now fails a `runner`/`steps`
       # reference in any job-level `env:` block, since the file cannot self-check.
-      # ADR 0101: a tolerated gap is reported, never silent.
-      - name: Report darwin-x64 binaries that did not arrive
-        env:
-          OUTCOMES: '${{ steps.x64-1.outcome }} ${{ steps.x64-2.outcome }} ${{ steps.x64-3.outcome }} ${{ steps.x64-4.outcome }} ${{ steps.x64-5.outcome }} ${{ steps.x64-6.outcome }} ${{ steps.x64-7.outcome }} ${{ steps.x64-8.outcome }} ${{ steps.x64-9.outcome }} ${{ steps.x64-10.outcome }} ${{ steps.x64-11.outcome }} ${{ steps.x64-12.outcome }} ${{ steps.x64-13.outcome }} ${{ steps.x64-14.outcome }}'
-        run: |
-          if [[ " $OUTCOMES " == *" failure "* ]]; then
-            echo "::warning::darwin-x64 artifacts are missing; the committed prebuilds/darwin-x64/ of those packages are STALE"
-            echo "> :warning: darwin-x64 was not rebuilt; its committed prebuilds are stale." >> "$GITHUB_STEP_SUMMARY"
-          fi
-
       - name: Name this run's scratch paths
         run: |
           set -euo pipefail
@@ -5894,6 +5973,9 @@ jobs:
       - gamepad-native-uinput
       - gamepad-native-gir-linux
       - build-prebuilds-win32-gamepad
+      - build-prebuilds-macos-secret-store
+      - secret-store-native-gir-linux
+      - build-prebuilds-win32-secret-store
       - sherpa-native-prebuild
       - priel-native-prebuild
       - sherpa-tts-prebuild
@@ -5960,9 +6042,8 @@ jobs:
               echo
               echo 'A green result above therefore does not extend to those. On a pull request the'
               echo 'skipped legs that matter are `build-prebuilds-macos` — every Linux target in'
-              echo '`package.json#gjsify.platforms` is built, neither `darwin-arm64` nor'
-              echo '`darwin-x64` is (both are legs of that one matrixed job). Label the PR'
-              echo '`ci:macos` to add them. (`commit-prebuilds` is main-only by'
+              echo '`package.json#gjsify.platforms` is built, `darwin-arm64` is not. Label the PR'
+              echo '`ci:macos` to add it. (`commit-prebuilds` is main-only by'
               echo 'design. `build-prebuilds-musl` is neither: it runs here like the glibc legs'
               echo 'and, like them, never skips as a whole job — the `changes` decision reaches'
               echo 'it through `PREBUILD_SKIP` and the upload gates, never a job-level `if:`. So'

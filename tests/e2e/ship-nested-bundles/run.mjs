@@ -56,7 +56,7 @@ function scaffoldNodeApp(dir, shipExtras = {}) {
  * `codesign` and therefore need only bytes a plain file reader can find —
  * `signedMachO()`'s synthetic image is exactly that, and cheap.
  */
-function plantFakeAppex(project, { arch = 'x64' } = {}) {
+function plantFakeAppex(project, { arch = 'arm64' } = {}) {
     const root = join(project, 'extension', 'Ext.appex');
     mkdirSync(join(root, 'Contents', 'MacOS'), { recursive: true });
     writeFileSync(
@@ -72,7 +72,7 @@ function plantFakeAppex(project, { arch = 'x64' } = {}) {
 }
 
 /** A throwaway helper executable for the STAGING assertions — same reason as {@link plantFakeAppex}. */
-function plantFakeHelper(project, { arch = 'x64' } = {}) {
+function plantFakeHelper(project, { arch = 'arm64' } = {}) {
     const path = join(project, 'helper-bin');
     writeFileSync(path, signedMachO({ signature: Buffer.alloc(64, 0xbb), uuid: Buffer.alloc(16, 0x55), arch }));
     return path;
@@ -202,7 +202,7 @@ describe('CLI ship nested bundles / helper executables E2E', { timeout: 10 * 60 
             const project = scaffoldNodeApp(mkdtempSync(join(tmpDir, 'missing-source-')), {
                 nestedBundles: [{ source: 'nowhere.appex', name: 'Nowhere.appex' }],
             });
-            const said = await shipFailing(['ship', 'darwin', '--stage', '--skip-build', '--arch', 'x64'], project);
+            const said = await shipFailing(['ship', 'darwin', '--stage', '--skip-build', '--arch', 'arm64'], project);
             assert.match(said, /nowhere\.appex.*does not exist/s);
         });
     });
@@ -223,7 +223,7 @@ describe('CLI ship nested bundles / helper executables E2E', { timeout: 10 * 60 
             plantFakeAppex(project);
             plantFakeHelper(project);
 
-            await shipOk(['ship', 'darwin', '--stage', '--skip-build', '--arch', 'x64'], project);
+            await shipOk(['ship', 'darwin', '--stage', '--skip-build', '--arch', 'arm64'], project);
             const bundle = join(project, 'ship', 'stage', `${APP_NAME}.app`);
             assert.ok(
                 existsSync(join(bundle, 'Contents', 'PlugIns', 'Ext.appex', 'Contents', 'MacOS', 'Ext')),

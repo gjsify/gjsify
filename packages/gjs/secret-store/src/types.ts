@@ -15,7 +15,7 @@ export interface SecretStore {
 
 /** Diagnostics for an about dialog or a bug report. An app reports it; it never branches on it. */
 export interface SecretStoreInfo {
-    readonly driver: 'libsecret' | 'portal-secret' | 'keystore-file' | 'keychain' | 'memory';
+    readonly driver: 'libsecret' | 'portal-secret' | 'keystore-file' | 'keychain' | 'wincred' | 'memory';
     /** False when the secrets live only as long as the process. */
     readonly persistent: boolean;
     /** False when nothing but file permissions protects the bytes. */

@@ -1,12 +1,15 @@
 {
     "name": "@gjsify/secret-store",
-    "version": "0.64.75",
+    "version": "0.65.0",
     "description": "Secrets an app owns (a typed password, its own refresh token), kept per namespace by a platform driver. No driver means it throws, naming the platform: never a silent plaintext fallback (ADR 0152).",
     "module": "lib/esm/index.js",
     "types": "lib/types/index.d.ts",
     "type": "module",
     "sideEffects": [
-        "./lib/esm/libsecret.js"
+        "./lib/esm/libsecret.js",
+        "./lib/esm/keychain.js",
+        "./lib/esm/wincred.js",
+        "./lib/esm/desktop.js"
     ],
     "exports": {
         ".": {
@@ -16,6 +19,18 @@
         "./libsecret": {
             "types": "./lib/types/libsecret.d.ts",
             "default": "./lib/esm/libsecret.js"
+        },
+        "./keychain": {
+            "types": "./lib/types/keychain.d.ts",
+            "default": "./lib/esm/keychain.js"
+        },
+        "./wincred": {
+            "types": "./lib/types/wincred.d.ts",
+            "default": "./lib/esm/wincred.js"
+        },
+        "./desktop": {
+            "types": "./lib/types/desktop.d.ts",
+            "default": "./lib/esm/desktop.js"
         }
     },
     "files": [
@@ -41,7 +56,8 @@
         "password",
         "keystore",
         "keychain",
-        "libsecret"
+        "libsecret",
+        "wincred"
     ],
     "dependencies": {
         "@girs/gio-2.0": "5.4.0",
@@ -49,6 +65,9 @@
         "@girs/glib-2.0": "5.4.0",
         "@girs/gobject-2.0": "5.4.0",
         "@girs/secret-1": "5.4.0"
+    },
+    "optionalDependencies": {
+        "@gjsify/secret-store-native": "workspace:^"
     },
     "devDependencies": {
         "@gjsify/cli": "workspace:^",
@@ -73,6 +92,15 @@
             "node": "none",
             "browser": "none",
             "nativescript": "partial"
+        },
+        "os": {
+            "linux": "supported",
+            "darwin": "partial",
+            "win32": "partial"
+        },
+        "osNotes": {
+            "darwin": "The Keychain driver needs @gjsify/secret-store-native-darwin-arm64, which the optional dependency @gjsify/secret-store-native brings in. Intel Macs (darwin-x64) have no prebuild, and opening a store there throws, saying so.",
+            "win32": "The Credential Manager driver needs @gjsify/secret-store-native-win32-x64, which the optional dependency @gjsify/secret-store-native brings in. A secret is limited to 2560 bytes."
         },
         "headless": true
     }

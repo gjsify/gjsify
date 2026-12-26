@@ -176,10 +176,30 @@ gjsify_tls_private_is_session_reused(GTlsConnection *conn, GError **error) {
     return gnutls_session_is_resumed(s) != 0;
 }
 
+/* TRUE while a TLS 1.3 client has not received a session ticket yet. */
+static gboolean
+is_ticket_outstanding(GTlsConnection *conn, gnutls_session_t s) {
+    return G_IS_TLS_CLIENT_CONNECTION(conn) &&
+           gnutls_protocol_get_version(s) == GNUTLS_TLS1_3 &&
+           (gnutls_session_get_flags(s) & GNUTLS_SFLAGS_SESSION_TICKET) == 0;
+}
+
 GBytes *
 gjsify_tls_private_get_session_data(GTlsConnection *conn, GError **error) {
     gnutls_session_t s = resolve_session(conn, error);
     if (s == NULL) return NULL;
+
+    /* gnutls_session_get_data2 would WAIT for the ticket here, and
+     * glib-networking's pull-timeout function spins a private main context
+     * meanwhile, so the caller's main loop stands still. A server in the
+     * same process could then never send the ticket at all. */
+    if (is_ticket_outstanding(conn, s)) {
+        g_set_error_literal(error,
+                            GJSIFY_TLS_PRIVATE_ERROR,
+                            GJSIFY_TLS_PRIVATE_ERROR_NOT_READY,
+                            "no TLS 1.3 session ticket received yet");
+        return NULL;
+    }
 
     gnutls_datum_t data = { 0, 0 };
     int ret = gnutls_session_get_data2(s, &data);
@@ -199,6 +219,59 @@ gjsify_tls_private_get_session_data(GTlsConnection *conn, GError **error) {
     GBytes *out = g_bytes_new(data.data, data.size);
     gnutls_free(data.data);
     return out;
+}
+
+static const char TICKET_WATCHER_KEY[] = "gjsify-tls-ticket-watcher";
+
+typedef struct {
+    GWeakRef target;
+} ticket_watcher_t;
+
+static void
+ticket_watcher_free(gpointer data) {
+    ticket_watcher_t *watcher = data;
+    g_weak_ref_clear(&watcher->target);
+    g_free(watcher);
+}
+
+static gboolean
+emit_ticket_received(gpointer target) {
+    g_signal_emit_by_name(target, "ticket-received");
+    return G_SOURCE_REMOVE;
+}
+
+static int
+on_ticket_message(gnutls_session_t s, unsigned int htype, unsigned int when,
+                  unsigned int incoming, const gnutls_datum_t *msg) {
+    (void) htype; (void) when; (void) incoming; (void) msg;
+    /* glib-networking stores the GTlsConnection as the session pointer. */
+    GObject *conn = G_OBJECT(gnutls_session_get_ptr(s));
+    ticket_watcher_t *watcher = g_object_get_data(conn, TICKET_WATCHER_KEY);
+    GObject *target = watcher != NULL ? g_weak_ref_get(&watcher->target) : NULL;
+    if (target == NULL) return 0;
+    /* Never emit from inside the GnuTLS read: a handler may close the
+     * connection. HIGH, so it still comes before the 'close' that the
+     * same read may lead to. */
+    g_idle_add_full(G_PRIORITY_HIGH, emit_ticket_received, target, g_object_unref);
+    return 0;
+}
+
+gboolean
+gjsify_tls_private_watch_tickets(GTlsConnection *conn, GObject *target, GError **error) {
+    gnutls_session_t s = resolve_session(conn, error);
+    if (s == NULL) return FALSE;
+
+    ticket_watcher_t *watcher = g_new0(ticket_watcher_t, 1);
+    g_weak_ref_init(&watcher->target, target);
+    g_object_set_data_full(G_OBJECT(conn), TICKET_WATCHER_KEY, watcher, ticket_watcher_free);
+
+    /* GnuTLS has ONE hook slot, and this takes it from glib-networking, whose
+     * hook only feeds its implicit session cache and
+     * g_tls_client_connection_copy_session_state(). */
+    gnutls_handshake_set_hook_function(s, GNUTLS_HANDSHAKE_NEW_SESSION_TICKET,
+                                       GNUTLS_HOOK_POST, on_ticket_message);
+
+    return TRUE;
 }
 
 gboolean

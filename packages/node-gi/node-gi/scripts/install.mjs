@@ -48,7 +48,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { hostTarget, packageRoot, prebuildAddonPath } from '../native-paths.js';
+import { hostTarget, packageRoot, prebuildAddonPath, retiredTargetNotice } from '../native-paths.js';
 
 const target = hostTarget();
 
@@ -194,6 +194,17 @@ function main() {
                 'Set NODE_GI_BUILD_FROM_SOURCE=1 to build from source anyway.',
         );
         return 0;
+    }
+
+    // Not a silent source build: that would leave an install that works until it needs
+    // the GTK bundle, which has no such target either.
+    const retired = retiredTargetNotice(target);
+    if (retired && !buildFromSourceRequested()) {
+        console.error(
+            `@gjsify/node-gi: ${retired}\n` +
+                'NODE_GI_BUILD_FROM_SOURCE=1 builds the addon against your own GTK, untested by gjsify.',
+        );
+        return 1;
     }
 
     const { status, error } = runNodeGyp();

@@ -97,9 +97,8 @@ gjsify run dist/index.node.mjs --runtime node   # or bun, or deno
 ```
 
 These three are the runtimes that reach macOS and Windows.
-`@gjsify/gtk-runtime-win32-x64`, `@gjsify/gtk-runtime-darwin-arm64` and
-`@gjsify/gtk-runtime-darwin-x64` carry the GTK 4 and Adwaita closure that
-`@gjsify/node-gi` loads its `gi://` namespaces from, so there is no gvsbuild or
+`@gjsify/gtk-runtime-win32-x64` and `@gjsify/gtk-runtime-darwin-arm64` carry the
+GTK 4 and Adwaita closure that `@gjsify/node-gi` loads its `gi://` namespaces from, so there is no gvsbuild or
 Homebrew GTK to install first.
 
 What differs between the three:

@@ -1,6 +1,6 @@
 {
     "name": "@gjsify/webusb",
-    "version": "0.64.75",
+    "version": "0.65.0",
     "description": "WebUSB API for GJS. The Linux backend talks to the kernel's usbdevfs directly — no libusb, so a control transfer is not capped at 4096 bytes and can carry a timeout",
     "type": "module",
     "module": "lib/esm/index.js",

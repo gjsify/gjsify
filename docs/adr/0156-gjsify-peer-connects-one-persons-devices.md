@@ -141,8 +141,8 @@ change drops it and races again. A relayed channel is the exception to both (§ 
 
 *Amended 2026-12-24: a relay of one's own instead of a WebRTC DataChannel with STUN and TURN, after
 [Lotsman](https://github.com/JumpLink/lotsman) ADR 0059. Amended 2026-12-25: the relay speaks
-WebSocket, keeps public keys only and is a program anybody can run. The raw TCP relay of 0.64.75 had no
-user and is gone.*
+WebSocket, keeps public keys only and is a program anybody can run. The raw TCP relay of 0.64.75 and
+0.65.0 had no user and is gone.*
 
 Two devices behind NATs meet at a small server the person runs, `RelayServer`. It joins two
 connections that named the same room and passes their bytes on. The devices run the mutual TLS of § 5

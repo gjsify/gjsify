@@ -18,6 +18,7 @@ import {
     parseHeartbeat,
 } from './hang-watchdog.js';
 
+const CHILD = 4242;
 const LABEL = 'Multi-PC fan-out › track gets a tee multiplexer after second addTrack';
 
 /** Drive `tick()` by hand against a clock the test owns; no timers, no files. */
@@ -27,6 +28,7 @@ function harness(lines: Array<string | null>, graceMs = 30_000) {
     const fired: Array<{ label: string; overdueMs: number }> = [];
     const watchdog = createHangWatchdog({
         read: () => lines[Math.min(read++, lines.length - 1)] ?? null,
+        childPid: () => CHILD,
         now: () => clock,
         graceMs,
         onHang: (hb, overdueMs) => fired.push({ label: hb.label, overdueMs }),
@@ -43,10 +45,14 @@ function harness(lines: Array<string | null>, graceMs = 30_000) {
 
 export default async () => {
     await describe('parseHeartbeat', async () => {
-        await it('reads the deadline and the label', () => {
-            const hb = parseHeartbeat(`1700000000000\t${LABEL}`);
-            expect(hb?.deadlineMs).toBe(1700000000000);
-            expect(hb?.label).toBe(LABEL);
+        await it('reads the deadline, the writer and the label', () => {
+            const hb = parseHeartbeat(`1700000000000\t${CHILD}\t${LABEL}`);
+            expect(hb).toStrictEqual({ deadlineMs: 1700000000000, pid: CHILD, label: LABEL });
+        });
+
+        await it('reads a line without a pid as one, even when the test is called like a number', () => {
+            expect(parseHeartbeat('42\t7 days › expire')).toStrictEqual({ deadlineMs: 42, label: '7 days › expire' });
+            expect(parseHeartbeat('42\t7')).toStrictEqual({ deadlineMs: 42, label: '7' });
         });
 
         await it('keeps the separators inside a label out of the split', () => {
@@ -59,7 +65,7 @@ export default async () => {
         await it('returns null for everything that is not a claim', () => {
             // Each of these is a real state: no file yet, a bundle that is not a test run, a
             // read that caught the atomic rename mid-flight, a cleared heartbeat.
-            for (const bad of [null, undefined, '', 'no tab here', '\t', 'NaN\tx', '-1\tx']) {
+            for (const bad of [null, undefined, '', 'no tab here', '\t', 'NaN\tx', '-1\tx', '1\t7\t']) {
                 expect(parseHeartbeat(bad)).toBeNull();
             }
         });
@@ -67,7 +73,7 @@ export default async () => {
 
     await describe('createHangWatchdog', async () => {
         await it('fires past the deadline plus the grace, naming the test', () => {
-            const h = harness([`${1_000_000 + 5_000}\t${LABEL}`]);
+            const h = harness([`${1_000_000 + 5_000}\t${CHILD}\t${LABEL}`]);
             h.advance(5_000 + 30_000 + 1);
             h.tick();
             expect(h.fired.length).toBe(1);
@@ -78,7 +84,7 @@ export default async () => {
         });
 
         await it('stays silent while the test is merely slow', () => {
-            const h = harness([`${1_000_000 + 5_000}\t${LABEL}`]);
+            const h = harness([`${1_000_000 + 5_000}\t${CHILD}\t${LABEL}`]);
             h.advance(5_000 + 29_999);
             h.tick();
             expect(h.fired.length).toBe(0);
@@ -95,14 +101,41 @@ export default async () => {
 
         await it('honours a deadline the harness declined to set', () => {
             // `it(name, fn, { timeout: 0 })` disables the per-test timeout on purpose.
-            const h = harness(['0\t<test run>']);
+            const h = harness([`0\t${CHILD}\t<test run>`]);
             h.advance(24 * 60 * 60 * 1000);
             h.tick();
             expect(h.fired.length).toBe(0);
         });
 
+        await it("stays silent for another process's deadline", () => {
+            // A grandchild's test run inherits the variable; its hang is not this child's.
+            const h = harness([`${1_000_000 + 5_000}\t${CHILD + 1}\t${LABEL}`]);
+            h.advance(24 * 60 * 60 * 1000);
+            h.tick();
+            expect(h.fired.length).toBe(0);
+        });
+
+        await it('stays silent for a line that names no writer', () => {
+            // An older `@gjsify/unit`: it may be the child, or any program below it.
+            const h = harness([`${1_000_000 + 5_000}\t${LABEL}`]);
+            h.advance(24 * 60 * 60 * 1000);
+            h.tick();
+            expect(h.fired.length).toBe(0);
+        });
+
+        await it('still fires for the child after a stranger wrote', () => {
+            const h = harness([
+                `${1_000_000 + 1}\t${CHILD + 1}\tanother run`,
+                `${1_000_000 + 5_000}\t${CHILD}\t${LABEL}`,
+            ]);
+            h.advance(60_000);
+            h.tick();
+            h.tick();
+            expect(h.fired.map(({ label }) => label)).toStrictEqual([LABEL]);
+        });
+
         await it('fires once, not once per poll', () => {
-            const h = harness([`${1_000_000 + 1}\t${LABEL}`]);
+            const h = harness([`${1_000_000 + 1}\t${CHILD}\t${LABEL}`]);
             h.advance(60_000);
             h.tick();
             h.tick();

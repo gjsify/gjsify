@@ -463,26 +463,6 @@ export default async () => {
                 });
             });
 
-            // refs/node-test/parallel/test-net-connect-buffer.js: what is written before 'connect' waits.
-            await it('should send what was written and ended before the connection, in order', async () => {
-                const server = createServer((socket) => {
-                    let received = '';
-                    socket.on('data', (chunk) => (received += chunk));
-                    socket.on('end', () => socket.end(received));
-                });
-                await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-                const socket = createConnection((server.address() as { port: number }).port, '127.0.0.1');
-                let echoed = '';
-                socket.on('data', (chunk) => (echoed += chunk));
-                expect(socket.connecting).toBe(true);
-                socket.write('one ');
-                socket.write('two ');
-                socket.end('three');
-                await new Promise((resolve) => socket.on('close', resolve));
-                expect(echoed).toBe('one two three');
-                await new Promise((resolve) => server.close(resolve));
-            });
-
             await it('should fail a write whose connection never came', async () => {
                 const server = createServer();
                 await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -921,6 +901,41 @@ export default async () => {
                 expect(err).toBeDefined();
                 expect((err as NodeJS.ErrnoException).code).toBeDefined();
                 client.destroy();
+            });
+
+            // Ports refs/node-test/parallel/test-net-connect-buffer.js: what is written and
+            // ended before 'connect' goes out, in order, once connected.
+            await it('delivers writes and end() issued before the connection is up', async () => {
+                const received = await new Promise<string>((resolve, reject) => {
+                    const server = createServer((peer) => {
+                        let data = '';
+                        peer.on('error', reject);
+                        peer.on('data', (chunk) => (data += chunk.toString()));
+                        peer.on('end', () => server.close(() => resolve(data)));
+                    });
+                    server.listen(0, '127.0.0.1', () => {
+                        const client = connect((server.address() as net.AddressInfo).port, '127.0.0.1');
+                        client.on('error', reject);
+                        client.resume();
+                        expect(client.connecting).toBe(true);
+                        client.write('one ');
+                        client.write('two ');
+                        client.end('three');
+                    });
+                });
+                expect(received).toBe('one two three');
+            });
+
+            await it('reports a write that was waiting for a refused connection once', async () => {
+                const client = connect({ port: 1, host: '127.0.0.1' });
+                let failures = 0;
+                client.on('error', () => {});
+                client.write('never sent', (error) => {
+                    if (error) failures++;
+                });
+                await new Promise<void>((resolve) => client.on('close', () => resolve()));
+                await new Promise<void>((resolve) => setTimeout(resolve, 20));
+                expect(failures).toBe(1);
             });
 
             await it('should support socket.setNoDelay', async () => {

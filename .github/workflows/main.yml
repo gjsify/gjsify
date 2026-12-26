@@ -211,9 +211,8 @@ jobs:
           echo 'fedora-matrix=[{"v":"44","gjs":"GJS 1.88 / SM 140"}]' >> "$GITHUB_OUTPUT"
 
           # macOS leg. The axis is an OBJECT for the same reason the Fedora one
-          # is: `runs-on` and the job name are read off the entry, so adding an
-          # Intel `macos-13` leg later is one more object rather than a static
-          # `include:` (an include for a runner absent from a reduced axis
+          # is: `runs-on` and the job name are read off the entry, so another
+          # leg is one more object rather than a static `include:` (an include for a runner absent from a reduced axis
           # spawns a phantom leg).
           #
           # The enable/disable decision is a SEPARATE boolean, deliberately not
@@ -1074,7 +1073,7 @@ jobs:
       # ── macOS leg: build the bundles HERE, run them THERE ────────────────
       # `@gjsify/rolldown-native` is the only bundler engine that runs under
       # GJS, and it reaches Apple: `gjsify.platforms` declares `darwin-arm64`
-      # and `darwin-x64`, both carrying committed artifacts, so `gjsify build`
+      # with a committed artifact, so `gjsify build`
       # on a Mac uses it rather than npm `rolldown`. An earlier version of this
       # comment claimed the bridge "does not compile for Apple targets at all"
       # (its Rust core woke the GLib loop with `eventfd(2)`); that was true once
@@ -1096,7 +1095,7 @@ jobs:
       # runtime behaviour on macOS/arm64 — the gap this leg exists to close.
       # What it does NOT verify is the gjsify BUILD toolchain on macOS. That is
       # a different question with its own leg: `macos-suites.yml` installs,
-      # bootstraps and builds the tree on both arches, and its
+      # bootstraps and builds the tree on arm64, and its
       # `node-free-cold-bootstrap` job repeats the whole chain from a cold tree
       # with `node` unresolvable.
       #
@@ -3173,7 +3172,7 @@ jobs:
       #
       # `--expect-target darwin-arm64` because this leg IS a claim about the
       # architecture: `macos-latest` is Apple silicon, the artifact's name carries
-      # `arm64`, and a stage cut for the Intel image would otherwise pack happily
+      # `arm64`, and a stage labelled for another architecture would otherwise pack happily
       # and be named after a machine it was not built for.
       - name: Pack the .dmg from the stage alone
         run: |

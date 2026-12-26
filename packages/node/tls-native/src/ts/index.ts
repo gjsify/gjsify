@@ -70,8 +70,17 @@ export interface TlsConnectionHandle {
 export interface NativeSessionAccess {
     /** `gnutls_session_is_resumed` — true if the session was resumed. */
     is_session_reused(): boolean;
-    /** `gnutls_session_get_data2` — serialized session blob. */
+    /**
+     * `gnutls_session_get_data2` — serialized session blob. Throws `NOT_READY`
+     * instead of waiting while a TLS 1.3 client has no session ticket yet.
+     */
     get_session_data(): unknown;
+    /**
+     * Start emitting `ticket-received` for every session ticket. Call on a
+     * TLS 1.3 client connection after its handshake.
+     */
+    watch_tickets(): void;
+    connect(signal: 'ticket-received', callback: () => void): number;
     /** `gnutls_session_set_data` — inject a session blob before handshake. */
     set_session_data(data: unknown): void;
     /** `gnutls_session_channel_binding` for a specific binding type. */

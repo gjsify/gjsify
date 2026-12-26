@@ -1,6 +1,6 @@
 {
     "name": "@gjsify/sqlite-native",
-    "version": "0.64.75",
+    "version": "0.65.0",
     "description": "Optional Vala/GObject bridge over the system libsqlite3, exposing the parts of the C API that cannot be expressed in JavaScript: a connection handle, prepared statements with 1-based parameter binding, and a typed column cursor. Errors carry sqlite's extended result code. Used by @gjsify/sqlite to implement node:sqlite directly on sqlite3 instead of through libgda.",
     "type": "module",
     "main": "lib/esm/index.js",
@@ -28,8 +28,7 @@
             "linux-ppc64",
             "linux-s390x",
             "linux-riscv64",
-            "darwin-arm64",
-            "darwin-x64"
+            "darwin-arm64"
         ],
         "runtimes": {
             "gjs": "polyfill",
@@ -89,7 +88,6 @@
     "homepage": "https://github.com/gjsify/gjsify/tree/main/packages/node/sqlite-native#readme",
     "optionalDependencies": {
         "@gjsify/sqlite-native-darwin-arm64": "workspace:*",
-        "@gjsify/sqlite-native-darwin-x64": "workspace:*",
         "@gjsify/sqlite-native-linux-arm64": "workspace:*",
         "@gjsify/sqlite-native-linux-ppc64": "workspace:*",
         "@gjsify/sqlite-native-linux-riscv64": "workspace:*",

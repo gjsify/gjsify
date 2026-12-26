@@ -41,7 +41,6 @@ See [Platform coverage](#platform-coverage) for the prebuilt platforms.
 | `linux-arm64` | ✅ | native runner |
 | `linux-ppc64`, `linux-s390x`, `linux-riscv64` | ✅ | QEMU emulation |
 | `darwin-arm64` (macOS, Apple silicon) | ✅ `.dylib` + `.gir` + `.typelib` | `macos-latest` runner |
-| `darwin-x64` (macOS, Intel) | ❌ | — no runner leg yet |
 | Windows | ❌ | — the bridge is POSIX-only (termios, `ioctl`, `SIGWINCH`) |
 
 All prebuilds are produced by [`.github/workflows/prebuilds.yml`](../../../.github/workflows/prebuilds.yml)

@@ -71,7 +71,6 @@ matches later alphas — so without the lock a plain rebuild can silently pick u
 | `linux-arm64` | ✅ | native runner |
 | `linux-ppc64`, `linux-s390x`, `linux-riscv64` | ✅ | QEMU emulation |
 | `darwin-arm64` (macOS, Apple silicon) | ✅ `.dylib` + `.gir` + `.typelib` | `macos-latest` runner |
-| `darwin-x64` (macOS, Intel) | ❌ | — no runner leg yet |
 | Windows | ❌ | — no Vala/GI bridge in this repo targets Windows |
 
 All prebuilds are produced by [`.github/workflows/prebuilds.yml`](../../../.github/workflows/prebuilds.yml)

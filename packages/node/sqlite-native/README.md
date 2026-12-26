@@ -86,7 +86,7 @@ everywhere and is what the JS layer uses.
 |---|---|---|
 | `linux-x64`, `linux-arm64` | ✅ `.so` + `.gir` + `.typelib` | native runner |
 | `linux-ppc64`, `linux-s390x`, `linux-riscv64` | ✅ | QEMU emulation |
-| `darwin-arm64`, `darwin-x64` (macOS) | ✅ `.dylib` + `.gir` + `.typelib` | `macos-latest` / `macos-13` runner |
+| `darwin-arm64` (macOS) | ✅ `.dylib` + `.gir` + `.typelib` | `macos-latest` runner |
 | Windows | ❌ | — no Vala toolchain leg |
 
 Linux builds link the distribution's `sqlite-devel`; macOS links the libsqlite3 that ships in the

@@ -117,3 +117,4 @@ How it is checked — from the bytes, twice, never from the workflow text:
   which meet the floor on a supported OS.
 - `darwin-x64` has its own horizon (`macos-15-intel` until August 2027, prebuilds.yml).
   When that image goes, x64 goes with it; the floor does not have to change for that.
+  *(It went earlier, in [ADR 0161](0161-intel-macos-is-no-longer-a-target.md). The floor is unchanged.)*

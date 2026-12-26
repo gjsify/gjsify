@@ -6,6 +6,9 @@
 - **Amended again after the first release.** Input forwarding — deferred as its own track — has landed, and two of the four "not implemented" bullets turned out to be mistakes of fact rather than deferrals: named script worlds and user-script allow/block lists are both implementable and both now ship. See § *Input forwarding* and § *What the first revision got wrong*, each with the measurement behind it.
 - **Amended a third time, on the runtime axis.** `@gjsify/iframe` declared `gjsify.runtimes.node: "none"` while its suite measurably ran on Node over the reverse bridge — and Node is the only host macOS and Windows have for this pillar. See § *Amendment — the `node` slot*.
 
+> **Amended by [ADR 0161](0161-intel-macos-is-no-longer-a-target.md):** `darwin-x64` is no longer a
+> target. What this ADR says about it is history.
+
 ## Context
 
 ADR 0018 made Linux, macOS and Windows a declared, checked target set, and
