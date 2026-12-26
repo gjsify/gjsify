@@ -10,9 +10,10 @@ declare const queueMicrotask: ((cb: () => void) => void) | undefined;
 // hundreds (webtorrent DHT bootstrap, streamx pipe bursts) made GLib dispatch the
 // whole batch before collecting input again — a frozen window.
 //
-// So: one module-owned FIFO queue and one drainer, which after CHUNK_SIZE callbacks
-// re-arms with delay=1 ms to let everything else have a turn; when the queue empties
-// the drainer goes idle. Cost is at most 1 ms of latency per CHUNK_SIZE callbacks. A tick
+// So: one module-owned FIFO queue and one drainer, which after CHUNK_SIZE callbacks, or
+// BUSY_US inside of them, re-arms with delay=1 ms to let everything else have a turn; when
+// the queue empties the drainer goes idle. The time is for redraws, which GTK does at a
+// lower priority: by count alone, ticks of 2 ms left a window 130 ms without a frame. A tick
 // queued BY a tick waits for the next iteration, so that promises and I/O get in between,
 // but not for the 1 ms: a stream write chains two or three of them, which held every
 // write to a message per 2-3 ms.
@@ -22,10 +23,12 @@ declare const queueMicrotask: ((cb: () => void) => void) | undefined;
 // `timeout_add` rather than `idle_add` keeps this to one numeric source ID for the
 // whole burst — no per-call BoxedInstance to lose to the GC race.
 const CHUNK_SIZE = 64;
+const BUSY_US = 4000;
 const YIELD_DELAY_MS = 1;
 const _queue: Array<() => void> = [];
 let _drainerArmed = false;
 let _sinceYield = 0;
+let _busyUs = 0;
 
 // A queued tick is pending work, like a timer: without the count, the main loop's
 // exit check (`drainIfIdle`) saw nothing pending between a child's `close` and the
@@ -42,8 +45,9 @@ function drainOnce(GLib: GLibShape): void {
     // still run when an earlier one throws (it delivers the throw asynchronously via
     // 'uncaughtException'), and this keeps that contract.
     const end = Math.min(CHUNK_SIZE - _sinceYield, _queue.length);
-    _sinceYield += end;
-    for (let i = 0; i < end; i++) {
+    let startedAt = GLib.get_monotonic_time();
+    for (let i = 0; i < end && _busyUs < BUSY_US; i++) {
+        _sinceYield++;
         const cb = _queue.shift()!;
         try {
             cb();
@@ -61,14 +65,17 @@ function drainOnce(GLib: GLibShape): void {
                 /* best-effort */
             }
         }
+        const endedAt = GLib.get_monotonic_time();
+        _busyUs += endedAt - startedAt;
+        startedAt = endedAt;
     }
     if (_queue.length > 0) scheduleDrain(GLib);
     else setDrainerArmed(false);
 }
 
 function scheduleDrain(GLib: GLibShape): void {
-    const isYieldDue = _sinceYield >= CHUNK_SIZE;
-    if (isYieldDue) _sinceYield = 0;
+    const isYieldDue = _sinceYield >= CHUNK_SIZE || _busyUs >= BUSY_US;
+    if (isYieldDue) _sinceYield = _busyUs = 0;
     GLib.timeout_add(GLib.PRIORITY_DEFAULT, isYieldDue ? YIELD_DELAY_MS : 0, () => {
         drainOnce(GLib);
         return false;
@@ -86,6 +93,7 @@ function scheduleDrain(GLib: GLibShape): void {
 type GLibShape = {
     timeout_add: (priority: number, delay: number, cb: () => boolean) => number;
     PRIORITY_DEFAULT: number;
+    get_monotonic_time: () => number;
     LogLevelFlags: { LEVEL_WARNING: number };
     log_default_handler: (domain: string, flags: number, msg: string, data: null) => void;
 };
@@ -105,7 +113,7 @@ function tryGLibTimeout(cb: () => void): boolean {
 /** @internal Test helper: reset burst state. */
 export function __resetBurstStateForTests(): void {
     _queue.length = 0;
-    _sinceYield = 0;
+    _sinceYield = _busyUs = 0;
     setDrainerArmed(false);
 }
 

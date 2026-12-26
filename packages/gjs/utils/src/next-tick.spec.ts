@@ -145,6 +145,43 @@ export default async () => {
                 expect(turns).toBeGreaterThan(5);
             });
 
+            await it('GJS: slow ticks leave room for a redraw, in a chain and in a burst', async () => {
+                const { GLib } = (globalThis as unknown as { imports: { gi: { GLib: IdleShape } } }).imports.gi;
+                const slow = (): void => {
+                    const end = Date.now() + 2;
+                    while (Date.now() < end);
+                };
+                const longestWait = async (start: (isRunning: () => boolean) => void): Promise<number> => {
+                    let isRunning = true;
+                    let longest = 0;
+                    let last = Date.now();
+                    // GDK_PRIORITY_REDRAW
+                    const redraw = GLib.idle_add(120, () => {
+                        longest = Math.max(longest, Date.now() - last);
+                        last = Date.now();
+                        return true;
+                    });
+                    start(() => isRunning);
+                    await new Promise((resolve) => setTimeout(resolve, 300));
+                    isRunning = false;
+                    GLib.source_remove(redraw);
+                    return Math.max(longest, Date.now() - last);
+                };
+                const inChain = await longestWait((isRunning) => {
+                    const step = (): void => {
+                        slow();
+                        if (isRunning()) nextTick(step);
+                    };
+                    nextTick(step);
+                });
+                const inBurst = await longestWait((isRunning) => {
+                    for (let i = 0; i < 200; i++) nextTick(() => isRunning() && slow());
+                });
+                // 64 ticks of 2 ms are 128 ms.
+                expect(inChain).toBeLessThan(60);
+                expect(inBurst).toBeLessThan(60);
+            });
+
             await it('GJS: order is preserved inside and across bursts', async () => {
                 __resetBurstStateForTests();
                 const order: number[] = [];
