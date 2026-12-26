@@ -75,6 +75,21 @@ namespace Gwebgl {
          */
         protected uint default_vao = 0;
 
+        /**
+         * The `Gdk.GLContext` this object's calls belong to; without one, the
+         * context that is current at construction.
+         *
+         * Handed over and not only read from the thread, because the caller's
+         * `make_current()` can be undone before `construct` runs: marshalling the
+         * constructor call allocates in the JS engine, and a collection there may
+         * free a `Gdk.Texture`, for which GTK makes its own context current.
+         *
+         * A plain `Object` for the reason `default_vao` is a plain `uint`: the GIR
+         * valac writes includes GObject and GLib only.
+         */
+        public Object? gl_context { get; construct; }
+
+        private Gdk.GLContext? own_context = null;
 
         public WebGLRenderingContextBase() {
 
@@ -82,6 +97,9 @@ namespace Gwebgl {
 
         /* Constructor */
         construct {
+            own_context = (gl_context as Gdk.GLContext) ?? Gdk.GLContext.get_current();
+            useOwnContext();
+
             // Done HERE and not from the JS layer, although the JS `_init()` is
             // where the other once-per-context GL fact (GtkGLArea's FBO id) is
             // captured. Two reasons, both concrete: the context is ALREADY current
@@ -700,125 +718,169 @@ namespace Gwebgl {
             this.webgl_constants.insert("SYNC_OBJECT_APPLE",             0x8A53);
         }
 
+        /**
+         * The first statement of every public method that calls GL.
+         *
+         * GTK shares buffers, textures and programs between its contexts, but
+         * vertex arrays, framebuffers and all state belong to one. A call that
+         * reaches another context raises no error: it makes the object in the
+         * wrong place, and nothing is drawn with it from then on. GTK changes the
+         * current context between any two calls, whenever it frees a texture or
+         * draws another area.
+         */
+        internal void useOwnContext() {
+            if (own_context != null && Gdk.GLContext.get_current() != own_context) {
+                own_context.make_current();
+            }
+        }
+
         public HashTable<string, int> get_webgl_constants()  {
             return this.webgl_constants;
         }
 
         public void _vertexAttribDivisor(uint index, uint divisor) {
+            useOwnContext();
             glVertexAttribDivisor(index, divisor);
         }
 
         public void activeTexture(int texture) {
+            useOwnContext();
             glActiveTexture(texture);
         }
 
         public void attachShader(/*WebGLProgram*/ uint program, /*WebGLShader*/ uint shader) {
+            useOwnContext();
             glAttachShader(program, shader);
         }
         
         public void bindAttribLocation(/*WebGLProgram*/ uint program, uint index, string name) {
+            useOwnContext();
             glBindAttribLocation(program, index, name);
         }
         
         public void bindBuffer(uint target, /*WebGLBuffer*/ uint buffer) {
+            useOwnContext();
             glBindBuffer( target, buffer);
         }
 
         public void bindFramebuffer(int target, /*WebGLFramebuffer*/ uint framebuffer) {
+            useOwnContext();
             glBindFramebuffer(target, framebuffer);
         }
 
         public void bindRenderbuffer(int target, /*WebGLFramebuffer*/ uint renderbuffer) {
+            useOwnContext();
             glBindRenderbuffer(target, renderbuffer);
         }
 
         public void bindTexture(int target, /*WebGLTexture*/ uint texture) {
+            useOwnContext();
             glBindTexture(target, texture);
         }
 
         public void blendColor(float red, float green, float blue, float alpha) {
+            useOwnContext();
             glBlendColor(red, green, blue, alpha);
         }
 
         public void blendEquation(int mode) {
+            useOwnContext();
             glBlendEquation(mode);
         }
 
         public void blendEquationSeparate(int modeRGB, int modeAlpha) {
+            useOwnContext();
             glBlendEquationSeparate(modeRGB, modeAlpha);
         }
 
         public void blendFunc(int sfactor, int dfactor) {
+            useOwnContext();
             glBlendFunc(sfactor, dfactor);
         }
 
         public void blendFuncSeparate(int srcRGB, int dstRGB, int srcAlpha, int dstAlpha) {
+            useOwnContext();
             glBlendFuncSeparate(srcRGB, dstRGB, srcAlpha, dstAlpha);
         }
 
         public uint checkFramebufferStatus(uint target) {
+            useOwnContext();
             return glCheckFramebufferStatus(target);
         }
 
         public void clear(uint mask) {
+            useOwnContext();
             glClear(mask);
         }
 
         public void clearColor(float red, float green, float blue, float alpha) {
+            useOwnContext();
             glClearColor(red, green, blue, alpha);
         }
 
         public void clearDepth(float depth) {
+            useOwnContext();
             glClearDepthf(depth);
         }
 
         public void clearStencil(int s) {
+            useOwnContext();
             glClearStencil(s);
         }
 
         public void colorMask(bool red, bool green, bool blue, bool alpha) {
+            useOwnContext();
             glColorMask((uint8) red, (uint8) green, (uint8) blue, (uint8) alpha);
         }
 
         public void compileShader(/*WebGLShader*/ uint shader) {
+            useOwnContext();
             glCompileShader(shader);
         }
 
         public void copyTexImage2D(int target, int level, int internalFormat, int x, int y, int width, int height, int border) {
+            useOwnContext();
             glCopyTexImage2D(target, level, internalFormat, x, y, width, height, border);
         }
 
         public void copyTexSubImage2D(int target, int level, int xoffset, int yoffset, int x, int y, int width, int height) {
+            useOwnContext();
             glCopyTexSubImage2D(target, level, xoffset, yoffset, x, y, width, height);
         }
 
         public /*WebGLBuffer*/ uint createBuffer() {
+            useOwnContext();
             uint[] buffers = new uint[1]; 
             glGenBuffers(1, buffers);
             return buffers[0];
         }
 
         public /*WebGLFramebuffer*/ uint createFramebuffer() {
+            useOwnContext();
             uint[] frameBuffers = new uint[1]; 
             glGenFramebuffers(1, frameBuffers);
             return frameBuffers[0];
         }
 
         public /*WebGLProgram*/ uint createProgram() {
+            useOwnContext();
             return glCreateProgram();
         }
 
         public /*WebGLFramebuffer*/ uint createRenderbuffer() {
+            useOwnContext();
             /*WebGLFramebuffer*/ uint[] renderbuffer = new uint[1];
             glGenRenderbuffers(1, renderbuffer);
             return renderbuffer[0];
         }
 
         public uint createShader(int type) {
+            useOwnContext();
             return glCreateShader(type);
         }
 
         public /*WebGLTexture*/ uint createTexture() {
+            useOwnContext();
             // https://github.com/smx-smx/openSage/blob/518dc958156acf2f8bf58f29a35bd2aa89fd1355/src/GLEventHandler.vala#L20
             /*WebGLTexture*/ uint[] textures = new uint[1];
             glGenTextures(1, textures);
@@ -826,46 +888,56 @@ namespace Gwebgl {
         }
 
         public void cullFace(int mode) {
+            useOwnContext();
             glCullFace(mode);
         }
 
         public void deleteBuffer(/*WebGLBuffer*/ uint buffer) {
+            useOwnContext();
             uint[] buffers = new uint[1]{buffer};
             glDeleteBuffers(1, buffers);
         }
 
         public void deleteFramebuffer(/*WebGLFramebuffer*/ uint framebuffer) {
+            useOwnContext();
             uint[] framebuffers = new uint[1]{framebuffer};
             glDeleteFramebuffers(1, framebuffers);
         }
 
         public void deleteProgram(/*WebGLProgram*/ uint program) {
+            useOwnContext();
             glDeleteProgram(program);
         }
 
         public void deleteRenderbuffer(/*WebGLFramebuffer*/ uint renderbuffer) {
+            useOwnContext();
             uint[] renderbuffers = new uint[1]{renderbuffer};
             glDeleteRenderbuffers(1, renderbuffers);
         }
 
         public void deleteShader(/*WebGLShader*/ uint shader) {
+            useOwnContext();
             glDeleteShader(shader);
         }
 
         public void deleteTexture(/*WebGLTexture*/ uint texture) {
+            useOwnContext();
             uint[] textures = new uint[1]{texture};
             glDeleteTextures(1, textures);
         }
 
         public void depthFunc(int func) {
+            useOwnContext();
             glDepthFunc(func);
         }
 
         public void depthMask(bool flag) {
+            useOwnContext();
             glDepthMask((GLboolean) flag);
         }
 
         public void depthRange(float zNear, float zFar) {
+            useOwnContext();
             glDepthRangef(zNear, zFar);
         }
 
@@ -874,10 +946,12 @@ namespace Gwebgl {
         //  }
 
         public void detachShader(/*WebGLProgram*/ uint program, /*WebGLShader*/ uint shader) {
+            useOwnContext();
             glDetachShader(program, shader);
         }
 
         public void disable(int cap) {
+            useOwnContext();
             if (refuseRestartFixedIndex(cap)) {
                 return;
             }
@@ -911,23 +985,28 @@ namespace Gwebgl {
         }
 
         public void disableVertexAttribArray(uint index) {
+            useOwnContext();
             glDisableVertexAttribArray(index);
         }
 
         public void drawArrays(int mode, int first, int count) {
+            useOwnContext();
             glDrawArrays(mode, first, count);
         }
 
         public void _drawArraysInstanced(int mode, int first, int count, int instancecount) {
+            useOwnContext();
             glDrawArraysInstanced(mode, first, count, instancecount);
         }
 
         public void drawElements(int mode, int count, int type, long offset) {
+            useOwnContext();
             beforeIndexedDraw(type);
             glDrawElements(mode, count, type, (void*) offset);
         }
 
         public void _drawElementsInstanced(int mode, int count, int type, long offset, int instancecount) {
+            useOwnContext();
             beforeIndexedDraw(type);
             glDrawElementsInstanced(mode, count, type, (void*) offset, instancecount);
         }
@@ -952,6 +1031,7 @@ namespace Gwebgl {
         }
 
         public void enable(int cap) {
+            useOwnContext();
             if (refuseRestartFixedIndex(cap)) {
                 return;
             }
@@ -959,34 +1039,42 @@ namespace Gwebgl {
         }
 
         public void enableVertexAttribArray(uint index) {
+            useOwnContext();
             glEnableVertexAttribArray(index);
         }
 
         public void finish() {
+            useOwnContext();
             glFinish();
         }
 
         public void flush() {
+            useOwnContext();
             glFlush();
         }
 
         public void framebufferRenderbuffer(int target, int attachment, int renderbufferTarget, /*WebGLFramebuffer*/ uint renderbuffer) {
+            useOwnContext();
             glFramebufferRenderbuffer(target, attachment, renderbufferTarget, renderbuffer);
         }
 
         public void framebufferTexture2D(int target, int attachment, int textarget, /*WebGLTexture*/ uint texture, int level) {
+            useOwnContext();
             glFramebufferTexture2D(target, attachment, textarget, texture, level);
         }
 
         public void frontFace(int mode) {
+            useOwnContext();
             glFrontFace(mode);
         }
 
         public void generateMipmap(int target) {
+            useOwnContext();
             glGenerateMipmap(target);
         }
 
         public WebGLActiveInfo getActiveAttrib(/*WebGLProgram*/ uint program, uint index) {
+            useOwnContext();
             int[] bufSize = new int[1];
             GLsizei[] bufLength = new GLsizei[1];
             int[] size = new int[1];
@@ -1007,6 +1095,7 @@ namespace Gwebgl {
 
         public WebGLActiveInfo getActiveUniform(/*WebGLProgram*/ uint program, uint index)
         {
+            useOwnContext();
             int[] bufSize = new int[1];
             GLsizei[] bufLength = new GLsizei[1];
             int[] size = new int[1];
@@ -1026,6 +1115,7 @@ namespace Gwebgl {
         }
 
         public /*WebGLShader*/ uint[] getAttachedShaders(/*WebGLProgram*/ uint program) {
+            useOwnContext();
             int[] bufSize = new int[1];
             // TODO
             GLsizei[] bufLength = new GLsizei[1];
@@ -1042,16 +1132,19 @@ namespace Gwebgl {
         }
 
         public int getAttribLocation(/*WebGLProgram*/ uint program, string name) {
+            useOwnContext();
             return glGetAttribLocation(program, name);
         }
 
         public int[] getBufferParameteriv(int target, int pname) {
+            useOwnContext();
             int[] result = new int[1];
             glGetBufferParameteriv(target, pname, result);
             return result;
         }
 
         public int getError() {
+            useOwnContext();
             GLenum error = glGetError();
             if (this.lastError != GL_NO_ERROR) {
               error = lastError;
@@ -1076,6 +1169,7 @@ namespace Gwebgl {
             int attachment,
             int pname)
         {
+            useOwnContext();
             int[] result = new int[1];
             glGetFramebufferAttachmentParameteriv(target, attachment, pname, result);
             return result[0];
@@ -1085,6 +1179,7 @@ namespace Gwebgl {
         // * https://github.com/stackgl/headless-gl/blob/ce1c08c0ef0c31d8c308cb828fd2f172c0bf5084/src/native/webgl.cc#L1745
         // * https://github.com/mikeseven/node-webgl/blob/a918e74acc7860db1bb63029934e8f54a2730ce2/src/webgl.cc#L1502
         public Variant getParameterx(int pname) {
+            useOwnContext();
             switch(pname) {
                 case UNPACK_FLIP_Y_WEBGL: {
                     return new Variant("b", unpack_flip_y);
@@ -1187,36 +1282,42 @@ namespace Gwebgl {
         }
 
         public bool getParameterb(int pname) {
+            useOwnContext();
             GLboolean[] result = new GLboolean[1];
             glGetBooleanv(pname, result);
             return (bool) result[0];
         }
 
         public bool[] getParameterbv(int pname, int resultSize) {
+            useOwnContext();
             GLboolean[] data = new GLboolean[resultSize];
             glGetBooleanv(pname, data);
             return (bool[]) data;
         }
 
         public float getParameterf(int pname) {
+            useOwnContext();
             float[] data = new float[1];
             glGetFloatv(pname, data);
             return data[0];
         }
 
         public float[] getParameterfv(int pname, int resultSize) {
+            useOwnContext();
             float[] data = new float[resultSize];
             glGetFloatv(pname, data);
             return data;
         }
 
         public int getParameteri(int pname) {
+            useOwnContext();
             int[] data = new int[1];
             glGetIntegerv(pname, data);
             return data[0];
         }
 
         public int[] getParameteriv(int pname, int resultSize) {
+            useOwnContext();
             // gpointer data = malloc(resultSize);
             int[] data = new int[resultSize];
             glGetIntegerv(pname, data);
@@ -1224,6 +1325,7 @@ namespace Gwebgl {
         }
 
         public string getProgramInfoLog(/*WebGLProgram*/ uint program) {
+            useOwnContext();
             GL.GLint[] params = new GL.GLint[1];
             // TODO bufLength shoult not be an array?!
             GLsizei[] bufLength = new GLsizei[1];
@@ -1239,6 +1341,7 @@ namespace Gwebgl {
         }
 
         public int getProgramParameter(/*WebGLProgram*/ uint program, int pname) {
+            useOwnContext();
             GL.GLint[] params = new GL.GLint[1];
             glGetProgramiv(program, pname, params);
             int result = params[0];
@@ -1246,12 +1349,14 @@ namespace Gwebgl {
         }
 
         public int getRenderbufferParameter(int target, int pname) {
+            useOwnContext();
             int[] result = new int[1];
             glGetRenderbufferParameteriv(target, pname, result);
             return result[0];
         }
 
         public string getShaderInfoLog(/*WebGLShader*/ uint shader) {
+            useOwnContext();
             int[] bufSize = new int[1];
             GLsizei[] bufLength = new GLsizei[1];
             glGetShaderiv(shader, GL_INFO_LOG_LENGTH, bufSize);
@@ -1268,12 +1373,14 @@ namespace Gwebgl {
         }
 
         public int getShaderParameter(/*WebGLShader*/ uint shader, int pname) {
+            useOwnContext();
             int[] result = new int[1];
             glGetShaderiv(shader, pname, result);
             return result[0];
         }
 
         public WebGLShaderPrecisionFormat getShaderPrecisionFormat(int shadertype, int precisiontype) {
+            useOwnContext();
             int[] precision = new int[2];
             int[] range = new int[2];
 
@@ -1288,6 +1395,7 @@ namespace Gwebgl {
         }
 
         public string getShaderSource(/*WebGLShader*/ uint shader) {
+            useOwnContext();
             int[] bufSize = new int[1];
             GLsizei[] bufLength = new GLsizei[1];
             glGetShaderiv(shader, GL_SHADER_SOURCE_LENGTH, bufSize);
@@ -1301,6 +1409,7 @@ namespace Gwebgl {
         }
 
         public string getString(int pname) {
+            useOwnContext();
             // `glGetString` is declared `unowned string?` and MEANS it: every
             // name it does not answer for this context returns NULL, and the
             // return type here promised otherwise. Empty string matches
@@ -1365,6 +1474,7 @@ namespace Gwebgl {
          * @return the id bound, or 0 when this context needs no stand-in
          */
         public uint ensureDefaultVertexArray() {
+            useOwnContext();
             if (default_vao != 0) {
                 return default_vao;
             }
@@ -1416,6 +1526,7 @@ namespace Gwebgl {
         }
 
         public string[] getSupportedExtensions() {
+            useOwnContext();
             // GL_EXTENSIONS AS A SINGLE STRING DOES NOT EXIST IN A CORE PROFILE.
             // Since OpenGL 3.0 `glGetString(GL_EXTENSIONS)` is specified to raise
             // `GL_INVALID_ENUM` and return NULL there; the list must be read with
@@ -1452,6 +1563,7 @@ namespace Gwebgl {
 
         // https://github.com/stackgl/headless-gl/blob/ce1c08c0ef0c31d8c308cb828fd2f172c0bf5084/src/native/webgl.cc#L1637
         public Variant getTexParameterx(int target, int pname) {
+            useOwnContext();
             if (pname == 0x84FE /* GL_TEXTURE_MAX_ANISOTROPY_EXT */) {
                 float[] param_value = new float[1];
                 glGetTexParameterfv(target, pname, param_value);
@@ -1464,54 +1576,63 @@ namespace Gwebgl {
         }
 
         public float getTexParameterfv(int target, int pname) {
+            useOwnContext();
             float[] result = new float[1];
             glGetTexParameterfv(target, pname, result);
             return result[0];
         }
 
         public int getTexParameteriv(int target, int pname) {
+            useOwnContext();
             int[] result = new int[1];
             glGetTexParameteriv(target, pname, result);
             return result[0];
         }
 
         public /*WebGLUniformLocation*/ int getUniformLocation(/*WebGLProgram*/ uint program, string name) {
+            useOwnContext();
             // print("getUniformLocation %u %s\n", program, name);
             return glGetUniformLocation(program, name);
         }
 
         // https://github.com/stackgl/headless-gl/blob/ce1c08c0ef0c31d8c308cb828fd2f172c0bf5084/src/native/webgl.cc#L1976
         public float[] getUniform(/*WebGLProgram*/ uint program, /*WebGLUniformLocation*/ int location) {
+            useOwnContext();
             float[] result = new float[16];
             glGetUniformfv(program, location, result);
             return result;
         }
         
         public float[] getUniformf(/*WebGLProgram*/ uint program, /*WebGLUniformLocation*/ int location) {
+            useOwnContext();
             float[] result = new float[1];
             glGetUniformfv(program, location, result);
             return result;
         }
 
         public float[] getUniformfv(/*WebGLProgram*/ uint program, /*WebGLUniformLocation*/ int location, int resultSize) {
+            useOwnContext();
             float[] data = new float[resultSize];
             glGetUniformfv(program, location, data);
             return data;
         }
 
         public int[] getUniformi(/*WebGLProgram*/ uint program, /*WebGLUniformLocation*/ int location) {
+            useOwnContext();
             int[] result = new int[1];
             glGetUniformiv(program, location, result);
             return result;
         }
 
         public int[] getUniformiv(/*WebGLProgram*/ uint program, /*WebGLUniformLocation*/ int location, int resultSize) {
+            useOwnContext();
             int[] data = new int[resultSize];
             glGetUniformiv(program, location, data);
             return data;
         }
 
         public intptr getVertexAttribOffset(uint index, int pname) {
+            useOwnContext();
             long[] result = new long[1];
             // TODO result should not be an array?!
             glGetVertexAttribPointerv(index, pname, (GL.GLvoid[]) result);
@@ -1520,6 +1641,7 @@ namespace Gwebgl {
 
         // https://github.com/stackgl/headless-gl/blob/ce1c08c0ef0c31d8c308cb828fd2f172c0bf5084/src/native/webgl.cc#L1993
         public Variant getVertexAttrib(uint index, int pname) throws TypeError {
+            useOwnContext();
             int[] value = new int[1];
             switch (pname) {
                 case GL_VERTEX_ATTRIB_ARRAY_ENABLED:
@@ -1548,65 +1670,79 @@ namespace Gwebgl {
         }
 
         public float[] getVertexAttribf(uint index, int pname) {
+            useOwnContext();
             float[] result = new float[1];
             glGetVertexAttribfv(index, pname, result);
             return result;
         }
 
         public float[] getVertexAttribfv(uint index, int pname, int resultSize) {
+            useOwnContext();
             float[] data = new float[resultSize];
             glGetVertexAttribfv(index, pname, data);
             return data;
         }
 
         public int[] getVertexAttribi(uint index, int pname) {
+            useOwnContext();
             int[] result = new int[1];
             glGetVertexAttribiv(index, pname, result);
             return result;
         }
 
         public void hint(int target, int mode) {
+            useOwnContext();
             glHint(target, mode);
         }
 
         public bool isBuffer(/*WebGLBuffer*/ uint buffer) {
+            useOwnContext();
             return (bool) glIsBuffer(buffer);
         }
 
         public bool isEnabled(int cap) {
+            useOwnContext();
             return (bool) glIsEnabled(cap);
         }
 
         public bool isFramebuffer(/*WebGLFramebuffer*/ uint framebuffer) {
+            useOwnContext();
             return (bool)  glIsFramebuffer(framebuffer);
         }
 
         public bool isProgram(/*WebGLProgram*/ uint program) {
+            useOwnContext();
             return (bool) glIsProgram(program);
         }
 
         public bool isRenderbuffer(/*WebGLFramebuffer*/ uint renderbuffer) {
+            useOwnContext();
             return (bool) glIsRenderbuffer(renderbuffer);
         }
 
         public bool isShader(/*WebGLShader*/ uint shader) {
+            useOwnContext();
             return (bool) glIsShader(shader);
         }
 
         public bool isTexture(/*WebGLTexture*/ uint texture) {
+            useOwnContext();
             return (bool) glIsTexture(texture);
         }
 
         public void lineWidth(float width) {
+            useOwnContext();
             glLineWidth(width);
         }
 
         public void linkProgram(/*WebGLProgram*/ uint program) {
+            useOwnContext();
             glLinkProgram(program);
         }
 
         // https://github.com/stackgl/headless-gl/blob/ce1c08c0ef0c31d8c308cb828fd2f172c0bf5084/src/native/webgl.cc#L374
         public void pixelStorei(int pname, int param) {
+            useOwnContext();
 
             // Handle WebGL specific extensions
             switch(pname) {
@@ -1639,18 +1775,22 @@ namespace Gwebgl {
         }
 
         public void polygonOffset(float factor, float units) {
+            useOwnContext();
             glPolygonOffset(factor, units);
         }
 
         public void renderbufferStorage(int target, int internalFormat, int width, int height) {
+            useOwnContext();
             glRenderbufferStorage(target, internalFormat, width, height);
         }
 
         public void sampleCoverage(float value, bool invert) {
+            useOwnContext();
             glSampleCoverage(value, (GLboolean) invert);
         }
 
         public void scissor(int x, int y, int width, int height) {
+            useOwnContext();
             glScissor(x, y, width, height);
         }
 
@@ -1790,6 +1930,7 @@ namespace Gwebgl {
         }
 
         public void shaderSource(/*WebGLShader*/ uint shader, string source) {
+            useOwnContext();
             string translated = translateShaderDialect(source);
             string[] sources = new string[]{ translated };
             int[] length = new int[1]{ translated.length };
@@ -1797,116 +1938,144 @@ namespace Gwebgl {
         }
 
         public void stencilFunc(int func, int ref_, uint mask) {
+            useOwnContext();
             glStencilFunc(func, ref_, mask);
         }
 
         public void stencilFuncSeparate(int face, int func, int ref_, uint mask) {
+            useOwnContext();
             glStencilFuncSeparate(face, func, ref_, mask);
         }
 
         public void stencilMask(uint mask) {
+            useOwnContext();
             glStencilMask(mask);
         }
 
         public void stencilMaskSeparate(int face, uint mask) {
+            useOwnContext();
             glStencilMaskSeparate(face, mask);
         }
 
         public void stencilOp(int fail, int zfail, int zpass) {
+            useOwnContext();
             glStencilOp(fail, zfail, zpass);
         }
 
         public void stencilOpSeparate(int face, int fail, int zfail, int zpass) {
+            useOwnContext();
             glStencilOpSeparate(face, fail, zfail, zpass);
         }
 
         public void texParameterf(int target, int pname, float param) {
+            useOwnContext();
             glTexParameterf(target, pname, param);
         }
 
         public void texParameteri(int target, int pname, int param) {
+            useOwnContext();
             glTexParameteri(target, pname, param);
         }
 
         public void uniform1f(/*WebGLUniformLocation*/ int location, float x) {
+            useOwnContext();
             glUniform1f(location, x);
         }
 
         public void uniform1i(/*WebGLUniformLocation*/ int location, int x) {
+            useOwnContext();
             glUniform1i(location, x);
         }
 
         public void uniform2f(/*WebGLUniformLocation*/ int location, float x, float y) {
+            useOwnContext();
             glUniform2f(location, x, y);
         }
 
         public void uniform2i(/*WebGLUniformLocation*/ int location, int x, int y) {
+            useOwnContext();
             glUniform2i(location, x, y);
         }
 
         public void uniform3f(/*WebGLUniformLocation*/ int location, float x, float y, float z) {
+            useOwnContext();
             glUniform3f(location, x, y, z);
         }
 
         public void uniform3i(/*WebGLUniformLocation*/ int location, int x, int y, int z) {
+            useOwnContext();
             glUniform3i(location, x, y, z);
         }
 
         public void uniform4f(/*WebGLUniformLocation*/ int location, float x, float y, float z, float w) {
+            useOwnContext();
             glUniform4f(location, x, y, z, w);
         }
 
         public void uniform4i(/*WebGLUniformLocation*/ int location, int x, int y, int z, int w) {
+            useOwnContext();
             glUniform4i(location, x, y, z, w);
         }
 
         public void useProgram(/*WebGLProgram*/ uint program) {
+            useOwnContext();
             glUseProgram(program);
         }
 
         public void validateProgram(/*WebGLProgram*/ uint program) {
+            useOwnContext();
             glValidateProgram(program);
         }
 
         public void vertexAttrib1f(uint index, float x) {
+            useOwnContext();
             glVertexAttrib1f(index, x);
         }
 
         public void vertexAttrib1fv(uint index, float[] v) {
+            useOwnContext();
             glVertexAttrib1fv(index, v);
         }
 
         public void vertexAttrib2f(uint index, float x, float y) {
+            useOwnContext();
             glVertexAttrib2f(index, x, y);
         }
 
         public void vertexAttrib2fv(uint index, float[] values) {
+            useOwnContext();
             glVertexAttrib2fv(index, values);
         }
         
         public void vertexAttrib3f(uint index, float x, float y, float z) {
+            useOwnContext();
             glVertexAttrib3f(index, x, y, z);
         }
 
         public void vertexAttrib3fv(uint index, float[] values) {
+            useOwnContext();
             glVertexAttrib3fv(index, values);
         }
 
         public void vertexAttrib4f(uint index, float x, float y, float z, float w) {
+            useOwnContext();
             glVertexAttrib4f(index, x, y, z, w);
         }
 
         public void vertexAttrib4fv(uint index, float[] values) {
+            useOwnContext();
             glVertexAttrib4fv(index, values);
         }
 
         public void vertexAttribPointer(uint index, int size, uint type, bool _normalized, int stride, long offset) {
+            useOwnContext();
             uint8 normalized = (uint8) _normalized;
             // print("\nVertexAttribPointer index %u size %i type %u normalized %i stride %i offset %f", index, size, type, normalized, stride, offset);
             glVertexAttribPointer(index, size, type, normalized, stride, (void*) offset);
         }
 
         public void viewport(int x, int y, int width, int height) {
+            useOwnContext();
             glViewport(x, y, width, height);
         }
 
@@ -1924,6 +2093,7 @@ namespace Gwebgl {
         }
 
         public void bufferData(int target, Variant variant, int usage) {
+            useOwnContext();
             if (!this.isVariantOfByteArray(variant)) {
                 printerr("[bufferData] variant type must be 'ay'!");
                 return;
@@ -1937,10 +2107,12 @@ namespace Gwebgl {
         }
 
         public void bufferDataSizeOnly(int target, size_t size, int usage) {
+            useOwnContext();
             glBufferData(target, size, null, usage);
         }
 
         public void bufferSubData(int target, long offset, Variant variant) {
+            useOwnContext();
             if (!this.isVariantOfByteArray(variant)) {
                 printerr("[bufferSubData] variant type must be 'ay'!");
                 return;
@@ -1952,6 +2124,7 @@ namespace Gwebgl {
         }
 
         public void compressedTexImage2D(int target, int level, int internalFormat, int width, int height, int border, Variant variant) {
+            useOwnContext();
             if (refuseEtc2Eac(internalFormat)) {
                 return;
             }
@@ -1967,6 +2140,7 @@ namespace Gwebgl {
         }
 
         public void compressedTexSubImage2D(int target, int level, int xoffset, int yoffset, int width, int height, int format, Variant variant) {
+            useOwnContext();
             if (refuseEtc2Eac(format)) {
                 return;
             }
@@ -2037,6 +2211,7 @@ namespace Gwebgl {
         }
 
         public uint8[] readPixels(int x, int y, int width, int height, int format, int type, Variant variant) {
+            useOwnContext();
             if (!this.isVariantOfByteArray(variant)) {
                 printerr("[readPixels] variant type must be 'ay'!");
                 return new uint8[0];
@@ -2050,6 +2225,7 @@ namespace Gwebgl {
         }
 
         public void texImage2D(int target, int level, int internalFormat, int width, int height, int border, int format, int type, Variant variant) {
+            useOwnContext();
             if (!this.isVariantOfByteArray(variant)) {
                 printerr("[texImage2D] variant type must be 'ay'!");
                 return;
@@ -2062,6 +2238,7 @@ namespace Gwebgl {
         }
 
         public void texImage2DFromPixbuf(int target, int level, int internalFormat, int format, int type, Gdk.Pixbuf *source) {
+            useOwnContext();
             int width  = source->get_width();
             int height = source->get_height();
             var pixels = source->get_pixels();
@@ -2069,6 +2246,7 @@ namespace Gwebgl {
         }
 
         public void texSubImage2D(int target, int level, int xoffset, int yoffset, int width, int height, int format, int type, Variant variant) {
+            useOwnContext();
             if (!this.isVariantOfByteArray(variant)) {
                 printerr("[texSubImage2D] variant type must be 'ay'!");
                 return;
@@ -2081,6 +2259,7 @@ namespace Gwebgl {
         }
 
         public void texSubImage2DFromPixbuf(int target, int level, int xoffset, int yoffset, int format, int type, Gdk.Pixbuf *source) {
+            useOwnContext();
             int width  = source->get_width();
             int height = source->get_height();
             var pixels = source->get_pixels();
@@ -2089,48 +2268,59 @@ namespace Gwebgl {
         }
 
         public void uniform1fv(int location, int vLength, float[] value) {
+            useOwnContext();
             glUniform1fv(location, vLength, value);
         }
 
         public void uniform1iv(int location, int vLength, int[] value) {
+            useOwnContext();
             glUniform1iv(location, vLength, value);
         }
 
         public void uniform2fv(int location, int vLength, float[] value) {
+            useOwnContext();
             glUniform2fv(location, vLength, value);
         }
 
         public void uniform2iv(int location, int vLength, int[] value) {
+            useOwnContext();
             glUniform2iv(location, vLength, value);
         }
 
         public void uniform3fv(int location, int vLength, float[] value) {
+            useOwnContext();
             glUniform3fv(location, vLength, value);
         }
 
         public void uniform3iv(int location, int vLength, int[] value) {
+            useOwnContext();
             glUniform3iv(location, vLength, value);
         }
 
         public void uniform4fv(int location, int vLength, float[] value) {
+            useOwnContext();
             glUniform4fv(location, vLength, value);
         }
 
         public void uniform4iv(int location, int vLength, int[] value) {
+            useOwnContext();
             glUniform4iv(location, vLength, value);
         }
 
         public void uniformMatrix2fv(int location, bool transpose, float[] value) {
+            useOwnContext();
             int valueLength = value.length;
             glUniformMatrix2fv(location, valueLength / 4, (uint8) transpose, value);
         }
 
         public void uniformMatrix3fv(int location, bool transpose, float[] value) {
+            useOwnContext();
             int valueLength = value.length;
             glUniformMatrix3fv(location, valueLength / 9, (uint8) transpose, value);
         }
 
         public void uniformMatrix4fv(int location, bool transpose, float[] value) {
+            useOwnContext();
             int valueLength = value.length;
             glUniformMatrix4fv(location, valueLength / 16, (uint8) transpose, value);
         }
