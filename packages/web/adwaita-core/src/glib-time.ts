@@ -15,6 +15,29 @@ export function getMonotonicTime(): number {
     return Math.round(clock.now() * 1000);
 }
 
+const DAY = 86_400_000;
+
+const offsetAt = (instant: number): number => new Date(instant).getTimezoneOffset() * 60_000;
+
+/**
+ * The instant local clocks show `wall`, as GLib picks it where the zone changes: of the two hours a
+ * clock shows twice the one in standard time, and for an hour it skips the moment it skips to.
+ */
+function localInstant(wall: number): number {
+    const offsets = [offsetAt(wall - DAY), offsetAt(wall + DAY)];
+    const exact = offsets.map((offset) => wall + offset).filter((at) => wall + offsetAt(at) === at);
+    if (exact.length > 0) return Math.max(...exact);
+    // The gap: the first minute that has the offset after it.
+    let before = wall + Math.min(...offsets);
+    let after = wall + Math.max(...offsets);
+    while (after - before > 60_000) {
+        const middle = before + Math.floor((after - before) / 120_000) * 60_000;
+        if (offsetAt(middle) === offsetAt(after)) after = middle;
+        else before = middle;
+    }
+    return after;
+}
+
 const pad = (value: number, width = 2): string => String(value).padStart(width, '0');
 
 export class GLibDateTime {
@@ -41,16 +64,22 @@ export class GLibDateTime {
         seconds: number,
     ): GLibDateTime | null {
         if (year < 1 || year > 9999 || seconds < 0 || seconds >= 60) return null;
-        const date = new Date(2000, 0, 1, hour, minute, Math.floor(seconds));
-        date.setFullYear(year, month - 1, day);
+        // The fields on a clock without offsets, to see whether they name a day of the calendar.
+        const wall = new Date(0);
+        wall.setUTCFullYear(year, month - 1, day);
+        wall.setUTCHours(hour, minute, Math.floor(seconds));
         const fits =
-            date.getMonth() === month - 1 &&
-            date.getDate() === day &&
+            wall.getUTCMonth() === month - 1 &&
+            wall.getUTCDate() === day &&
             hour >= 0 &&
             hour <= 23 &&
             minute >= 0 &&
             minute <= 59;
-        return fits ? new GLibDateTime(date, seconds) : null;
+        if (!fits) return null;
+        const instant = localInstant(wall.getTime());
+        const shown = new Date(instant);
+        const inGap = shown.getHours() !== hour || shown.getMinutes() !== minute;
+        return new GLibDateTime(shown, inGap ? shown.getSeconds() : seconds);
     }
 
     get_year(): number {
