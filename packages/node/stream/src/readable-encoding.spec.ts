@@ -48,9 +48,11 @@ export default async () => {
             const readable = source();
             readable.push('b');
             readable.unshift('a');
-            const all: unknown = readable.read();
-            expect(Buffer.isBuffer(all)).toBe(true);
-            expect(String(all)).toBe('ab');
+            // Node 26 reads one chunk at a time where Node 24 joins them.
+            const read: unknown[] = [];
+            for (let next: unknown = readable.read(); next !== null; next = readable.read()) read.push(next);
+            expect(read.every((part) => Buffer.isBuffer(part))).toBe(true);
+            expect(read.join('')).toBe('ab');
         });
 
         await it('stay strings in objectMode', async () => {
