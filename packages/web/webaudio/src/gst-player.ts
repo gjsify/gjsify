@@ -5,9 +5,8 @@
 //
 // Reference: GStreamer 1.0 via gi://Gst
 
-import GLib from 'gi://GLib?version=2.0';
 import { ensureGstInit, Gst } from './gst-init.js';
-import { stopPipeline, trackPipeline } from './gst-teardown.js';
+import { stopPipelineSoon, trackPipeline, watchPipeline } from './gst-teardown.js';
 import type { AudioBuffer } from './audio-buffer.js';
 import type Gst1 from '@girs/gst-1.0';
 import type GstApp1 from '@girs/gstapp-1.0';
@@ -31,7 +30,6 @@ export interface GstPlayerOptions {
 export class GstPlayer {
     private _pipeline: Gst1.Pipeline | null = null;
     private _volumeElement: Gst1.Element | null = null;
-    private _busWatchId: number | null = null;
     private _ended = false;
     private _volume = 1;
     private _loop: boolean;
@@ -70,8 +68,7 @@ export class GstPlayer {
         this._volumeElement.set_property('volume', Math.max(0, Math.min(volume, 10)));
 
         // Set up bus watch for EOS/ERROR
-        const bus = this._pipeline.get_bus();
-        this._busWatchId = bus.add_watch(0, (_bus: Gst1.Bus, msg: Gst1.Message) => {
+        watchPipeline(this._pipeline, (msg) => {
             if (msg.type === Gst.MessageType.EOS) {
                 if (this._loop && !this._ended) {
                     // Restart: push data again
@@ -93,7 +90,6 @@ export class GstPlayer {
                 );
                 this._fireEnded();
             }
-            return true; // keep watching
         });
 
         // Push PCM data with proper timestamps for TIME-format segments
@@ -169,23 +165,9 @@ export class GstPlayer {
         const pipeline = this._pipeline;
         this._pipeline = null;
         this._volumeElement = null;
-        this._busWatchId = null;
 
-        if (pipeline) {
-            // Defer NULL-state transition to a low-priority idle so this method does not
-            // block the GLib main loop when called from within the bus-watch callback (EOS/ERROR).
-            // autoaudiosink teardown flushes the audio device, which can take several ms and
-            // causes frame drops when SFX fire frequently during gameplay.
-            //
-            // The pipeline stays REGISTERED until that idle actually runs, so an
-            // app that quits first still gets it to NULL via the shutdown drain
-            // (`gst-teardown.ts`) instead of finalizing it in PLAYING and
-            // printing a GStreamer-CRITICAL per element.
-            GLib.idle_add(GLib.PRIORITY_LOW, () => {
-                stopPipeline(pipeline);
-                return GLib.SOURCE_REMOVE;
-            });
-        }
+        // Not at once: this may run inside the bus callback of a game that is drawing.
+        if (pipeline) stopPipelineSoon(pipeline);
     }
 
     /**
