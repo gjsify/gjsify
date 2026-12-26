@@ -19,15 +19,20 @@
 // Copyright (c) The GTK Team. LGPLv2.1+.
 
 import type { View } from '@nativescript/core';
-import { GridLayout, ItemSpec, StackLayout } from '@nativescript/core';
+import { GridLayout, ItemSpec } from '@nativescript/core';
 
 import { builderSlotsOf, resolveBuilderSlot } from './builder-slots.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
+import { GtkBox } from './gtk-box.js';
 import { withSignals } from './signals.js';
+import { CHILDREN_EXPAND_CHANGED, computesExpand } from './widget-layout.js';
 import { xmlBoolean } from './xml-values.js';
 
 /** The child types GtkBuildable honours (gtkactionbar.c:227-234). */
 const ACTION_BAR_SLOTS = ['start', 'center', 'end'] as const;
+
+/** `actionbar > revealer > box > box.start { border-spacing: 6px }` (_toolbars.scss). */
+const SPACING = 6;
 
 export class GtkActionBar extends withSignals(GridLayout) {
     static readonly GTypeName: string = 'GtkActionBar';
@@ -35,8 +40,8 @@ export class GtkActionBar extends withSignals(GridLayout) {
     /** The names this widget's `_addChildFromBuilder` honours — see `./builder-slots.ts`. */
     static readonly builderSlots: readonly string[] = builderSlotsOf(ACTION_BAR_SLOTS, 'start');
 
-    private readonly _startBox: StackLayout;
-    private readonly _endBox: StackLayout;
+    private readonly _startBox: GtkBox;
+    private readonly _endBox: GtkBox;
     private _centerWidget: View | null = null;
     private _revealed = true;
 
@@ -44,28 +49,20 @@ export class GtkActionBar extends withSignals(GridLayout) {
         super();
 
         this.className = 'adw-action-bar';
-        // `star, auto, star`: the two boxes share what the centre leaves, so the centre
-        // widget stays centred however unequal the two ends are — a `GtkCenterBox`.
-        this.addColumn(new ItemSpec(1, 'star'));
-        this.addColumn(new ItemSpec(1, 'auto'));
-        this.addColumn(new ItemSpec(1, 'star'));
         this.addRow(new ItemSpec(1, 'auto'));
 
-        const startBox = new StackLayout();
-        startBox.orientation = 'horizontal';
-        startBox.className = 'adw-action-bar-start';
-        startBox.horizontalAlignment = 'left';
+        const startBox = new GtkBox({ spacing: SPACING, styleClasses: 'adw-action-bar-start' });
         GridLayout.setColumn(startBox, 0);
         this.addChild(startBox);
         this._startBox = startBox;
 
-        const endBox = new StackLayout();
-        endBox.orientation = 'horizontal';
-        endBox.className = 'adw-action-bar-end';
-        endBox.horizontalAlignment = 'right';
+        const endBox = new GtkBox({ spacing: SPACING, styleClasses: 'adw-action-bar-end' });
         GridLayout.setColumn(endBox, 2);
         this.addChild(endBox);
         this._endBox = endBox;
+        this._layOutColumns();
+        for (const box of [startBox, endBox])
+            box.addEventListener(CHILDREN_EXPAND_CHANGED, () => this._layOutColumns());
 
         applyConstructProps(this, props);
     }
@@ -89,6 +86,32 @@ export class GtkActionBar extends withSignals(GridLayout) {
             GridLayout.setColumn(view, 1);
             this.addChild(view);
         }
+        this._layOutColumns();
+    }
+
+    /**
+     * `star, auto, star` around a centre widget: the ends share what it leaves, so it stays in the
+     * middle however unequal they are — a `GtkCenterBox`. Without one there is nothing to hold in
+     * the middle: each end has the room it wants instead of at most half of the bar, and one with an
+     * expanding child takes what the other leaves.
+     */
+    private _layOutColumns(): void {
+        const centered = this._centerWidget !== null;
+        const [start, end] = [this._startBox, this._endBox].map((box) => computesExpand(box, 'horizontal'));
+        this._startBox.horizontalAlignment = start ? 'stretch' : 'left';
+        this._endBox.horizontalAlignment = end ? 'stretch' : 'right';
+        this.removeColumns();
+        for (const star of [centered || start, !centered && !start && !end, centered || end]) {
+            this.addColumn(new ItemSpec(1, star ? 'star' : 'auto'));
+        }
+    }
+
+    /** `gtk_action_bar_remove` — from whichever of the three places holds it. */
+    remove(view: View): void {
+        if (view === this._centerWidget) this.set_center_widget(null);
+        else if (view.parent === this._startBox) this._startBox.removeChild(view);
+        else if (view.parent === this._endBox) this._endBox.removeChild(view);
+        else throw new TypeError('GtkActionBar.remove(): the view is not in this bar.');
     }
 
     /** The centre widget, or `null`. */
@@ -97,12 +120,12 @@ export class GtkActionBar extends withSignals(GridLayout) {
     }
 
     /** The start box — what {@link pack_start} appends to. */
-    get startBox(): StackLayout {
+    get startBox(): GtkBox {
         return this._startBox;
     }
 
     /** The end box — what {@link pack_end} prepends to. */
-    get endBox(): StackLayout {
+    get endBox(): GtkBox {
         return this._endBox;
     }
 

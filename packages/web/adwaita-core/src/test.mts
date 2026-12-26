@@ -81,6 +81,7 @@ import acceleratorsTestSuite from './accelerators.spec.js';
 import glibTimersTestSuite from './glib-timers.spec.js';
 import glibTimersOracleTestSuite from './glib-timers.gjs.spec.js';
 import gdkTestSuite from './gdk.spec.js';
+import gtkDesktopMembersTestSuite from './gtk-desktop-members.spec.js';
 import gdkOracleTestSuite from './gdk.gjs.spec.js';
 import grapheneTestSuite from './graphene.spec.js';
 import gtkPlatformTestSuite from './gtk-platform.spec.js';
@@ -199,6 +200,7 @@ run({
     glibTimersTestSuite,
     glibTimersOracleTestSuite,
     gdkTestSuite,
+    gtkDesktopMembersTestSuite,
     gdkOracleTestSuite,
     grapheneTestSuite,
     gtkPlatformTestSuite,

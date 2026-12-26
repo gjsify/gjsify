@@ -501,6 +501,11 @@ export class View extends Observable {
         return { width: 0, height: 0 };
     }
 
+    /** Nor a place. */
+    getLocationRelativeTo(_other: View): { x: number; y: number } | undefined {
+        return undefined;
+    }
+
     /** Upstream's `eachChildView`: a leaf has none. Return `false` from the callback to stop. */
     eachChildView(_callback: (child: View) => boolean): void {}
 
@@ -531,6 +536,7 @@ export class View extends Observable {
 export class Page extends View {}
 
 export class LayoutBase extends View {
+    isPassThroughParentEnabled = false;
     // Hard-private for the reason `#adopt` below gives. This was `private _childViews`, an
     // OWN field, and `AdwWrapBox`/`GtkBox` declare a `_childViews()` METHOD: the field
     // shadowed it, so either widget threw "this._childViews is not a function" the moment
@@ -1181,10 +1187,13 @@ export const Screen = { mainScreen: { scale: 1, widthDIPs: 0, heightDIPs: 0 } };
  * (`widgets/star-cell.ts`). Mode in the top two bits, size in the low thirty, as upstream.
  */
 export const Utils = {
+    openFile: (_path: string): boolean => false,
     layout: {
         UNSPECIFIED: 0 << 30,
         EXACTLY: 1 << 30,
         AT_MOST: 2 << 30,
+        toDevicePixels: (dips: number): number => dips,
+        toDeviceIndependentPixels: (pixels: number): number => pixels,
         makeMeasureSpec: (size: number, mode: number): number => (size & ~(3 << 30)) | (mode & (3 << 30)),
         getMeasureSpecMode: (spec: number): number => spec & (3 << 30),
         getMeasureSpecSize: (spec: number): number => spec & ~(3 << 30),

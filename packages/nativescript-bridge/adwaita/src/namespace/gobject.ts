@@ -51,7 +51,7 @@ import { nativePlatformHost } from '../platform-host.js';
 import { registerTemplateClass, type TemplateClass } from '../builder/template-classes.js';
 import { applyConstructProps } from '../widgets/construct-props.js';
 import { emittedSignalsOf } from '../widgets/signals.js';
-import { watchMapping, WIDGET_SIGNALS } from '../widgets/widget-mapping.js';
+import { watchWidgetSignal } from '../widgets/widget-signals.js';
 
 type Constructor = new (...args: never[]) => object;
 type Payload = { eventName: string; object: object; [key: string]: unknown };
@@ -154,8 +154,8 @@ const door: GObjectDoor = {
             if (accumulator.stopped) return;
             accumulator.collect(handler(target, data));
         };
-        // A registered class's `connect` reaches `map` / `unmap` here, not through `withSignals`.
-        const unwatch = WIDGET_SIGNALS.includes(event) ? watchMapping(target) : undefined;
+        // A registered class's `connect` reaches what every widget emits here, not through `withSignals`.
+        const unwatch = watchWidgetSignal(target, event);
         (target as EventTarget_).addEventListener(event, listener);
         return () => {
             (target as EventTarget_).removeEventListener(event, listener);
@@ -233,6 +233,8 @@ const {
 // rather than only in `@gjsify/adwaita-core` so an app that imports this namespace and nothing
 // else can still answer "what backs my subset" — `GObject.engineName === 'real-gio'` after a
 // successful opt-in, `'pure-js'` without one.
+export { BindingFlags } from '@gjsify/adwaita-core';
+
 export {
     engineName,
     GObjectBase as Object,

@@ -15,13 +15,15 @@
 
 import type { PlatformHost } from '@gjsify/adwaita-core';
 import { cssPxToDip } from '@gjsify/adwaita-core/css-length';
-import { Application, CSSHelper, type View } from '@nativescript/core';
+import { Application, CSSHelper, Utils, type View } from '@nativescript/core';
 
 import { reapplyAppScaleCss } from './app-scale.js';
+import { provideControllerHost } from './controller-host.js';
 import { type IdSelectorClass, provideIdSelector } from './name-selector.js';
 import { publishWindowFg } from './widgets/status-icon-color.js';
 import { createNamedColorsPublisher, parseAdwaitaRootColors } from './widgets/named-colors-theme.js';
 
+import { focusChangesOf, touchesOf } from './pointer-source.js';
 import { listenPlatformKeys, openPlatformUri } from './platform-source.js';
 
 // NativeScript's `IdSelector`, which `createSelector('#x')` answers an instance of.
@@ -55,7 +57,16 @@ export const nativePlatformHost: PlatformHost = {
         if (appended) reapplyAppScaleCss();
     },
     openUri: (uri) => openPlatformUri(uri),
+    // NativeScript hands the file over through the application's own `FileProvider`, which the
+    // application declares as `<package>.provider` (docs/nativescript-platform-notes.md).
+    openFile(path) {
+        if (!Utils.openFile(path)) throw new Error(`No application opened ${path}`);
+    },
     fontName: () => null,
+    listenFocus: (widget, handler) => focusChangesOf(widget as View, handler),
+    listenDrag: (widget, handler) => touchesOf(widget as View, handler),
     listenKeys: (widget, handler) =>
         listenPlatformKeys(widget as View, (key, keycode, state, pressed) => handler({ key, keycode, state, pressed })),
 };
+
+provideControllerHost(nativePlatformHost);

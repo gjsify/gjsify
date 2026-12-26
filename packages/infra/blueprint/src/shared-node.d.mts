@@ -131,6 +131,8 @@ export interface SharedNode {
         }
     >;
     breakpoints?: {
+        /** `Adw.Breakpoint phone { }`: the object a template child or `current-breakpoint` answers. */
+        id?: string;
         condition: string;
         setters: {
             object: string;

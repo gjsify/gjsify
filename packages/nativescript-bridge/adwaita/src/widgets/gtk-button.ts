@@ -82,6 +82,9 @@ export const GTK_BUTTON_CLICKED = 'clicked';
 /** The class GTK puts on a button whose only content is an icon (`icon-name`). */
 export const GTK_BUTTON_IMAGE_CLASS = 'image-button';
 
+/** The class GTK gives a button that shows a label. */
+export const GTK_BUTTON_TEXT_CLASS = 'text-button';
+
 /** The class the button's own label carries, so the theme can give it Adwaita's type. */
 export const GTK_BUTTON_LABEL_CLASS = 'adw-button-label';
 
@@ -328,12 +331,13 @@ export class GtkButton extends withSignals(DockLayout, {
     }
 
     /**
-     * The state classes a button wears beside the caller's list. `image-button` is the one
-     * GTK adds itself: `gtk_button_set_icon_name` marks an icon-only button, and libadwaita
-     * sizes it (34×34, no label padding) through that class.
+     * The state classes a button wears beside the caller's list. `image-button` and `text-button`
+     * are the ones GTK adds itself (`gtk_button_set_icon_name`, `gtk_button_set_label`), and
+     * libadwaita sizes the button through them; a button with a child of its own has neither.
      */
     protected _stateClasses(): readonly string[] {
-        return this._slot === 'icon' ? [GTK_BUTTON_IMAGE_CLASS] : [];
+        if (this._slot === 'icon') return [GTK_BUTTON_IMAGE_CLASS];
+        return this._slot === 'label' ? [GTK_BUTTON_TEXT_CLASS] : [];
     }
 
     /**
@@ -347,9 +351,9 @@ export class GtkButton extends withSignals(DockLayout, {
     private _fill(wrote: 'label' | 'icon' | 'child', value: unknown): void {
         const next = buttonSlotAfterWrite(wrote, value);
         if (buttonSlotDetaches(this._slot, next)) this._detach();
-        const wasIcon = this._slot === 'icon';
+        const before = this._slot;
         this._slot = next;
-        if (wasIcon !== (next === 'icon')) this._restyle();
+        if (before !== next) this._restyle();
 
         if (next === 'empty') {
             this._detach();

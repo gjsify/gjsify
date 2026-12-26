@@ -744,6 +744,18 @@ const PANE_TEXT_DIVERGENCES = {
     'Gtk.WindowControls':
         'property: the NativeScript Gtk.Window has no titlebar slot and none of icon_name, resizable, ' +
         'maximized or deletable, so its pane builds the controls beside the window instead of in it.',
+    'Gtk.LevelBar':
+        'property: the port draws one continuous trough — no `mode`, and no add_offset_value() for the ' +
+        'classes that colour a level — so its battery is a share of the bar and not three of five blocks.',
+    'Gtk.CenterBox':
+        'property: the port shares what the centre leaves between the two sides and never shrinks the ' +
+        'centre, so it has no shrinkCenterLast.',
+    'Gtk.Picture':
+        'property: the port draws a Gdk.Texture made from bytes and nothing else, so its pane reads the file ' +
+        'first; can-shrink is held and changes nothing, and the deprecated keep-aspect-ratio is left out.',
+    'Gtk.Viewport':
+        'property: the port has the viewport only as what Gtk.ScrolledWindow puts around its child, where ' +
+        'scroll_to() moves it; it takes no child of its own and has no scroll-to-focus.',
     'Gtk.Entry':
         'property: widthRequest and halign are GTK size and alignment requests, and the port has no layout ' +
         'surface to put them on.',

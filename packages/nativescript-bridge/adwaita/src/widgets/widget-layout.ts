@@ -38,7 +38,9 @@
 //     `notify::vexpand` (`NOTIFY_HEXPAND`, `NOTIFY_VEXPAND`). In GTK they are a request the
 //     parent's layout grants, and ONE parent in this port grants it: `Gtk.Box` plans a `*`
 //     track for every child that expands along its axis and listens to these events to
-//     re-plan (`box-layout.ts`). The grid-based containers (`AdwToolbarView`'s content row,
+//     re-plan (`box-layout.ts`). A box asks for its children too: one that was given no answer of
+//     its own expands when a child inside it does, as `gtk_widget_compute_expand` passes it up.
+//     The grid-based containers (`AdwToolbarView`'s content row,
 //     `AdwViewStack`, `AdwBottomSheet`) already give their child the whole cell, which is what
 //     an expanding child asks for there; `Gtk.Grid` places by cell and does not distribute.
 //
@@ -86,23 +88,45 @@ import { installProvidedNameSelector } from '../name-selector.js';
 import { nsAlignment } from './construct-props.js';
 import { lengthValue, type NsLength } from './ns-length.js';
 import { gtkBuilderInteger, xmlBoolean } from './xml-values.js';
-import { insertActionGroup } from './actions.js';
-import { focusView, isViewFocused } from '../window-source.js';
+import { activateWidgetAction, insertActionGroup } from './actions.js';
+import { replaceClasses } from './chrome.js';
+import { gtypeNames } from './shadowed-properties.js';
+import { type AdwStyleClassesInput, normalizeStyleClasses, withCssClass, withoutCssClass } from './style-classes.js';
+import { focusView, isViewFocused, naturalSizeOf } from '../window-source.js';
 import { applyNativeTooltip } from './native-tooltip.js';
 import { isMapped } from './widget-mapping.js';
-import { Point, type ActionGroupLike } from '@gjsify/adwaita-core';
+import {
+    type Binding,
+    bindingFlagsOf,
+    gtypeOf,
+    type GType,
+    bindProperties,
+    type EventControllerKey,
+    Point,
+    Rect,
+    type ActionGroupLike,
+    type GObjectInstance,
+    type WidgetEventController,
+    widgetDisplayMembers,
+} from '@gjsify/adwaita-core';
+import { gdk } from '../namespace/gdk.js';
+import { controllerMembers } from '../controller-host.js';
 
 /**
  * The slice of a NativeScript `View` these accessors read and write — what makes a class
  * behind the mixin something a parent lays out.
  */
 interface LaidOut {
+    isUserInteractionEnabled?: boolean;
+    /** Layouts only: whether a touch on the layout or its children goes to what lies below. */
+    isPassThroughParentEnabled?: boolean;
     horizontalAlignment: string;
     verticalAlignment: string;
     marginLeft: NsLength;
     marginRight: NsLength;
     visibility: string;
     isEnabled: boolean;
+    className?: string | null;
     id: string | undefined;
     minWidth: NsLength;
     minHeight: NsLength;
@@ -120,6 +144,45 @@ type ObservableConstructor = abstract new (...args: any[]) => Observable;
 /** The events a `hexpand` / `vexpand` change emits, so a parent that allocates by them can re-allocate. */
 export const NOTIFY_HEXPAND = 'notify::hexpand';
 export const NOTIFY_VEXPAND = 'notify::vexpand';
+
+export const NOTIFY_SENSITIVE = 'notify::sensitive';
+/** Emitted when `visible` changes. */
+export const NOTIFY_VISIBLE = 'notify::visible';
+
+const DISPLAY = widgetDisplayMembers(gdk);
+
+/** `Gtk.AccessibleProperty`, in the enum's order; a view has a place for the ones {@link describe} writes. */
+export const GTK_ACCESSIBLE_PROPERTIES = [
+    'autocomplete',
+    'description',
+    'has-popup',
+    'key-shortcuts',
+    'label',
+    'level',
+    'modal',
+    'multi-line',
+    'multi-selectable',
+    'orientation',
+    'placeholder',
+    'read-only',
+    'required',
+    'role-description',
+    'sort',
+    'value-max',
+    'value-min',
+    'value-now',
+    'value-text',
+    'help-text',
+] as const;
+
+/** The `View` member an accessible property lands on. The others say nothing a screen reader here asks for. */
+const ACCESSIBLE_MEMBERS: Readonly<Record<string, 'accessibilityLabel' | 'accessibilityHint' | 'accessibilityValue'>> =
+    {
+        label: 'accessibilityLabel',
+        description: 'accessibilityHint',
+        'help-text': 'accessibilityHint',
+        'value-text': 'accessibilityValue',
+    };
 
 /** `gtkwidget.c`'s margin pspecs: `0 … G_MAXINT16`. */
 const MAX_MARGIN = 0x7fff;
@@ -152,6 +215,7 @@ function viewOf(target: object): LaidOut | null {
 interface TreeNode {
     parent?: TreeNode | null;
     eachChildView?(callback: (child: TreeNode) => boolean): void;
+    removeChild?(child: TreeNode): void;
     style?: { direction?: string };
     getLocationInWindow?(): { x: number; y: number };
     getActualSize?(): { width: number; height: number };
@@ -162,6 +226,7 @@ const DIRECTIONS = [0, 1, 2];
 
 /** A GTK widget is a view that carries these members; plain NativeScript views (a scroller's inner `ScrollView`) are layout plumbing. */
 function isWidget(node: object): boolean {
+    if ((node as { _isPlumbing?: boolean })._isPlumbing === true) return false;
     return typeof (node as { get_first_child?: unknown }).get_first_child === 'function';
 }
 
@@ -282,17 +347,47 @@ const NAMES = new WeakMap<object, string>();
 const TOOLTIPS = new WeakMap<object, string>();
 const FOCUSABLE = new WeakMap<object, boolean>();
 const FOCUS_ON_CLICK = new WeakMap<object, boolean>();
+const STYLE_CLASSES = new WeakMap<object, readonly string[]>();
 
 /** The per-instance expand flags, kept off the instance so the mixin adds no own property. */
-const EXPAND = new WeakMap<object, { h: boolean; v: boolean }>();
+/** `hSet` / `vSet` are `hexpand-set` / `vexpand-set`: whether the flag was ever written. */
+interface ExpandFlags {
+    h: boolean;
+    v: boolean;
+    hSet: boolean;
+    vSet: boolean;
+}
 
-function expandOf(target: object): { h: boolean; v: boolean } {
+const EXPAND = new WeakMap<object, ExpandFlags>();
+
+function expandOf(target: object): ExpandFlags {
     let flags = EXPAND.get(target);
     if (flags === undefined) {
-        flags = { h: false, v: false };
+        flags = { h: false, v: false, hSet: false, vSet: false };
         EXPAND.set(target, flags);
     }
     return flags;
+}
+
+/**
+ * What a container answers for its children, `[horizontal, vertical]`: GTK's `compute_expand`. A
+ * container that has none of these keeps its request to itself.
+ */
+export const CHILDREN_EXPAND: unique symbol = Symbol('gjsify:children-expand');
+
+/** Emitted when {@link CHILDREN_EXPAND} answers something else than before. */
+export const CHILDREN_EXPAND_CHANGED = 'childrenExpandChanged';
+
+/**
+ * `gtk_widget_compute_expand`: a flag that was written decides, also a `false`; otherwise the widget
+ * expands when something in it does.
+ */
+export function computesExpand(target: object, axis: 'horizontal' | 'vertical'): boolean {
+    const flags = EXPAND.get(target);
+    const horizontal = axis === 'horizontal';
+    if (flags && (horizontal ? flags.hSet : flags.vSet)) return horizontal ? flags.h : flags.v;
+    const children = (target as { readonly [CHILDREN_EXPAND]?: readonly [boolean, boolean] })[CHILDREN_EXPAND];
+    return children?.[horizontal ? 0 : 1] ?? false;
 }
 
 /** The six accessors the mixin adds. Named so a consumer can annotate with it. */
@@ -390,22 +485,76 @@ export declare abstract class GtkWidgetLayoutMembers {
     get_next_sibling(): object | null;
     get_prev_sibling(): object | null;
     get_parent(): object | null;
+    /** `gtk_widget_get_allocated_width`, the older name of {@link get_width}. */
+    get_allocated_width(): number;
+    /** `gtk_widget_get_allocated_height`, the older name of {@link get_height}. */
+    get_allocated_height(): number;
     /** `gtk_widget_get_width`: the allocated width in DIPs; 0 until a layout pass ran. */
     get_width(): number;
     /** `gtk_widget_get_height`: the allocated height in DIPs; 0 until a layout pass ran. */
     get_height(): number;
     /** `gtk_widget_compute_point`: `[false, (0, 0)]` when the two views share no tree. */
     compute_point(target: object, point: Point): [boolean, Point];
+    /** `gtk_widget_compute_bounds`: this widget's box in the coordinates of `target`; `[false, empty]` as above. */
+    compute_bounds(target: object): [boolean, Rect];
+    /**
+     * `gtk_widget_measure`: `[minimum, natural, -1, -1]` along `orientation`, for `forSize` across it (`-1` is any).
+     * The minimum is the size request: the platform knows how large a view wants to be, not how small it can get.
+     */
+    measure(orientation: number, forSize: number): [number, number, number, number];
     /** `gtk_widget_insert_action_group`: `null` removes the group of `prefix`. */
     insert_action_group(prefix: string, group: ActionGroupLike | null): void;
     get focusable(): boolean;
     set focusable(value: boolean | string);
+    /** `GtkWidget:can-target`: `false` lets a tap through this widget and everything in it. */
+    get canTarget(): boolean;
+    set canTarget(value: boolean | string);
+    get_can_target(): boolean;
+    set_can_target(canTarget: boolean): void;
     get focusOnClick(): boolean;
     set focusOnClick(value: boolean | string);
     get_focus_on_click(): boolean;
     set_focus_on_click(focusOnClick: boolean): void;
     /** `gtk_widget_grab_focus`: asks the platform to move focus here; answers whether it now holds it. */
     grab_focus(): boolean;
+    /** `Gtk.Widget:has-focus`: whether this very widget holds the input focus. A property in GJS too, where it hides the method. */
+    get hasFocus(): boolean;
+    get has_focus(): boolean;
+    /** `GtkWidget:css-classes` under the port's name (`style-classes.ts`), for a widget with no list of its own. */
+    get styleClasses(): string[];
+    set styleClasses(value: AdwStyleClassesInput);
+    /** `gtk_widget_add_css_class`. */
+    add_css_class(name: string): void;
+    /** `gtk_widget_remove_css_class`. */
+    remove_css_class(name: string): void;
+    /** `gtk_widget_has_css_class`. */
+    has_css_class(name: string): boolean;
+    /** `gtk_widget_get_css_classes`. */
+    get_css_classes(): string[];
+    /** `gtk_widget_set_css_classes`. */
+    set_css_classes(names: readonly string[]): void;
+    /** `gtk_widget_get_root`: the window the widget is in, or `null`. */
+    get_root(): object | null;
+    /** `gtk_widget_unparent`: leaves the parent; nothing happens without one. */
+    unparent(): void;
+    /** `gtk_widget_set_size_request`: both minimum sizes at once, `-1` for unset. */
+    set_size_request(width: number, height: number): void;
+    /** `gtk_widget_get_size_request`: `[width, height]`. */
+    get_size_request(): [number, number];
+    /** `gtk_widget_add_controller`. */
+    add_controller(controller: EventControllerKey | WidgetEventController): void;
+    /** `gtk_widget_remove_controller`. */
+    remove_controller(controller: EventControllerKey | WidgetEventController): void;
+    /** `gtk_widget_get_display`: a port is always on its one display. */
+    get_display(): ReturnType<typeof DISPLAY.get_display>;
+    /** `gtk_widget_get_clipboard`. */
+    get_clipboard(): ReturnType<typeof DISPLAY.get_clipboard>;
+    /** `g_object_bind_property`: `flags` are `GObject.BindingFlags`. */
+    bind_property(source_property: string, target: object, target_property: string, flags: number): Binding;
+    /** `gtk_accessible_update_property`: label, description, help text and value text reach the screen reader. */
+    update_property(properties: readonly number[], values: readonly unknown[]): void;
+    /** `gtk_widget_activate_action`: looks `group.name` up from here outwards; false when nothing answers. */
+    activate_action(name: string, parameter?: unknown): boolean;
 }
 
 /**
@@ -418,8 +567,13 @@ export declare abstract class GtkWidgetLayoutMembers {
 export function withGtkWidgetLayout<TBase extends ObservableConstructor>(
     Base: TBase,
     // oxlint-disable-next-line typescript/no-explicit-any -- TS2545 admits no other spelling for a mixin base
-): (abstract new (...args: any[]) => GtkWidgetLayoutMembers) & TBase {
+): (abstract new (...args: any[]) => GtkWidgetLayoutMembers) & { readonly $gtype: GType } & TBase {
     abstract class WithGtkWidgetLayout extends Base implements GtkWidgetLayout {
+        /** The type token of the class; a class registered with an engine brings its own. */
+        static get $gtype(): GType {
+            return gtypeOf(this);
+        }
+
         /**
          * The type selector this widget answers to: its GTK css-name (`button`, `revealer`), so a
          * stylesheet written for GTK matches. A class outside the table keeps what the base says.
@@ -459,7 +613,9 @@ export function withGtkWidgetLayout<TBase extends ObservableConstructor>(
             laidOut(this, 'hexpand');
             const flags = expandOf(this);
             const next = xmlBoolean(value, flags.h);
-            if (next === flags.h) return;
+            const known = flags.hSet;
+            flags.hSet = true;
+            if (next === flags.h && known) return;
             flags.h = next;
             this.notify({ eventName: NOTIFY_HEXPAND, object: this });
         }
@@ -472,7 +628,9 @@ export function withGtkWidgetLayout<TBase extends ObservableConstructor>(
             laidOut(this, 'vexpand');
             const flags = expandOf(this);
             const next = xmlBoolean(value, flags.v);
-            if (next === flags.v) return;
+            const known = flags.vSet;
+            flags.vSet = true;
+            if (next === flags.v && known) return;
             flags.v = next;
             this.notify({ eventName: NOTIFY_VEXPAND, object: this });
         }
@@ -510,7 +668,9 @@ export function withGtkWidgetLayout<TBase extends ObservableConstructor>(
 
         set visible(value: boolean | string) {
             const view = laidOut(this, 'visible');
-            view.visibility = xmlBoolean(value, this.visible) ? 'visible' : 'collapse';
+            const before = this.visible;
+            view.visibility = xmlBoolean(value, before) ? 'visible' : 'collapse';
+            if (this.visible !== before) this.notify({ eventName: NOTIFY_VISIBLE, object: this });
         }
 
         get sensitive(): boolean {
@@ -520,7 +680,9 @@ export function withGtkWidgetLayout<TBase extends ObservableConstructor>(
 
         set sensitive(value: boolean | string) {
             const view = laidOut(this, 'sensitive');
-            view.isEnabled = xmlBoolean(value, this.sensitive);
+            const before = this.sensitive;
+            view.isEnabled = xmlBoolean(value, before);
+            if (this.sensitive !== before) this.notify({ eventName: NOTIFY_SENSITIVE, object: this });
         }
 
         get name(): string {
@@ -590,6 +752,14 @@ export function withGtkWidgetLayout<TBase extends ObservableConstructor>(
             return parentOf(this);
         }
 
+        get_allocated_width(): number {
+            return this.get_width();
+        }
+
+        get_allocated_height(): number {
+            return this.get_height();
+        }
+
         get_width(): number {
             return Math.round((this as unknown as TreeNode).getActualSize?.().width ?? 0);
         }
@@ -600,6 +770,25 @@ export function withGtkWidgetLayout<TBase extends ObservableConstructor>(
 
         compute_point(target: object, point: Point): [boolean, Point] {
             return computePointOf(this, target, point);
+        }
+
+        compute_bounds(target: object): [boolean, Rect] {
+            const [ok, origin] = computePointOf(this, target, new Point());
+            const size = (this as unknown as TreeNode).getActualSize?.();
+            if (!ok || !size) return [false, new Rect()];
+            return [true, new Rect().init(origin.x, origin.y, size.width, size.height)];
+        }
+
+        measure(orientation: number, forSize: number): [number, number, number, number] {
+            const view = laidOut(this, 'measure');
+            const horizontal = orientation === 0;
+            const natural = naturalSizeOf(view as unknown as Parameters<typeof naturalSizeOf>[0], {
+                width: horizontal ? -1 : forSize,
+                height: horizontal ? forSize : -1,
+            });
+            const wanted = Math.ceil(horizontal ? natural.width : natural.height);
+            const request = lengthValue(horizontal ? view.minWidth : view.minHeight) ?? 0;
+            return [request, Math.max(request, wanted), -1, -1];
         }
 
         /** `gtk_widget_insert_action_group`: `null` removes the group of `prefix`. */
@@ -618,6 +807,29 @@ export function withGtkWidgetLayout<TBase extends ObservableConstructor>(
             (
                 view as unknown as { nativeViewProtected?: { setFocusable?(on: boolean): void } }
             ).nativeViewProtected?.setFocusable?.(next);
+        }
+
+        /**
+         * A layout has to pass its own touches on too: `isUserInteractionEnabled` alone leaves its
+         * children tappable on Android, where GTK picks neither the widget nor anything below it.
+         */
+        get canTarget(): boolean {
+            return viewOf(this)?.isUserInteractionEnabled !== false;
+        }
+
+        set canTarget(value: boolean | string) {
+            const view = laidOut(this, 'canTarget');
+            const next = xmlBoolean(value, this.canTarget);
+            view.isUserInteractionEnabled = next;
+            if ('isPassThroughParentEnabled' in view) view.isPassThroughParentEnabled = !next;
+        }
+
+        get_can_target(): boolean {
+            return this.canTarget;
+        }
+
+        set_can_target(canTarget: boolean): void {
+            this.canTarget = canTarget;
         }
 
         /**
@@ -679,6 +891,116 @@ export function withGtkWidgetLayout<TBase extends ObservableConstructor>(
             this.tooltipText = text;
         }
 
+        get has_focus(): boolean {
+            return this.hasFocus;
+        }
+
+        get hasFocus(): boolean {
+            return viewOf(this) !== null && isViewFocused(this as unknown as Parameters<typeof isViewFocused>[0]);
+        }
+
+        // THE STYLE CLASSES OF A WIDGET THAT KEEPS NO LIST ITSELF. Every GtkWidget has `css-classes`;
+        // the classes with a `styleClasses` of their own override all six members together. The
+        // rest wear theirs beside the class they gave themselves, so only what a caller added
+        // is ever taken away again.
+        get styleClasses(): string[] {
+            return [...(STYLE_CLASSES.get(this) ?? [])];
+        }
+
+        set styleClasses(value: AdwStyleClassesInput) {
+            this._wear(normalizeStyleClasses(value));
+        }
+
+        /** `gtk_widget_add_css_class`. */
+        add_css_class(name: string): void {
+            this._wear(withCssClass(this.styleClasses, name));
+        }
+
+        /** `gtk_widget_remove_css_class`. */
+        remove_css_class(name: string): void {
+            this._wear(withoutCssClass(this.styleClasses, name));
+        }
+
+        /** `gtk_widget_has_css_class`. */
+        has_css_class(name: string): boolean {
+            return this.styleClasses.includes((name ?? '').trim());
+        }
+
+        /** `gtk_widget_get_css_classes`. */
+        get_css_classes(): string[] {
+            return this.styleClasses;
+        }
+
+        /** `gtk_widget_set_css_classes`. */
+        set_css_classes(names: readonly string[]): void {
+            this._wear(normalizeStyleClasses([...names].join(' ')));
+        }
+
+        private _wear(classes: readonly string[]): void {
+            const view = laidOut(this, 'cssClasses');
+            view.className = replaceClasses(view.className, STYLE_CLASSES.get(this) ?? [], classes);
+            STYLE_CLASSES.set(this, classes);
+        }
+
+        /** `gtk_widget_get_root`: the window the widget is in, or `null`. */
+        get_root(): object | null {
+            for (let at: TreeNode | null = this as unknown as TreeNode; at !== null; at = at.parent ?? null) {
+                if (gtypeNames(at).includes('GtkWindow')) return at;
+            }
+            return null;
+        }
+
+        /** `gtk_widget_unparent`. */
+        unparent(): void {
+            const parent = (this as unknown as TreeNode).parent;
+            parent?.removeChild?.(this as unknown as TreeNode);
+        }
+
+        /** `gtk_widget_set_size_request`. */
+        set_size_request(width: number, height: number): void {
+            this.widthRequest = width;
+            this.heightRequest = height;
+        }
+
+        /** `gtk_widget_get_size_request`. */
+        get_size_request(): [number, number] {
+            return [this.widthRequest, this.heightRequest];
+        }
+
+        add_controller(controller: EventControllerKey | WidgetEventController): void {
+            controllerMembers().add_controller.call(this, controller);
+        }
+
+        remove_controller(controller: EventControllerKey | WidgetEventController): void {
+            controllerMembers().remove_controller.call(this, controller);
+        }
+
+        get_display(): ReturnType<typeof DISPLAY.get_display> {
+            return DISPLAY.get_display();
+        }
+
+        get_clipboard(): ReturnType<typeof DISPLAY.get_clipboard> {
+            return DISPLAY.get_clipboard();
+        }
+
+        bind_property(source: string, target: object, targetProperty: string, flags: number): Binding {
+            const ends = [this, target] as unknown as [GObjectInstance, GObjectInstance];
+            return bindProperties(ends[0], source, ends[1], targetProperty, bindingFlagsOf(flags));
+        }
+
+        update_property(properties: readonly number[], values: readonly unknown[]): void {
+            const view = laidOut(this, 'update_property') as unknown as Record<string, unknown>;
+            properties.forEach((property, index) => {
+                const member = ACCESSIBLE_MEMBERS[GTK_ACCESSIBLE_PROPERTIES[property] ?? ''];
+                if (member !== undefined) view[member] = String(values[index]);
+            });
+        }
+
+        /** `gtk_widget_activate_action`. */
+        activate_action(name: string, parameter: unknown = null): boolean {
+            return activateWidgetAction(this as unknown as Parameters<typeof activateWidgetAction>[0], name, parameter);
+        }
+
         get widthRequest(): number {
             const view = viewOf(this);
             return view === null ? -1 : readSizeRequest(view.minWidth);
@@ -718,5 +1040,5 @@ export function withGtkWidgetLayout<TBase extends ObservableConstructor>(
             this.heightRequest = value;
         }
     }
-    return WithGtkWidgetLayout as unknown as (abstract new (...args: any[]) => GtkWidgetLayoutMembers) & TBase;
+    return WithGtkWidgetLayout as unknown as ReturnType<typeof withGtkWidgetLayout<TBase>>;
 }

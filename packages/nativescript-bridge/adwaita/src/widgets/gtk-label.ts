@@ -77,9 +77,9 @@
 // gjs 1.88.1 / gtk 4.22.5): `wrap` plays NO PART in whether GTK honours `lines` — `wrap=TRUE,
 // ellipsize=NONE, lines=2` laid out 15 UNCAPPED lines (the pspec's own hint, ignored, since Pango
 // only consults a layout's line-count while ellipsizing), and `wrap=FALSE, ellipsize=END, lines=2`
-// laid out exactly 2, ellipsized. Android's own `maxLinesProperty.setNative` treats any `value <= 0`
-// as UNLIMITED (`Number.MAX_SAFE_INTEGER`) and any `value > 0` as a real cap that ALSO force-sets a
-// native end-ellipsize — a platform mechanism this port forwards the corrected value INTO, not one
+// laid out exactly 2, ellipsized. "No limit" goes through `line-limit.ts`, as the platform's own
+// spelling of it (`value <= 0`) crashes Android; any `value > 0` is a real cap there that ALSO
+// force-sets a native end-ellipsize — a platform mechanism this port forwards the corrected value INTO, not one
 // it built: whether Android's OWN `setSingleLine`/`setMaxLines` precedence then renders the same
 // line count GTK does is unverified off a device.
 //
@@ -97,11 +97,10 @@
 // `width-request`. The divergence is the ledger row for `gtk-label` in
 // `check-nativescript-widget-coverage.mjs`.
 //
-// WHAT IT DOES NOT DO: `attributes`, `wrap-mode`, `tabs`, `single-line-mode`, `yalign` and the
+// WHAT IT DOES NOT DO: `attributes`, `tabs`, `single-line-mode` and the
 // mnemonic-widget link are declared gaps in `check-nativescript-widget-coverage.mjs` — that gate
-// holds the list, so it is not restated here. `yalign` is a continuum on the view's OWN `verticalAlignment` (four positions), which
-// `Gtk.Align` already answers to on every widget (`gtk-align.ts`): a second claim on it would
-// report a snap as agreement twice over, the collision `xalign` does NOT have.
+// holds the list, so it is not restated here. `yalign` and `wrap-mode` are held and draw nothing;
+// their accessors say why.
 //
 // Copyright (c) The GTK Team, GNOME contributors. LGPLv2.1+.
 
@@ -133,13 +132,16 @@ import {
 } from '@gjsify/adwaita-core';
 
 import { classNameWith, normalizeStyleClasses, withCssClass, withoutCssClass } from './style-classes.js';
+import { applyLineLimit } from './line-limit.js';
 import { labelMarkupFormattedString, labelMarkupNeedsSpans } from './label-markup.js';
 import { labelMarkupDrawNative, labelMarkupHoldNative } from './label-markup-native.js';
 import { xmlBoolean, xmlNumber } from './xml-values.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
 import { androidApiLevel } from './native-tooltip.js';
 import { nativePlatformHost } from '../platform-host.js';
+import { LABEL_NATURAL_WRAP_MODES, PANGO_WRAP_MODES, type LabelNaturalWrapMode } from './label-modes.js';
 import { withSignals } from './signals.js';
+import { transitionNick } from './transition-type.js';
 
 /** Event name emitted when a link in the markup is tapped, before it is opened. */
 export const ACTIVATE_LINK = 'activate-link';
@@ -147,11 +149,6 @@ export const ACTIVATE_LINK = 'activate-link';
 const appInfo = createAppInfo(nativePlatformHost);
 
 type Edge = 'start' | 'center' | 'end';
-
-/** `Gtk.NaturalWrapMode`'s three nicks, in enum order (`GTK_NATURAL_WRAP_INHERIT` = 0). */
-export const LABEL_NATURAL_WRAP_MODES = ['inherit', 'none', 'word'] as const;
-
-export type LabelNaturalWrapMode = (typeof LABEL_NATURAL_WRAP_MODES)[number];
 
 /** The three `xalign` values `textAlignment` can state exactly, and the edge each one is. */
 const XALIGN_EDGES: ReadonlyMap<number, Edge> = new Map([
@@ -217,6 +214,9 @@ export class GtkLabel extends withSignals(Label) {
     private _xalignWritten = false;
     private _justify: LabelJustification = 'left';
     private _selectable = false;
+    private _wrapMode: (typeof PANGO_WRAP_MODES)[number] = 'word';
+    private _yalign = 0.5;
+    private _singleLineMode = false;
     /** The `<a href>` of the last render — kept so a re-parse inherits `visited` by URI. */
     private _links: readonly LabelLink[] = [];
     /** Whether the last `FormattedString` render depended on `style.fontSize`, and the base it used. */
@@ -235,6 +235,7 @@ export class GtkLabel extends withSignals(Label) {
         this.addEventListener('loaded', () => {
             this._applySelectable();
             this._applyJustificationMode();
+            this._applyEllipsizeAt();
             // The CSS size (`title-1`) lands on load, after the first `set_label`.
             if (this._baseNeeded && this.style.fontSize !== this._renderedBase) this._render();
         });
@@ -311,11 +312,45 @@ export class GtkLabel extends withSignals(Label) {
     }
 
     /**
+     * `Gtk.Label:wrap-mode` — held and read back. The platform breaks at words, and inside one that is
+     * longer than the line, which is what `word-char` asks for.
+     */
+    get wrapMode(): (typeof PANGO_WRAP_MODES)[number] {
+        return this._wrapMode;
+    }
+
+    set wrapMode(value: (typeof PANGO_WRAP_MODES)[number]) {
+        this._wrapMode = transitionNick(value, PANGO_WRAP_MODES, 'Pango.WrapMode');
+    }
+
+    /** `Gtk.Label:single-line-mode` — held and read back: it reserves the height of one line, which a label here has anyway. */
+    get singleLineMode(): boolean {
+        return this._singleLineMode;
+    }
+
+    set singleLineMode(value: boolean | string) {
+        this._singleLineMode = xmlBoolean(value, this._singleLineMode);
+    }
+
+    /**
+     * `Gtk.Label:yalign` — held and read back. A label here is as tall as its text, so there is no
+     * room to place the text in; `valign` places the label.
+     */
+    get yalign(): number {
+        return this._yalign;
+    }
+
+    set yalign(value: number | string) {
+        this._yalign = Math.min(1, Math.max(0, xmlNumber(value, this._yalign)));
+    }
+
+    /**
      * `Gtk.Label:ellipsize` — where the string is trimmed when it does not fit. Defaults
      * to `none`. Sets the platform's `textOverflow`, which only acts while {@link wrap} is
-     * off (Android's `adjustLineBreak()` — see the header). `start` and `middle` are HELD
-     * faithfully but DRAWN as an end-ellipsis: `labelEllipsizeOverflowValue`
-     * (`@gjsify/adwaita-core`) says why, the same declared divergence the web element pins.
+     * off (Android's `adjustLineBreak()` — see the header). NativeScript's word for it knows the
+     * end alone, so `start` and `middle` go to the Android view directly; elsewhere they are held
+     * and drawn as an end-ellipsis, the divergence the web element pins
+     * (`labelEllipsizeOverflowValue` in `@gjsify/adwaita-core`).
      */
     get ellipsize(): LabelEllipsizeMode {
         return this._ellipsize;
@@ -325,6 +360,17 @@ export class GtkLabel extends withSignals(Label) {
         this._ellipsize = normalizeLabelEllipsize(raw);
         this.textOverflow = labelEllipsizeOverflowValue(this._ellipsize);
         this._applyLines();
+        this._applyEllipsizeAt();
+    }
+
+    /** Android cuts one line at its start or middle; the platform's own setter has said `END` before. */
+    private _applyEllipsizeAt(): void {
+        const at = this._ellipsize === 'middle' ? 'MIDDLE' : this._ellipsize === 'start' ? 'START' : null;
+        const native = (this as unknown as { nativeViewProtected?: { setEllipsize?: (at: unknown) => void } })
+            .nativeViewProtected;
+        const places = (globalThis as { android?: { text?: { TextUtils: { TruncateAt: Record<string, unknown> } } } })
+            .android?.text?.TextUtils.TruncateAt;
+        if (at !== null && !this.wrap && places !== undefined) native?.setEllipsize?.(places[at]);
     }
 
     /**
@@ -333,8 +379,7 @@ export class GtkLabel extends withSignals(Label) {
      * {@link ellipsize} is active — never "unlimited". Has no effect at all while
      * ellipsize is `none`, `wrap` or not — {@link labelEffectiveLines}
      * (`@gjsify/adwaita-core`) is that MEASURED guard, applied to the platform's
-     * `maxLines`, where any `value <= 0` already means unlimited (measured in
-     * `@nativescript/core`'s `index.android.js`).
+     * `maxLines` through `line-limit.ts`.
      */
     get lines(): number {
         return this._lines;
@@ -416,7 +461,7 @@ export class GtkLabel extends withSignals(Label) {
     }
 
     private _applyLines(): void {
-        this.maxLines = labelEffectiveLines(this._lines, this._ellipsize) ?? 0;
+        applyLineLimit(this, labelEffectiveLines(this._lines, this._ellipsize));
     }
 
     /**

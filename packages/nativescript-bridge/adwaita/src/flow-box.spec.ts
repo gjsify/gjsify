@@ -10,7 +10,7 @@ import { describe, expect, it } from '@gjsify/unit';
 import { build } from './builder/index.js';
 import * as Gtk from './namespace/gtk.js';
 import { FlexboxLayout, type View } from './testing/ns-core.mjs';
-import { flowBoxCount, flowBoxGap, flowBoxPlan } from './widgets/flow-box-state.js';
+import { flowBoxCount, flowBoxGap, flowBoxLine, flowBoxLines, flowBoxPlan } from './widgets/flow-box-state.js';
 
 /** What a child of a flow box answers beyond `View`. */
 interface Sibling {
@@ -43,6 +43,19 @@ export const GtkFlowBoxNsTest = async () => {
             expect(flowBoxGap(4, 10)).toStrictEqual({ left: 2, right: 2, top: 5, bottom: 5 });
         });
 
+        await it('divides a homogeneous line by the children that fit, not by those that are there', () => {
+            expect(flowBoxLine(330, 150, 10, 0, 7)).toStrictEqual({ count: 2, width: 160 });
+            expect(flowBoxLine(310, 150, 10, 0, 7)).toStrictEqual({ count: 2, width: 150 });
+            expect(flowBoxLine(900, 150, 0, 0, 3)).toStrictEqual({ count: 3, width: 300 });
+            expect(flowBoxLine(100, 150, 10, 0, 7)).toStrictEqual({ count: 1, width: 100 });
+            expect(flowBoxLine(100, 0, 0, 0, 7).count).toBe(7);
+        });
+
+        await it('gives a child alone in the last line the width of a column', () => {
+            expect(flowBoxLines([150, 90, 120], 330, 10, 0, 7)).toStrictEqual([[160, 160], [160]]);
+            expect(flowBoxLines([], 330, 10, 0, 7)).toStrictEqual([]);
+        });
+
         await it('takes counts from the lowest to G_MAXINT, keeps a blank one, refuses the rest', () => {
             expect(flowBoxCount(3, 3, 7, 'maxChildrenPerLine', 1)).toBe(3);
             expect(flowBoxCount(Number.NaN, ' ', 7, 'maxChildrenPerLine', 1)).toBe(7);
@@ -53,11 +66,11 @@ export const GtkFlowBoxNsTest = async () => {
     });
 
     await describe('Gtk.FlowBox: children and lines', async () => {
-        await it('is a wrapping flexbox that keeps each child its own height', () => {
+        await it('is a wrapping flexbox that gives each child the height of its line', () => {
             const box = new Gtk.FlowBox();
             expect(box.flexWrap).toBe('wrap');
             expect(box.flexDirection).toBe('row');
-            expect(box.alignItems).toBe('flex-start');
+            expect(box.alignItems).toBe('stretch');
         });
 
         await it('defaults to at most 7 children per line, like GTK', () => {

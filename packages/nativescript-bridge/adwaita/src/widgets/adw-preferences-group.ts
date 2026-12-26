@@ -22,9 +22,13 @@
 import type { View } from '@nativescript/core';
 import { GridLayout, ItemSpec, Label, StackLayout } from '@nativescript/core';
 import { builderSlotsOf, resolveBuilderSlot } from './builder-slots.js';
+import { markLastRow } from './last-row.js';
+import { drawTemplateText } from './template-label.js';
 import { applyTemplateXalign } from './gtk-label.js';
 import { PREFERENCES_GROUP_HEADER_CLASS, preferencesGroupVisuals } from './preferences-group-state.js';
 import type { NsSearchableGroup, NsSearchableRow } from './preferences-search.js';
+import { AdwSliderRow } from './adw-slider-row.js';
+import { GtkListBoxRow } from './gtk-list-box-row.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
 import { withSignals } from './signals.js';
 import { StyleClassList, type AdwStyleClassesInput } from './style-classes.js';
@@ -118,7 +122,7 @@ export class AdwPreferencesGroup extends withSignals(StackLayout) implements NsS
     }
 
     /**
-     * The group title (dim, uppercase header above the boxed list).
+     * The group title, Pango markup as in `adw-preferences-group.ui`.
      *
      * `null`/`undefined` is the empty string, as
      * `adw_preferences_group_set_title` normalises it
@@ -130,7 +134,7 @@ export class AdwPreferencesGroup extends withSignals(StackLayout) implements NsS
 
     set title(value: string) {
         this._title = value ?? '';
-        this._titleLabel.text = this._title;
+        drawTemplateText(this._titleLabel, this._title, true);
         this._applyVisuals();
     }
 
@@ -148,7 +152,7 @@ export class AdwPreferencesGroup extends withSignals(StackLayout) implements NsS
 
     set description(value: string) {
         this._description = value ?? '';
-        this._descriptionLabel.text = this._description;
+        drawTemplateText(this._descriptionLabel, this._description, true);
         this._applyVisuals();
     }
 
@@ -174,10 +178,10 @@ export class AdwPreferencesGroup extends withSignals(StackLayout) implements NsS
     }
 
     /**
-     * XML inflation — a template's children are ROWS, not stray layout children.
+     * XML inflation — a template's children go through {@link add}.
      *
-     * `<AdwPreferencesGroup.headerSuffix>` reaches the suffix host; everything
-     * else goes into the boxed list, which is where a row has to be to get the
+     * `<AdwPreferencesGroup.headerSuffix>` reaches the suffix host; a row goes
+     * into the boxed list, which is where it has to be to get the
      * card, the rounded ends and the separators. Without this the `StackLayout`
      * default appended each row NEXT TO the listbox: measured on Android, the
      * rows rendered — unboxed, on the page background, with no `.boxed-list`
@@ -192,15 +196,26 @@ export class AdwPreferencesGroup extends withSignals(StackLayout) implements NsS
         this.add(view);
     }
 
-    /** Append a row (or any view) to the boxed list — `adw_preferences_group_add`. */
+    /**
+     * `adw_preferences_group_add`: a row goes into the boxed list, anything else below it, with no
+     * card around it.
+     */
     add(view: View): void {
+        if (!(view instanceof GtkListBoxRow || view instanceof AdwSliderRow)) {
+            this.addChild(view);
+            return;
+        }
         this._listbox.addChild(view);
         this._refreshRowEdges();
         this._applyVisuals();
     }
 
-    /** Remove a previously-added row from the boxed list — `adw_preferences_group_remove`. */
+    /** `adw_preferences_group_remove`. */
     remove(view: View): void {
+        if (view.parent !== this._listbox) {
+            this.removeChild(view);
+            return;
+        }
         this._listbox.removeChild(view);
         this._refreshRowEdges();
         this._applyVisuals();
@@ -254,11 +269,9 @@ export class AdwPreferencesGroup extends withSignals(StackLayout) implements NsS
      * live children, so it stays correct after a `listbox.removeChildren()` +
      * re-add (the controls panel's refresh path). */
     private _refreshRowEdges(): void {
-        const n = this._listbox.getChildrenCount();
-        for (let i = 0; i < n; i++) {
-            const child = this._listbox.getChildAt(i);
-            if (child) this._setFlushTop(child, i === 0);
-        }
+        const rows = Array.from({ length: this._listbox.getChildrenCount() }, (_, i) => this._listbox.getChildAt(i));
+        for (const [index, row] of rows.entries()) this._setFlushTop(row, index === 0);
+        markLastRow(rows);
     }
 
     private _setFlushTop(view: View, flush: boolean): void {

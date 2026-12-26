@@ -29,10 +29,11 @@
 // Reference: refs/libadwaita/src/stylesheet/widgets/_message-dialog.scss (dialog.alert)
 // Copyright (c) GNOME contributors (libadwaita). LGPLv2.1+.
 
-import { action, confirm, Observable, type EventData } from '@nativescript/core';
-import { AdwAlertResponses } from '@gjsify/adwaita-core';
-import type { AdwResponseAppearance, AdwResponseOptions } from '@gjsify/adwaita-core';
+import { action, confirm, Observable, type EventData, type View } from '@nativescript/core';
+import { AdwAlertResponses, AsyncResult, dialogError, runAsync } from '@gjsify/adwaita-core';
+import type { AdwResponseAppearance, AdwResponseOptions, AsyncReadyCallback } from '@gjsify/adwaita-core';
 import { responseAppearance } from './adw-enums.js';
+import { AlertDialogCard } from './alert-dialog-card.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
 import { withSignals } from './signals.js';
 
@@ -51,6 +52,11 @@ export class AdwAlertDialog extends withSignals(Observable) {
 
     /** The headless response registry + ordering + resolution (ADR 0004). */
     private readonly _responses: AdwAlertResponses;
+    private _extraChild: View | null = null;
+    /** The card on screen, where the port draws the dialog itself. */
+    private _card: AlertDialogCard | null = null;
+    /** Whoever waits for the next answer beside `response`. */
+    private readonly _waiting = new Set<(response: string) => void>();
 
     /**
      * `adw_alert_dialog_new(heading, body)`'s positional pair, or GJS's construct bag
@@ -205,19 +211,76 @@ export class AdwAlertDialog extends withSignals(Observable) {
         return this._responses.responses;
     }
 
+    /** `Adw.AlertDialog:extra-child` — a widget between the body and the buttons. */
+    get extraChild(): View | null {
+        return this._extraChild;
+    }
+
+    set extraChild(view: View | null) {
+        this._extraChild = view ?? null;
+    }
+
     /**
      * `adw_dialog_present(dialog, parent)`: show the dialog and emit `response` with the
-     * chosen id (or {@link closeResponse} on dismissal). The native sheet is app-modal,
-     * so `parent` places nothing. Uses a native `confirm()` for ≤3 responses, else an
-     * `action()` sheet. Returns nothing, as `adw_dialog_present` does; the choice arrives
-     * through `response` alone.
+     * chosen id (or {@link closeResponse} on dismissal). Returns nothing, as `adw_dialog_present`
+     * does; the choice arrives through `response` alone.
+     *
+     * The platform's own dialog holds text and buttons and nothing else: a native `confirm()` for
+     * up to three responses, an `action()` sheet above that, both app-modal, so `parent` places
+     * nothing. With an {@link extraChild} the port draws the card itself, in `parent`'s window.
      */
-    present(_parent?: unknown): void {
-        const choice = this._responses.usesActionSheet ? this._presentAction() : this._presentConfirm();
-        choice.then(
-            (chosen) => this.notify({ eventName: 'response', object: this, args: [chosen] }),
+    present(parent?: unknown): void {
+        this._ask(parent).then(
+            (chosen) => this._answer(chosen),
             (error: unknown) => console.error('[AdwAlertDialog] the native dialog failed:', error),
         );
+    }
+
+    /** `adw_alert_dialog_choose`: present, and hand `callback` the answer besides `response`. */
+    choose(parent: unknown, cancellable: unknown, callback: AsyncReadyCallback): void {
+        // Asked again while it is open (Enter in the extra child): the default answer, as GTK's
+        // default widget gives.
+        if (this._card !== null) {
+            this._card.respond(this.defaultResponse ?? this.closeResponse);
+            return;
+        }
+        const work = (): Promise<string> =>
+            new Promise((resolve) => {
+                const waiter = (response: string): void => {
+                    this._waiting.delete(waiter);
+                    resolve(response);
+                };
+                this._waiting.add(waiter);
+                this.present(parent);
+            });
+        runAsync(this, 'choose', cancellable, callback, work, dialogError);
+    }
+
+    /** `adw_alert_dialog_choose_finish`: the id of the response, {@link closeResponse} when dismissed. */
+    choose_finish(result: unknown): string {
+        return AsyncResult.take(result, this, 'choose') as string;
+    }
+
+    /** `adw_dialog_close`: answers {@link closeResponse}. The platform's own dialog cannot be taken back. */
+    close(): boolean {
+        if (this._card === null) return false;
+        this._card.respond(this.closeResponse);
+        return true;
+    }
+
+    private _ask(parent: unknown): Promise<string> {
+        if (this._extraChild === null)
+            return this._responses.usesActionSheet ? this._presentAction() : this._presentConfirm();
+        const card = new AlertDialogCard(this, this._extraChild);
+        this._card = card;
+        return card.ask(parent as View | null).finally(() => {
+            this._card = null;
+        });
+    }
+
+    private _answer(chosen: string): void {
+        this.notify({ eventName: 'response', object: this, args: [chosen] });
+        for (const waiter of this._waiting) waiter(chosen);
     }
 
     private async _presentConfirm(): Promise<string> {

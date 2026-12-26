@@ -8,6 +8,7 @@
 //
 // Reference: refs/gtk/gtk/gtkbox.c (the `spacing` pspec: an int, minimum 0, default 0)
 // Reference: refs/gtk/gtk/gtkorientable.c (`orientation`, default horizontal)
+// Reference: refs/gtk/gtk/gtksizerequest.c (gtk_distribute_natural_allocation)
 // Copyright (c) The GTK Team. LGPLv2.1+.
 
 /** `Gtk.Box:spacing`'s default — `0` in the pspec. */
@@ -35,4 +36,41 @@ export function normalizeBoxSpacing(value: unknown): number {
  */
 export function normalizeBoxOrientation(value: unknown): BoxOrientation {
     return value === 'vertical' ? 'vertical' : 'horizontal';
+}
+
+/** What a child of a box asks for along the box's axis. */
+export interface RequestedSize {
+    readonly minimum: number;
+    readonly natural: number;
+}
+
+/**
+ * `gtk_distribute_natural_allocation`: the size each child gets when `extra` is left after every
+ * minimum. The children nearest to their natural size reach it first, and the rest share what
+ * remains, so a small child is not cut to make room for a large one.
+ */
+export function distributeNaturalAllocation(extra: number, sizes: readonly RequestedSize[]): number[] {
+    const out = sizes.map((size) => size.minimum);
+    const gapOf = (index: number) => Math.max(0, sizes[index].natural - sizes[index].minimum);
+    // Largest gap first, walked from the end: C's `compare_gap`, with the later child first on a tie.
+    const spreading = sizes.map((_, index) => index).sort((a, b) => gapOf(b) - gapOf(a) || b - a);
+    let left = Math.max(0, extra);
+    for (let i = spreading.length - 1; left > 0 && i >= 0; i--) {
+        const glue = Math.floor((left + i) / (i + 1));
+        const given = Math.min(glue, gapOf(spreading[i]));
+        out[spreading[i]] += given;
+        left -= given;
+    }
+    return out;
+}
+
+/**
+ * The sizes of a box's children where `available` is less than they want, gaps already taken off;
+ * `null` when everything fits and each child has its natural size. Below the sum of the minimums
+ * every child gets its minimum and the box overflows.
+ */
+export function boxShrinkAllocation(available: number, sizes: readonly RequestedSize[]): number[] | null {
+    const sum = (key: keyof RequestedSize) => sizes.reduce((total, size) => total + size[key], 0);
+    if (sum('natural') <= available) return null;
+    return distributeNaturalAllocation(available - sum('minimum'), sizes);
 }

@@ -25,11 +25,23 @@ export const GtkWidgetTreeNsTest = async () => {
             expect(first.get_parent()).toBe(box);
         });
 
-        await it("sees through the scroller's inner view to the widget", () => {
+        await it('finds the viewport a scrolled window puts around its child', () => {
             const scrolled = new Gtk.ScrolledWindow();
             const child = new Gtk.Label();
             scrolled.set_child(child);
-            expect(scrolled.get_first_child()).toBe(child);
+            const viewport = scrolled.get_first_child() as Gtk.Viewport;
+            expect(viewport instanceof Gtk.Viewport).toBe(true);
+            expect(scrolled.get_child()).toBe(viewport);
+            expect(viewport.get_first_child()).toBe(child);
+            expect(child.get_parent()).toBe(viewport);
+        });
+
+        await it('puts no viewport around a text view, which scrolls itself', () => {
+            const scrolled = new Gtk.ScrolledWindow();
+            const text = new Gtk.TextView();
+            scrolled.set_child(text);
+            expect(scrolled.get_first_child()).toBe(text);
+            expect(scrolled.get_child()).toBe(text);
         });
 
         await it('computes a point from window locations, in the unit getActualSize answers in', () => {
@@ -48,6 +60,28 @@ export const GtkWidgetTreeNsTest = async () => {
             expect(back).toBe(true);
             expect(offset.x).toBe(-3);
             expect(offset.y).toBe(-28);
+        });
+
+        await it('computes its box in the coordinates of another widget', () => {
+            const box = new Gtk.Box();
+            const label = new Gtk.Label();
+            box.append(label);
+            const place = (view: object, x: number, y: number, width: number, height: number) =>
+                Object.assign(view, {
+                    getLocationInWindow: () => ({ x, y }),
+                    getActualSize: () => ({ width, height }),
+                });
+            place(box, 10, 100, 200, 50);
+            place(label, 14, 130, 60, 20);
+            const [ok, rect] = label.compute_bounds(box);
+            expect([ok, rect.get_x(), rect.get_y(), rect.get_width(), rect.get_height()]).toStrictEqual([
+                true,
+                4,
+                30,
+                60,
+                20,
+            ]);
+            expect(new Gtk.Label().compute_bounds(box)[0]).toBe(false);
         });
 
         await it('reports the allocated size in DIPs, rounded, and 0 before a layout pass', () => {

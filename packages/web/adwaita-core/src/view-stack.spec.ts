@@ -152,6 +152,54 @@ export default async () => {
         });
     });
 
+    await describe('ViewStackState page list', async () => {
+        const listen = () => {
+            const state = new ViewStackState();
+            let heard = 0;
+            const stop = state.subscribePages(() => heard++);
+            return { state, stop, heard: () => heard };
+        };
+
+        await it('tells of a page added, moved and removed, once each and after the selection settled', () => {
+            const { state, stop, heard } = listen();
+            const selected: string[] = [];
+            state.subscribePages(() => selected.push(state.visibleName));
+            state.addPage({ name: 'a' });
+            state.addPage({ name: 'b' });
+            state.movePage(0, 1);
+            state.removePage('a');
+            expect(heard()).toBe(4);
+            expect(selected).toStrictEqual(['a', 'a', 'a', '']);
+            expect(state.removePage('gone')).toBe(false);
+            stop();
+            state.addPage({ name: 'c' });
+            expect(heard()).toBe(4);
+        });
+
+        await it('writes the properties of a page and tells only of a change', () => {
+            const { state, heard } = listen();
+            state.addPage({ name: 'a', title: 'A', icon: 'folder-symbolic' });
+            expect(state.updatePage(0, { title: 'New', badgeNumber: 2 })).toBe(true);
+            expect(state.updatePage(0, { title: 'New' })).toBe(false);
+            expect(state.updatePage(4, { title: 'None' })).toBe(false);
+            expect(heard()).toBe(2);
+            const { title, icon, badgeNumber } = state.pages[0]!;
+            expect([title, icon, badgeNumber]).toStrictEqual(['New', 'folder', 2]);
+            state.updatePage(0, { title: null });
+            expect(state.pages[0]?.title).toBe('a');
+        });
+
+        await it('hides the second of two pages with one name by its place', () => {
+            const { state, heard } = listen();
+            state.addPage({ name: '' });
+            state.addPage({ name: '' });
+            expect(state.setPageVisibleAt(1, false)).toBe(false);
+            expect(state.pages.map((page) => page.visible)).toStrictEqual([true, false]);
+            expect(state.setPageVisibleAt(9, false)).toBe(false);
+            expect(heard()).toBe(3);
+        });
+    });
+
     await describe('normalizeIconName / resolvePageTitle', async () => {
         for (const { icon, normalized, rule } of VIEW_STACK_ICON_NAME_VECTORS) {
             await it(`${JSON.stringify(icon)} → ${JSON.stringify(normalized)} — ${rule}`, () => {

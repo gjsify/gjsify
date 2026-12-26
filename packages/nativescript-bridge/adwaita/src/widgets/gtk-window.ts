@@ -188,6 +188,12 @@ export class GtkWindow extends AdwSingleChildBase {
         this._requestClose();
     }
 
+    /** `gtk_window_destroy`: end the window without asking the `close-request` handlers. */
+    destroy(): void {
+        const host = windowHost();
+        if (this.isLoaded && host.canFinish) host.finish();
+    }
+
     private _requestClose(): void {
         const host = windowHost();
         this._closeRequest.close({
@@ -266,7 +272,10 @@ export class GtkWindow extends AdwSingleChildBase {
     }
 
     set title(value: string | null) {
-        this._title = value ?? '';
+        const title = value ?? '';
+        if (this._title === title) return;
+        this._title = title;
+        this.notify({ eventName: 'notify::title', object: this, value: title });
     }
 
     /** `GtkWindow:default-width` — held and read back; the screen is the width. */

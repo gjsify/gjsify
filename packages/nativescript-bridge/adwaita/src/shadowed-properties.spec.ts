@@ -111,16 +111,39 @@ export const AdwShadowedPropertiesNsTest = async () => {
         });
     });
 
+    await describe('css-classes: the widget’s own list, never ViewBase.cssClasses', async () => {
+        await it('reaches it from a tree, the construct bag and set_property alike', () => {
+            const box = build({
+                tag: 'GtkBox',
+                children: [{ tag: 'GtkLabel', props: { 'css-classes': 'title dim-label' } }],
+            }) as unknown as Gtk.Box;
+            const authored = box.get_first_child() as Gtk.Label;
+            const made = new Gtk.Label({ cssClasses: ['title', 'dim-label'] });
+            const set = new Gtk.Label();
+            set.set_property('css-classes', ['title', 'dim-label']);
+
+            for (const label of [authored, made, set]) {
+                expect(label.get_css_classes()).toStrictEqual(['title', 'dim-label']);
+                expect((label as unknown as { cssClasses: unknown }).cssClasses instanceof Array).toBe(false);
+            }
+        });
+
+        await it('a widget with no list of its own wears them beside the class it gave itself', () => {
+            const row = new Adw.ActionRow({ cssClasses: ['card'] });
+            row.add_css_class('error');
+            expect(row.className).toBe('adw-row adw-action-row card error');
+
+            row.set_css_classes(['warning']);
+
+            expect(row.className).toBe('adw-row adw-action-row warning');
+            expect(row.has_css_class('error')).toBe(false);
+        });
+    });
+
     await describe('a shadowed name the port does not implement is refused by name', async () => {
         await it('`modal` on a Gtk.Window', () => {
             expect(SHADOWED_PROPERTIES.modal.refused).toContain('GtkWindow');
             expect(() => writeGtkProperty(new Gtk.Window(), 'modal', true)).toThrow();
-        });
-
-        await it('`css-classes` in a tree, rather than replacing ViewBase.cssClasses', () => {
-            expect(() =>
-                build({ tag: 'GtkBox', children: [{ tag: 'GtkLabel', props: { 'css-classes': 'title' } }] }),
-            ).toThrow();
         });
     });
 };

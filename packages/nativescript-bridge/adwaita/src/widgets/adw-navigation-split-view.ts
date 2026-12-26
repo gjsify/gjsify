@@ -26,10 +26,14 @@
 
 import { GridLayout, type View } from '@nativescript/core';
 import { AdwSplitViewBase } from './split-view-base.js';
-import { NsNavigationSplitViewState, splitViewColumns } from './split-view-state.js';
-import type { NavigationActionResult } from '@gjsify/adwaita-core';
+import { AdwNavigationPage } from './adw-navigation-page.js';
+import { NsNavigationSplitViewState, splitViewColumns, type NsShowSidebarNotification } from './split-view-state.js';
+import type { NavigationActionResult, NavigationShortcutResult } from '@gjsify/adwaita-core';
 import { xmlBoolean } from './xml-values.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
+
+/** Event name emitted beside `notify::show-sidebar`, under the name the C has for it. */
+export const NOTIFY_SHOW_CONTENT = 'notify::show-content';
 
 /** Push/pop duration (ms) — matches Adwaita's ~200 ms navigation transition. */
 const NAV_ANIM_MS = 200;
@@ -39,6 +43,8 @@ const FALLBACK_WIDTH = 1024;
 
 export class AdwNavigationSplitView extends AdwSplitViewBase<NsNavigationSplitViewState> {
     static readonly GTypeName: string = 'AdwNavigationSplitView';
+
+    static readonly emittedSignals: readonly string[] = [NOTIFY_SHOW_CONTENT];
 
     constructor(props?: ConstructProps<AdwNavigationSplitView>) {
         super(
@@ -203,6 +209,35 @@ export class AdwNavigationSplitView extends AdwSplitViewBase<NsNavigationSplitVi
     /** `navigation.pop` — `navigation_pop_cb` (:687-702). */
     pop(): NavigationActionResult {
         return this._state.pop();
+    }
+
+    /**
+     * The pane a pop of `pane` would show, or `null`: `adw_navigation_view_get_previous_page` of the
+     * navigation view libadwaita puts the panes in while collapsed.
+     */
+    get_previous_page(pane: View): View | null {
+        const name = pane === this._sidebar ? 'sidebar' : pane === this._content ? 'content' : null;
+        const beneath = name === null ? null : this._state.paneBeneath(name);
+        return beneath === null ? null : beneath === 'sidebar' ? this._sidebar : this._content;
+    }
+
+    /**
+     * The `can-pop`-aware pop behind the back button and the system's back: `pop_shortcut_cb` of
+     * that same inner view, so the press goes on outward only when there is nothing to go back to.
+     */
+    popFromShortcut(): NavigationShortcutResult {
+        const visible = this._state.visiblePane;
+        const pane = visible === 'sidebar' ? this._sidebar : this._content;
+        if (pane === null || this.get_previous_page(pane) === null) return 'propagate';
+        // The inner view's own pop, not `navigation.pop` of the split view, which only ever leads to the
+        // sidebar: with `sidebar-position: end` the content is the page beneath.
+        if (!(pane instanceof AdwNavigationPage) || pane.canPop) this.showContent = visible === 'sidebar';
+        return 'stop';
+    }
+
+    protected override _emitShowSidebar(event: NsShowSidebarNotification): void {
+        super._emitShowSidebar(event);
+        this.notify({ eventName: NOTIFY_SHOW_CONTENT, object: this, value: this.showContent });
     }
 
     /** `Adw.NavigationSplitView:show-content`, the C's own spelling of the flag. */

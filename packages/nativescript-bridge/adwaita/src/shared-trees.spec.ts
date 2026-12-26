@@ -62,6 +62,8 @@
 // reaches, which block is declared to reach none, whether an expectation's address exists at
 // all: those are facts about the CORPUS, asserted once in `adwaita-core`'s own suite.
 
+import { Gtk } from './index.js';
+import type { AdwClamp } from './widgets/adw-clamp.js';
 import { describe, expect, it } from '@gjsify/unit';
 
 import { parseBlueprint, projectToSharedNode } from '@gjsify/blueprint';
@@ -328,8 +330,10 @@ export const AdwSharedTreesNsTest = async () => {
             expect(image.iconColor).toBe('#123456');
         });
 
-        await it('a widget without a class list refuses them BY NAME', () => {
-            expect(() => build({ tag: 'AdwClamp', styleClasses: ['card'] })).toThrow('takes no style classes');
+        await it('a widget without a list of its own wears them beside its own class', () => {
+            const clamp = build({ tag: 'AdwClamp', styleClasses: ['card'] }) as unknown as AdwClamp;
+            expect(clamp.className).toBe('adw-clamp card');
+            expect(clamp.get_css_classes()).toStrictEqual(['card']);
         });
     });
 
@@ -384,7 +388,8 @@ export const AdwSharedTreesNsTest = async () => {
                 pageIncrement: 2,
                 pageSize: 0,
             });
-            expect(labelTexts(row).includes('4')).toBe(true);
+            const [field] = descendants(row).filter((view): view is TextField => view instanceof TextField);
+            expect(field?.text).toBe('4');
         });
 
         // `ADJUSTMENT_AUTHORED_VECTORS` through the tree door: the input spelled as a `.blp`
@@ -513,6 +518,20 @@ export const AdwSharedTreesNsTest = async () => {
             expect(childIds(bar.endBox)).toStrictEqual(['d', 'c']);
             expect(bar.centerWidget.id).toBe('centre');
             expect(bar.visibility).toBe('collapse');
+        });
+
+        await it('Gtk.ActionBar gives an end what it wants, and all that is left to one that expands', () => {
+            const bar = new Gtk.ActionBar();
+            const units = () => bar.getColumns().map((spec) => spec.gridUnitType);
+            expect(units()).toStrictEqual(['auto', 'star', 'auto']);
+            const buttons = new Gtk.Box();
+            bar.pack_end(buttons);
+            const spacer = new Gtk.Box();
+            spacer.hexpand = true;
+            buttons.append(spacer);
+            expect(units()).toStrictEqual(['auto', 'auto', 'star']);
+            bar.set_center_widget(new Gtk.Label({ label: 'Centre' }));
+            expect(units()).toStrictEqual(['star', 'auto', 'star']);
         });
 
         await it('Adw.TabPage becomes a titled page around its child; a bare widget an untitled one', () => {

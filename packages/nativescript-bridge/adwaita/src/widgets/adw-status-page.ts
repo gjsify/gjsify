@@ -222,6 +222,8 @@ export class AdwStatusPage extends withSignals(GridLayout) {
         if (view) {
             view.className = `${view.className ?? ''} adw-status-page-child`.trim();
             view.horizontalAlignment = 'center';
+            // The stack offers its last child the rest of the page; GTK's box gives it what it wants.
+            if ((view.verticalAlignment ?? 'stretch') === 'stretch') view.verticalAlignment = 'top';
             this._stack.addChild(view);
             this._child = view;
         }

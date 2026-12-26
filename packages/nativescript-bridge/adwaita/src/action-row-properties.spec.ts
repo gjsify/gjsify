@@ -101,31 +101,24 @@ export const AdwActionRowPropertiesNsTest = async () => {
             expect(row.iconName).toBe('');
         });
 
-        await it('REPLACES an add_prefix() widget rather than refusing the slot', () => {
-            // THE ONE CONSUMER-VISIBLE REGRESSION OF THIS MIGRATION. The twin threw a TypeError
-            // here ("needs the prefix slot, which add_prefix() already filled"), and a refusal
-            // cannot live on this leg's twin any more: on the real leg the write lands in the
-            // GObject store first and `_applyIconName` runs from a `notify::` handler, where
-            // node-gi SWALLOWS a thrown exception (gi.js:431) and the property keeps the value.
-            // A throw that only happens off-device is worse than no throw, so the slot now
-            // follows `add_prefix`'s own one-slot replace rule instead.
+        await it('shows its icon beside the prefixes, nearest the title', () => {
             const row = new Adw.ActionRow();
             const badge = new Label();
             row.add_prefix(badge);
             row.iconName = 'folder-symbolic';
-            expect(row.prefix).not.toBe(badge);
-            expect((row.prefix as unknown as { iconName: string }).iconName).toBe('folder-symbolic');
-            expect(row.iconName).toBe('folder-symbolic');
+            const box = badge.parent as unknown as { getChildAt(index: number): object };
+            expect(box.getChildAt(0)).toBe(badge);
+            expect((box.getChildAt(1) as { iconName: string }).iconName).toBe('folder-symbolic');
         });
 
-        await it('forgets its icon when add_prefix() takes the slot back', () => {
+        await it('keeps its icon when a prefix is added, and the prefix when the icon goes', () => {
             const row = new Adw.ActionRow();
             row.iconName = 'folder-symbolic';
             const badge = new Label();
             row.add_prefix(badge);
-            expect(row.iconName).toBe('');
-            row.iconName = 'network-wireless-symbolic';
-            expect(row.prefix).not.toBe(badge);
+            expect(row.iconName).toBe('folder-symbolic');
+            row.iconName = '';
+            expect(row.prefix).toBe(badge);
         });
 
         await it('takes the XML spellings as typed values', () => {
