@@ -75,6 +75,17 @@ import { openSecretStore } from '@gjsify/secret-store';
 
 `/desktop` imports only the driver of the running OS, so Linux never looks up the `GjsifySecret` typelib. `/libsecret`, `/keychain` and `/wincred` stay available when an app wants exactly one. All three report `{ persistent: true, encryptedAtRest: true }`.
 
+**A packaged app must carry the library itself.** `gjsify ship` does not yet pack a dependency's native prebuilds ([issue](https://github.com/gjsify/gjsify/issues/2915)); without this entry the app starts and fails at the first `openSecretStore`:
+
+```json
+{ "gjsify": { "ship": { "bundledTypelibs": {
+  "darwin-arm64": ["../node_modules/@gjsify/secret-store-native-darwin-arm64/prebuilds/darwin-arm64"],
+  "win32-x64": ["../node_modules/@gjsify/secret-store-native-win32-x64/prebuilds/win32-x64"]
+} } } }
+```
+
+The paths are relative to the shipped project; adjust them to where its `node_modules` is.
+
 - Both sit on `GjsifySecret`, a C GObject library ([`@gjsify/secret-store-native`](../secret-store-native), prebuilds per OS and architecture). Every call runs on a worker thread through GTask, so a keychain prompt never blocks the main loop.
 - **`keychain`**: generic passwords in the login keychain, service `org.gjsify.SecretStore:<namespace>`, account `<key>`.
 - **`wincred`**: `CRED_TYPE_GENERIC`, target `org.gjsify.SecretStore:<namespace>/<key>`, `CRED_PERSIST_LOCAL_MACHINE`. Windows compares targets without regard to case, so upper-case and non-ASCII characters are percent-encoded: keys differing only in case stay apart, as on the other drivers. Credential Manager keeps at most **2560 bytes** per secret; a longer one throws an error naming the limit, never the value.
