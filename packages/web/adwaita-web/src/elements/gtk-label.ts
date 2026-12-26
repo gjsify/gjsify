@@ -96,7 +96,13 @@ import {
 } from '@gjsify/adwaita-core';
 
 import { JUSTIFY_TEXT_ALIGN } from './justification.js';
-import { LABEL_LINK_ATTRIBUTE, labelMarkupAnchorIndex, labelMarkupAnchors, labelMarkupNodes } from '../label-markup.js';
+import {
+    LABEL_LINK_ATTRIBUTE,
+    labelMarkupAnchorIndex,
+    labelMarkupAnchors,
+    labelMarkupNodes,
+    uriRunsScript,
+} from '../label-markup.js';
 import type { DispatchedSignals } from '../signals.js';
 import { WidgetElement } from '../widget-element.js';
 import { construct, type ConstructProperties } from '../code/construct.js';
@@ -537,7 +543,9 @@ export class GtkLabel extends WidgetElement {
                 !this.dispatchEvent(
                     new CustomEvent('activate-link', { bubbles: true, cancelable: true, detail: { uri: link.href } }),
                 ),
-            launch: (uri) => this.launch(uri),
+            launch: (uri) => {
+                if (!uriRunsScript(uri)) this.launch(uri);
+            },
         });
         if (!visited) return;
         this._links = labelLinkVisited(this._links, index);

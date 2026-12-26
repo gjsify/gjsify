@@ -170,7 +170,8 @@ attribute.
 
 A boxed-list row (`<adw-action-row>` and the rows like it) draws its `title` and
 `subtitle` as markup unless `use-markup="false"`, the libadwaita default: set it for
-text that comes from data.
+text that comes from data. A link in it asks `activate-link` before it opens, and a
+`javascript:`, `data:` or `vbscript:` URL is never followed.
 
 Without `use-markup` every one of the strings above is literal text — that is
 `Adw.Banner:use-markup`'s deliberate departure from the libadwaita default of
