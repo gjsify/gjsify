@@ -204,7 +204,7 @@ function isValidContinuation(leadByte: number, charLen: number, position: number
 
 interface StringDecoderInstance {
     readonly encoding: string;
-    write(buf: Uint8Array): string;
+    write(buf: Uint8Array | string): string;
     end(buf?: Uint8Array): string;
 }
 
@@ -248,7 +248,14 @@ const StringDecoder = function StringDecoder(this: any, encoding?: string) {
     }
 } as unknown as StringDecoderConstructor;
 
-StringDecoder.prototype.write = function write(buf: Uint8Array): string {
+StringDecoder.prototype.write = function write(buf: Uint8Array | string): string {
+    if (typeof buf === 'string') return buf;
+    if (!ArrayBuffer.isView(buf)) {
+        throw Object.assign(
+            new TypeError('The "buf" argument must be an instance of Buffer, TypedArray, or DataView.'),
+            { code: 'ERR_INVALID_ARG_TYPE' },
+        );
+    }
     if (buf.length === 0) return '';
 
     switch (this.encoding) {
