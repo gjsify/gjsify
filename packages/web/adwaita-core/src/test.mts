@@ -103,6 +103,7 @@ import glibUnicharOracleTestSuite from './glib-unichar.gjs.spec.js';
 import gioAppInfoTestSuite from './gio-app-info.spec.js';
 import gioAppInfoOracleTestSuite from './gio-app-info.gjs.spec.js';
 import carouselDoorsOracleTestSuite from './carousel-doors.gjs.spec.js';
+import prielOracleTestSuite from './priel.gjs.spec.js';
 import releaseNotesTestSuite from './release-notes.spec.js';
 import aboutDialogDoorsOracleTestSuite from './about-dialog-doors.gjs.spec.js';
 import styleManagerTestSuite from './style-manager.spec.js';
@@ -234,4 +235,6 @@ run({
     gioResourceOracleTestSuite,
     iconThemeResourcesTestSuite,
     iconThemeResourcesOracleTestSuite,
+    // LAST: loading libpriel registers its resources, and the Gio resource oracle lists `/`.
+    prielOracleTestSuite,
 });

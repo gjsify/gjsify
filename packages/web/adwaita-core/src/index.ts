@@ -503,6 +503,7 @@ export { iconLookupNames, lookupResourceIcon } from './icon-theme-resources.js';
 export type { IconDirection, ResourceIconMatch, ResourceIconRequest } from './icon-theme-resources.js';
 export { isWidgetNode, syncDirection, widgetTreeMembers } from './widget-members.js';
 export type { ClipboardHost, GdkClipboard } from './gdk.js';
+export { PRIEL_CONTEXT, PRIEL_REFRESH, prielRefreshSlope, prielRefreshSpring, prielRefreshTravel } from './priel.js';
 export { Point, computePoint } from './graphene.js';
 export type { PointNode } from './graphene.js';
 export { createGLibTimers } from './glib-timers.js';

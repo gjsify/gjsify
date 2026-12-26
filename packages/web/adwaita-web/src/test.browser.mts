@@ -54,6 +54,7 @@ import { GtkMenuButtonTest } from './gtk-menu-button.spec.js';
 import { GtkPopoverTest } from './gtk-popover.spec.js';
 import { GtkPopoverRoleTest } from './gtk-popover-role.spec.js';
 import { GtkPopoverBinTest } from './gtk-popover-bin.spec.js';
+import { PrielTest } from './priel.spec.js';
 import { GtkPopoverMenuTest } from './gtk-popover-menu.spec.js';
 import { GtkPopoverMenuBarTest } from './gtk-popover-menu-bar.spec.js';
 import { GioMenuTest } from './gio-menu.spec.js';
@@ -323,6 +324,7 @@ run({
     GtkPopoverTest,
     GtkPopoverRoleTest,
     GtkPopoverBinTest,
+    PrielTest,
     GtkPopoverMenuTest,
     GtkPopoverMenuBarTest,
     GioMenuTest,

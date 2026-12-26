@@ -16,7 +16,8 @@
 // Reference: GTK gtk/gtkwidget.c (gtk_widget_set_visible, gtk_widget_set_tooltip_text)
 // Copyright (c) GNOME contributors (GTK). LGPLv2.1+.
 
-import { isWidgetNode } from '@gjsify/adwaita-core';
+import { isWidgetNode, widgetTreeMembers } from '@gjsify/adwaita-core';
+import type { ActionGroupLike } from '@gjsify/adwaita-core';
 
 import { WIDGET_VISIBLE_GETTERS, installElementApi, markLazyElementApi, notifyElement } from './gobject-elements.js';
 import { dispatchedSignalsOf, type DispatchedSignals } from './signals.js';
@@ -55,6 +56,10 @@ export class WidgetElement extends HTMLElement {
     /** `gtk_widget_set_visible`. */
     set_visible(visible: boolean): void {
         this.visible = visible;
+    }
+    /** `gtk_widget_insert_action_group`: what a menu or a shortcut below resolves `name.action` in. */
+    insert_action_group(name: string, group: ActionGroupLike | null): void {
+        widgetTreeMembers().insert_action_group.call(this, name, group);
     }
     /**
      * `gtk_widget_get_first_child`: the first child WIDGET, `null` for a leaf.
