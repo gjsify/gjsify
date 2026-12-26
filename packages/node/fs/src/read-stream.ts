@@ -75,10 +75,11 @@ export class ReadStream extends Readable implements IReadStream {
     private _lastSize = 64 * 1024;
 
     close(callback?: (err?: NodeJS.ErrnoException | null) => void): void {
-        this._cancellable.cancel();
-        this._release();
+        if (callback) {
+            if (this.destroyed) callback(null);
+            else this.once('close', () => callback(null));
+        }
         this.destroy();
-        if (callback) callback(null);
     }
 
     constructor(path: PathLike, opts?: ReadStreamOptions) {
@@ -105,21 +106,20 @@ export class ReadStream extends Readable implements IReadStream {
             // Node closes a stream-held descriptor at end unless told not to,
             // and does so whether the fd was handed in or opened here.
             this._autoCloseFd = opts.autoClose !== false;
+            // Already here, because `for await` returns at 'end': a `fh.read()` behind it
+            // rejects with EBADF in Node.
+            this.once('end', () => this._releaseFd());
         }
-        // On 'end' and not only in `_destroy()`: a Readable that simply reaches
-        // EOF emits 'end' then 'close' WITHOUT destroying, so `_destroy()`
-        // never runs for the ordinary case and the open resource is held until
-        // the stream is collected. Node has released it by then — a
-        // `fh.read()` after the stream drains rejects EBADF.
-        //
-        // Registered for BOTH shapes. It used to sit inside the `fd` branch
-        // above, so `fs.createReadStream(path)` — the far commoner one, and the
-        // one this comment was written about — leaked exactly one descriptor
-        // per stream: 200 streams, 200 descriptors, and the exhaustion then
-        // surfaced as a raw `Gio.IOErrorEnum` rather than EMFILE. An explicit
-        // `rs.destroy()` after `'close'` reclaimed none, because 'close' had
-        // already been emitted without destroying.
-        this.once('end', () => this._release());
+    }
+
+    /**
+     * Node's autoDestroy: reaching EOF destroys the stream, and 'close' follows once the descriptor
+     * is gone. The base class emits 'close' alone, which held one descriptor per stream until it was
+     * collected.
+     */
+    protected _autoClose(): void {
+        if (this._autoCloseFd) this.destroy();
+        else this.emit('close');
     }
 
     // Use _construct() for async file opening so the stream machinery defers
@@ -177,17 +177,13 @@ export class ReadStream extends Readable implements IReadStream {
         // remainder.
         //
         // It is also SCHEDULED rather than run inline, which is the whole
-        // difference between 1127 ms and 130 ms for 64 MB. `handle._readSync()`
+        // difference between 1127 ms and 130 ms for 64 MB, measured when each
+        // link of a nextTick chain still cost 1 ms. `handle._readSync()`
         // is synchronous by design (the cursor's read-modify-write must have no
         // suspension point in it — see `file-handle.ts`), so pushing from
         // inside `_read()` sets the Readable's `sync` flag and the machinery
-        // defers the next `_read()` to `process.nextTick`. On GJS a SERIAL
-        // nextTick chain costs a full 1 ms main-loop turn per link: the shared
-        // drainer re-arms with a 1 ms yield whenever its queue is non-empty
-        // (`@gjsify/utils/next-tick`, tuned so a burst cannot starve GTK
-        // input), and a chain enqueues exactly one successor per drain. One
-        // chunk per link is one turn per 64 KB — the measured 1025 timer ticks
-        // for 1024 chunks.
+        // defers the next `_read()` to `process.nextTick`: a main-loop turn per
+        // 64 KB, and 1 ms after every 64 of them (`@gjsify/utils/next-tick`).
         //
         // A zero-delay GLib source is what the Gio-async path below gets for
         // free from `read_bytes_async`'s completion: the push then happens
@@ -300,17 +296,13 @@ export class ReadStream extends Readable implements IReadStream {
         }
     }
 
-    /** Every OS resource this stream holds, released once and idempotently. */
-    private _release(): void {
-        if (this._inputStream) {
-            this._inputStream.close_async(
-                GLib.PRIORITY_DEFAULT,
-                null,
-                request(() => {}),
-            );
-            this._inputStream = null;
-        }
+    /** Release every OS resource this stream holds, then call back: 'close' says the descriptor is gone. */
+    private _release(done: () => void): void {
         this._releaseFd();
+        const stream = this._inputStream;
+        if (!stream) return done();
+        this._inputStream = null;
+        stream.close_async(GLib.PRIORITY_DEFAULT, null, request(done));
     }
 
     private _releaseFd(): void {
@@ -329,8 +321,7 @@ export class ReadStream extends Readable implements IReadStream {
 
     override _destroy(error: Error | null, callback: (error?: Error | null) => void): void {
         this._cancellable.cancel();
-        this._release();
-        callback(error);
+        this._release(() => callback(error));
     }
 }
 

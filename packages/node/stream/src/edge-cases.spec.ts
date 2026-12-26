@@ -383,6 +383,31 @@ export default async () => {
             expect(chunks[2]).toBe('three');
         });
 
+        await it('delivers an async generator that is faster than its reader', async () => {
+            async function* numbers() {
+                for (let i = 0; i < 100; i++) yield i;
+            }
+            const got: unknown[] = [];
+            for await (const n of Readable.from(numbers())) got.push(n);
+            expect(got).toStrictEqual(Array.from({ length: 100 }, (_, i) => i));
+        });
+
+        await it('holds the source back while nobody reads, and goes on after', async () => {
+            let made = 0;
+            async function* numbers() {
+                for (; made < 100; made++) yield made;
+            }
+            const readable = Readable.from(numbers());
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            expect(made < 20).toBe(true);
+            const got: unknown[] = [];
+            readable.on('readable', () => {
+                for (let n = readable.read(); n !== null; n = readable.read()) got.push(n);
+            });
+            await new Promise((resolve) => readable.on('end', resolve));
+            expect(got).toStrictEqual(Array.from({ length: 100 }, (_, i) => i));
+        });
+
         await it('should create Readable from string', async () => {
             const readable = Readable.from('hello');
             const chunks: string[] = [];

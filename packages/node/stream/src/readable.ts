@@ -612,10 +612,14 @@ export class Readable_ extends Stream_ {
     }
 
     static from(iterable: Iterable<unknown> | AsyncIterable<unknown>, opts?: ReadableOptions): Readable_ {
+        let pull: (() => void) | undefined;
         const readable = new Readable_({
             objectMode: true,
             ...opts,
-            read() {},
+            read() {
+                pull?.();
+                pull = undefined;
+            },
         });
 
         // Buffer, Uint8Array, and strings should be pushed as a single chunk,
@@ -630,8 +634,9 @@ export class Readable_ extends Stream_ {
             try {
                 for await (const chunk of iterable as AsyncIterable<unknown>) {
                     if (!readable.push(chunk)) {
-                        // Backpressure — wait for drain
-                        await new Promise<void>((resolve) => readable.once('drain', resolve));
+                        // Full: go on at the next `_read`. A Readable has no 'drain', and
+                        // waiting for one hung every source that got 16 chunks ahead.
+                        await new Promise<void>((resolve) => (pull = resolve));
                     }
                 }
                 readable.push(null);

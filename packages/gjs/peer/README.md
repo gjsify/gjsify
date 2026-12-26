@@ -127,30 +127,36 @@ A relayed channel (below) is left for a direct one on a network change, or when 
 
 ## Relay
 
-For devices that share no network. The relay joins two connections and copies bytes; the devices run
-their mutual TLS through it, so it cannot read or change anything.
+For devices that share no network. A person runs `gjsify-relay` somewhere reachable
+([how](https://gjsify.org/gjsify/guides/relay/)). It speaks WebSocket, joins two connections and
+passes their bytes on; the devices run their mutual TLS through it, so it can neither read nor change
+anything, and it learns no device id.
 
 ```typescript
-// On the server
-const keys = new RelayKeys('/path/to/relay-keys.json');   // mode 0600
-const { id, key } = keys.create('Phone');                 // one per device; `key` is shown once
-const relay = new RelayServer({ keys });
-relay.on('error', console.error);                         // e.g. unreadable key file; thrown if unheard
-await relay.listen(DEFAULT_RELAY_PORT, '::');             // 47617, plain TCP
-keys.revoke(id);                                          // drops that device's connections
+// Once, with the line `gjsify-relay add` shows ("wss://relay.example.org#CODE")
+const { url, code } = parseRelayInvite(text);
+const access = await enrolAtRelay({ url }, code);   // makes a key for this relay alone; `ca` for a CA of one's own
+saveRelayAccess('/path/to/relay.json', access);     // mode 0600; loadRelayAccess reads it
 
-// On each device
 const endpoint = new PeerEndpoint({ /* as above */ relay: {
-    access: () => ({ address: 'relay.example:47617', key: parseRelayKey(text) }),   // or undefined
-    rooms: new RoomSecrets('/path/to/room-secrets.json') } });                      // mode 0600
-await endpoint.startRelay();      // wait there; call again when the address or key changed
+    access: () => access,                                  // or undefined: no relay
+    rooms: new RelayRooms('/path/to/relay-rooms.json') } });  // mode 0600
+await endpoint.startRelay();      // wait there; call again when the access changed
 endpoint.on('relay', ({ deviceId, state, error }) => {});   // state: 'waiting' | 'failed'
 channel.path;                     // 'direct' | 'relayed'
 ```
 
+Errors are `RelayError` with a `code`: `address`, `unreachable`, `timeout`, `closed`, `protocol`,
+`denied`, `busy` or `no-peer`. `probeRelay({ url })` asks whether a relay answers.
+
 Two paired devices must meet directly once with `relay` set on both: they then agree on the secret
-that names their room. Pairing itself does not work through the relay. `connectDevice` and `PeerLink`
-dial the relay when all direct paths failed, or after 3 s. A direct channel that opens later replaces
-the relayed one, which takes no new request (`closed`) and closes once its requests and blobs are done.
-Events are not moved: a stream of events has to be continued on the new channel, which the endpoint
-announces with `channel`. `relay.*` request methods are reserved. Design: ADR 0156 § 7.
+that names their room and on the certificates they show there. Pairing itself does not work through
+the relay. `connectDevice` and `PeerLink` dial the relay when all direct paths failed, or after 3 s. A
+direct channel that opens later replaces the relayed one, which takes no new request (`closed`) and
+closes once its requests and blobs are done. Events are not moved: a stream of events has to be
+continued on the new channel, which the endpoint announces with `channel`. `relay.*` request methods
+are reserved. Design: ADR 0156 § 7.
+
+The server is `@gjsify/peer/relay` (`RelayServer`, `RelayStore`, `runRelay`), for an app that brings
+its own. `gjsify run build:relay` writes the program to `dist/gjsify-relay.mjs`, and
+`container/Containerfile` puts it into an image.

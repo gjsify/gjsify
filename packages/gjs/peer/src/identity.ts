@@ -9,7 +9,7 @@ import { writePrivate } from './private-file.js';
 const KEY_FILE_VERSION = 1;
 
 /** What a device key file holds on disk. */
-interface KeyFile {
+export interface KeyFile {
     version: number;
     /** Ed25519 PKCS#8 PEM: signing and the TLS key. */
     ed25519PrivateKey: string;
@@ -89,18 +89,19 @@ export function signWithIdentity(identity: DeviceIdentity, data: Uint8Array): Ui
 
 /** Write the identity to `path` as JSON, mode 0600 in a 0700 directory (created if missing). */
 export function saveIdentity(path: string, identity: DeviceIdentity): void {
-    const file: KeyFile = {
-        version: KEY_FILE_VERSION,
-        ed25519PrivateKey: identity.privateKey,
-        x25519PrivateKey: identity.x25519PrivateKey,
-        certificate: identity.certificate,
-    };
-    writePrivate(path, JSON.stringify(file, null, 2) + '\n');
+    writePrivate(path, JSON.stringify(toKeyFile(identity), null, 2) + '\n');
+}
+
+export function toKeyFile({ privateKey, x25519PrivateKey, certificate }: DeviceIdentity): KeyFile {
+    return { version: KEY_FILE_VERSION, ed25519PrivateKey: privateKey, x25519PrivateKey, certificate };
 }
 
 /** Read a key file written by {@link saveIdentity}. */
 export function loadIdentity(path: string): DeviceIdentity {
-    const file = JSON.parse(readFileSync(path, 'utf8')) as Partial<KeyFile>;
+    return fromKeyFile(JSON.parse(readFileSync(path, 'utf8')) as Partial<KeyFile>);
+}
+
+export function fromKeyFile(file: Partial<KeyFile>): DeviceIdentity {
     if (file.version !== KEY_FILE_VERSION) throw new Error(`unsupported device key file version: ${file.version}`);
     if (!file.ed25519PrivateKey || !file.x25519PrivateKey || !file.certificate) {
         throw new Error('device key file is incomplete');

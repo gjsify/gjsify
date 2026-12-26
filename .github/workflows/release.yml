@@ -479,6 +479,17 @@ jobs:
       node_runtime: ${{ needs.publish.outputs.node_runtime }}
       gi_android: ${{ needs.publish.outputs.gi_android }}
 
+  # The relay's image and its program. Not a package, so `only` does not reach it: a full release does.
+  relay-image:
+    name: Relay image
+    needs: publish
+    if: ${{ needs.publish.outputs.all == 'true' && (github.event_name == 'release' || (inputs.skip_publish == false && inputs.release_tag != '')) && inputs.verify_only != true }}
+    permissions:
+      contents: write
+      packages: write
+    uses: ./.github/workflows/relay-image.yml
+    with:
+      ref: ${{ github.event.release.tag_name || inputs.release_tag }}
 
   # The LAST word on a release: is what npm now serves internally consistent?
   #
