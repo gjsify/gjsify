@@ -1,5 +1,5 @@
 /* Windows backend: Credential Manager generic credentials (wincred).
- * TargetName = "org.gjsify.SecretStore:<namespace>/<key>", the namespace escaped. */
+ * TargetName = "org.gjsify.SecretStore:<namespace>/<key>", both escaped. */
 
 #include "gjsify-secret.h"
 #include "gjsify-secret-backend.h"
@@ -8,14 +8,29 @@
 #include <wincred.h>
 #include <string.h>
 
+/* Credential Manager compares target names without regard to case, the contract
+ * does not: what Windows would fold (A-Z, non-ASCII) and '%' itself become "%xx"
+ * in lower case. `also` names further characters to escape. */
+static void append_escaped(GString *out, const gchar *text, const char *also)
+{
+    for (const guchar *p = (const guchar *)text; *p != '\0'; p++) {
+        if (*p <= ' ' || *p >= 0x7f || g_ascii_isupper(*p) || *p == '%' || strchr(also, *p) != NULL)
+            g_string_append_printf(out, "%%%02x", *p);
+        else
+            g_string_append_c(out, (gchar)*p);
+    }
+}
+
 /* One string carries both parts, so a '/' in the namespace is escaped: otherwise
- * ("a", "b/c") and ("a/b", "c") are one item, and clearing "a" empties "a/b". */
+ * ("a", "b/c") and ("a/b", "c") are one item, and clearing "a" empties "a/b".
+ * A '*' there would act as the wildcard of the CredEnumerateW filter. */
 static gchar *target_for(const gchar *name_space, const gchar *key)
 {
-    gchar *escaped = g_uri_escape_string(name_space, NULL, TRUE);
-    gchar *target = g_strconcat(GJSIFY_SECRET_SERVICE_PREFIX, escaped, "/", key, NULL);
-    g_free(escaped);
-    return target;
+    GString *target = g_string_new(GJSIFY_SECRET_SERVICE_PREFIX);
+    append_escaped(target, name_space, "/*");
+    g_string_append_c(target, '/');
+    append_escaped(target, key, "");
+    return g_string_free(target, FALSE);
 }
 
 static void win_error(GError **error, const char *op, DWORD code)
@@ -41,11 +56,23 @@ static wchar_t *to_wide(const gchar *utf8, GError **error)
     return w;
 }
 
-gboolean gjsify_secret_backend_get(const gchar *name_space, const gchar *key, gchar **secret, GError **error)
+/* Validated before escaping, which turns any byte into valid ASCII. */
+static wchar_t *wide_target(const gchar *name_space, const gchar *key, GError **error)
 {
+    if (!g_utf8_validate(name_space, -1, NULL) || !g_utf8_validate(key, -1, NULL)) {
+        g_set_error_literal(error, GJSIFY_SECRET_STORE_ERROR, GJSIFY_SECRET_STORE_ERROR_INVALID,
+            "a key or namespace is not valid UTF-8");
+        return NULL;
+    }
     gchar *target = target_for(name_space, key);
     wchar_t *wtarget = to_wide(target, error);
     g_free(target);
+    return wtarget;
+}
+
+gboolean gjsify_secret_backend_get(const gchar *name_space, const gchar *key, gchar **secret, GError **error)
+{
+    wchar_t *wtarget = wide_target(name_space, key, error);
     if (wtarget == NULL)
         return FALSE;
     PCREDENTIALW cred = NULL;
@@ -82,9 +109,7 @@ gboolean gjsify_secret_backend_set(const gchar *name_space, const gchar *key, co
             len, (int)CRED_MAX_CREDENTIAL_BLOB_SIZE);
         return FALSE;
     }
-    gchar *target = target_for(name_space, key);
-    wchar_t *wtarget = to_wide(target, error);
-    g_free(target);
+    wchar_t *wtarget = wide_target(name_space, key, error);
     if (wtarget == NULL)
         return FALSE;
     CREDENTIALW cred = {0};
@@ -105,9 +130,7 @@ gboolean gjsify_secret_backend_set(const gchar *name_space, const gchar *key, co
 
 gboolean gjsify_secret_backend_delete(const gchar *name_space, const gchar *key, GError **error)
 {
-    gchar *target = target_for(name_space, key);
-    wchar_t *wtarget = to_wide(target, error);
-    g_free(target);
+    wchar_t *wtarget = wide_target(name_space, key, error);
     if (wtarget == NULL)
         return FALSE;
     BOOL ok = CredDeleteW(wtarget, CRED_TYPE_GENERIC, 0);
@@ -148,8 +171,11 @@ gchar **gjsify_secret_backend_keys(const gchar *name_space, GError **error)
         if (creds[i]->Type != CRED_TYPE_GENERIC)
             continue;
         gchar *name = g_utf16_to_utf8((const gunichar2 *)creds[i]->TargetName, -1, NULL, NULL, NULL);
-        if (name != NULL && g_str_has_prefix(name, prefix))
-            g_ptr_array_add(keys, g_strdup(name + prefix_len));
+        if (name != NULL && g_str_has_prefix(name, prefix)) {
+            gchar *key = g_uri_unescape_string(name + prefix_len, NULL);
+            if (key != NULL)
+                g_ptr_array_add(keys, key);
+        }
         g_free(name);
     }
     CredFree(creds);

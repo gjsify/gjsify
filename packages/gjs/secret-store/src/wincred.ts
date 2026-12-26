@@ -1,5 +1,5 @@
 // `import '@gjsify/secret-store/wincred'` installs the Windows Credential Manager driver (ADR 0152).
-// Items are generic credentials: target `org.gjsify.SecretStore:<namespace>/<key>` (namespace percent-encoded), at most 2560 bytes.
+// Items are generic credentials: target `org.gjsify.SecretStore:<namespace>/<key>` (both percent-encoded), at most 2560 bytes.
 
 import secretNamespace from 'gi://GjsifySecret?version=1.0&optional';
 
