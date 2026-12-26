@@ -15,9 +15,12 @@ export function constantName(nick: string): string {
 }
 
 export function tableOf<const Nicks extends readonly string[]>(nicks: Nicks): EnumTable<Nicks> {
-    return Object.freeze(
-        Object.fromEntries(nicks.map((nick, value) => [constantName(nick), value])),
-    ) as EnumTable<Nicks>;
+    // A loop: a consumer compiles this source with a `lib` older than es2019's `fromEntries`.
+    const table: Record<string, number> = {};
+    nicks.forEach((nick, value) => {
+        table[constantName(nick)] = value;
+    });
+    return Object.freeze(table) as EnumTable<Nicks>;
 }
 
 /** The nick a write means: the nick itself or its constant; `undefined` for anything else. */
