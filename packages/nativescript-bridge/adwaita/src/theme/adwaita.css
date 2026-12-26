@@ -28,31 +28,34 @@ Page.adw-window {
 
 /* ===== Preferences group ===== */
 
-.adw-preferences-group {
-    margin: 12 12 6 12;
+/* `preferencespage > … > box { margin: 24px 12px; border-spacing: 24px }`
+ * (_preferences.scss:1-4). The space belongs to the PAGE: a group in a box of the caller's has
+ * none of its own. The subset has no spacing property, so in a page every group carries the 24
+ * below it and the page the rest. */
+.adw-preferences-page-content .adw-preferences-group {
+    margin: 0 0 24 0;
 }
 
 /* The header box: title + description column, optional trailing suffix. The two
  * metric rules below are libadwaita's, keyed off `is_single_line`
  * (stylesheet/widgets/_preferences.scss:6-13): a header carrying a description
- * is two lines and takes a 6 bottom gap, a title-only or suffix-only header is
+ * is two lines and takes 6 below it beside the 6 of the box, a title-only or suffix-only header is
  * one line and takes a 34 height floor instead. Spelled as base + override
  * rather than with `:not(.single-line)` — the NS CSS subset has no `:not()`. */
 .adw-preferences-group-header {
-    margin: 6 2 6 2;
+    margin: 0 0 12 0;
 }
 
 .adw-preferences-group-header.single-line {
-    margin: 6 2 0 2;
+    margin: 0 0 6 0;
     min-height: 34;
 }
 
 .adw-preferences-group-title {
     font-size: 14.67;
     font-weight: 700;
-    color: rgba(0, 0, 0, 0.55);
+    color: rgba(0, 0, 0, 0.8);
     margin: 0;
-    /* NS has no text-transform; author titles in upper-case in markup if desired. */
 }
 
 /* Dimmed description line below the title.
@@ -128,11 +131,9 @@ Page.adw-window {
  * separator's size, colour and padding on top of it, at higher specificity.
  *
  * It is also the first of `_labels.scss`'s utility set to land here; the TYPOGRAPHY
- * half follows directly below. The COLOUR half (`.accent`/`.success`/`.warning`/
- * `.error`) stays an open entry in status/open-todos/README.md — upstream derives
- * those from `oklab(from var(--…-bg-color) …)` (_colors.scss:168-193), and the
- * standalone colour that comes out is not a literal anywhere in the tree, so porting
- * it means doing the oklab conversion per scheme rather than copying a number. */
+ * half follows directly below, the COLOUR half (`.accent`/`.success`/`.warning`/
+ * `.error`) at the end of the light section, where it wins over the widgets' own
+ * text colours. */
 .dimmed,
 .dim-label {
     opacity: 0.55;
@@ -191,7 +192,8 @@ Page.adw-window {
     font-weight: 400;
 }
 
-.caption {
+.caption,
+.adw-button.caption .adw-button-label {
     font-size: 12.03;
     font-weight: 400;
 }
@@ -215,7 +217,7 @@ Page.adw-window {
      * .adw-row-text / -prefix / -suffix `vertical-align`. Boxed-list rows are
      * flush (margin 0). */
     min-height: 50;
-    padding: 12 16 12 16;
+    padding: 6 12 6 12;
     margin: 0;
 }
 
@@ -241,16 +243,24 @@ Page.adw-window {
     color: rgba(0, 0, 0, 0.8);
 }
 
+/* 38 is the row's 50 without its padding: a grid keeps its content at the top of a row it only
+ * made taller through `min-height`. The stack inside starts at its top as well, so a title without a
+ * subtitle carries the 38 itself (`:alone`) and centres its text in it. */
 .adw-row-text {
     margin: 0;
-    vertical-align: center;
+    min-height: 38;
+    vertical-align: middle;
 }
 
 /* Leading symbolic icon (column 0) — Adwaita sets a 12px gap to the title and
  * centers it vertically against the title/subtitle stack. */
 .adw-row-prefix {
     margin: 0 12 0 0;
-    vertical-align: center;
+    vertical-align: middle;
+}
+
+.adw-row-title:alone {
+    min-height: 38;
 }
 
 .adw-row-title {
@@ -265,9 +275,20 @@ Page.adw-window {
     margin: 2 0 0 0;
 }
 
+/* `row.property` (_lists.scss): the value is what counts, the title says what it is. */
+.adw-action-row.property .adw-row-title {
+    font-size: 12.22;
+    color: rgba(0, 0, 0, 0.55);
+}
+
+.adw-action-row.property .adw-row-subtitle {
+    font-size: 14.67;
+    color: rgba(0, 0, 0, 0.8);
+}
+
 .adw-row-suffix {
-    margin: 0;
-    vertical-align: center;
+    margin: 0 0 0 6;
+    vertical-align: middle;
 }
 
 /* ===== Switch ===== */
@@ -279,13 +300,12 @@ Page.adw-window {
     background-color: #3584e4;
 }
 
-/* NativeScript's `color` tints the thumb in BOTH states, so an off switch kept its
- * accent thumb. `AdwSwitchRow` adds `.off` while unchecked: the slider goes neutral
- * and only the on state carries the accent. A white thumb vanished against the white
- * row (the Android thumb overhangs the track), so it is a mid grey. */
+/* `AdwSwitchRow` adds `.off` while unchecked: NativeScript has one `background-color` for the track.
+ * The trough is 15% of the foreground, written opaque over the card, because the platform tints the
+ * track with it. On Android `switch-view.android.ts` gives thumb and track Adwaita's shape. */
 .adw-switch.off {
-    color: #9a9996;
-    background-color: #deddda;
+    color: #ffffff;
+    background-color: #e1e1e1;
 }
 
 /* ===== Preferences page (ScrollView wrapper) ===== */
@@ -296,7 +316,7 @@ Page.adw-window {
 
 .adw-preferences-page-content {
     margin: 0;
-    padding: 6 0 12 0;
+    padding: 24 12 0 12;
 }
 
 /* ===== Entry row (title above, TextField below — stacked in column 0) ===== */
@@ -323,6 +343,11 @@ Page.adw-window {
     padding: 0;
 }
 
+/* As tall as the box around it: the platform centres the text in the field itself. */
+.adw-entry-input {
+    min-height: 34;
+}
+
 /* Row only: the gap between the shrunken floating title and the value. */
 .adw-entry-field {
     margin: 2 0 0 0;
@@ -338,6 +363,9 @@ Page.adw-window {
  * and one value then answers both schemes. */
 .adw-entry-empty-title {
     opacity: 0.55;
+    /* The empty field keeps its line under the title, so that a tap can reach it and the row does not
+     * jump; the title moves half of that line down, into the middle of the row. */
+    transform: translate(0, 9.5);
 }
 
 /* The trailing cluster — caps-lock indicator, apply button, pencil.
@@ -456,7 +484,7 @@ Page.adw-window {
     font-size: 14.67;
     font-weight: 700;
     color: rgba(0, 0, 0, 0.8);
-    vertical-align: center;
+    vertical-align: middle;
 }
 
 /* `dropdown > button > box { border-spacing: 6px }` (_dropdowns.scss:2-3) — the
@@ -500,7 +528,7 @@ Page.adw-window {
     font-size: 14.67;
     color: rgba(0, 0, 0, 0.8);
     margin: 0 6 0 4;
-    vertical-align: center;
+    vertical-align: middle;
 }
 
 /* ===== Slider row (RANGE control — vertical card: title+value header over a slider) ===== */
@@ -574,7 +602,7 @@ Page.adw-window {
  * (`adw_expander_row_add_suffix` is what makes it visible), and a margin on a
  * collapsed view would still be a gap. */
 .adw-expander-row-cluster {
-    vertical-align: center;
+    vertical-align: middle;
 }
 
 .adw-expander-row-cluster .adw-switch,
@@ -604,8 +632,23 @@ Page.adw-window {
     color: rgba(0, 0, 0, 0.8);
     border-radius: 9;
     font-weight: 700;
-    padding: 5 16 5 16;
+    padding: 5 10 5 10;
     min-height: 38;
+}
+
+/* What GTK calls the two buttons it fills itself: a label gets more room at its sides, a
+ * child of the caller's keeps the 10 above (_buttons.scss:22, 72). */
+.adw-button.text-button {
+    padding: 5 17 5 17;
+}
+
+/* A bar's buttons are flat: `%toolbar` spares only the four classes that ask for a fill, and
+ * those rules follow below (_toolbars.scss, _header-bar.scss). */
+.adw-header-bar .adw-button,
+.adw-action-bar .adw-button,
+.adw-toolbar-view-top .toolbar .adw-button,
+.adw-toolbar-view-bottom .toolbar .adw-button {
+    background-color: transparent;
 }
 
 .adw-button.suggested-action {
@@ -843,32 +886,48 @@ Page.adw-window {
     background-color: rgba(0, 0, 0, 0.13);
 }
 
+/* A menu button with a child of its own has no square to keep: `button { padding: 5px 10px }`
+ * around whatever the child measures. */
+.adw-menu-button-content {
+    width: auto;
+    height: auto;
+    min-width: 34;
+    min-height: 34;
+    padding: 5 10 5 10;
+}
+
 .adw-image-button-icon {
     margin: 0;
 }
 
 /* ===== Banner (neutral info strip — Adw.Banner default is NOT accent-filled) ===== */
 
+/* `banner > revealer > widget` (_toolbars.scss): a strip from edge to edge in
+ * `color-mix(in srgb, #7d7d83 30%, var(--window-bg-color))`, 6 of padding. */
 .adw-banner {
-    background-color: #e6e6e9;
-    border-radius: 12;
-    padding: 10 16 10 16;
-    margin: 12 12 0 12;
-}
-
-.adw-banner-title {
-    font-size: 14.67;
-    color: rgba(0, 0, 0, 0.8);
+    background-color: #d4d4d7;
+    padding: 6;
     margin: 0;
 }
 
+/* `.heading` on the title (adw-banner.ui); the 6 is the widget's `HORZ_PADDING`. */
+.adw-banner-title {
+    font-size: 14.67;
+    font-weight: 700;
+    margin: 0 6 0 6;
+    color: rgba(0, 0, 0, 0.8);
+}
+
+/* The platform's `Button` brings a minimum height of its own; 34 is the Adwaita one. */
 .adw-banner-button {
     background-color: rgba(0, 0, 0, 0.08);
     color: rgba(0, 0, 0, 0.8);
     border-radius: 9;
+    font-size: 14.67;
     font-weight: 700;
-    padding: 4 12 4 12;
-    margin: 0 0 0 8;
+    min-height: 34;
+    padding: 5 17 5 17;
+    margin: 0;
 }
 
 /* `button-style` (Since 1.7). ADW_BANNER_BUTTON_SUGGESTED adds `.suggested-action`
@@ -899,7 +958,7 @@ Page.adw-window {
 
 .adw-window-title {
     margin: 0;
-    vertical-align: center;
+    vertical-align: middle;
 }
 
 .adw-window-title-title {
@@ -941,7 +1000,7 @@ Page.adw-window {
 .adw-header-bar-start,
 .adw-header-bar-end {
     margin: 0;
-    vertical-align: center;
+    vertical-align: middle;
 }
 
 /* ===== Action bar (Gtk.ActionBar) ===== */
@@ -958,7 +1017,7 @@ Page.adw-window {
 .adw-action-bar-start,
 .adw-action-bar-end {
     margin: 0;
-    vertical-align: center;
+    vertical-align: middle;
 }
 
 /* ===== Toolbar view ===== */
@@ -1121,7 +1180,7 @@ Page.adw-window {
     font-size: 14.67;
     color: rgba(0, 0, 0, 0.8);
     padding: 9 12 9 12;
-    vertical-align: center;
+    vertical-align: middle;
 }
 
 /* Alignment. NS has no logical `start`/`end` text alignment, so the two ends are
@@ -1276,18 +1335,48 @@ Page.adw-window {
 /* ===== Button row (full-width tappable row) ===== */
 
 .adw-button-row {
-    color: #3584e4;
+    color: rgba(0, 0, 0, 0.8);
 }
 
+/* A row's own floor of 38 again, or the title stands at the top (see `.adw-row-text`). */
 .adw-button-row-content {
     margin: 0;
+    min-height: 38;
 }
 
 .adw-button-row-title {
     font-size: 14.67;
     font-weight: 700;
-    color: #3584e4;
+    color: rgba(0, 0, 0, 0.8);
     margin: 0;
+    vertical-align: middle;
+}
+
+/* `row.button.suggested-action` (_lists.scss) paints the whole row, up to the corners of its card. */
+.adw-button-row.suggested-action {
+    background-color: #3584e4;
+}
+
+.adw-button-row.suggested-action:highlighted {
+    background-color: #1c71d8;
+}
+
+.adw-button-row.suggested-action .adw-button-row-title {
+    color: #ffffff;
+}
+
+.boxed-list .adw-button-row.suggested-action.adw-row-flush-top {
+    border-top-left-radius: 12;
+    border-top-right-radius: 12;
+}
+
+.boxed-list .adw-button-row.suggested-action:last-row {
+    border-bottom-left-radius: 12;
+    border-bottom-right-radius: 12;
+}
+
+.adw-button-row.destructive-action .adw-button-row-title {
+    color: #c30000;
 }
 
 /* The two glyphs either side of the centered title. `row.button > box` spaces its
@@ -1368,7 +1457,7 @@ Page.adw-window {
     font-size: 14.67;
     font-weight: 700;
     color: rgba(0, 0, 0, 0.8);
-    vertical-align: center;
+    vertical-align: middle;
 }
 
 .adw-split-button-dropdown {
@@ -1427,12 +1516,12 @@ Page.adw-window {
     font-size: 14.67;
     font-weight: 700;
     color: rgba(0, 0, 0, 0.8);
-    vertical-align: center;
+    vertical-align: middle;
 }
 
 .adw-toggle-icon {
     margin: 0 6 0 0;
-    vertical-align: center;
+    vertical-align: middle;
 }
 
 /* Flat variant — no container fill (toolbar/header context). */
@@ -1484,12 +1573,12 @@ Page.adw-window {
 .adw-view-switcher-button-label {
     color: rgba(0, 0, 0, 0.8);
     font-weight: 700;
-    vertical-align: center;
+    vertical-align: middle;
 }
 
 .adw-view-switcher-button-icon {
     margin: 0 6 0 0;
-    vertical-align: center;
+    vertical-align: middle;
 }
 
 /* AdwIndicatorBin's badge on the classic switcher's buttons. */
@@ -1501,7 +1590,7 @@ Page.adw-window {
     border-radius: 8;
     padding: 0 4 0 4;
     margin: 0 0 0 5;
-    vertical-align: center;
+    vertical-align: middle;
 }
 
 .adw-view-switcher-button-badge.needs-attention {
@@ -1538,12 +1627,12 @@ Page.adw-window {
 .adw-inline-view-switcher-button-label {
     color: rgba(0, 0, 0, 0.75);
     font-weight: 700;
-    vertical-align: center;
+    vertical-align: middle;
 }
 
 .adw-inline-view-switcher-button-icon {
     margin: 0 5 0 0;
-    vertical-align: center;
+    vertical-align: middle;
 }
 
 /* AdwIndicatorBin's badge on the inline switcher's toggles. */
@@ -1555,7 +1644,7 @@ Page.adw-window {
     border-radius: 8;
     padding: 0 4 0 4;
     margin: 0 0 0 5;
-    vertical-align: center;
+    vertical-align: middle;
 }
 
 .adw-inline-view-switcher-button-badge.needs-attention {
@@ -1594,12 +1683,12 @@ Page.adw-window {
 .adw-tab-view-tab-label {
     color: rgba(0, 0, 0, 0.75);
     font-weight: 700;
-    vertical-align: center;
+    vertical-align: middle;
 }
 
 .adw-tab-view-tab-icon {
     margin: 0 6 0 0;
-    vertical-align: center;
+    vertical-align: middle;
 }
 
 /* The per-tab close button — a small flat ✕ shown only on the active tab. */
@@ -1934,15 +2023,14 @@ Page.adw-window {
     background-color: rgba(0, 0, 0, 0.4);
 }
 
-.adw-about-dialog-card,
-.adw-preferences-dialog-card {
+.adw-about-dialog-card {
     background-color: #fafafb;
     border-radius: 16;
     padding: 24;
     margin: 24;
 }
 
-/* The about card has no `content-width`; the preferences card's comes from AdwDialog. */
+/* The about card has no `content-width`; the card of an AdwDialog does. */
 .adw-about-dialog-card {
     width: 320;
 }
@@ -2014,27 +2102,6 @@ Page.adw-window {
     margin: 16 0 0 0;
 }
 
-.adw-preferences-dialog-header {
-    margin: 0 0 8 0;
-}
-
-.adw-preferences-dialog-title {
-    font-size: 14.67;
-    font-weight: 700;
-    color: rgba(0, 0, 0, 0.85);
-    margin: 0;
-}
-
-.adw-preferences-dialog-close {
-    background-color: transparent;
-    color: rgba(0, 0, 0, 0.55);
-    font-size: 16;
-    width: 32;
-    height: 32;
-    padding: 0;
-    margin: 0;
-}
-
 .adw-preferences-dialog-body {
     margin: 0;
 }
@@ -2053,6 +2120,23 @@ Page.adw-window {
     background-color: #fafafb;
     border-radius: 16;
     margin: 24;
+}
+
+/* The widget sets the margin above it, which depends on the height of the window. */
+.adw-dialog-card:sheet {
+    margin-left: 0;
+    margin-right: 0;
+    margin-bottom: 0;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+/* A dialog has one surface, with round corners that nothing here clips its content to. */
+.adw-dialog-card .adw-toolbar-view,
+.adw-dialog-card .adw-toolbar-view-top,
+.adw-dialog-card .adw-toolbar-view-bottom,
+.adw-dialog-card .adw-preferences-page {
+    background-color: transparent;
 }
 
 /* ===== Gtk.Popover =====
@@ -2142,6 +2226,86 @@ Page.adw-window {
     padding: 6 0 6 0;
 }
 
+/* ===== Linked (`.linked`) ===== */
+
+/* `_linked.scss`: an edge between two children has no corners, and the two overlap by a pixel.
+ * The subset has no `:first-child`, so `Gtk.Box` marks the touching sides (`linked.ts`). */
+.linked > .adw-button:linked-left,
+.linked > .adw-drop-down:linked-left,
+.linked > .adw-image-button:linked-left,
+.linked > .adw-entry:linked-left {
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+    margin-left: -1;
+}
+
+.linked > .adw-button:linked-right,
+.linked > .adw-drop-down:linked-right,
+.linked > .adw-image-button:linked-right,
+.linked > .adw-entry:linked-right {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+.linked > .adw-button:linked-top,
+.linked > .adw-drop-down:linked-top,
+.linked > .adw-image-button:linked-top,
+.linked > .adw-entry:linked-top {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+    margin-top: -1;
+}
+
+.linked > .adw-button:linked-bottom,
+.linked > .adw-drop-down:linked-bottom,
+.linked > .adw-image-button:linked-bottom,
+.linked > .adw-entry:linked-bottom {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+/* ===== Colour classes ===== */
+
+/* `_labels.scss`: text in the standalone colour of a role. Upstream derives it from the role's
+ * fill (`min(l, 0.5)` in oklab), so these are products; `status-colors.spec.ts` recomputes them.
+ * In GTK the colour is inherited by everything below the widget, `row.warning`'s title and
+ * subtitle for one; a title here has a colour of its own, so it is named. They come after the
+ * widgets' own rules on purpose. */
+.accent,
+.accent .adw-row-title,
+.accent .adw-row-subtitle,
+.accent .adw-button-label {
+    color: #0461be;
+}
+
+.success,
+.success .adw-row-title,
+.success .adw-row-subtitle,
+.success .adw-button-label {
+    color: #007c3d;
+}
+
+.warning,
+.warning .adw-row-title,
+.warning .adw-row-subtitle,
+.warning .adw-button-label {
+    color: #905400;
+}
+
+.error,
+.error .adw-row-title,
+.error .adw-row-subtitle,
+.error .adw-button-label {
+    color: #c30000;
+}
+
+.accent .adw-row-subtitle,
+.success .adw-row-subtitle,
+.warning .adw-row-subtitle,
+.error .adw-row-subtitle {
+    opacity: 0.55;
+}
+
 /* ===== Dark variant (.ns-dark on the page/root) ===== */
 
 .ns-dark .adw-window,
@@ -2151,7 +2315,10 @@ Page.ns-dark.adw-window {
     color: #ffffff;
 }
 
-.ns-dark .adw-preferences-group-title,
+.ns-dark .adw-preferences-group-title {
+    color: #ffffff;
+}
+
 .ns-dark .adw-preferences-group-description {
     color: rgba(255, 255, 255, 0.55);
 }
@@ -2191,14 +2358,17 @@ Page.ns-dark.adw-window {
     color: rgba(255, 255, 255, 0.55);
 }
 
-.ns-dark .adw-switch {
+.ns-dark .adw-action-row.property .adw-row-title {
+    color: rgba(255, 255, 255, 0.55);
+}
+
+.ns-dark .adw-action-row.property .adw-row-subtitle {
     color: #ffffff;
-    background-color: #78aeed;
 }
 
 .ns-dark .adw-switch.off {
-    color: #9a9996;
-    background-color: #5e5c64;
+    color: #d2d2d3;
+    background-color: #535357;
 }
 
 /* ===== Dark: preferences page ===== */
@@ -2310,6 +2480,13 @@ Page.ns-dark.adw-window {
 .ns-dark .adw-button {
     background-color: rgba(255, 255, 255, 0.1);
     color: #ffffff;
+}
+
+.ns-dark .adw-header-bar .adw-button,
+.ns-dark .adw-action-bar .adw-button,
+.ns-dark .adw-toolbar-view-top .toolbar .adw-button,
+.ns-dark .adw-toolbar-view-bottom .toolbar .adw-button {
+    background-color: transparent;
 }
 
 .ns-dark .adw-button.suggested-action {
@@ -2436,7 +2613,7 @@ Page.ns-dark.adw-window {
 /* ===== Dark: banner (neutral dark strip) ===== */
 
 .ns-dark .adw-banner {
-    background-color: #3a3a40;
+    background-color: #3d3d42;
 }
 
 .ns-dark .adw-banner-title {
@@ -2594,9 +2771,22 @@ Page.ns-dark.adw-window {
 
 /* ===== Dark: button row ===== */
 
-.ns-dark .adw-button-row-title,
-.ns-dark .adw-button-row-start-icon {
-    color: #78aeed;
+.ns-dark .adw-button-row,
+.ns-dark .adw-button-row-title {
+    color: #ffffff;
+}
+
+/* Again in full: `.ns-dark .adw-row` is as specific as the light rule and later. */
+.ns-dark .adw-button-row.suggested-action {
+    background-color: #3584e4;
+}
+
+.ns-dark .adw-button-row.suggested-action:highlighted {
+    background-color: #1c71d8;
+}
+
+.ns-dark .adw-button-row.destructive-action .adw-button-row-title {
+    color: #ff938c;
 }
 
 /* ===== Dark: button content ===== */
@@ -2859,6 +3049,13 @@ Page.ns-dark.adw-window {
     background-color: #2e2e32;
 }
 
+.ns-dark .adw-dialog-card .adw-toolbar-view,
+.ns-dark .adw-dialog-card .adw-toolbar-view-top,
+.ns-dark .adw-dialog-card .adw-toolbar-view-bottom,
+.ns-dark .adw-dialog-card .adw-preferences-page {
+    background-color: transparent;
+}
+
 .ns-dark .gtk-popover-card {
     background-color: #36363a;
     border-color: rgba(255, 255, 255, 0.15);
@@ -2868,13 +3065,11 @@ Page.ns-dark.adw-window {
     background-color: rgba(255, 255, 255, 0.1);
 }
 
-.ns-dark .adw-about-dialog-card,
-.ns-dark .adw-preferences-dialog-card {
+.ns-dark .adw-about-dialog-card {
     background-color: #2e2e32;
 }
 
-.ns-dark .adw-about-dialog-name,
-.ns-dark .adw-preferences-dialog-title {
+.ns-dark .adw-about-dialog-name {
     color: #ffffff;
 }
 
@@ -2900,10 +3095,6 @@ Page.ns-dark.adw-window {
     color: #ffffff;
 }
 
-.ns-dark .adw-preferences-dialog-close {
-    color: rgba(255, 255, 255, 0.55);
-}
-
 /* ===== Dark: shortcut label =====
  * The fill is 10% of the foreground, which is `#ffffff` here rather than the
  * light scheme's near-black — the one reason these rules exist at all. The
@@ -2919,4 +3110,35 @@ Page.ns-dark.adw-window {
 .ns-dark .adw-shortcut-label-side,
 .ns-dark .adw-shortcut-label .dimmed {
     color: #ffffff;
+}
+
+/* ===== Dark: colour classes ===== */
+
+/* The other branch of the derivation, `max(l, 0.85)`: text on a dark page goes lighter. */
+.ns-dark .accent,
+.ns-dark .accent .adw-row-title,
+.ns-dark .accent .adw-row-subtitle,
+.ns-dark .accent .adw-button-label {
+    color: #81d0ff;
+}
+
+.ns-dark .success,
+.ns-dark .success .adw-row-title,
+.ns-dark .success .adw-row-subtitle,
+.ns-dark .success .adw-button-label {
+    color: #78e9ab;
+}
+
+.ns-dark .warning,
+.ns-dark .warning .adw-row-title,
+.ns-dark .warning .adw-row-subtitle,
+.ns-dark .warning .adw-button-label {
+    color: #ffc252;
+}
+
+.ns-dark .error,
+.ns-dark .error .adw-row-title,
+.ns-dark .error .adw-row-subtitle,
+.ns-dark .error .adw-button-label {
+    color: #ff938c;
 }

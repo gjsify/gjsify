@@ -73,6 +73,24 @@ export const ADWAITA_NS_NAMED_COLOR_RULES: ReadonlyArray<NamedColorRule> = [
     { selector: '.adw-action-row', property: 'color', variable: 'window-fg-color', fallback: 'rgba(0, 0, 0, 0.8)' },
     { selector: '.adw-row-title', property: 'color', variable: 'window-fg-color', fallback: 'rgba(0, 0, 0, 0.8)' },
     {
+        selector: '.adw-action-row.property .adw-row-subtitle',
+        property: 'color',
+        variable: 'window-fg-color',
+        fallback: 'rgba(0, 0, 0, 0.8)',
+    },
+    {
+        selector: '.adw-button-row',
+        property: 'color',
+        variable: 'window-fg-color',
+        fallback: 'rgba(0, 0, 0, 0.8)',
+    },
+    {
+        selector: '.adw-button-row-title',
+        property: 'color',
+        variable: 'window-fg-color',
+        fallback: 'rgba(0, 0, 0, 0.8)',
+    },
+    {
         selector: '.adw-preferences-page',
         property: 'background-color',
         variable: 'window-bg-color',
@@ -102,6 +120,12 @@ export const ADWAITA_NS_NAMED_COLOR_RULES: ReadonlyArray<NamedColorRule> = [
     { selector: '.adw-button', property: 'color', variable: 'window-fg-color', fallback: 'rgba(0, 0, 0, 0.8)' },
     { selector: '.adw-button.flat', property: 'color', variable: 'window-fg-color', fallback: 'rgba(0, 0, 0, 0.8)' },
     { selector: '.adw-button-label', property: 'color', variable: 'window-fg-color', fallback: 'rgba(0, 0, 0, 0.8)' },
+    {
+        selector: '.adw-preferences-group-title',
+        property: 'color',
+        variable: 'window-fg-color',
+        fallback: 'rgba(0, 0, 0, 0.8)',
+    },
     { selector: '.adw-banner-title', property: 'color', variable: 'window-fg-color', fallback: 'rgba(0, 0, 0, 0.8)' },
     { selector: '.adw-banner-button', property: 'color', variable: 'window-fg-color', fallback: 'rgba(0, 0, 0, 0.8)' },
     {
@@ -237,7 +261,7 @@ export const ADWAITA_NS_NAMED_COLOR_RULES: ReadonlyArray<NamedColorRule> = [
     { selector: '.adw-text-view', property: 'background-color', variable: 'view-bg-color', fallback: '#ffffff' },
     { selector: '.adw-text-view-input', property: 'color', variable: 'view-fg-color', fallback: 'rgba(0, 0, 0, 0.8)' },
     {
-        selector: '.adw-about-dialog-card, .adw-preferences-dialog-card',
+        selector: '.adw-about-dialog-card',
         property: 'background-color',
         variable: 'dialog-bg-color',
         fallback: '#fafafb',
@@ -293,6 +317,18 @@ export const ADWAITA_NS_NAMED_COLOR_RULES: ReadonlyArray<NamedColorRule> = [
         fallback: '#34343a',
     },
     {
+        selector: '.ns-dark .adw-action-row.property .adw-row-subtitle',
+        property: 'color',
+        variable: 'window-fg-color',
+        fallback: '#ffffff',
+    },
+    {
+        selector: '.ns-dark .adw-button-row, .ns-dark .adw-button-row-title',
+        property: 'color',
+        variable: 'window-fg-color',
+        fallback: '#ffffff',
+    },
+    {
         selector: '.ns-dark .boxed-list, .ns-dark .adw-preferences-group-listbox',
         property: 'color',
         variable: 'window-fg-color',
@@ -342,6 +378,12 @@ export const ADWAITA_NS_NAMED_COLOR_RULES: ReadonlyArray<NamedColorRule> = [
     { selector: '.ns-dark .adw-button', property: 'color', variable: 'window-fg-color', fallback: '#ffffff' },
     { selector: '.ns-dark .adw-button.flat', property: 'color', variable: 'window-fg-color', fallback: '#ffffff' },
     { selector: '.ns-dark .adw-button-label', property: 'color', variable: 'window-fg-color', fallback: '#ffffff' },
+    {
+        selector: '.ns-dark .adw-preferences-group-title',
+        property: 'color',
+        variable: 'window-fg-color',
+        fallback: '#ffffff',
+    },
     { selector: '.ns-dark .adw-banner-title', property: 'color', variable: 'window-fg-color', fallback: '#ffffff' },
     { selector: '.ns-dark .adw-banner-button', property: 'color', variable: 'window-fg-color', fallback: '#ffffff' },
     {
@@ -504,13 +546,13 @@ export const ADWAITA_NS_NAMED_COLOR_RULES: ReadonlyArray<NamedColorRule> = [
         fallback: '#2e2e32',
     },
     {
-        selector: '.ns-dark .adw-about-dialog-card, .ns-dark .adw-preferences-dialog-card',
+        selector: '.ns-dark .adw-about-dialog-card',
         property: 'background-color',
         variable: 'dialog-bg-color',
         fallback: '#2e2e32',
     },
     {
-        selector: '.ns-dark .adw-about-dialog-name, .ns-dark .adw-preferences-dialog-title',
+        selector: '.ns-dark .adw-about-dialog-name',
         property: 'color',
         variable: 'window-fg-color',
         fallback: '#ffffff',

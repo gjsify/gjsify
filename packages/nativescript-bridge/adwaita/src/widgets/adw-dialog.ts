@@ -17,9 +17,8 @@
 // window-resize signal, so the scrim's own size after each `layoutChanged` is the window size
 // — the scrim covers the window. The same size caps `content-width` / `content-height`.
 //
-// WHAT IS HELD AND NOT RENDERED. `follows-content-size` is held: the card is content-sized
-// unless `content-width` / `content-height` say otherwise, so the default `true` is what it
-// does. No scrim animation and no focus trap — the CSS subset has no transition and the
+// WHAT IS HELD AND NOT RENDERED. `follows-content-size` is held: on Android the card is as high as
+// its content unless `content-height` says otherwise, so the default `true` is what it does. No scrim animation and no focus trap — the CSS subset has no transition and the
 // platform has no focus chain to confine.
 //
 // `close()` honours `can-close` as `adw_dialog_close` does: a dialog that cannot close emits
@@ -32,6 +31,7 @@ import { GridLayout, ItemSpec, type EventData, type View } from '@nativescript/c
 
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
 import { builderSlotsOf } from './builder-slots.js';
+import { createDialogCardView } from './dialog-card-view.js';
 import { AdwSingleChildBase } from './single-child-base.js';
 import {
     type AdwDialogPresentationNick,
@@ -42,6 +42,7 @@ import {
     surfaceSize,
     type DialogHost,
 } from './window-state.js';
+import { dialogInsetsPaid, type HostPaidEdges, type InsetBearer, type WindowInsets } from './window-insets.js';
 import { xmlBoolean, xmlNumber } from './xml-values.js';
 
 /** `AdwDialog::closed`. */
@@ -50,8 +51,43 @@ export const ADW_DIALOG_CLOSED = 'closed';
 /** `AdwDialog::close-attempt` — `close()` on a dialog whose `can-close` is false. */
 export const ADW_DIALOG_CLOSE_ATTEMPT = 'close-attempt';
 
+/** `notify::title`, which a header bar in the dialog follows. */
+export const NOTIFY_DIALOG_TITLE = 'notify::title';
+
 /** The scrim class; the card is `${ADW_DIALOG_CLASS}-card`. */
 export const ADW_DIALOG_CLASS = 'adw-dialog';
+
+/** The state of a card shown as a bottom sheet; `:sheet` in the theme. */
+const SHEET = 'sheet';
+
+/** The card became a sheet, or stopped being one. */
+const SHEET_CHANGE = 'sheetChange';
+
+/** The card, as high as its child wants to be and no higher than the window leaves (`dialog-card-view.ts`). */
+class DialogCard extends GridLayout implements InsetBearer {
+    private _sheet = false;
+
+    override createNativeView(): object {
+        return createDialogCardView(this) ?? super.createNativeView();
+    }
+
+    setSheet(sheet: boolean): void {
+        if (this._sheet === sheet) return;
+        this._sheet = sheet;
+        if (sheet) this.addPseudoClass(SHEET);
+        else this.deletePseudoClass(SHEET);
+        this.notify({ eventName: SHEET_CHANGE, object: this });
+    }
+
+    insetsPaidFor(insets: WindowInsets): HostPaidEdges {
+        return dialogInsetsPaid(this._sheet, insets);
+    }
+
+    onInsetsPaidChange(listener: () => void): () => void {
+        this.addEventListener(SHEET_CHANGE, listener);
+        return () => this.removeEventListener(SHEET_CHANGE, listener);
+    }
+}
 
 export class AdwDialog extends AdwSingleChildBase {
     static readonly GTypeName: string = 'AdwDialog';
@@ -59,7 +95,7 @@ export class AdwDialog extends AdwSingleChildBase {
     /** `child` is the one destination, so it is also the fallback. */
     static readonly builderSlots: readonly string[] = builderSlotsOf(['child'], 'child');
 
-    protected readonly _card: GridLayout;
+    protected readonly _card: DialogCard;
     private _title = '';
     private _contentWidth = -1;
     private _contentHeight = -1;
@@ -76,7 +112,7 @@ export class AdwDialog extends AdwSingleChildBase {
         this._restyle();
         this.visibility = 'collapse';
 
-        const card = new GridLayout();
+        const card = new DialogCard();
         card.className = `${ADW_DIALOG_CLASS}-card`;
         card.addColumn(new ItemSpec(1, 'star'));
         card.addRow(new ItemSpec(1, 'star'));
@@ -113,8 +149,11 @@ export class AdwDialog extends AdwSingleChildBase {
     }
 
     set title(value: string | null) {
-        this._title = value ?? '';
-        this._card.accessibilityLabel = this._title === '' ? undefined : this._title;
+        const title = value ?? '';
+        if (this._title === title) return;
+        this._title = title;
+        this._card.accessibilityLabel = title === '' ? undefined : title;
+        this.notify({ eventName: NOTIFY_DIALOG_TITLE, object: this, value: title });
     }
 
     /** `AdwDialog:content-width` — `-1` follows the content. */
@@ -242,5 +281,7 @@ export class AdwDialog extends AdwSingleChildBase {
         card.height = layout.height;
         card.horizontalAlignment = layout.sheet ? 'stretch' : 'center';
         card.verticalAlignment = layout.sheet ? 'bottom' : 'middle';
+        card.marginTop = layout.top;
+        card.setSheet(layout.sheet);
     }
 }

@@ -109,6 +109,11 @@ export interface ViewStackStateChange<T = unknown> {
 /** Subscriber for {@link ViewStackState} changes. */
 export type ViewStackStateListener<T = unknown> = (change: ViewStackStateChange<T>) => void;
 
+/** What {@link ViewStackState.updatePage} may write: a page's own properties, `visible` and the child aside. */
+export type ViewStackPageChanges = Partial<
+    Pick<AdwViewStackPageSpec, 'name' | 'title' | 'icon' | 'badgeNumber' | 'needsAttention' | 'useUnderline'>
+>;
+
 /** Internal, mutable twin of {@link AdwViewStackPageInfo}. */
 interface PageRecord<T> {
     name: string;
@@ -182,6 +187,7 @@ export class ViewStackState<T = unknown> {
     private readonly _pages: PageRecord<T>[] = [];
     private _visibleIndex = -1;
     private readonly _listeners = new Set<ViewStackStateListener<T>>();
+    private readonly _pageListeners = new Set<() => void>();
     private readonly _diagnostics: string[] = [];
     /** Cached frozen projection of {@link pages}; dropped on any structural change. */
     private _pagesView: readonly AdwViewStackPageInfo<T>[] | null = null;
@@ -192,6 +198,25 @@ export class ViewStackState<T = unknown> {
         return () => {
             this._listeners.delete(listener);
         };
+    }
+
+    /**
+     * Subscribe to the page LIST: a page added, removed or moved, or a property of one written. This is
+     * `items-changed` of the `Adw.ViewStack:pages` model plus the pages' own `notify::`, which is what
+     * libadwaita's switchers follow; a renderer re-reads {@link pages}. Runs after a selection change
+     * the same call makes, so a listener finds the list and the selection settled.
+     */
+    subscribePages(listener: () => void): () => void {
+        this._pageListeners.add(listener);
+        return () => {
+            this._pageListeners.delete(listener);
+        };
+    }
+
+    private _pagesChanged(): void {
+        this._pagesView = null;
+        // oxlint-disable-next-line unicorn/no-useless-spread -- the copy IS the snapshot, as in `_emit`
+        for (const listener of [...this._pageListeners]) listener();
     }
 
     private _emit(interactive: boolean): void {
@@ -305,10 +330,11 @@ export class ViewStackState<T = unknown> {
                 this._visibleIndex = position;
                 this._emit(false);
             }
-            return record;
+        } else if (position <= this._visibleIndex) {
+            // The selection is a PAGE, not a slot — an insert before it only moves it.
+            this._visibleIndex += 1;
         }
-        // The selection is a PAGE, not a slot — an insert before it only moves it.
-        if (position <= this._visibleIndex) this._visibleIndex += 1;
+        this._pagesChanged();
         return record;
     }
 
@@ -341,7 +367,35 @@ export class ViewStackState<T = unknown> {
             if (index >= to) index += 1;
             this._visibleIndex = index;
         }
+        this._pagesChanged();
         return true;
+    }
+
+    /**
+     * Write properties of the page at `index` — `adw_view_stack_page_set_title` and its siblings.
+     * Returns whether anything changed; an absent key is left alone, and a `null` title falls back to
+     * the name again.
+     */
+    updatePage(index: number, changes: ViewStackPageChanges): boolean {
+        const page = this._pageAt(index);
+        if (page === undefined) return false;
+        const next = this._record({
+            name: page.name,
+            title: page.title,
+            icon: page.icon,
+            badgeNumber: page.badgeNumber,
+            needsAttention: page.needsAttention,
+            useUnderline: page.useUnderline,
+            ...changes,
+        });
+        let changed = false;
+        for (const key of ['name', 'title', 'icon', 'badgeNumber', 'needsAttention', 'useUnderline'] as const) {
+            if (page[key] === next[key]) continue;
+            Object.assign(page, { [key]: next[key] });
+            changed = true;
+        }
+        if (changed) this._pagesChanged();
+        return changed;
     }
 
     /**
@@ -362,6 +416,7 @@ export class ViewStackState<T = unknown> {
 
         if (index === this._visibleIndex) this._visibleIndex = -1;
         else if (index < this._visibleIndex) this._visibleIndex -= 1;
+        this._pagesChanged();
         return true;
     }
 
@@ -448,23 +503,24 @@ export class ViewStackState<T = unknown> {
             this._diagnostics.push(nameNotFoundDiagnostic(name));
             return false;
         }
+        return this.setPageVisibleAt(index, visible);
+    }
 
-        const page = this._pages[index]!;
+    /** {@link setPageVisible} for the page at `index`, which a page without a name of its own needs. */
+    setPageVisibleAt(index: number, visible: boolean): boolean {
+        const page = this._pageAt(index);
+        if (page === undefined) return false;
         const next = !!visible;
         if (page.visible === next) return false;
         page.visible = next;
 
-        if (this._visibleIndex < 0 && next) {
-            this._visibleIndex = index;
+        const moved = (this._visibleIndex < 0 && next) || (this._visibleIndex === index && !next);
+        if (moved) {
+            this._visibleIndex = next ? index : this._firstVisibleIndex();
             this._emit(false);
-            return true;
         }
-        if (this._visibleIndex === index && !next) {
-            this._visibleIndex = this._firstVisibleIndex();
-            this._emit(false);
-            return true;
-        }
-        return false;
+        this._pagesChanged();
+        return moved;
     }
 
     /**

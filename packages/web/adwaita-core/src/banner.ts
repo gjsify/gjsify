@@ -1,6 +1,6 @@
 // Adwaita banner behaviour — headless (ADR 0004).
 //
-// `Adw.Banner` has no arithmetic; its whole specification is five property defaults
+// Beside where the title and the button go, its whole specification is five property defaults
 // and three derivations. Two defaults read backwards from the rendered widget and are
 // the reason this module exists: `revealed` is FALSE and `use-markup` is TRUE.
 //
@@ -129,4 +129,35 @@ export function bannerRenderState(props: Partial<AdwBannerProps> = {}): AdwBanne
         buttonText: bannerButtonText(resolved.buttonLabel),
         buttonClasses: bannerButtonStyleClasses(resolved.buttonStyle),
     };
+}
+
+/** The space `Adw.Banner` keeps at its left and right edge, and above and below what it shows. */
+export const ADW_BANNER_PADDING = 6;
+/** Between the title and a button below it. */
+export const ADW_BANNER_VERTICAL_SPACING = 9;
+/** The narrowest button beside the title. */
+export const ADW_BANNER_BUTTON_MIN_WIDTH = 84;
+/** The narrowest button below the title. */
+export const ADW_BANNER_BUTTON_MIN_WIDTH_BELOW = 160;
+const HORIZONTAL_SPACING = 6;
+const HORIZONTAL_SPACING_CENTERED = 36;
+
+/**
+ * Where the title and the button of a banner go:
+ *
+ * - `centered`: the title in the middle of the strip, the button at its end;
+ * - `beside`: the title at the start, because in the middle it would touch the button;
+ * - `below`: both do not fit in one line, so the button goes under the title.
+ */
+export type AdwBannerArrangement = 'centered' | 'beside' | 'below';
+
+/**
+ * `allocate_content` (adw-banner.c). `width` is what the strip has inside its padding, the other
+ * two are natural widths; `buttonWidth` is `null` while no button is shown.
+ */
+export function bannerArrangement(width: number, titleWidth: number, buttonWidth: number | null): AdwBannerArrangement {
+    if (buttonWidth === null) return 'centered';
+    const button = Math.max(buttonWidth, ADW_BANNER_BUTTON_MIN_WIDTH);
+    if (ADW_BANNER_PADDING + titleWidth + HORIZONTAL_SPACING + button > width) return 'below';
+    return titleWidth + (button + HORIZONTAL_SPACING_CENTERED) * 2 > width ? 'beside' : 'centered';
 }

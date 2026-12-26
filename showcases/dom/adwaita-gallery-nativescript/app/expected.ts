@@ -63,6 +63,7 @@ export interface ExpectNode {
         { source: string; property: string; flags?: ('bidirectional' | 'inverted' | 'no-sync-create')[]; }
     >;
     breakpoints?: {
+        id?: string;
         condition: string;
         setters: {
             object: string;

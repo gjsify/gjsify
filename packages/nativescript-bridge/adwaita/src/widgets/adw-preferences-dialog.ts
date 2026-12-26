@@ -3,7 +3,7 @@
 // An `AdwDialog`, as `AdwPreferencesDialog` is one in libadwaita: the scrim, the card,
 // `present (parent)`, `close` / `force_close`, `can-close`, `content-width` /
 // `content-height` and `presentation-mode` are the base class's. What this adds is the
-// dialog's own child — a titled header with a close button over a body that hosts
+// dialog's own child — an `AdwToolbarView` with a header bar over a body that hosts
 // `AdwPreferencesPage`s — and `add(page)`. Mirrors `Adw.PreferencesDialog`: `add(page)`,
 // `present()` / `close()`, `title`. `content-width` starts at 640, as the class template
 // (adw-preferences-dialog.ui) sets it.
@@ -29,11 +29,11 @@
 // Copyright (c) GNOME contributors (libadwaita). LGPLv2.1+.
 
 import type { View } from '@nativescript/core';
-import { GridLayout, ItemSpec, Label } from '@nativescript/core';
-import { windowCloseSymbolic } from '@gjsify/adwaita-icons/ui';
+import { GridLayout, ItemSpec } from '@nativescript/core';
 import type { SearchPreferencesOptions } from '@gjsify/adwaita-core';
 import { AdwDialog, ADW_DIALOG_CLOSED } from './adw-dialog.js';
-import { AdwImageButton } from './adw-image-button.js';
+import { AdwHeaderBar } from './adw-header-bar.js';
+import { AdwToolbarView } from './adw-toolbar-view.js';
 import { searchNsPreferences, type NsPreferencesSearchResult, type NsSearchablePage } from './preferences-search.js';
 import { xmlBoolean } from './xml-values.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
@@ -47,50 +47,17 @@ const PREFERENCES_DIALOG_CONTENT_WIDTH = 640;
 export class AdwPreferencesDialog extends AdwDialog {
     static override readonly GTypeName: string = 'AdwPreferencesDialog';
 
-    protected readonly _headerBox: GridLayout;
-    protected readonly _titleLabel: Label;
     protected readonly _body: GridLayout;
 
     constructor(props?: ConstructProps<AdwPreferencesDialog>) {
         super();
-        this._card.className = 'adw-preferences-dialog-card';
-
-        // The dialog's child: rows `auto, *` — a header bar and the page body.
-        const content = new GridLayout();
-        content.addColumn(new ItemSpec(1, 'star'));
-        content.addRow(new ItemSpec(1, 'auto'));
-        content.addRow(new ItemSpec(1, 'star'));
-
-        // Header: title (col 0) + close button (col 1).
-        const header = new GridLayout();
-        header.className = 'adw-preferences-dialog-header';
-        header.addColumn(new ItemSpec(1, 'star'));
-        header.addColumn(new ItemSpec(1, 'auto'));
-        header.addRow(new ItemSpec(1, 'auto'));
-        GridLayout.setRow(header, 0);
-        content.addChild(header);
-        this._headerBox = header;
-
-        const titleLabel = new Label();
-        titleLabel.className = 'adw-preferences-dialog-title';
-        GridLayout.setColumn(titleLabel, 0);
-        header.addChild(titleLabel);
-        this._titleLabel = titleLabel;
-
-        // Circular flat close button with a REAL window-close symbolic icon —
-        // matching Adw.PreferencesDialog's header close (not a `✕` glyph).
-        const closeButton = new AdwImageButton();
-        closeButton.iconName = windowCloseSymbolic;
-        closeButton.className = `${closeButton.className} adw-preferences-dialog-close`.trim();
-        closeButton.addEventListener('tap', () => this.close());
-        GridLayout.setColumn(closeButton, 1);
-        header.addChild(closeButton);
+        const content = new AdwToolbarView();
+        content.add_top_bar(new AdwHeaderBar());
 
         const body = new GridLayout();
         body.className = 'adw-preferences-dialog-body';
         body.addColumn(new ItemSpec(1, 'star'));
-        GridLayout.setRow(body, 1);
-        content.addChild(body);
+        content.set_content(body);
         this._body = body;
 
         this.child = content;
@@ -101,16 +68,6 @@ export class AdwPreferencesDialog extends AdwDialog {
 
     protected override get _ownClass(): string {
         return 'adw-preferences-dialog';
-    }
-
-    /** `AdwDialog:title`, shown in the header. */
-    override get title(): string {
-        return super.title;
-    }
-
-    override set title(value: string | null) {
-        super.title = value;
-        this._titleLabel.text = super.title;
     }
 
     /** Add an `AdwPreferencesPage` (or any view) to the dialog body. */

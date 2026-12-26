@@ -26,7 +26,7 @@
 // Reference: refs/libadwaita/src/adw-view-stack.c (Adw.ViewStack)
 // Copyright (c) GNOME contributors (libadwaita). LGPLv2.1+.
 
-import { TYPE_OBJECT } from '@gjsify/adwaita-core';
+import { TYPE_OBJECT, type ViewStackPageChanges } from '@gjsify/adwaita-core';
 import type { View } from '@nativescript/core';
 import { GridLayout, ItemSpec } from '@nativescript/core';
 import { applyViewStackVisibility, createViewStackState, type AdwViewStackPageInfo } from './view-stack-state.js';
@@ -38,6 +38,12 @@ import { pushDeclared, readDeclaredValue, withSignals, type GObjectNotify } from
 // Re-exported so the widget module stays the one import site for the page type,
 // as `widgets/index.ts` and every consumer already expect.
 export type { AdwViewStackPageInfo };
+
+/**
+ * Emitted when a page is added or removed or one of its properties is written: what `items-changed` of
+ * the `Adw.ViewStack:pages` model and the pages' own `notify::` tell a switcher in libadwaita.
+ */
+export const NOTIFY_PAGES = 'notify::pages';
 
 /**
  * What a declared property's {@link DeclaredProperty.normalize} reads off the stack. Structural,
@@ -93,6 +99,8 @@ export class AdwViewStack extends withSignals(GridLayout, {
 }) {
     static readonly GTypeName: string = 'AdwViewStack';
 
+    static readonly emittedSignals: readonly string[] = [NOTIFY_PAGES];
+
     /**
      * No named placement: a stack's XML children are its pages, in order, as GtkBuildable's
      * untyped `<child>` is (`adw_view_stack_buildable_add_child`). An empty list, not an absent
@@ -117,6 +125,8 @@ export class AdwViewStack extends withSignals(GridLayout, {
      * `image-missing` for every page whose icon was handed in as source.
      */
     private readonly _sourceIcons = new Map<View, string>();
+    /** The page object of each child, as it was authored or handed out by {@link add}. */
+    private readonly _pageObjects = new Map<View, AdwViewStackPage>();
 
     constructor(props?: ConstructProps<AdwViewStack>) {
         super();
@@ -132,6 +142,7 @@ export class AdwViewStack extends withSignals(GridLayout, {
             this.notify('visible-child');
             this.notify('visible-child-name');
         });
+        this._state.subscribePages(() => this.notify({ eventName: NOTIFY_PAGES, object: this }));
 
         applyConstructProps(this, props);
     }
@@ -140,13 +151,55 @@ export class AdwViewStack extends withSignals(GridLayout, {
      * Register a page. It becomes visible when nothing is selected yet — and,
      * unlike before, that auto-pick NOTIFIES, so a bound switcher highlights the
      * initial page without a manual `refresh()` (`add_page`,
-     * adw-view-stack.c:1149-1151 → the notify at :1038-1039). Returns the page handle.
+     * adw-view-stack.c:1149-1151 → the notify at :1038-1039). Returns the page, live: what is
+     * written to it later reaches this stack and a switcher bound to it.
      */
-    add(content: View, name: string, title?: string, icon?: string): AdwViewStackPageInfo {
-        const page = this._state.addPage({ name, title, icon, content });
-        this._rememberSourceIcon(content, icon);
-        this._placePage(content);
+    add(content: View, name: string, title?: string, icon?: string): AdwViewStackPage {
+        const page = new AdwViewStackPage({ name, child: content });
+        if (title !== undefined) page.title = title;
+        if (icon !== undefined) page.iconName = icon;
+        this._adoptPage(page, content);
         return page;
+    }
+
+    private _adoptPage(page: AdwViewStackPage, content: View): void {
+        page._adoptBy(this);
+        this._pageObjects.set(content, page);
+        this._rememberSourceIcon(content, page.iconName);
+        this._state.addPage({
+            name: page.name,
+            title: page.title,
+            icon: page.iconName,
+            content,
+            visible: page.visible,
+            badgeNumber: page.badgeNumber,
+            needsAttention: page.needsAttention,
+            useUnderline: page.useUnderline,
+        });
+        this._placePage(content);
+    }
+
+    /** `adw_view_stack_get_page` — the page `child` is shown on, or `null`. */
+    get_page(child: View): AdwViewStackPage | null {
+        return this._pageObjects.get(child) ?? null;
+    }
+
+    /** Called by a page of this stack when one of its properties is written. */
+    _updatePage(child: View, changes: ViewStackPageChanges): void {
+        if ('icon' in changes) {
+            this._sourceIcons.delete(child);
+            this._rememberSourceIcon(child, changes.icon);
+        }
+        this._state.updatePage(this._indexOf(child), changes);
+    }
+
+    _setPageVisible(child: View, visible: boolean): void {
+        this._state.setPageVisibleAt(this._indexOf(child), visible);
+        applyViewStackVisibility(this._state);
+    }
+
+    private _indexOf(child: View): number {
+        return this._state.pages.findIndex((page) => page.content === child);
     }
 
     /** Put a page's view into the one cell and let the selection decide what shows. */
@@ -177,19 +230,7 @@ export class AdwViewStack extends withSignals(GridLayout, {
             view._awaitChild(this);
             return;
         }
-        view._adoptBy(this);
-        this._state.addPage({
-            name: view.name,
-            title: view.title,
-            icon: view.iconName,
-            content,
-            visible: view.visible,
-            badgeNumber: view.badgeNumber,
-            needsAttention: view.needsAttention,
-            useUnderline: view.useUnderline,
-        });
-        this._rememberSourceIcon(content, view.iconName);
-        this._placePage(content);
+        this._adoptPage(view, content);
     }
 
     private _rememberSourceIcon(content: View, icon: string | null | undefined): void {
@@ -207,7 +248,7 @@ export class AdwViewStack extends withSignals(GridLayout, {
     }
 
     /** Convenience alias matching `Adw.ViewStack.add_titled`. */
-    add_titled(content: View, name: string, title: string): AdwViewStackPageInfo {
+    add_titled(content: View, name: string, title: string): AdwViewStackPage {
         return this.add(content, name, title);
     }
 
@@ -221,7 +262,7 @@ export class AdwViewStack extends withSignals(GridLayout, {
      * the same four values in the same order, so the alias is a rename and cannot drift
      * from the method it forwards to.
      */
-    add_titled_with_icon(content: View, name: string, title: string, iconName: string): AdwViewStackPageInfo {
+    add_titled_with_icon(content: View, name: string, title: string, iconName: string): AdwViewStackPage {
         return this.add(content, name, title, iconName);
     }
 
@@ -244,6 +285,8 @@ export class AdwViewStack extends withSignals(GridLayout, {
         if (content) {
             this.removeChild(content);
             this._sourceIcons.delete(content);
+            this._pageObjects.get(content)?._release();
+            this._pageObjects.delete(content);
             // The stack collapsed this page while another was shown; a page that leaves the stack
             // (to sit in a column, as Learn6502's wide layout does) must not stay hidden.
             content.visibility = 'visible';
@@ -265,9 +308,14 @@ export class AdwViewStack extends withSignals(GridLayout, {
      * (`update_child_visible`, adw-view-stack.c:1061-1082).
      */
     setPageVisible(name: string, visible: boolean): boolean {
-        const moved = this._state.setPageVisible(name, visible);
-        applyViewStackVisibility(this._state);
-        return moved;
+        const at = this._state.indexOfName(name);
+        const before = this._state.visibleIndex;
+        const child = this._state.pages[at]?.content;
+        const page = child === undefined ? null : this.get_page(child);
+        // Through the page object, so its own `visible` says the same afterwards.
+        if (page !== null) page.visible = visible;
+        else this._state.setPageVisible(name, visible);
+        return this._state.visibleIndex !== before;
     }
 
     /** The name of the page holding `child`, or `null` when it is not one of ours. */
@@ -312,7 +360,7 @@ export class AdwViewStack extends withSignals(GridLayout, {
     }
 
     /** `adw_view_stack_add_named`. */
-    add_named(content: View, name: string | null): AdwViewStackPageInfo {
+    add_named(content: View, name: string | null): AdwViewStackPage {
         return this.add(content, name ?? '');
     }
 

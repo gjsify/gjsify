@@ -7,6 +7,7 @@ import { describe, expect, it } from '@gjsify/unit';
 
 import { build } from './builder/index.js';
 import * as GObject from './namespace/gobject.js';
+import * as Adw from './namespace/adw.js';
 import * as Gtk from './namespace/gtk.js';
 import { emittedSignalsOf } from './widgets/signals.js';
 
@@ -53,8 +54,35 @@ export const AdwWidgetMapNsTest = async () => {
 
     await describe('adwaita-nativescript: map / unmap on a view', async () => {
         await it('every widget declares both, a class with its own signals too', () => {
-            expect(emittedSignalsOf(Gtk.Box).join()).toBe('map,unmap');
-            expect(emittedSignalsOf(Gtk.Button).join()).toBe('map,unmap,clicked');
+            expect(emittedSignalsOf(Gtk.Box).join()).toBe('map,unmap,notify::root');
+            expect(emittedSignalsOf(Gtk.Button).join()).toBe('map,unmap,notify::root,clicked');
+        });
+
+        await it('tells that the window changed when a tree reaches one, and not for leaving the screen', () => {
+            const box = new Gtk.Box();
+            const window = new Adw.ApplicationWindow();
+            const roots: Array<object | null> = [];
+            const id = box.connect('notify::root', () => roots.push(box.get_root()));
+            const inner = new Gtk.Box();
+            inner.append(box as never);
+            window.content = inner as never;
+            expect(roots.length).toBe(0);
+            const loadable = window as unknown as { onLoaded(): void; onUnloaded(): void };
+            loadable.onLoaded();
+            loadable.onUnloaded();
+            loadable.onLoaded();
+            expect(roots).toStrictEqual([window]);
+            box.disconnect(id);
+        });
+
+        await it('a registered class hears `notify::root` as well', () => {
+            const box = new (GoNsMapBox as unknown as new () => GoNsMapBox)();
+            const roots: Array<object | null> = [];
+            box.connect('notify::root', () => roots.push(box.get_root()));
+            const window = new Adw.ApplicationWindow();
+            window.content = box as never;
+            (window as unknown as { onLoaded(): void }).onLoaded();
+            expect(roots).toStrictEqual([window]);
         });
 
         await it('a builder handler for `map` is connected and runs when the tree is loaded', () => {

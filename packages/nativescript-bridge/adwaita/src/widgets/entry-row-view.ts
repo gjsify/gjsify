@@ -1,7 +1,7 @@
 // Entry-row rendering for NativeScript — the pure half.
 //
 // The derivation is HEADLESS in `@gjsify/adwaita-core` (ADR 0004); NativeScript-specific
-// is the PAINTING of one render snapshot: the CSS subset has no cross-fade, so
+// is the PAINTING of one render snapshot: the theme writes no cross-fade, so
 // libadwaita's 150 ms empty↔filled title transition collapses to a `visibility` swap at
 // the endpoints, and there is no "insensitive" state, so the desensitized pencil is an
 // opacity.
@@ -122,7 +122,7 @@ export function applyEntryRowTitles(
  *
  * The two titles are the endpoints of libadwaita's cross-fade (C:433-439): GTK
  * lerps between them over `EMPTY_ANIMATION_DURATION_MS`, NS swaps at
- * `emptyTarget` because its CSS subset has no transform/animation.
+ * `emptyTarget`.
  */
 export function applyEntryRowState(views: EntryRowViews, state: EntryRowRenderState, base: string): void {
     views.row.className = entryRowClassName(base, state);

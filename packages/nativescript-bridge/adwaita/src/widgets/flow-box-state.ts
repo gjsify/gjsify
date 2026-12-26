@@ -55,6 +55,39 @@ export function flowBoxPlan(expands: readonly boolean[], max: number, homogeneou
     }));
 }
 
+/**
+ * How a homogeneous box divides its width: as many children as fit at the widest one's natural width,
+ * and the line shared between that many — also when a line holds fewer, whose children keep the width
+ * of a column. `room` and the answer are without the outer gaps.
+ */
+export function flowBoxLine(
+    room: number,
+    widest: number,
+    spacing: number,
+    min: number,
+    max: number,
+): { count: number; width: number } {
+    const fitting = Math.floor((room + spacing) / Math.max(1, widest + spacing));
+    const count = Math.min(Math.max(1, min, fitting), max);
+    return { count, width: Math.max(0, Math.floor((room - (count - 1) * spacing) / count)) };
+}
+
+/** The same as the widths of every line, for children whose natural widths are `naturals`. */
+export function flowBoxLines(
+    naturals: readonly number[],
+    room: number,
+    spacing: number,
+    min: number,
+    max: number,
+): number[][] {
+    const { count, width } = flowBoxLine(room, Math.max(0, ...naturals), spacing, min, max);
+    const lines: number[][] = [];
+    for (let at = 0; at < naturals.length; at += count) {
+        lines.push(naturals.slice(at, at + count).map(() => width));
+    }
+    return lines;
+}
+
 /** The margin each facing edge carries: half a gap, so two neighbours add up to the whole gap. */
 export function flowBoxGap(
     columnSpacing: number,

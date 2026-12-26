@@ -6,6 +6,6 @@ import type { FileChooserHandle } from '@gjsify/adwaita-core';
 
 import type { SafIntentSpec } from './file-chooser-intent.js';
 
-export function pickPlatformDocument(_intent: SafIntentSpec): Promise<FileChooserHandle | null> {
+export function pickPlatformDocuments(_intent: SafIntentSpec): Promise<readonly FileChooserHandle[] | null> {
     return Promise.reject(new Error('iOS has no file picker here yet (ADR 0100 covers Android only)'));
 }

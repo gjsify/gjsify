@@ -277,6 +277,14 @@ const MODULE_REASONS = {
     engine: { table: 'GOBJECT_VECTORS', gap: NO_DRIVER_LEDGER },
     // `gdk.ts` is tabled in `conformance/gdk-clipboard.ts`, driven by the core, both doors and real gi://Gdk.
     gdk: { table: 'GDK_CLIPBOARD_VECTORS' },
+    // The texture's header reader, the launchers, the focus/drag/drop controllers and the `Gdk` event
+    // constants. `gtk-desktop-members.spec.ts` holds them in core, and
+    // `desktop-window-members.spec.ts` drives the real classes on NativeScript; the web renderer
+    // has no door for them yet, so a table both drive is the open item.
+    'gdk-input': { gap: NO_TABLE_LEDGER },
+    'gdk-texture': { gap: NO_TABLE_LEDGER },
+    'gtk-event-controllers': { gap: NO_TABLE_LEDGER },
+    'gtk-launchers': { gap: NO_TABLE_LEDGER },
     glib: { table: 'GLIB_CLAMP_VECTORS', gap: NO_DRIVER_LEDGER },
     // `GLib.Bytes` and `GLib.Error` (ADR 0100) are reached through the subject's `GLib`
     // namespace, never imported, so the file-chooser table carries their `bytes`/`error` rows.

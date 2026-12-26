@@ -239,6 +239,8 @@ export interface SharedTreeNode {
         >
     >;
     breakpoints?: readonly {
+        /** `Adw.Breakpoint phone { }`: the object a template child or `current-breakpoint` answers. */
+        readonly id?: string;
         readonly condition: string;
         readonly setters: readonly {
             readonly object: string;

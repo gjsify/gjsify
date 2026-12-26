@@ -76,6 +76,17 @@ export const Canvas2DBridgeNsTest = async () => {
             expect(createNativeCanvasDriver.length).toBe(0);
         });
 
+        await it('has the get_ and set_ verbs of its properties', () => {
+            const bridge = new Canvas2DBridge() as Canvas2DBridge & Record<string, (value?: unknown) => unknown>;
+            bridge.set_content_height(40);
+            bridge.set_halign('center');
+            expect([bridge.contentHeight, bridge.get_content_height(), bridge.get_halign()]).toStrictEqual([
+                40,
+                40,
+                'center',
+            ]);
+        });
+
         await it('has the GtkWidget focus members', () => {
             const bridge = new Canvas2DBridge();
             expect(bridge.focusable).toBe(false);

@@ -7,17 +7,20 @@
 // `Adw.HeaderBar`: start/end packing + a centered title-widget. The `flat` STYLE CLASS
 // (`styleClasses="flat"`, ADR 0049) drops the bottom hairline / background fill.
 //
-// CORE-VIA: ./adw-window-title.js — the centred title IS that widget, and title/subtitle run in its WindowTitleState.
+// ITS CHROME COMES FROM AROUND IT, as in libadwaita: the title of the page, dialog or window it sits
+// in, a back button where a navigation view or a collapsed split view can go back, and a close
+// button in a dialog or sheet. The rules are the core's, the walk is `header-bar-ancestry.ts`.
 //
 // FIDELITY: faithful for the structural layout (start / center / end + flat).
 // The NS CSS subset has no box-shadow, so the non-flat header's bottom separator
 // is a 1px bottom border rather than libadwaita's subtle shadow — a close visual
-// approximation. And the DERIVED CENTRE diverges: `construct_title_label`
+// approximation. The CENTRE BUILT HERE diverges in one point: `construct_title_label`
 // (refs/libadwaita/src/adw-header-bar.c:512) builds a plain `gtk_label_new (NULL)`
 // with no subtitle at all, where this bar defaults to an {@link AdwWindowTitle} —
 // the same divergence `@gjsify/adwaita-web` carries, recorded as
-// `HeaderBarRenderState.derivedSubtitle` in `@gjsify/adwaita-core`. It was absent
-// from this ledger, which reads as "no divergence here".
+// `HeaderBarRenderState.derivedSubtitle` in `@gjsify/adwaita-core`. Only
+// `centering-policy` and `decoration-layout` are missing: the title is always centred on the bar, and
+// no setting moves the buttons of a phone's window.
 //
 // Visual spec ported from `@gjsify/adwaita-web`'s `adw-header-bar` / `_headerbar.scss`.
 // Reference: refs/libadwaita/src/stylesheet/widgets/_header-bar.scss
@@ -25,12 +28,17 @@
 
 import type { View } from '@nativescript/core';
 import { GridLayout, ItemSpec, StackLayout } from '@nativescript/core';
+import { goPreviousSymbolic } from '@gjsify/adwaita-icons/actions';
+import { windowCloseSymbolic } from '@gjsify/adwaita-icons/ui';
 import { AdwWindowTitle } from './adw-window-title.js';
+import { GtkButton } from './gtk-button.js';
+import { HeaderBarAncestry } from './header-bar-ancestry.js';
 import { type SideChild, balancedSideWidth, sideNaturalWidth } from './header-bar-balance.js';
 import { builderSlotsOf, resolveBuilderSlot } from './builder-slots.js';
 import { classNameWith, normalizeStyleClasses } from './style-classes.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
 import { withSignals } from './signals.js';
+import { xmlBoolean } from './xml-values.js';
 
 /**
  * The slots a template may name, spelled as this widget's own properties —
@@ -55,8 +63,30 @@ function childrenOf(box: StackLayout): SideChild[] {
     return out;
 }
 
+/** A button the bar builds itself: `.back` and `.close`, as libadwaita names them. */
+function titleButton(name: 'back' | 'close', icon: string, label: string, onClicked: () => void): GtkButton {
+    const button = new GtkButton({ iconName: icon, styleClasses: name === 'back' ? 'flat back' : 'circular close' });
+    button.accessibilityLabel = label;
+    button.connect('clicked', onClicked);
+    return button;
+}
+
 export class AdwHeaderBar extends withSignals(GridLayout) {
     static readonly GTypeName: string = 'AdwHeaderBar';
+
+    private _showStartTitleButtons = true;
+    private _showEndTitleButtons = true;
+    private _showBackButton = true;
+    private _showTitle = true;
+    /** The bar's own title; `''` leaves the centre to the page, dialog or window around it. */
+    private _title = '';
+    /** What is around the bar, while it is loaded. */
+    private _ancestry: HeaderBarAncestry | null = null;
+    /** Built when first needed: most bars have neither. */
+    private _backButton: GtkButton | null = null;
+    private _closeButton: GtkButton | null = null;
+    private _goBack: (() => void) | null = null;
+    private _closeSheet: (() => void) | null = null;
 
     /** The names this widget's `_addChildFromBuilder` honours — see `./builder-slots.ts`. */
     static readonly builderSlots: readonly string[] = builderSlotsOf(HEADER_BAR_SLOTS, 'startBox');
@@ -67,6 +97,8 @@ export class AdwHeaderBar extends withSignals(GridLayout) {
     protected readonly _endBox: StackLayout;
     /** The centered title widget (default {@link AdwWindowTitle}). */
     private _titleWidget: View;
+    /** The title built here, `null` while a title widget holds the centre. */
+    private _derivedTitle: AdwWindowTitle | null;
     private _styleClasses: string[] = [];
     /** The padding last written to each side, so an unchanged reading writes (and lays out) nothing. */
     private _balancePending = false;
@@ -91,11 +123,9 @@ export class AdwHeaderBar extends withSignals(GridLayout) {
         this._startBox = startBox;
 
         const title = new AdwWindowTitle();
-        title.horizontalAlignment = 'center';
-        title.verticalAlignment = 'middle';
-        GridLayout.setColumn(title, 1);
-        this.addChild(title);
+        this._placeTitle(title);
         this._titleWidget = title;
+        this._derivedTitle = title;
 
         const endBox = new StackLayout();
         endBox.orientation = 'horizontal';
@@ -114,7 +144,41 @@ export class AdwHeaderBar extends withSignals(GridLayout) {
         startBox.addEventListener('layoutChanged', () => this._scheduleBalance());
         endBox.addEventListener('layoutChanged', () => this._scheduleBalance());
 
+        // `root` and `unroot`: the page, dialog or window around the bar is known once it is loaded.
+        this.addEventListener('loaded', () => {
+            this._ancestry?.dispose();
+            this._ancestry = new HeaderBarAncestry(this, () => this._syncChrome());
+            this._syncChrome();
+        });
+        this.addEventListener('unloaded', () => {
+            this._ancestry?.dispose();
+            this._ancestry = null;
+        });
+
         applyConstructProps(this, props);
+    }
+
+    /** Title, back button and close button as the surroundings ask for them. */
+    private _syncChrome(): void {
+        const chrome = this._ancestry?.chrome(this._showEndTitleButtons);
+        if (this._derivedTitle !== null) this._derivedTitle.title = this._title || (chrome?.title ?? '');
+        this._goBack = (this._showBackButton ? chrome?.back?.pop : null) ?? null;
+        this._closeSheet = chrome?.close ?? null;
+        if (this._goBack !== null && this._backButton === null) {
+            this._backButton = titleButton('back', goPreviousSymbolic, 'Back', () => this._goBack?.());
+            this._startBox.insertChild(this._backButton, 0);
+        }
+        if (this._closeSheet !== null && this._closeButton === null) {
+            this._closeButton = titleButton('close', windowCloseSymbolic, 'Close', () => this._closeSheet?.());
+            this._endBox.addChild(this._closeButton);
+        }
+        if (this._backButton !== null) {
+            this._backButton.visibility = this._goBack === null ? 'collapse' : 'visible';
+            this._backButton.tooltipText = chrome?.back?.tooltip ?? '';
+        }
+        if (this._closeButton !== null) {
+            this._closeButton.visibility = this._closeSheet === null ? 'collapse' : 'visible';
+        }
     }
 
     /**
@@ -143,13 +207,20 @@ export class AdwHeaderBar extends withSignals(GridLayout) {
         if (this._balanced.end !== width - end) this._endBox.paddingLeft = this._balanced.end = width - end;
     }
 
-    /** The header title — forwarded to the default {@link AdwWindowTitle}. */
+    /**
+     * The header title. `Adw.HeaderBar` has no such property: its centre shows the title of the
+     * navigation page, the dialog or the window around it, and so does this one until a title is
+     * written here. With an {@link AdwWindowTitle} as title widget it is that widget's.
+     */
     get title(): string {
         return this._titleWidget instanceof AdwWindowTitle ? this._titleWidget.title : '';
     }
 
     set title(value: string) {
-        if (this._titleWidget instanceof AdwWindowTitle) {
+        if (this._derivedTitle !== null) {
+            this._title = value ?? '';
+            this._syncChrome();
+        } else if (this._titleWidget instanceof AdwWindowTitle) {
             this._titleWidget.title = value ?? '';
         }
     }
@@ -190,6 +261,48 @@ export class AdwHeaderBar extends withSignals(GridLayout) {
         this.className = classNameWith('adw-header-bar', this._styleClasses);
     }
 
+    /** `Adw.HeaderBar:show-back-button`: whether a page that can be left offers the way back. */
+    get showBackButton(): boolean {
+        return this._showBackButton;
+    }
+
+    set showBackButton(value: boolean | string) {
+        this._showBackButton = xmlBoolean(value, this._showBackButton);
+        this._syncChrome();
+    }
+
+    /** `Adw.HeaderBar:show-title`: whether the centre is shown, a title widget included. */
+    get showTitle(): boolean {
+        return this._showTitle;
+    }
+
+    set showTitle(value: boolean | string) {
+        this._showTitle = xmlBoolean(value, this._showTitle);
+        this._titleWidget.visibility = this._showTitle ? 'visible' : 'collapse';
+    }
+
+    /**
+     * `Adw.HeaderBar:show-start-title-buttons` — held; a window here has no buttons of its own,
+     * and the one of a dialog is at the end (there is no `gtk-decoration-layout` to move it).
+     */
+    get showStartTitleButtons(): boolean {
+        return this._showStartTitleButtons;
+    }
+
+    set showStartTitleButtons(value: boolean | string) {
+        this._showStartTitleButtons = xmlBoolean(value, this._showStartTitleButtons);
+    }
+
+    /** `Adw.HeaderBar:show-end-title-buttons`: the close button of the dialog or sheet around the bar. */
+    get showEndTitleButtons(): boolean {
+        return this._showEndTitleButtons;
+    }
+
+    set showEndTitleButtons(value: boolean | string) {
+        this._showEndTitleButtons = xmlBoolean(value, this._showEndTitleButtons);
+        this._syncChrome();
+    }
+
     /** Pack a widget at the start (left) of the bar — `adw_header_bar_pack_start`, a `gtk_box_append`. */
     pack_start(view: View): void {
         // adw-header-bar.c:1083 — appended, so successive children run left to
@@ -211,16 +324,24 @@ export class AdwHeaderBar extends withSignals(GridLayout) {
         this._endBox.insertChild(view, 0);
     }
 
-    /** Replace the centered title widget with a custom one — `adw_header_bar_set_title_widget`. */
-    set_title_widget(view: View): void {
-        if (this._titleWidget) {
-            this.removeChild(this._titleWidget);
-        }
+    /**
+     * Replace the centered title widget with a custom one — `adw_header_bar_set_title_widget`.
+     * `null` brings the title of the page, dialog or window back.
+     */
+    set_title_widget(view: View | null): void {
+        this.removeChild(this._titleWidget);
+        this._derivedTitle = view === null ? new AdwWindowTitle() : null;
+        this._titleWidget = (view ?? this._derivedTitle) as View;
+        this._placeTitle(this._titleWidget);
+        if (!this._showTitle) this._titleWidget.visibility = 'collapse';
+        this._syncChrome();
+    }
+
+    private _placeTitle(view: View): void {
         view.horizontalAlignment = 'center';
         view.verticalAlignment = 'middle';
         GridLayout.setColumn(view, 1);
         this.addChild(view);
-        this._titleWidget = view;
     }
 
     /**

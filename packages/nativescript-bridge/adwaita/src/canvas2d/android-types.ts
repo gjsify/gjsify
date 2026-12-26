@@ -11,6 +11,9 @@ export interface AndroidPaint {
     setStyle(style: unknown): void;
     setStrokeWidth(width: number): void;
     setXfermode(mode: unknown): unknown;
+    setTextSize(size: number): void;
+    setTypeface(typeface: unknown): unknown;
+    measureText(text: string): number;
 }
 
 export interface AndroidPath {
@@ -25,6 +28,7 @@ export interface AndroidCanvas {
     scale(sx: number, sy: number): void;
     drawRect(left: number, top: number, right: number, bottom: number, paint: AndroidPaint): void;
     drawPath(path: AndroidPath, paint: AndroidPaint): void;
+    drawText(text: string, x: number, y: number, paint: AndroidPaint): void;
 }
 
 export interface AndroidBitmap {
@@ -58,6 +62,7 @@ export interface AndroidNamespace {
         Path: (new () => AndroidPath) & { Direction: { CW: unknown } };
         PorterDuff: { Mode: { CLEAR: unknown } };
         PorterDuffXfermode: new (mode: unknown) => unknown;
+        Typeface: { DEFAULT: unknown; DEFAULT_BOLD: unknown };
         drawable: {
             BitmapDrawable: new (resources: unknown, bitmap: AndroidBitmap) => AndroidDrawable;
         };

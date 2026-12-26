@@ -55,6 +55,13 @@ interface AndroidIntent {
     setType(type: string): void;
     putExtra(name: string, value: unknown): void;
     getData?(): AndroidUri | null;
+    getClipData?(): AndroidClipData | null;
+}
+
+/** Several picked documents arrive here, one arrives in `getData ()`. */
+interface AndroidClipData {
+    getItemCount(): number;
+    getItemAt(index: number): { getUri(): AndroidUri | null };
 }
 
 interface ActivityResult {
@@ -78,6 +85,7 @@ declare const android: {
             readonly ACTION_OPEN_DOCUMENT: string;
             readonly ACTION_CREATE_DOCUMENT: string;
             readonly CATEGORY_OPENABLE: string;
+            readonly EXTRA_ALLOW_MULTIPLE: string;
             readonly EXTRA_MIME_TYPES: string;
             readonly EXTRA_TITLE: string;
         };
@@ -168,11 +176,20 @@ function intentFor(spec: SafIntentSpec): AndroidIntent {
         spec.extraMimeTypes.forEach((type, i) => (types[i] = type));
         intent.putExtra(Intent.EXTRA_MIME_TYPES, types);
     }
+    if (spec.multiple) intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
     if (spec.title !== null) intent.putExtra(Intent.EXTRA_TITLE, spec.title);
     return intent;
 }
 
-export function pickPlatformDocument(spec: SafIntentSpec): Promise<FileChooserHandle | null> {
+function pickedUris(intent: AndroidIntent | null | undefined): AndroidUri[] {
+    const clip = intent?.getClipData?.();
+    const several = clip ? Array.from({ length: clip.getItemCount() }, (_, i) => clip.getItemAt(i).getUri()) : [];
+    const uris = several.filter((uri) => uri !== null);
+    const single = intent?.getData?.();
+    return uris.length > 0 ? uris : single ? [single] : [];
+}
+
+export function pickPlatformDocuments(spec: SafIntentSpec): Promise<readonly FileChooserHandle[] | null> {
     const host = Application.android as AndroidPickerHost | undefined;
     const context = host?.foregroundActivity ?? host?.startActivity ?? null;
     if (!host?.on || !host.off || !context?.startActivityForResult) {
@@ -183,11 +200,11 @@ export function pickPlatformDocument(spec: SafIntentSpec): Promise<FileChooserHa
         const onResult = (args: ActivityResult) => {
             if (args.requestCode !== REQUEST_CODE) return;
             off('activityResult', onResult);
-            const uri = args.intent?.getData?.();
+            const uris = pickedUris(args.intent);
             // RESULT_CANCELED, or a provider that returned no document: the user backed out.
-            if (args.resultCode !== android.app.Activity.RESULT_OK || !uri) return resolve(null);
+            if (args.resultCode !== android.app.Activity.RESULT_OK || uris.length === 0) return resolve(null);
             try {
-                resolve(handleFor(context, uri));
+                resolve(uris.map((uri) => handleFor(context, uri)));
             } catch (error) {
                 reject(error);
             }

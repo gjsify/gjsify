@@ -30,9 +30,11 @@
 // Learn6502's editor (an `EditText` with `setHorizontallyScrolling(true)`) was clipped at the
 // right edge and a swipe sideways moved nothing, MEASURED on a Galaxy S9. When neither policy
 // is `never` the viewport box therefore holds a horizontal `ScrollView` whose own box holds the
-// child: the outer view takes vertical drags, the inner one horizontal drags, and the child is
-// measured unbounded in width. A `never` axis keeps the single `ScrollView` and the child held
-// to the viewport on that axis.
+// child: the outer view takes vertical drags, the inner one horizontal drags. A page that can be as
+// narrow as the window must not grow sideways for that: GTK allocates `MAX (minimum, viewport)`, and
+// on Android `viewport-view.android.ts` writes that width on the inner box. Elsewhere the child of a
+// two-axis window is measured unbounded in width. A `never` axis keeps the single `ScrollView` and
+// the child held to the viewport on that axis.
 //
 // THE BOX FILLS THE VIEWPORT, AND SO DOES THE CHILD. GtkViewport allocates its child
 // `MAX (minimum, viewport size)` on each axis (`gtk_viewport_size_allocate`), so a child
@@ -74,10 +76,11 @@ import {
     scrollsBothAxes,
     type GtkPolicyNick,
 } from './scrolled-window-policy.js';
+import { GtkViewport, type ViewportScroller } from './gtk-viewport.js';
 import { AdwSingleChildBase } from './single-child-base.js';
 import { xmlBoolean, xmlNumber } from './xml-values.js';
 
-export class GtkScrolledWindow extends AdwSingleChildBase {
+export class GtkScrolledWindow extends AdwSingleChildBase implements ViewportScroller {
     static readonly GTypeName: string = 'GtkScrolledWindow';
 
     /** `Gtk.ScrolledWindow:child` is the one destination, so it is also the fallback. */
@@ -85,7 +88,7 @@ export class GtkScrolledWindow extends AdwSingleChildBase {
 
     private readonly _scroll = new ScrollView();
     /** The box the child really goes in — see "THE CHILD IS NOT THE CONTENT" in the header. */
-    private readonly _viewport = new ContentView();
+    private readonly _viewport = new GtkViewport();
     /** The horizontal half of a two-axis window — see "TWO AXES" in the header. */
     private readonly _hscroll = new ScrollView();
     /** The box the child goes in once `_hscroll` is in play, for the same margin reason. */
@@ -94,6 +97,9 @@ export class GtkScrolledWindow extends AdwSingleChildBase {
     private _hscrollbarPolicy: GtkPolicyNick = DEFAULT_SCROLLBAR_POLICY;
     private _vscrollbarPolicy: GtkPolicyNick = DEFAULT_SCROLLBAR_POLICY;
     private _hasFrame = false;
+    private _minContentHeight = -1;
+    private _maxContentHeight = -1;
+    private _overlayScrolling = true;
     private _propagateNaturalWidth = false;
     private _propagateNaturalHeight = false;
     private _hadjustment: GtkAdjustment | null = null;
@@ -106,6 +112,7 @@ export class GtkScrolledWindow extends AdwSingleChildBase {
         GridLayout.setColumn(this._scroll, 0);
         GridLayout.setRow(this._scroll, 0);
         this._scroll.content = this._viewport;
+        this._viewport._attachTo(this);
         this._hscroll.orientation = 'horizontal';
         this._hscroll.content = this._hbox;
         this.addChild(this._scroll);
@@ -237,8 +244,58 @@ export class GtkScrolledWindow extends AdwSingleChildBase {
         this._applyHeightRequest();
     }
 
+    /**
+     * `Gtk.ScrolledWindow:min-content-height` — the least the content area asks for; `-1` is unset.
+     * Pins the height as `height-request` does, for the reason given there, while the child's own
+     * height is not propagated; with `propagate-natural-height` it is a floor.
+     */
+    get minContentHeight(): number {
+        return this._minContentHeight;
+    }
+
+    set minContentHeight(value: number | string) {
+        this._minContentHeight = Math.max(-1, xmlNumber(value, this._minContentHeight));
+        this._applyHeightRequest();
+    }
+
+    /** `Gtk.ScrolledWindow:overlay-scrolling` — held and read back: a phone's scroll bars always lie over the content. */
+    get overlayScrolling(): boolean {
+        return this._overlayScrolling;
+    }
+
+    set overlayScrolling(value: boolean | string) {
+        this._overlayScrolling = xmlBoolean(value, this._overlayScrolling);
+    }
+
+    /**
+     * `Gtk.ScrolledWindow:max-content-height` — held and read back. The platform's scroll view has no
+     * upper bound of its own; the room its parent leaves is what limits it.
+     */
+    get maxContentHeight(): number {
+        return this._maxContentHeight;
+    }
+
+    set maxContentHeight(value: number | string) {
+        this._maxContentHeight = Math.max(-1, xmlNumber(value, this._maxContentHeight));
+    }
+
+    /**
+     * `gtk_scrolled_window_get_child`: as in GTK the viewport the window put around a child that does
+     * not scroll itself, which has `scroll_to`. {@link child} stays the widget that was set.
+     */
+    override get_child(): View | null {
+        return this.child === null || this._viewport._isPlumbing ? this.child : this._viewport;
+    }
+
+    /** `ViewportScroller`. */
+    _reveal(descendant: View): void {
+        const at = descendant.getLocationRelativeTo(this._viewport);
+        if (at !== undefined && at !== null) this._scroll.scrollToVerticalOffset(Math.max(0, at.y), true);
+    }
+
     private _applyHeightRequest(): void {
-        const request = super.heightRequest;
+        const request = Math.max(super.heightRequest, this._minContentHeight);
+        this._scroll.minHeight = Math.max(0, this._minContentHeight);
         // `propagate-natural-height` hands the child's own height up instead of pinning the window to
         // the request (`gtk_scrolled_window_measure` adds the child's natural size to the natural
         // request), and a `ScrollView` measured unbounded already answers with exactly that.
@@ -301,10 +358,12 @@ export class GtkScrolledWindow extends AdwSingleChildBase {
 
     protected _adopt(view: View): void {
         this._holder.content = view;
+        this._viewport._holds(view);
     }
 
     protected _release(view: View): void {
         if (this._holder.content === view) this._holder.content = null;
+        this._viewport._holds(null);
     }
 
     private _applyOrientation(): void {

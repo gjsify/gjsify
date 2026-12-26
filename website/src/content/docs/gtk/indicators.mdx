@@ -179,21 +179,13 @@ paints as a warning. Add your own offset and your own colour follows the same ro
     ```ts
     import Gtk from 'gi://Gtk?version=4.0';
 
-    // A battery: five blocks, three of them filled.
-    const battery = new Gtk.LevelBar({
-        maxValue: 5,
-        value: 3,
-        mode: Gtk.LevelBarMode.DISCRETE,
-    });
+    // A battery with three of its five parts left. It is one trough here: the port has neither
+    // the discrete mode nor the offsets that colour a level.
+    const battery = new Gtk.LevelBar({ maxValue: 5, value: 3 });
     battery.widthRequest = 240;
 
     // A password meter over an interval that is not 0…1.
     const password = new Gtk.LevelBar({ minValue: 10, maxValue: 20, value: 15 });
-
-    // Offsets are a RUNTIME list, and the filled block wears the nearest one's name as
-    // a class — which is how libadwaita colours it and how you add a colour of your own.
-    password.add_offset_value('excellent', 0.9);
-    // CSS: `levelbar block.excellent { background-color: magenta; }`
     ```
   </Fragment>
 </AdwWidget>

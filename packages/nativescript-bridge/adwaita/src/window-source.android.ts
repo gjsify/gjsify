@@ -7,16 +7,21 @@
 //            predictive back needs the callback) into that one event, before it hands back to the
 //            root view or a `Frame`; `cancel = true` stops the activity from finishing. Registering a
 //            second dispatcher callback here would race NS's own for the gesture.
+//   size   — `View.measure()` with a spec of its own, then the measured size. It lays nothing out:
+//            the next layout pass measures with the parent's spec again.
 //   focus  — `View.isFocused()` / `requestFocus()` / `clearFocus()` on the view's native peer.
 
-import { Application, type View } from '@nativescript/core';
+import { Application, Utils, type View } from '@nativescript/core';
 
-import type { BackPressedEvent } from './window-source.js';
+import type { BackPressedEvent, MeasureRoom } from './window-source.js';
 
 interface AndroidViewLike {
     isFocused?(): boolean;
     requestFocus?(): boolean;
     clearFocus?(): void;
+    measure?(widthSpec: number, heightSpec: number): void;
+    getMeasuredWidth?(): number;
+    getMeasuredHeight?(): number;
 }
 
 // A function, not a constant: see `window-source.ts`.
@@ -52,4 +57,18 @@ export function focusView(view: View): void {
 
 export function blurView(view: View): void {
     peer(view)?.clearFocus?.();
+}
+
+export function naturalSizeOf(view: View, room: MeasureRoom): { width: number; height: number } {
+    const { EXACTLY, UNSPECIFIED, makeMeasureSpec, toDeviceIndependentPixels, toDevicePixels } = Utils.layout;
+    const spec = (size: number) =>
+        size < 0 ? makeMeasureSpec(0, UNSPECIFIED) : makeMeasureSpec(toDevicePixels(size), EXACTLY);
+    const native = peer(view);
+    // A view that is not on screen yet has no peer, and GTK's own answer without a font is as empty.
+    if (!native?.measure) return { width: 0, height: 0 };
+    native.measure(spec(room.width), spec(room.height));
+    return {
+        width: toDeviceIndependentPixels(native.getMeasuredWidth?.() ?? 0),
+        height: toDeviceIndependentPixels(native.getMeasuredHeight?.() ?? 0),
+    };
 }

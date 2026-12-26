@@ -56,11 +56,14 @@ import { GtkSearchEntryNsTest } from './gtk-search-entry.spec.js';
 import { GtkToggleButtonNsTest } from './gtk-toggle-button.spec.js';
 import { GtkWindowMembersNsTest } from './window-members.spec.js';
 import { GtkWidgetTreeNsTest } from './widget-tree.spec.js';
+import { DesktopWindowMembersNsTest } from './desktop-window-members.spec.js';
+import { HeaderBarChromeNsTest } from './header-bar-chrome.spec.js';
 import { AdwGtkValueDoorsNsTest } from './gtk-value-doors.spec.js';
 import { AdwRegisterBarrelNsTest } from './register-barrel.spec.js';
 import { AdwBreakpointBinNsTest } from './adw-breakpoint-bin.spec.js';
 import { AdwParamValuesNsTest } from './param-values.spec.js';
 import { AdwShadowedPropertiesNsTest } from './shadowed-properties.spec.js';
+import { AdwPropertyVerbsNsTest } from './property-verbs.spec.js';
 import { AdwSharedTreesNsTest } from './shared-trees.spec.js';
 import { AdwValueListsNsTest } from './value-lists.spec.js';
 import { AdwViewSwitcherStackNsTest } from './view-switcher-stack.spec.js';
@@ -149,6 +152,8 @@ run({
     PopupMenuWidgetsNsTest,
     MenuModelDoorNsTest,
     AdwGtkValueDoorsNsTest,
+    DesktopWindowMembersNsTest,
+    HeaderBarChromeNsTest,
     AdwViewSwitcherStackNsTest,
     AdwValueListsNsTest,
     AdwBlueprintTreesNsTest,
@@ -156,6 +161,7 @@ run({
     AdwBreakpointBinNsTest,
     AdwParamValuesNsTest,
     AdwShadowedPropertiesNsTest,
+    AdwPropertyVerbsNsTest,
     AdwGalleryBlueprintsNsTest,
     Canvas2DBridgeNsTest,
 });

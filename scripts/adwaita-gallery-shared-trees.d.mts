@@ -74,6 +74,7 @@ export interface SharedNode {
         }
     >;
     breakpoints?: {
+        id?: string;
         condition: string;
         setters: {
             object: string;

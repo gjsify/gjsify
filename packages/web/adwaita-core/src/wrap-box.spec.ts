@@ -22,6 +22,7 @@ import {
     resolveWrapBoxChildOrder,
     resolveWrapBoxLine,
     wrapBoxLengthToPx,
+    wrapBoxLines,
     wrapPolicyFlexShrink,
 } from './wrap-box.js';
 import {
@@ -162,6 +163,50 @@ export default async () => {
             const children = ['a', 'b', 'c'];
             resolveWrapBoxChildOrder({ children, child: 'd', sibling: 'b', op: 'insert-after' });
             expect(children).toStrictEqual(['a', 'b', 'c']);
+        });
+    });
+
+    await describe('wrapBoxLines (compute_line, box_allocate)', async () => {
+        const child = (natural: number, expand = false, minimum = natural) => ({ minimum, natural, expand });
+        const rules = { justify: 'none', justifyLastLine: false, wrapPolicy: 'natural' } as const;
+
+        await it('breaks where the next child no longer fits beside its gap', () => {
+            const three = [child(100), child(94), child(60)];
+            expect(wrapBoxLines(three, 200, 6, rules)).toStrictEqual([[100, 94], [60]]);
+            expect(wrapBoxLines(three, 199, 6, rules)).toStrictEqual([[100], [94, 60]]);
+        });
+
+        await it('justifies a full line and leaves the last one alone', () => {
+            const three = [child(100), child(94), child(60)];
+            expect(wrapBoxLines(three, 211, 6, { ...rules, justify: 'fill' })).toStrictEqual([[106, 99], [60]]);
+            const last = { ...rules, justify: 'fill', justifyLastLine: true } as const;
+            expect(wrapBoxLines(three, 211, 6, last)).toStrictEqual([[106, 99], [211]]);
+        });
+
+        await it('gives the rest to a child that expands, also in the last line and beside a justified one', () => {
+            const row = [child(183, true), child(34)];
+            expect(wrapBoxLines(row, 390, 6, rules)).toStrictEqual([[350, 34]]);
+            expect(wrapBoxLines(row, 390, 6, { ...rules, justify: 'fill', justifyLastLine: true })).toStrictEqual([
+                [350, 34],
+            ]);
+        });
+
+        await it('spreads by the gaps and keeps the children at their size', () => {
+            const row = [child(50), child(50)];
+            expect(wrapBoxLines(row, 200, 0, { ...rules, justify: 'spread', justifyLastLine: true })).toStrictEqual([
+                [50, 50],
+            ]);
+        });
+
+        await it('shrinks before it wraps under the minimum policy', () => {
+            const row = [child(100, false, 40), child(100, false, 90)];
+            expect(wrapBoxLines(row, 150, 0, { ...rules, wrapPolicy: 'minimum' })).toStrictEqual([[50, 100]]);
+            expect(wrapBoxLines(row, 150, 0, rules)).toStrictEqual([[100], [100]]);
+        });
+
+        await it('gives a child wider than the box a line of its own, no narrower than its minimum', () => {
+            expect(wrapBoxLines([child(300, false, 80), child(20)], 200, 0, rules)).toStrictEqual([[200], [20]]);
+            expect(wrapBoxLines([child(300)], 200, 0, rules)).toStrictEqual([[300]]);
         });
     });
 

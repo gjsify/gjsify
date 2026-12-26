@@ -141,4 +141,4 @@ export function watchMapping(target: object): () => void {
 }
 
 /** The two signals every widget emits through {@link watchMapping}. */
-export const WIDGET_SIGNALS: readonly string[] = ['map', 'unmap'];
+export const MAP_SIGNALS: readonly string[] = ['map', 'unmap'];

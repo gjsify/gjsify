@@ -15,7 +15,7 @@
 // "this accent, darkened".
 //
 // THE THIRD ROLE, and why it was missing (#1154). Four dark rules paint accent TEXT
-// (`.ns-dark` switch, view-switcher label, button-row title, active carousel dot)
+// (`.ns-dark` switch, view-switcher label, active carousel dot)
 // with `#78aeed` — adwaita-web's dark `--accent-color`. The gate recognised two
 // literals, so this one was not a mismatch, it was INVISIBLE: under
 // `applyAdwaitaNsAccent('orange')` every one of those stayed blue. It is a real
@@ -86,8 +86,8 @@ export const ADWAITA_NS_ACCENT_RULES: ReadonlyArray<AccentRule> = [
         property: 'background-color',
         role: 'fill',
     },
-    { selector: '.adw-button-row', property: 'color', role: 'fill' },
-    { selector: '.adw-button-row-title', property: 'color', role: 'fill' },
+    { selector: '.adw-button-row.suggested-action', property: 'background-color', role: 'fill' },
+    { selector: '.adw-button-row.suggested-action:highlighted', property: 'background-color', role: 'shade' },
     { selector: '.adw-view-switcher-button-badge', property: 'background-color', role: 'fill' },
     { selector: '.adw-inline-view-switcher-button-badge', property: 'background-color', role: 'fill' },
     { selector: '.adw-carousel-dot.active', property: 'color', role: 'fill' },
@@ -101,20 +101,25 @@ export const ADWAITA_NS_ACCENT_RULES: ReadonlyArray<AccentRule> = [
     { selector: '.ns-dark .adw-button.suggested-action', property: 'background-color', role: 'fill' },
     { selector: '.ns-dark .adw-button.suggested-action:highlighted', property: 'background-color', role: 'shade' },
     { selector: '.ns-dark .adw-button.suggested-action.checked', property: 'background-color', role: 'shade' },
+    { selector: '.ns-dark .adw-button-row.suggested-action', property: 'background-color', role: 'fill' },
+    { selector: '.ns-dark .adw-button-row.suggested-action:highlighted', property: 'background-color', role: 'shade' },
     { selector: '.ns-dark .adw-avatar', property: 'background-color', role: 'shade' },
     { selector: '.ns-dark .adw-image-button.adw-entry-apply:highlighted', property: 'background-color', role: 'shade' },
     // Accent TEXT on a dark page — the standalone role, lightened rather than
     // darkened. These four were the invisible half of #1154.
-    { selector: '.ns-dark .adw-switch', property: 'background-color', role: 'standalone-dark' },
-    // One entry, because the theme groups these two into one rule and the generated
-    // override has to reproduce the selector VERBATIM to win on source order.
+    { selector: '.ns-dark .adw-carousel-dot.active', property: 'color', role: 'standalone-dark' },
+    { selector: '.ns-dark .adw-button.link .adw-button-label', property: 'color', role: 'standalone-dark' },
     {
-        selector: '.ns-dark .adw-button-row-title, .ns-dark .adw-button-row-start-icon',
+        selector: '.accent, .accent .adw-row-title, .accent .adw-row-subtitle, .accent .adw-button-label',
+        property: 'color',
+        role: 'shade',
+    },
+    {
+        selector:
+            '.ns-dark .accent, .ns-dark .accent .adw-row-title, .ns-dark .accent .adw-row-subtitle, .ns-dark .accent .adw-button-label',
         property: 'color',
         role: 'standalone-dark',
     },
-    { selector: '.ns-dark .adw-carousel-dot.active', property: 'color', role: 'standalone-dark' },
-    { selector: '.ns-dark .adw-button.link .adw-button-label', property: 'color', role: 'standalone-dark' },
 ];
 
 /**

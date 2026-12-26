@@ -30,6 +30,7 @@ import {
     ListModel,
     TYPE_OBJECT,
     readModelWrite,
+    escapeMarkup,
 } from '@gjsify/adwaita-core';
 import type { AdwComboOption, ComboNotify, ComboWatchableModel } from '@gjsify/adwaita-core';
 import { AdwActionRow } from './adw-action-row.js';
@@ -38,6 +39,7 @@ import { GtkImage } from './gtk-image.js';
 import { attachRowPressFeedback } from './row-press.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
 import { pushDeclared, readDeclaredValue, withProperties } from './signals.js';
+import { xmlBoolean } from './xml-values.js';
 
 // Re-export the headless state machine + the option type so consumers can reach
 // them from `@gjsify/adwaita-nativescript` unchanged.
@@ -164,6 +166,7 @@ export class AdwComboRow extends withProperties(AdwActionRow, {
      * writes `model:` first — the order GtkBuilder needs too.
      */
     private _pendingSelected: number | null = null;
+    private _useSubtitle = false;
 
     /** `Adw.ComboRow:model` — the list, by identity. Declared above; the seam installs it. */
     declare model: ComboWatchableModel | null;
@@ -244,6 +247,7 @@ export class AdwComboRow extends withProperties(AdwActionRow, {
             pushDeclared(this, 'selected', change.selected);
             pushDeclared(this, 'selected-item', this._state.selectedItem);
             this._valueLabel.text = change.label;
+            this._syncSubtitle();
             this._syncChooser();
         });
 
@@ -300,6 +304,21 @@ export class AdwComboRow extends withProperties(AdwActionRow, {
         // A user pick — the core `select` guards the no-op/negative case and
         // notifies `interactive`, so the subscriber re-emits `notify::selected`.
         this._state.select(labels.indexOf(chosen));
+    }
+
+    /** `Adw.ComboRow:use-subtitle` — show the selected option as the subtitle, not beside the chevron. */
+    get useSubtitle(): boolean {
+        return this._useSubtitle;
+    }
+
+    set useSubtitle(value: boolean | string) {
+        this._useSubtitle = xmlBoolean(value, this._useSubtitle);
+        this._valueLabel.visibility = this._useSubtitle ? 'collapse' : 'visible';
+        this._syncSubtitle();
+    }
+
+    private _syncSubtitle(): void {
+        if (this._useSubtitle) this.subtitle = escapeMarkup(this._valueLabel.text ?? '');
     }
 
     /** The held model's items as `{ value, label }` descriptors. */

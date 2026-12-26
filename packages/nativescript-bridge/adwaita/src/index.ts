@@ -174,7 +174,6 @@ export {
     themeIconColor,
     toggleAdwaitaColorScheme,
     // Responsive breakpoints
-    AdwBreakpoint,
     addBreakpoints,
     evaluateBreakpointCondition,
     observeViewSize,

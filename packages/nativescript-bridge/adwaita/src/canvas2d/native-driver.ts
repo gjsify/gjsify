@@ -30,6 +30,10 @@ class UnsupportedNativeCanvas implements NativeCanvasDriver {
     closePath(): void {}
     fillPath(): void {}
     strokePath(): void {}
+    fillText(): void {}
+    textWidth(): number {
+        return 0;
+    }
     setImageSmoothing(): void {}
     invalidate(): void {}
 }

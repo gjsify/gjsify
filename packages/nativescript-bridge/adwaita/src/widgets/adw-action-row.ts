@@ -30,8 +30,8 @@
 //   - NOTHING MAY REFUSE A WRITE FROM A `notify::` HANDLER. A handler that throws is logged and
 //     the next one still runs — GJS's own rule (measured), node-gi's (gi.js:431), and now the
 //     seam's on both legs — while the property keeps the written value. A TypeError there would
-//     therefore reject nothing. `iconName` used to throw when `add_prefix` already held the
-//     slot; it now REPLACES, which is `add_prefix`'s own rule.
+//     therefore reject nothing. `iconName` therefore stands beside the prefixes instead
+//     of refusing when there are some, as it does in libadwaita.
 //   - `activated` is still a NativeScript event rather than a declared signal. Declaring it is
 //     the eventual shape (a declared member lives behind `connect` alone, see `signals.ts`), and
 //     it waits for the first widget that needs a signal ON the real leg to carry the node-gi
@@ -50,6 +50,11 @@ import { applyTemplateXalign } from './gtk-label.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
 import { withSignals } from './signals.js';
 import type { GObjectNotify } from './signals.js';
+import { applyLineLimit } from './line-limit.js';
+import { RowEdge } from './row-edge.js';
+import { createBoxView } from './box-view.js';
+import { drawTemplateText } from './template-label.js';
+import { xmlBoolean, xmlNumber } from './xml-values.js';
 import { GtkImage } from './gtk-image.js';
 
 /** Event name emitted when the row is activated. Mirrors `Adw.ActionRow::activated`. */
@@ -66,6 +71,9 @@ export const NOTIFY_ICON_NAME = 'notify::icon-name';
 
 /** Event name emitted when {@link AdwActionRow.activatable} changes. */
 export const NOTIFY_ACTIVATABLE = 'notify::activatable';
+
+/** The state of a title without a subtitle under it; `.adw-row-title:alone` in the theme. */
+export const TITLE_ALONE = 'alone';
 
 /** The edges an XML child of an action row can ask for. */
 const ACTION_ROW_SLOTS = ['prefix', 'suffix'] as const;
@@ -125,9 +133,7 @@ export class AdwActionRow extends withSignals(GridLayout, {
     /**
      * `AdwActionRow:icon-name` — an icon in the prefix slot, before the title.
      *
-     * It TAKES that slot: setting it over a widget `add_prefix` put there replaces it, the same
-     * one-slot rule `add_prefix` applies to itself. The twin threw instead, which a declared
-     * property cannot (see the header).
+     * It stands beside what `add_prefix` put there, nearest the title.
      */
     declare iconName: string;
 
@@ -146,9 +152,13 @@ export class AdwActionRow extends withSignals(GridLayout, {
      * `title` and `subtitle` are the declared properties', and their change detection with them.
      */
     protected readonly _rowState = new ActionRowState<View>();
-    private _prefix: View | null = null;
+    private readonly _prefixes = new RowEdge(this, 0, true);
+    private readonly _suffixesEdge = new RowEdge(this, 2, false);
     private _iconImage: GtkImage | null = null;
-    private _suffix: View | null = null;
+    private _titleLines = 0;
+    private _subtitleLines = 0;
+    private _subtitleSelectable = false;
+    private _useMarkup = true;
 
     constructor(props?: ConstructProps<AdwActionRow>) {
         super();
@@ -206,79 +216,73 @@ export class AdwActionRow extends withSignals(GridLayout, {
         this._applyLabels();
 
         this.addEventListener('tap', () => this.activate());
+        this.addEventListener('loaded', () => {
+            if (this._subtitleSelectable) this._applySubtitleSelectable();
+        });
 
         applyConstructProps(this, props);
     }
 
+    /** Title and suffixes share a row that is too narrow for both, as the header box of the C template does. */
+    override createNativeView(): object {
+        return createBoxView(this, { gap: () => 0 }) ?? super.createNativeView();
+    }
+
     /**
-     * Install a prefix widget in column 0 — `adw_action_row_add_prefix`.
-     *
-     * ONE slot per edge on this port, where libadwaita keeps a box: a second call
-     * REPLACES the first. The verb converges (a widget goes in, on both sides) and the
-     * cardinality is the declared remainder — the method ledger in
-     * `scripts/check-vocabulary-alignment.mjs` compares names, and ADR 0034 § Amendment 14
-     * names this as the divergence a name cannot carry. `remove()` clears the slot.
+     * Put a widget before the title — `adw_action_row_add_prefix`, which PREPENDS: the newest one
+     * is the first.
      *
      * INSERTED FIRST, NOT APPENDED, and on a `GridLayout` that is about the COMPOSED TREE
      * rather than the layout: the column decides where it draws either way, so appending
      * looked free — until an authored tree put a prefix on a row and the port realised it
      * AFTER the disclosure's own rows, where `gtk_widget_get_first_child` and
-     * `<div class="adw-entry-row-prefixes">` both put it first. `adwaita-web`'s own slot
-     * binding already records the rule ("`addPrefix` PREPENDS, mirroring `gtk_box_prepend`");
-     * this is the third renderer joining it.
-     *
-     * An icon {@link AdwActionRow.iconName} put there is displaced like any other prefix, and
-     * clearing the property is part of that — see `remove()`.
+     * `<div class="adw-entry-row-prefixes">` both put it first.
      */
     add_prefix(view: View): void {
-        if (this._prefix) this.remove(this._prefix);
+        this._addPrefix(view, 'start');
+    }
+
+    private _addPrefix(view: View, where: 'start' | 'end'): void {
         view.className = `${view.className ?? ''} adw-row-prefix`.trim();
-        GridLayout.setColumn(view, 0);
-        this.insertChild(view, 0);
-        this._prefix = view;
+        this._prefixes.add(view, where);
     }
 
+    /** The prefix added last, or `null`. */
     get prefix(): View | null {
-        return this._prefix;
+        return this._prefixes.newest;
     }
 
-    /** Install a suffix widget in column 2 — `adw_action_row_add_suffix`. Same one-slot rule as {@link add_prefix}. */
+    /** Put a widget after the title — `adw_action_row_add_suffix`, which appends. */
     add_suffix(view: View): void {
-        if (this._suffix) this.remove(this._suffix);
         view.className = `${view.className ?? ''} adw-row-suffix`.trim();
-        GridLayout.setColumn(view, 2);
-        this.addChild(view);
-        this._suffix = view;
+        this._suffixesEdge.add(view, 'end');
     }
 
     /**
      * Remove a prefix or suffix previously added — `adw_action_row_remove`.
      *
-     * A view in neither slot throws, where C logs a critical and returns: a silent
+     * A view that is neither throws, where C logs a critical and returns: a silent
      * no-op here is the failure the construct-props bag refuses one door over.
      */
     remove(view: View): void {
-        if (view === this._prefix) this._prefix = null;
-        else if (view === this._suffix) this._suffix = null;
-        else {
+        const edge = [this._prefixes, this._suffixesEdge].find((each) => each.has(view));
+        if (edge === undefined) {
             throw new TypeError(
-                `${this.constructor.name}.remove(): the view is neither this row's prefix nor its suffix. ` +
-                    'add_prefix()/add_suffix() are the only two slots remove() clears.',
+                `${this.constructor.name}.remove(): the view is neither a prefix nor a suffix of this row. ` +
+                    'remove() takes what add_prefix() and add_suffix() put in.',
             );
         }
-        this.removeChild(view);
-        // The icon leaving the slot is what clears `icon-name` — whether it was removed outright
-        // or displaced by `add_prefix`, which removes the held prefix on its way in. Keeping the
-        // clear HERE is what makes `_iconImage !== null` imply `_prefix === _iconImage`, so the
-        // property and the tree cannot disagree about which widget the icon is.
+        edge.remove(view);
+        // The icon taken out by hand is what clears `icon-name`, so the property and the tree agree.
         if (view === this._iconImage) {
             this._iconImage = null;
             this.iconName = '';
         }
     }
 
+    /** The suffix added last, or `null`. */
     get suffix(): View | null {
-        return this._suffix;
+        return this._suffixesEdge.newest;
     }
 
     /**
@@ -288,11 +292,6 @@ export class AdwActionRow extends withSignals(GridLayout, {
      * with `adw_action_row_add_suffix`. Without this override, `LayoutBase`'s default
      * `addChild` drops the child into the grid with no `adw-row-prefix` /
      * `adw-row-suffix` class and no column, so it lands on top of the title.
-     *
-     * The subclasses inherit it, and that is deliberate but sharp-edged: a switch row
-     * builds its own `Switch` as the suffix in its constructor, and `add_suffix` on this
-     * one-slot port REPLACES. An explicit `<adw:SwitchRow.suffix>` therefore takes the
-     * switch's place, which is what "the suffix" has to mean here.
      */
     _addChildFromBuilder(name: string, view: View): void {
         if (resolveBuilderSlot(name, ACTION_ROW_SLOTS, 'suffix') === 'prefix') this.add_prefix(view);
@@ -347,6 +346,53 @@ export class AdwActionRow extends withSignals(GridLayout, {
         this.notify(data);
     }
 
+    /** `Adw.PreferencesRow:use-markup` — whether the title and subtitle are Pango markup. Defaults to `true`. */
+    get useMarkup(): boolean {
+        return this._useMarkup;
+    }
+
+    set useMarkup(value: boolean | string) {
+        this._useMarkup = xmlBoolean(value, this._useMarkup);
+        this._applyLabels();
+    }
+
+    /** `Adw.ActionRow:title-lines` — the most lines the title takes; `0`, the default, is no limit. */
+    get titleLines(): number {
+        return this._titleLines;
+    }
+
+    set titleLines(value: number | string) {
+        this._titleLines = Math.max(0, xmlNumber(value, this._titleLines));
+        // A limited label ends in an ellipsis on the platform, as the row's does in GTK.
+        applyLineLimit(this._titleLabel, this._titleLines);
+    }
+
+    /** `Adw.ActionRow:subtitle-lines` — the same for the subtitle. */
+    get subtitleLines(): number {
+        return this._subtitleLines;
+    }
+
+    set subtitleLines(value: number | string) {
+        this._subtitleLines = Math.max(0, xmlNumber(value, this._subtitleLines));
+        applyLineLimit(this._subtitleLabel, this._subtitleLines);
+    }
+
+    /** `Adw.ActionRow:subtitle-selectable` — whether a long press selects the subtitle, to copy it. */
+    get subtitleSelectable(): boolean {
+        return this._subtitleSelectable;
+    }
+
+    set subtitleSelectable(value: boolean | string) {
+        this._subtitleSelectable = xmlBoolean(value, this._subtitleSelectable);
+        this._applySubtitleSelectable();
+    }
+
+    private _applySubtitleSelectable(): void {
+        // Only Android has the switch on a label, and its native view exists once the row is loaded.
+        const native = this._subtitleLabel.nativeViewProtected as { setTextIsSelectable?(on: boolean): void } | null;
+        native?.setTextIsSelectable?.(this._subtitleSelectable);
+    }
+
     /**
      * Whether this row's own title visibility follows `string_is_not_empty`.
      *
@@ -360,9 +406,14 @@ export class AdwActionRow extends withSignals(GridLayout, {
     /** Push the derived label text + visibility onto the two `Label`s. */
     protected _applyLabels(): void {
         const visuals = rowLabelVisuals({ title: this.title, subtitle: this.subtitle });
-        this._titleLabel.text = visuals.title;
-        if (this._managesTitleVisibility) this._titleLabel.visibility = visuals.titleVisibility;
-        this._subtitleLabel.text = visuals.subtitle;
+        drawTemplateText(this._titleLabel, visuals.title, this._useMarkup);
+        if (this._managesTitleVisibility) {
+            this._titleLabel.visibility = visuals.titleVisibility;
+            // A stack starts at its top, so a title alone takes the whole line and centres in it.
+            if (this.subtitle === '') this._titleLabel.addPseudoClass(TITLE_ALONE);
+            else this._titleLabel.deletePseudoClass(TITLE_ALONE);
+        }
+        drawTemplateText(this._subtitleLabel, visuals.subtitle, this._useMarkup);
         this._subtitleLabel.visibility = visuals.subtitleVisibility;
     }
 
@@ -382,7 +433,8 @@ export class AdwActionRow extends withSignals(GridLayout, {
         }
         if (this._iconImage === null) {
             this._iconImage = new GtkImage();
-            this.add_prefix(this._iconImage);
+            // After the prefixes, before the title, as `adw-action-row.ui` orders them.
+            this._addPrefix(this._iconImage, 'end');
         }
         this._iconImage.iconName = name;
     }

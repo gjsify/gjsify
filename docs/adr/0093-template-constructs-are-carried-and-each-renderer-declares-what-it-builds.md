@@ -100,7 +100,7 @@ bindings?: Record<string /* target property */, {
 }>;
 signals?: { name: string; detail?: string; handler: string; object?: string;
             flags?: ('swapped' | 'after')[] }[];
-breakpoints?: { condition: string;
+breakpoints?: { id?: string; condition: string;
                 setters: { object: string; property: string;
                            value: string | number | boolean;
                            translatable?: { context?: string } }[] }[];

@@ -19,6 +19,7 @@ import {
 } from '@gjsify/adwaita-core';
 import { IconTheme } from '../namespace/gtk-platform.js';
 import { nativePlatformHost } from '../platform-host.js';
+import { AdwStyleManager } from './style-manager-host.js';
 
 export const nativeScriptHost: ApplicationHost = {
     name: 'adwaita-nativescript',
@@ -54,6 +55,12 @@ export class GtkApplication extends withGtkApplication(GioApplication) {
 
 export class AdwApplication extends GtkApplication {
     static readonly GTypeName: string = 'AdwApplication';
+
+    /** `adw_init` makes the style manager, so an app that never names it still follows the system's scheme. */
+    override vfunc_startup(): void {
+        super.vfunc_startup();
+        AdwStyleManager.get_default();
+    }
 }
 
 export const NOTIFY_APPLICATION = 'notify::application';

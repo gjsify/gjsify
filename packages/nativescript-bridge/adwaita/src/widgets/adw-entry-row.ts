@@ -61,7 +61,7 @@ import {
     type EntryRowRenderState,
 } from '@gjsify/adwaita-core';
 
-import { AdwActionRow } from './adw-action-row.js';
+import { AdwActionRow, TITLE_ALONE } from './adw-action-row.js';
 import { GtkImage } from './gtk-image.js';
 import { applyTemplateXalign } from './gtk-label.js';
 import { AdwImageButton } from './adw-image-button.js';
@@ -69,6 +69,7 @@ import { NS_EDIT_ICON_CLASS, NS_ENTRY_ROW_CLASS, applyEntryRowState, applyEntryR
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
 import { applyInputMethod, INPUT_HINTS_PROPERTY, INPUT_PURPOSE_PROPERTY } from './input-method.js';
 import { readDeclaredValue, withProperties } from './signals.js';
+import { moveCursorTo, selectionStartOf } from './text-cursor.js';
 
 // Re-exported so consumers reach the vector-driven painter's vocabulary from
 // `@gjsify/adwaita-nativescript` without a second import path.
@@ -220,7 +221,7 @@ export class AdwEntryRow extends withProperties(AdwActionRow, {
     /** The caps-lock warning slot (`indicator`). */
     protected readonly _indicator: GtkImage;
     protected readonly _applyButton: AdwImageButton;
-    /** The suffix installed through the inherited single-slot {@link add_suffix}. */
+    /** The suffix installed through the {@link add_suffix}. */
     private _slotSuffix: View | null = null;
 
     constructor(props?: ConstructProps<AdwEntryRow>) {
@@ -240,6 +241,8 @@ export class AdwEntryRow extends withProperties(AdwActionRow, {
         // the two titles shows is the empty↔filled cross-fade's answer, owned by
         // `applyEntryRowState`.
         this._managesTitleVisibility = false;
+        // The field stands under it, so it never has the line to itself.
+        this._titleLabel.deletePseudoClass(TITLE_ALONE);
         const emptyTitle = new Label();
         emptyTitle.className = 'adw-row-title adw-entry-empty-title';
         emptyTitle.textWrap = true;
@@ -313,6 +316,11 @@ export class AdwEntryRow extends withProperties(AdwActionRow, {
         this._field.addEventListener('focus', () => this._setEditing(true));
         this._field.addEventListener('blur', () => this._setEditing(false));
         this._field.addEventListener('returnPress', () => this._activate());
+        // `pressed_cb`: the whole row leads into the field, which is one line of it. A button in the row
+        // takes its own tap.
+        this.addEventListener('tap', () => {
+            if (this.editable) this.grab_focus();
+        });
 
         // The four declared inputs of `update_empty`, each on its own notify — the property is
         // the gate, so an equal write re-derives nothing and no setter needs its own guard.
@@ -342,18 +350,40 @@ export class AdwEntryRow extends withProperties(AdwActionRow, {
         return this._editing;
     }
 
+    /** `adw_entry_row_grab_focus`: the field takes the keyboard, not the row. */
+    override grab_focus(): boolean {
+        return this._field.focus();
+    }
+
+    /** `gtk_editable_get_position`: the cursor, in characters; the end while the platform does not say. */
+    get_position(): number {
+        const at = selectionStartOf(this._field);
+        return at === null ? entryTextLength(this.text) : entryTextLength(this.text.slice(0, at));
+    }
+
+    /** `gtk_editable_set_position`: `-1` is the end. */
+    set_position(position: number): void {
+        const characters = Array.from(this.text);
+        const at = position < 0 ? this.text.length : characters.slice(0, position).join('').length;
+        moveCursorTo(this._field, at);
+    }
+
+    /** `gtk_editable_insert_text`: `length` counts bytes in C and is ignored here; answers the new position. */
+    insert_text(text: string, _length: number, position: number): number {
+        const characters = Array.from(this.text);
+        const at = position < 0 ? characters.length : Math.min(position, characters.length);
+        this.text = [...characters.slice(0, at), text, ...characters.slice(at)].join('');
+        return at + Array.from(text).length;
+    }
+
     /** The pending-apply latch — `true` exactly while the apply button shows. */
     get textChanged(): boolean {
         return this._textChanged;
     }
 
     /**
-     * Append a suffix — `adw_entry_row_add_suffix` appends into a BOX, so suffixes
-     * COEXIST here as upstream, unlike the one-slot rule `AdwActionRow.add_suffix` states.
-     *
-     * The override matters for the password row: the base's one-slot `add_suffix` would
-     * detach the row's own peek toggle to make room, leaving `_peekButton` pointing at a
-     * detached view so the row could never be revealed again.
+     * Append a suffix — `adw_entry_row_add_suffix` appends into a BOX, here
+     * the one that already holds the pencil and the apply button.
      */
     override add_suffix(view: View): void {
         view.className = `${view.className ?? ''} adw-row-suffix`.trim();

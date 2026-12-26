@@ -31,6 +31,7 @@ import { GridLayout, ItemSpec, type EventData, type View } from '@nativescript/c
 import { ACTIVATED } from './adw-action-row.js';
 import { addMarkerClass, removeMarkerClass } from './bottom-sheet-state.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
+import { markLastRow } from './last-row.js';
 import {
     DEFAULT_LIST_SELECTION_MODE,
     type GtkSelectionModeNick,
@@ -41,10 +42,10 @@ import {
 import { AdwStyledLayoutBase } from './styled-layout-base.js';
 import { xmlBoolean } from './xml-values.js';
 
-/** `GtkListBox::row-activated`, payload `{ row }`. */
+/** `GtkListBox::row-activated`; `connect` hands over the row, the platform's own listeners get `{ row }`. */
 export const LIST_BOX_ROW_ACTIVATED = 'row-activated';
 
-/** `GtkListBox::row-selected`, payload `{ row }` — the first selected row, or `null`. */
+/** `GtkListBox::row-selected`, in the same two forms: the first selected row, or `null`. */
 export const LIST_BOX_ROW_SELECTED = 'row-selected';
 
 /** The class a selected row wears. */
@@ -87,6 +88,20 @@ export class GtkListBox extends AdwStyledLayoutBase {
         super();
         this.addColumn(new ItemSpec(1, 'star'));
         applyConstructProps(this, props);
+    }
+
+    /** `row-activated` and `row-selected` hand their handler the row, `(list, row)`, as GtkListBox does. */
+    override connect(
+        eventName: 'row-activated' | 'row-selected',
+        callback: (self: this, row: View | null) => unknown,
+    ): number;
+    override connect(eventName: string, callback: (self: this, data: EventData) => unknown): number;
+    override connect(eventName: string, callback: (self: this, data: never) => unknown): number {
+        const carriesRow = eventName === LIST_BOX_ROW_ACTIVATED || eventName === LIST_BOX_ROW_SELECTED;
+        if (!carriesRow) return super.connect(eventName, callback as (self: this, data: EventData) => unknown);
+        return super.connect(eventName, (self, data) =>
+            (callback as (self: this, row: View | null) => unknown)(self, (data as ListBoxRowEventData).row),
+        );
     }
 
     // --- rows ---
@@ -243,6 +258,7 @@ export class GtkListBox extends AdwStyledLayoutBase {
             GridLayout.setRow(row, index);
             markRow(row, FLUSH_TOP_CLASS, index === 0);
         }
+        markLastRow(rows);
     }
 
     private _adopt(row: View): void {

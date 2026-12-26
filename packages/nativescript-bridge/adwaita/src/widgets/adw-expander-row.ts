@@ -62,9 +62,10 @@
 // Reference: refs/libadwaita/src/stylesheet/widgets/_expanders.scss
 // Copyright (c) GNOME contributors (libadwaita). LGPLv2.1+.
 
-import type { View } from '@nativescript/core';
-import { GridLayout, ItemSpec, StackLayout, Switch } from '@nativescript/core';
+import type { Switch, View } from '@nativescript/core';
+import { GridLayout, ItemSpec, StackLayout } from '@nativescript/core';
 import { panDownSymbolic, panUpSymbolic } from '@gjsify/adwaita-icons/ui';
+import { createAdwaitaSwitch } from './adwaita-switch.js';
 import { AdwActionRow } from './adw-action-row.js';
 import { GtkImage } from './gtk-image.js';
 import { builderSlotsOf, resolveBuilderSlot } from './builder-slots.js';
@@ -224,9 +225,8 @@ export class AdwExpanderRow extends withProperties(AdwActionRow, {
 
         // THE TRAILING CLUSTER, in the .ui's own order: the suffixes box, then the enable
         // switch, then the arrow (adw-expander-row.ui:39-62). One horizontal box installed
-        // ONCE through the inherited single-slot `super.add_suffix`, so a consumer suffix
-        // joins it instead of evicting the affordances — the shape `adw-entry-row.ts` uses
-        // for the same reason.
+        // ONCE through the inherited `super.add_suffix`; a consumer suffix joins it, in front
+        // of the switch and the arrow.
         const cluster = new StackLayout();
         cluster.orientation = 'horizontal';
         cluster.className = 'adw-expander-row-cluster';
@@ -240,7 +240,7 @@ export class AdwExpanderRow extends withProperties(AdwActionRow, {
         cluster.addChild(suffixes);
         this._suffixes = suffixes;
 
-        const enableSwitch = new Switch();
+        const enableSwitch = createAdwaitaSwitch();
         enableSwitch.className = switchClassName(true);
         enableSwitch.visibility = 'collapse';
         cluster.addChild(enableSwitch);
@@ -361,16 +361,16 @@ export class AdwExpanderRow extends withProperties(AdwActionRow, {
         this._disclosure.addChild(view);
     }
 
+    /** `adw_expander_row_add_action` — the older name of {@link add_suffix}. */
+    add_action(view: View): void {
+        this.add_suffix(view);
+    }
+
     /**
      * Install a suffix — `adw_expander_row_add_suffix`, which PREPENDS into `priv->suffixes`
      * (`gtk_box_prepend`, C:449) and makes that box visible.
      *
-     * The suffixes box COEXISTS with the enable switch and the arrow, as upstream's does: it
-     * is the first child of the trailing cluster the constructor installed once through the
-     * inherited single-slot `add_suffix`, so a consumer suffix no longer has to evict an
-     * affordance to be placed. That is what retired this class's old refusal of an authored
-     * `slot: "suffix"` — the refusal existed because the one slot held the chevron, and the
-     * cluster is why it no longer does.
+     * The box is the first child of the trailing cluster, in front of the enable switch and the arrow.
      */
     override add_suffix(view: View): void {
         view.className = `${view.className ?? ''} adw-row-suffix`.trim();

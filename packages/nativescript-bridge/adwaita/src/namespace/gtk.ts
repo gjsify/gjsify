@@ -32,13 +32,20 @@ export { GtkAdjustment as Adjustment } from '@gjsify/adwaita-core';
 // registers (imported by `./gio.ts`) and resolves a `Gio.File`.
 export { GtkFileDialog as FileDialog, GtkFileFilter as FileFilter, DialogError } from '@gjsify/adwaita-core';
 export {
+    AccessibleProperty,
     Align,
     ArrowType,
+    ContentFit,
+    InputPurpose,
     Justification,
     License,
+    NaturalWrapMode,
     Orientation,
     PolicyType,
+    PropagationPhase,
     SelectionMode,
+    SizeGroupMode,
+    StackTransitionType,
     TextDirection,
     TextExtendSelection,
     TextWindowType,
@@ -46,6 +53,7 @@ export {
 } from '../widgets/gtk-enums.js';
 export { GtkActionBar as ActionBar } from '../widgets/gtk-action-bar.js';
 export { GtkBox as Box } from '../widgets/gtk-box.js';
+export { GtkCenterBox as CenterBox } from '../widgets/gtk-center-box.js';
 export { GtkButton as Button } from '../widgets/gtk-button.js';
 export { GtkDropDown as DropDown } from '../widgets/gtk-drop-down.js';
 export { GtkCheckButton as CheckButton } from '../widgets/gtk-check-button.js';
@@ -59,7 +67,11 @@ export { GtkLabel as Label } from '../widgets/gtk-label.js';
 export { GtkLinkButton as LinkButton } from '../widgets/gtk-link-button.js';
 export { GtkProgressBar as ProgressBar } from '../widgets/gtk-progress-bar.js';
 export { GtkSearchEntry as SearchEntry } from '../widgets/gtk-search-entry.js';
+export { GtkLevelBar as LevelBar } from '../widgets/gtk-level-bar.js';
 export { GtkListBox as ListBox } from '../widgets/gtk-list-box.js';
+export { GtkListBoxRow as ListBoxRow } from '../widgets/gtk-list-box-row.js';
+export { GtkPasswordEntry as PasswordEntry } from '../widgets/gtk-password-entry.js';
+export { GtkPicture as Picture } from '../widgets/gtk-picture.js';
 export { GtkMenuButton as MenuButton } from '../widgets/gtk-menu-button.js';
 export { GtkPopover as Popover } from '../widgets/gtk-popover.js';
 export { GtkPopoverMenu as PopoverMenu } from '../widgets/gtk-popover-menu.js';
@@ -70,12 +82,17 @@ export { GtkWindow as Window } from '../widgets/gtk-window.js';
 export { GtkApplicationWindow as ApplicationWindow } from '../widgets/gtk-application-window.js';
 // ADR 0098 Amendment 4: the `Gtk.Window` subset both ports and GJS share, for code that runs on all three.
 export type { WindowCommon } from '@gjsify/adwaita-core';
+export { GtkSizeGroup as SizeGroup } from '../values/size-group.js';
+export { GtkSpinner as Spinner } from '../widgets/gtk-spinner.js';
 export { GtkSeparator as Separator } from '../widgets/gtk-separator.js';
 export { GtkStack as Stack } from '../widgets/gtk-stack.js';
 export { GtkStackPage as StackPage } from '../widgets/stack-page.js';
 export { GtkStringList as StringList, GtkStringObject as StringObject } from '@gjsify/adwaita-core';
+export { GtkText as Text } from '../widgets/gtk-text.js';
 export { GtkTextView as TextView } from '../widgets/gtk-text-view.js';
 export { GtkToggleButton as ToggleButton } from '../widgets/gtk-toggle-button.js';
+export { GtkViewport as Viewport } from '../widgets/gtk-viewport.js';
+export { DropTarget, EventControllerFocus, EventSequenceState, GestureDrag } from '@gjsify/adwaita-core';
 export { ApplicationInhibitFlags } from '@gjsify/adwaita-core';
 export { GtkApplication as Application } from '../widgets/application.js';
 export {
@@ -85,4 +102,13 @@ export {
     STYLE_PROVIDER_PRIORITY_THEME,
     STYLE_PROVIDER_PRIORITY_USER,
 } from '@gjsify/adwaita-core';
-export { CssProvider, EventControllerKey, IconTheme, show_uri, StyleContext, Settings } from './gtk-platform.js';
+export {
+    CssProvider,
+    EventControllerKey,
+    FileLauncher,
+    IconTheme,
+    Settings,
+    show_uri,
+    StyleContext,
+    UriLauncher,
+} from './gtk-platform.js';

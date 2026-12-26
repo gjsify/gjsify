@@ -8,7 +8,7 @@
 // The app state machine (register/instantiate, category grouping, show + wire controls,
 // the MCP control surface) lives in @gjsify/storybook-core's StorybookController. This
 // class is the NS StorybookView<StoryView> and owns only the chrome (_buildUI): an
-// Adw.NavigationSplitView that ADAPTS to width via an AdwBreakpoint, collapsed to
+// Adw.NavigationSplitView that ADAPTS to width via an Adw.Breakpoint, collapsed to
 // master→detail on a phone and three side-by-side panes above the breakpoint.
 
 import type { StoryArgValue } from '@gjsify/stories';
@@ -21,7 +21,6 @@ import {
 } from '@gjsify/storybook-core';
 import {
     Adw,
-    AdwBreakpoint,
     AdwImageButton,
     addBreakpoints,
     attachRowPressFeedback,
@@ -96,7 +95,7 @@ export class StorybookNativeApp implements StorybookView<StoryView> {
         this._options = options;
         this.root = new Adw.NavigationSplitView();
         // Seed the layout mode from the screen width so a wide tablet/desktop opens
-        // straight into three panes (no phone-layout flash); the AdwBreakpoint then
+        // straight into three panes (no phone-layout flash); the Adw.Breakpoint then
         // keeps it exact against the live window width.
         this._collapsed = !this._isWideWidth(Screen.mainScreen?.widthDIPs ?? 0);
         this.root.collapsed = this._collapsed;
@@ -131,7 +130,7 @@ export class StorybookNativeApp implements StorybookView<StoryView> {
 
     /** Driven by the root view's post-layout width; seeds immediately so the first paint is correct. */
     private _wireBreakpoint(): void {
-        const breakpoint = new AdwBreakpoint(COLLAPSE_CONDITION, {
+        const breakpoint = new Adw.Breakpoint(COLLAPSE_CONDITION, {
             onApply: () => this._applyLayoutMode(true), // narrow → collapse
             onUnapply: () => this._applyLayoutMode(false), // wide → three panes
         });
