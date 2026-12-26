@@ -13,9 +13,6 @@
         "prebuilds"
     ],
     "gjsify": {
-        "platformsUncommitted": {
-            "win32-x64": "prebuilds.yml builds, load-tests and uploads it; commit-prebuilds commits it after the first merge"
-        },
         "platforms": [
             "win32-x64"
         ],

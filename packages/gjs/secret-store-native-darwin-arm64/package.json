@@ -13,9 +13,6 @@
         "prebuilds"
     ],
     "gjsify": {
-        "platformsUncommitted": {
-            "darwin-arm64": "prebuilds.yml builds, load-tests and uploads it; commit-prebuilds commits it after the first merge"
-        },
         "platforms": [
             "darwin-arm64"
         ],

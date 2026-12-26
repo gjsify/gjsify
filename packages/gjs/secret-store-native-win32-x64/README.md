@@ -1,14 +1,5 @@
 # @gjsify/secret-store-native-win32-x64
 
-> **No artifact in this tarball yet.** `win32-x64` is declared by
-> `@gjsify/secret-store-native` and built by CI, but not committed to the repository:
-> prebuilds.yml builds, load-tests and uploads it; commit-prebuilds commits it after the first merge
->
-> The package exists so the artifact has somewhere to land — and so its npm name
-> is claimed before the release that first ships it. Until then installing it is
-> harmless and does nothing: `@gjsify/secret-store-native` finds no typelib and takes its
-> no-native path, exactly as if this package were absent.
-
 
 The **win32-x64** native artifacts of [`@gjsify/secret-store-native`](https://www.npmjs.com/package/@gjsify/secret-store-native) — a shared
 library plus its GObject-Introspection typelib, and nothing else. There is no
