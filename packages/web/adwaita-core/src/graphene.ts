@@ -2,8 +2,8 @@
 // `Graphene.Rect`, and the one computation behind `compute_point` for a widget that is a DOM element.
 //
 // A TRUE SUBSET. Point: the `{ x, y }` constructor, `Point.zero()`, `init()` and the `x` / `y`
-// fields. Rect: `Rect.zero()`, `init()` and the four readers. Everything else is absent. Remainder: Graphene stores float32, a Point here
-// holds the number it was given.
+// fields. Rect: `Rect.zero()`, `init()` and the four readers. Everything else is absent. Remainder:
+// Graphene stores float32, a Point here holds the number it was given.
 //
 // Reference: graphene src/graphene-point.c (graphene_point_init, graphene_point_zero),
 // GTK gtk/gtkwidget.c (gtk_widget_compute_point)

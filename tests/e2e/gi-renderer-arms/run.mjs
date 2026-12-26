@@ -287,7 +287,9 @@ describe('gjsify build --gi-renderer: the gi:// arms', { timeout: 15 * 60 * 1000
                 accepted: true,
                 text: 'hello',
                 offersString: true,
-                refusesTexture: true,
+                refusesCursor: true,
+                // Android draws a picture from memory; the web arm has no `Gdk.Texture` yet.
+                refusesTexture: app === 'browser',
             });
         });
 
@@ -298,7 +300,13 @@ describe('gjsify build --gi-renderer: the gi:// arms', { timeout: 15 * 60 * 1000
             assert.equal(report.error, null, `bundle failed to evaluate: ${report.error}`);
             assert.equal(report.kind, 'function', 'Graphene.Point.zero is not a function');
             assert.equal(report.applicationError, undefined, `the run failed: ${report.applicationError}`);
-            assert.deepEqual(report.application, { zero: [0, 0], made: [3, -4], refusesRect: true });
+            assert.deepEqual(report.application, {
+                zero: [0, 0],
+                made: [3, -4],
+                refusesMatrix: true,
+                // `compute_bounds` answers a `Rect` on Android; the web arm has neither yet.
+                refusesRect: app === 'browser',
+            });
         });
 
         it(`--app ${app} --gi-renderer opens, reads and saves through Gtk.FileDialog`, () => {
