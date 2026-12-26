@@ -54,8 +54,8 @@ export const AdwWidgetMapNsTest = async () => {
 
     await describe('adwaita-nativescript: map / unmap on a view', async () => {
         await it('every widget declares both, a class with its own signals too', () => {
-            expect(emittedSignalsOf(Gtk.Box).join()).toBe('map,unmap,notify::root');
-            expect(emittedSignalsOf(Gtk.Button).join()).toBe('map,unmap,notify::root,clicked');
+            expect(emittedSignalsOf(Gtk.Box).join()).toBe('map,unmap,notify::root,notify::sensitive');
+            expect(emittedSignalsOf(Gtk.Button).join()).toBe('map,unmap,notify::root,notify::sensitive,clicked');
         });
 
         await it('tells that the window changed when a tree reaches one, and not for leaving the screen', () => {

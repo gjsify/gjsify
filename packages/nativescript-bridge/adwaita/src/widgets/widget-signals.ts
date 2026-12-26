@@ -7,10 +7,11 @@
 // Copyright (c) GNOME contributors (GTK). LGPLv2.1+.
 
 import { MAP_SIGNALS, watchMapping } from './widget-mapping.js';
+import { NOTIFY_SENSITIVE } from './widget-layout.js';
 import { NOTIFY_ROOT, watchRoot } from './widget-root.js';
 
-/** `map`, `unmap` and `notify::root`, on every widget. */
-export const WIDGET_SIGNALS: readonly string[] = [...MAP_SIGNALS, NOTIFY_ROOT];
+/** `map`, `unmap`, `notify::root` and `notify::sensitive`, on every widget. */
+export const WIDGET_SIGNALS: readonly string[] = [...MAP_SIGNALS, NOTIFY_ROOT, NOTIFY_SENSITIVE];
 
 /** Start telling `target`'s `event` if it is one of {@link WIDGET_SIGNALS}; the answer stops it. */
 export function watchWidgetSignal(target: object, event: string): (() => void) | undefined {

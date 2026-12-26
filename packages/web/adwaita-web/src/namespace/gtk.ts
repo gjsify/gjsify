@@ -54,7 +54,7 @@ export {
     GtkEventControllerFocus as EventControllerFocus,
     GtkEventControllerKey as EventControllerKey,
     DropTarget,
-    GestureDrag,
+    GtkGestureDrag as GestureDrag,
     EventSequenceState,
 } from '@gjsify/adwaita-core';
 export { GtkAboutDialog as AboutDialog } from '../elements/gtk-about-dialog.js';

@@ -253,5 +253,22 @@ export const DesktopMembersTest = async () => {
             expect(seen.join()).toBe('changed,changed,enter');
             view.remove();
         });
+
+        await it('puts a drag on the widget it is written in', () => {
+            const seen: string[] = [];
+            const built = buildWithSiblings(
+                {
+                    tag: 'GtkBox',
+                    children: [{ tag: 'GtkGestureDrag', signals: [{ name: 'drag-begin', handler: 'begin' }] }],
+                },
+                { scope: { begin: (_drag: unknown, x: number, y: number) => seen.push(`${x},${y}`) } },
+            );
+            const root = mounted(built.root);
+            root.setPointerCapture = () => undefined;
+            root.dispatchEvent(new PointerEvent('pointerdown', { button: 0, pointerId: 1, clientX: 10, clientY: 5 }));
+            const at = root.getBoundingClientRect();
+            expect(seen.join()).toBe(`${10 - at.x},${5 - at.y}`);
+            root.remove();
+        });
     });
 };

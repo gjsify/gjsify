@@ -12,7 +12,7 @@ Box {
   }
 
   CheckButton {
-    sensitive: bind pressed.sensitive;
+    sensitive: bind pressed.can-focus;
     toggled => $onToggled();
   }
 }
