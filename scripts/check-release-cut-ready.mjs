@@ -7,7 +7,6 @@
 //
 // Usage: node scripts/check-release-cut-ready.mjs   (GITHUB_REPOSITORY + GH_TOKEN set)
 
-import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -61,11 +60,19 @@ export function newestCommittingRun(runs, repository) {
     );
 }
 
-function newestPrebuildRun(repository) {
+// `fetch`, not `gh`: the release container (`ghcr.io/gjsify/ci-fedora`) does not carry it.
+async function newestPrebuildRun(repository, token) {
     const path = `repos/${repository}/actions/workflows/prebuilds.yml/runs?branch=main&per_page=100`;
-    // A page of full run objects is over the 1 MB default buffer.
-    const response = execFileSync('gh', ['api', path], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-    const { workflow_runs } = JSON.parse(response);
+    const response = await fetch(`https://api.github.com/${path}`, {
+        headers: {
+            accept: 'application/vnd.github+json',
+            'x-github-api-version': '2022-11-28',
+            ...(token ? { authorization: `Bearer ${token}` } : {}),
+        },
+        signal: AbortSignal.timeout(30_000),
+    });
+    if (!response.ok) throw new Error(`GET ${path} answered ${response.status} ${response.statusText}`);
+    const { workflow_runs } = await response.json();
     return newestCommittingRun(workflow_runs, repository);
 }
 
@@ -73,9 +80,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const repository = process.env.GITHUB_REPOSITORY;
     if (!repository) throw new Error('GITHUB_REPOSITORY is not set');
     const root = resolve(fileURLToPath(import.meta.url), '../..');
-    const findings = [prebuildRunFinding(newestPrebuildRun(repository)), ...emptyPrebuildPackages(root)].filter(
-        Boolean,
-    );
+    const run = await newestPrebuildRun(repository, process.env.GH_TOKEN);
+    const findings = [prebuildRunFinding(run), ...emptyPrebuildPackages(root)].filter(Boolean);
     for (const finding of findings) console.error(`::error::${finding}`);
     if (findings.length > 0) process.exit(1);
     console.log('release cut ready: prebuilds.yml is green and every per-target package has its binaries');
