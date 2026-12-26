@@ -222,3 +222,13 @@ Tracked in `status/open-todos/adwaita-core.md`. One PR, a commit per step: the `
 against GJS (the oracle first); the schema step and `?schema` specifier; the browser backend; the
 NativeScript backend; the `Gio` barrel rows and the `GI_RENDERERS` arm. First consumer: Learn6502's
 `settings.ts`, converted in its own repository once a release carries this.
+
+## Amendment 2026-12-26 — the peer is not optional
+
+Both ports re-export `Settings` from their root barrel (`namespace/gio.ts`), a static import, so
+every build that names a port resolves `@gjsify/app-settings`. Declared as an OPTIONAL peer it
+was not installed beside `@gjsify/adwaita-web`, and the browser build failed on it. It stays a
+peer, now a required one: ADR 0003 rule 1 forbids a Tier-2 package a Tier-3 `dependency`, and
+names only optional peers as exempt, so this edge is the Tier-2 package depending on a Tier-3
+one in fact and in the manifest. Promoting `app-settings` to Tier 2 (rule 2) removes the oddity
+and lets it become a dependency.

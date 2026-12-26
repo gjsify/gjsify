@@ -1,6 +1,6 @@
 # 87. An optional GI namespace is declared on the import: `gi://Ns?version=X&optional`
 
-- Status: **Accepted** (amended 2026-10-01 — hard/optional split in packaging, and the
+- Status: **Accepted** (amended 2026-12-26 — the browser and NativeScript arms; amended 2026-10-01 — hard/optional split in packaging, and the
   `--app node` arm; both clauses below carry what changed)
 - Date: 2026-10-01
 - Deciders: Pascal Garber
@@ -68,10 +68,14 @@ if (Goa === undefined) { /* degrade */ }
      which is honest — without node-gi no GI namespace loads, optional or not.
      The `&optional` arm is composed AHEAD of `gjsGiNodePlugin` on `resolveId` order; both
      match a flagged specifier and the optional one has to win.
-   - **`--app browser` / `--app nativescript`**: untouched. Their `gi://` arm is
-     `gi-renderer.ts` (ADR 0034 stage 9), a build-time namespace-to-renderer table that
-     refuses an unanswered namespace by name; there is no typelib to be absent at runtime, so
-     there is nothing for the flag to mean.
+   - **`--app browser` / `--app nativescript`** (amended 2026-12-26): a flagged namespace
+     nothing answers there is `undefined`, with one `console.warn`, under `--gi-renderer` and
+     without it. A flagged one the renderer answers, at the version it answers, is the
+     renderer's; a namespace listed in `--gi-real` is real. The original clause left both
+     targets untouched because "there is nothing for the flag to mean", and measured that is
+     wrong: `gi-renderer.ts` refused the flagged specifier and stopped the build, and without
+     the flag it became `{}`, which is truthy. `giOptionalAbsentPlugin`; no marker (clause 7),
+     because `ship` reads GJS-shaped artifacts only.
 7. **The artifact records which namespaces are optional, in a statement the bundler emits.**
    `globalThis[Symbol.for("gjsify.optionalGi")]?.("<Ns>", "<X>")`, one per flagged import, in
    BOTH shims.
@@ -141,7 +145,8 @@ if (Goa === undefined) { /* degrade */ }
 ## Implementation
 
 `gi-optional.ts` plugin (+ unit `gi-optional.spec.ts`), composed in `app/gjs.ts` AND
-`app/node.ts` (clause 6), e2e `tests/e2e/gi-optional`.
+`app/node.ts` (clause 6), e2e `tests/e2e/gi-optional`; `giOptionalAbsentPlugin` in `app/browser.ts`
+and `app/nativescript.ts`, e2e `tests/e2e/gi-renderer-arms`.
 
 Packaging side: `utils/ship/gi-namespaces.ts` gained `scanGiRequirements` (the union plus the
 marked-optional subset; `scanGiNamespaces` is now the union half of it, so every existing caller

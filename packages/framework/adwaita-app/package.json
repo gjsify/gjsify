@@ -8,7 +8,12 @@
     "exports": {
         ".": {
             "types": "./lib/types/index.d.ts",
+            "browser": "./lib/esm/browser.js",
             "default": "./lib/esm/index.js"
+        },
+        "./browser": {
+            "types": "./lib/types/browser.d.ts",
+            "default": "./lib/esm/browser.js"
         },
         "./locale": {
             "types": "./lib/types/locale.d.ts",
@@ -89,6 +94,12 @@
             "nativescript": "none"
         },
         "runtimeSubpaths": {
+            "./browser": {
+                "gjs": "none",
+                "node": "none",
+                "browser": "partial",
+                "nativescript": "none"
+            },
             "./profile": {
                 "gjs": "polyfill",
                 "node": "polyfill",

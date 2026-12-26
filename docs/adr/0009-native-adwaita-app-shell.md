@@ -174,3 +174,24 @@ they are not getting, so the limit has a test of its own.
 value rather than a sibling file because `gjsify build` emits one bundle with no asset
 pipeline; the compiling is still `glib-compile-resources`, through the CLI's own
 `gjsify gresource`.
+
+## Amendment 2026-12-26 — the Adw-only part runs in a browser
+
+The package was GNOME-only. ADR 0098 has since given `--app browser` an `Adw.Application`, and a
+desktop app built for the web stopped at this package: its root imports `system` and `gettext`.
+
+The root export now has a `browser` condition (`src/browser.ts`, also the `./browser` subpath)
+with the application lifecycle, the alert dialogs, the toast helper and the async-view mounter.
+The rest stays GNOME-only and is absent there, so importing it fails the build by name:
+
+- `pickFile` / `saveFile` resolve a filesystem **path**; a page gets no path, only a `Gio.File`.
+  A web build uses `Gtk.FileDialog` itself (ADR 0100).
+- `initLocale` binds gettext catalogues; `profile`, the icon helpers, appdata, the system accent
+  and the dev hooks read files, environment or subprocesses.
+- `createNavShell`, `createSwitcherShell` and `LoadingStack` are not yet measured on the web
+  renderer. They are candidates, not exclusions.
+
+The package slot stays `runtimes.browser: none`, and `./browser` declares `partial` under
+`runtimeSubpaths`, as `./locale` does for NativeScript: the root is what GNOME's imports say it is.
+
+NativeScript is unchanged.

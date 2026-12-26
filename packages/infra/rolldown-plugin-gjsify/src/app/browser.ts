@@ -33,6 +33,7 @@ import { globToEntryPoints } from '../utils/entry-points.js';
 import { gjsImportsEmptyPlugin } from '../plugins/gjs-imports-empty.js';
 import { platformResolvePlugin, browserSuffixChain, BROWSER_REFUSED_SUFFIXES } from '../plugins/platform-resolve.js';
 import { giRendererPlugin } from '../plugins/gi-renderer.js';
+import { giOptionalAbsentPlugin } from '../plugins/gi-optional.js';
 import { blueprintTemplateExit } from '../utils/blueprint-template-exit.js';
 import { cssAsStringPlugin } from '../plugins/css-as-string.js';
 import { unresolvedWorkspaceImportPlugin } from '../plugins/unresolved-workspace-import.js';
@@ -159,6 +160,9 @@ export const setupForBrowser = async (input: BrowserFactoryInput): Promise<Brows
         // target. `emptyGirs` follows it: with the arm on, `@girs/<ns>-<ver>` must
         // reach its real body so its inner `gi://` lands here instead of being
         // stranded as `{}`.
+        // ADR 0087: an `&optional` namespace nothing here answers is `undefined`, so it
+        // claims the specifier before the arm refuses it (or the redirect empties it).
+        giOptionalAbsentPlugin({ app: 'browser', answered: giRenderer?.namespaces }),
         ...(giRenderer ? [giRendererPlugin({ app: 'browser', ...giRenderer })] : []),
         gjsImportsEmptyPlugin({ emptyGirs: !giRenderer }),
         aliasPlugin({ entries: aliasEntries }),
