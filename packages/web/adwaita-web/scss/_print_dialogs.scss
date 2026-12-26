@@ -56,13 +56,19 @@ gtk-page-setup-unix-dialog {
     font-weight: 500;
   }
 
+  // Two by two beside the label, each orientation next to its reverse.
   .adw-page-setup-orientation {
-    grid-column: auto;
+    grid-column: 2;
+
+    &[value^='reverse'] {
+      grid-column: 3;
+    }
   }
 
   // The `.dialog-action-area`: margin 6px, border-spacing 6px, and the Apply button is
   // the dialog's default response.
   .adw-page-setup-actions {
+    grid-column: 1 / -1;
     display: flex;
     gap: 6px;
     margin: 6px;
