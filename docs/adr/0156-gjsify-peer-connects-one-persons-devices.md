@@ -176,6 +176,8 @@ connection.
   have a pool of their own. When it is full the oldest one goes, of the same address or of the network
   (IPv4 address, IPv6 /48) that has the most: refusing the newest would let a flood keep the devices
   out. `X-Forwarded-For` counts only from configured proxies.
+- **What a peer that never reads can hold** is bounded too: one pong waits, for the latest ping; fragments
+  are joined as they come; nothing is kept after a malformed frame.
 - **Heartbeat** 50 s, sent by the relay, configurable. nginx cuts a silent WebSocket after 60.0 s with its
   defaults, Caddy 2 and Traefik 3 did not within 200 s (measured 2026-12-25). Mobile carriers' TCP
   timeouts are minutes (Wang et al., SIGCOMM 2011), and every ping wakes a phone. Both sides give up

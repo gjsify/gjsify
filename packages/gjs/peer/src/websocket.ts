@@ -55,6 +55,9 @@ export class WsConnection extends EventEmitter {
     #closed = false;
     #closeSent = false;
     #lastRx = Date.now();
+    #isPingLeaving = false;
+    #isPongLeaving = false;
+    #nextPong: Buffer | undefined;
     readonly #maxBytes: number;
 
     private constructor(
@@ -194,7 +197,7 @@ export class WsConnection extends EventEmitter {
                 } else if (opcode === OP_BINARY && this.listenerCount('binary') > 0) {
                     this.emit('binary', payload);
                 } else if (opcode === OP_PING) {
-                    this.#write(OP_PONG, payload);
+                    this.#pong(payload);
                 } else if (opcode === OP_CLOSE) {
                     const code = payload.length >= 2 ? payload.readUInt16BE(0) : 1005;
                     const reason = payload.length > 2 ? payload.subarray(2).toString('utf8') : '';
@@ -222,9 +225,29 @@ export class WsConnection extends EventEmitter {
         return this.#sendMessage(OP_BINARY, bytes, onSent);
     }
 
-    /** Ask for a sign of life; the answer shows in `lastRx`. */
+    /** Ask for a sign of life, unless the last question has not even left; the answer shows in `lastRx`. */
     ping(): void {
-        this.#write(OP_PING, new Uint8Array(0));
+        if (this.#isPingLeaving) return;
+        this.#isPingLeaving = true;
+        this.#write(OP_PING, new Uint8Array(0), () => (this.#isPingLeaving = false));
+    }
+
+    /**
+     * At most one pong waits to leave, and then only the latest ping is answered (RFC 6455 § 5.5.3): a
+     * peer that asks without reading the answers must not make them pile up here.
+     */
+    #pong(payload: Buffer): void {
+        if (this.#isPongLeaving) {
+            this.#nextPong = payload;
+            return;
+        }
+        this.#isPongLeaving = true;
+        this.#write(OP_PONG, payload, () => {
+            this.#isPongLeaving = false;
+            const next = this.#nextPong;
+            this.#nextPong = undefined;
+            if (next) this.#pong(next);
+        });
     }
 
     /** Stop reading; what the socket had already delivered still arrives. */

@@ -6,6 +6,7 @@ import gnutlsSuite from './gnutls.gjs.spec.js';
 import pairingSuite from './pairing.spec.js';
 import devicesSuite from './devices.spec.js';
 import framesSuite from './frames.spec.js';
+import websocketSuite from './websocket.spec.js';
 import channelSuite from './channel.spec.js';
 import blobSuite from './blob.spec.js';
 import beaconSuite from './beacon.spec.js';
@@ -27,6 +28,7 @@ if (child) {
         pairingSuite,
         devicesSuite,
         framesSuite,
+        websocketSuite,
         channelSuite,
         blobSuite,
         beaconSuite,
