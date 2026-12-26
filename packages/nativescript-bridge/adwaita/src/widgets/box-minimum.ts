@@ -18,7 +18,9 @@ export interface WidthRuler {
     natural(view: View): number;
     /** The width of `text` in the font of the label `view`. */
     text(view: View, text: string): number;
-    /** A length of the view tree (`spacing`) in the unit of the other two. */
+    /** What the view puts around its content: margins, border and padding. */
+    around(view: View): number;
+    /** A length of the view tree (`spacing`) in the unit of the others. */
     length(dips: number): number;
 }
 
@@ -100,4 +102,41 @@ export function minimumWidth(view: View, ruler: WidthRuler): number {
     const total = (widths: number[]) => (stacked ? Math.max(...widths) : widths.reduce((a, b) => a + b, 0));
     const around = natural - total(children.map((child) => ruler.natural(child)));
     return Math.min(natural, Math.max(0, around) + total(children.map((child) => minimumWidth(child, ruler))));
+}
+
+/** A platform scroll view: what is in it may be wider than it, if that is the way it scrolls. */
+const isScroller = (view: View) => 'scrollableWidth' in view;
+/** An entry or an `Image`: neither text nor picture sets a least width in GTK. */
+const showsAnyPart = (view: View) => 'hint' in view || 'loadMode' in view;
+/** A `Gtk.TextView` that breaks its lines; one that does not is as wide as its longest. */
+const breaksLines = (view: View) => ((view as unknown as LabelLike).wrapMode ?? 'none') !== 'none';
+
+/** The children of a container, or the one `content` of a view that is no layout. */
+function childrenOf(view: View): View[] {
+    if ('getChildrenCount' in view) return shownChildren(view);
+    const { content } = view as unknown as { readonly content?: View | null };
+    return content && isShown(content) ? [content] : [];
+}
+
+/**
+ * The width `view` needs at the very least, for deciding whether a page scrolls sideways.
+ *
+ * {@link minimumWidth} answers the natural width for a container it cannot read, which is right for
+ * sharing out a line and would make a page of rows as wide as its longest subtitle. This answers the
+ * widest thing in such a container instead: never more than GTK asks for.
+ */
+export function leastWidth(view: View, ruler: WidthRuler): number {
+    if (ruler.fixed(view)) return ruler.natural(view);
+    if (isScroller(view) && orientationOf(view) === 'horizontal') return 0;
+    if (showsAnyPart(view)) return 0;
+    if (isLabel(view)) return minimumWidth(view, ruler);
+    if (breaksLines(view)) return 0;
+    if ('wrapMode' in view) return ruler.natural(view);
+    const children = childrenOf(view);
+    if (children.length === 0) return ruler.natural(view);
+    const widths = children.map((child) => leastWidth(child, ruler));
+    const inLine = orientationOf(view) === 'horizontal' && !wraps(view);
+    if (!inLine) return ruler.around(view) + Math.max(...widths);
+    const gaps = ruler.length((view as unknown as { readonly spacing?: number }).spacing ?? 0) * (widths.length - 1);
+    return ruler.around(view) + gaps + widths.reduce((sum, width) => sum + width, 0);
 }

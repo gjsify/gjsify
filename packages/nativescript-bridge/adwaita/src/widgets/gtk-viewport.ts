@@ -10,6 +10,7 @@ import { ContentView, type View } from '@nativescript/core';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
 import { GtkTextView } from './gtk-text-view.js';
 import { withSignals } from './signals.js';
+import { createViewportView } from './viewport-view.js';
 
 /** The part of the scrolled window a viewport moves. */
 export interface ViewportScroller {
@@ -26,6 +27,11 @@ export class GtkViewport extends withSignals(ContentView) {
     constructor(props?: ConstructProps<GtkViewport>) {
         super();
         applyConstructProps(this, props);
+    }
+
+    /** The platform's view, or one that holds the page to the width of the window (`viewport-view.ts`). */
+    createNativeView(): object {
+        return createViewportView(this) ?? super.createNativeView();
     }
 
     /** `gtk_viewport_scroll_to`. The scroll info (which axes) is not read: both follow. */

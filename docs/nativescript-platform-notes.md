@@ -222,6 +222,8 @@ Measured with NativeScript 9 on an Android 16 emulator, while a desktop window w
 - Measuring a child to learn its natural width measures its children too, so nested boxes doubled the
   work per level and a page of settings stopped answering. Natural widths are kept for one measure pass.
 - A grid made taller by `min-height` keeps its content at the top; the theme gives the content the height.
+- `org.nativescript.widgets.HorizontalScrollView` measures its content without a limit, unless the
+  layout parameters of the content name a width: then at exactly that (`viewport-view.android.ts`).
 - `maxLines` of 0 or less crashes: the platform passes `Number.MAX_SAFE_INTEGER` to a Java `int`
   (`line-limit.ts`).
 - `android.widget.Switch` takes the optical insets of its thumb off the way of the knob, so a thumb in

@@ -27,6 +27,8 @@ export interface NativeView {
     layout(left: number, top: number, right: number, bottom: number): void;
     getMeasuredWidth(): number;
     getMeasuredHeight(): number;
+    getPaddingLeft(): number;
+    getPaddingRight(): number;
     getTop(): number;
     offsetTopAndBottom(offset: number): void;
     getLayoutParams(): Partial<NativeParams> | null;
@@ -119,6 +121,11 @@ export const ruler: WidthRuler = {
         if (!native) return 0;
         const { left, right } = marginsOf(view);
         return (requested(view, 'width') ?? naturalWidth(view, native)) + left + right;
+    },
+    around(view) {
+        const { left, right } = marginsOf(view);
+        const native = nativeOf(view);
+        return left + right + (native ? native.getPaddingLeft() + native.getPaddingRight() : 0);
     },
     text: (view, text) => nativeOf(view)?.getPaint?.().measureText(text) ?? 0,
     length: (dips) => Math.round(Utils.layout.toDevicePixels(dips)),

@@ -30,9 +30,11 @@
 // Learn6502's editor (an `EditText` with `setHorizontallyScrolling(true)`) was clipped at the
 // right edge and a swipe sideways moved nothing, MEASURED on a Galaxy S9. When neither policy
 // is `never` the viewport box therefore holds a horizontal `ScrollView` whose own box holds the
-// child: the outer view takes vertical drags, the inner one horizontal drags, and the child is
-// measured unbounded in width. A `never` axis keeps the single `ScrollView` and the child held
-// to the viewport on that axis.
+// child: the outer view takes vertical drags, the inner one horizontal drags. A page that can be as
+// narrow as the window must not grow sideways for that: GTK allocates `MAX (minimum, viewport)`, and
+// on Android `viewport-view.android.ts` writes that width on the inner box. Elsewhere the child of a
+// two-axis window is measured unbounded in width. A `never` axis keeps the single `ScrollView` and
+// the child held to the viewport on that axis.
 //
 // THE BOX FILLS THE VIEWPORT, AND SO DOES THE CHILD. GtkViewport allocates its child
 // `MAX (minimum, viewport size)` on each axis (`gtk_viewport_size_allocate`), so a child

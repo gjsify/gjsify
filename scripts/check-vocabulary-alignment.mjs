@@ -865,7 +865,7 @@ const CHILD_DOOR_REMOVE =
     "`removeChild` is `LayoutBase`'s way out, and the GIR `remove` is offered beside it. The container overrides it so a removed child gives back what it was handed (a gap, a listener, a selection) and the tracks are re-derived.";
 
 const CREATE_NATIVE_VIEW =
-    "`View.createNativeView` is where NativeScript asks a widget for its platform view. GTK has no counterpart: a GtkWidget measures and allocates through its layout manager. The override answers with a view that lays its children out by GTK's rules where the platform's own cannot (box-view.ts, flex-view.ts), and the platform's view elsewhere.";
+    "`View.createNativeView` is where NativeScript asks a widget for its platform view. GTK has no counterpart: a GtkWidget measures and allocates through its layout manager. The override answers with a view that lays its children out by GTK's rules where the platform's own cannot (box-view.ts, flex-view.ts, viewport-view.ts), and the platform's view elsewhere.";
 const ON_LOADED =
     "`onLoaded` is NativeScript's view lifecycle hook, called once the native view is attached; GTK has no such method, and the port uses it to read what is only settled by then (a single-child container's alignment).";
 
@@ -904,6 +904,7 @@ const NS_METHOD_ALIGNMENT = {
     'gtk-entry.createNativeView': { own: CREATE_NATIVE_VIEW },
     'gtk-flow-box.createNativeView': { own: CREATE_NATIVE_VIEW },
     'adw-action-row.createNativeView': { own: CREATE_NATIVE_VIEW },
+    'gtk-viewport.createNativeView': { own: CREATE_NATIVE_VIEW },
     'adw-wrap-box.createNativeView': { own: CREATE_NATIVE_VIEW },
     'adw-bin.onLoaded': { own: ON_LOADED },
     'adw-bin.onUnloaded': { own: ON_UNLOADED_SINGLE_CHILD },

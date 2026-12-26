@@ -3486,6 +3486,7 @@ brings its own native view:
 |---|---|---|
 | `Gtk.Box`, `Adw.ActionRow`, `Gtk.Entry` | `box-view.android.ts` | natural sizes; when they do not fit, each child gives way down to its minimum (`box-minimum.ts`: a wrapping label to its longest word, an ellipsized one to its ellipsis) |
 | `Gtk.FlowBox`, `Adw.WrapBox` | `flex-view.android.ts` | lines by natural width; homogeneous columns in the flow box |
+| `Gtk.ScrolledWindow` | `viewport-view.android.ts` | a page is as wide as the window, or as wide as the least it needs (`leastWidth`), and only then scrolls sideways |
 | `Adw.Dialog` | `dialog-card-view.android.ts` | as high as its content, at most the room; `auto` is a sheet below 450 × 360, over the full width and below libadwaita's top padding |
 | `Adw.SwitchRow`, `Adw.ExpanderRow` | `switch-view.android.ts` | the switch in Adwaita's shape |
 

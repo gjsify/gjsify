@@ -1,7 +1,7 @@
 import type { View } from '@nativescript/core';
 import { describe, expect, it } from '@gjsify/unit';
 
-import { canGiveWay, minimumWidth, type WidthRuler } from './widgets/box-minimum.js';
+import { canGiveWay, leastWidth, minimumWidth, type WidthRuler } from './widgets/box-minimum.js';
 
 /** Ten a character, gaps and padding as given: a font that can be checked by hand. */
 interface Node {
@@ -43,6 +43,7 @@ const natural = (node: Node): number => {
 const ruler: WidthRuler = {
     fixed: (view) => (view as unknown as Node).request !== undefined,
     natural: (view) => natural(view as unknown as Node),
+    around: (view) => (view as unknown as Node).padding ?? 0,
     text: (_view, text) => text.length * 10,
     length: (dips) => dips,
 };
@@ -91,6 +92,39 @@ export default async () => {
             expect(can(box([fixed(10), label('x', { ellipsize: 'end' })]))).toBe(true);
             expect(can(box([fixed(10), label('x')]))).toBe(false);
             expect(can(box([label('x', { ellipsize: 'end', visibility: 'collapse' })]))).toBe(false);
+        });
+    });
+    await describe('the least width of a page, past which it scrolls sideways', async () => {
+        const least = (node: Node) => leastWidth(node as unknown as View, ruler);
+        const grid = (children: Node[], rest: object = {}) => box(children, { orientation: undefined, ...rest });
+        const wrapping = label('a long line that wraps', { textWrap: true, wrapMode: 'word' });
+
+        await it('a page of wrapping text needs its longest word and the padding around it', () => {
+            expect(least(bin(box([wrapping, fixed(30)], { orientation: 'vertical' }), 24))).toBe(50 + 24);
+        });
+
+        await it('a line adds up its children and its gaps', () => {
+            expect(least(box([fixed(60), wrapping, fixed(40)], { spacing: 6 }))).toBe(60 + 50 + 40 + 12);
+        });
+
+        await it('a container it cannot read counts as its widest child, not as its natural width', () => {
+            const row = grid([fixed(30), wrapping, fixed(60)], { padding: 24 });
+            expect(minimum(row)).toBe(natural(row));
+            expect(least(row)).toBe(60 + 24);
+        });
+
+        await it('text that does not wrap keeps its width, in a label and in a text view', () => {
+            expect(least(label('const answer = 42;'))).toBe(180);
+            expect(least({ wrapMode: 'none', width: 900 })).toBe(900);
+            expect(least({ wrapMode: 'word', width: 900 })).toBe(0);
+        });
+
+        await it('a request counts in full, an entry, a picture and a sideways scroller not at all', () => {
+            expect(least(grid([], { request: 700 }))).toBe(700);
+            expect(least({ hint: '', text: 'typed so far', width: 120 })).toBe(0);
+            expect(least({ loadMode: 'sync', width: 2000 })).toBe(0);
+            expect(least({ scrollableWidth: 0, orientation: 'horizontal', content: fixed(900) })).toBe(0);
+            expect(least({ scrollableWidth: 0, orientation: 'vertical', content: fixed(90) })).toBe(90);
         });
     });
 };
