@@ -14,9 +14,10 @@
 //   - `errno`. `GLib.open()` returns `-1` with no `GError`, and GioUnix collapses
 //     `EBADF` into `G_IO_ERROR_FAILED` with a LOCALIZED message. Open failures are
 //     therefore CLASSIFIED (`classifyOpenFailure`) from state observable after the
-//     kernel refused, more than once where that explains nothing (`MAX_ATTEMPTS`); codes we know deterministically (`EBADF` for wrong-direction
-//     I/O) come from our own access mode. NEVER parse a message. Not covered:
-//     ENOSPC / EDQUOT / EIO discrimination.
+//     kernel refused, and where that explains nothing GIO is asked for a call like it
+//     (`refusalOfTheKernel`); codes we know deterministically (`EBADF` for wrong-direction
+//     I/O) come from our own access mode. NEVER parse a message. Not covered: EDQUOT and
+//     EIO, and ENOSPC of an open that is not exclusive.
 //   - `pread`/`pwrite`/`lseek`-tell. Positional I/O is seek-then-io against one
 //     authoritative shadow offset (`file-handle.ts`); `tellFd()` reads the truth
 //     from procfs where the kernel moved the offset behind us.
@@ -31,8 +32,7 @@ import GioUnix from '@girs/giounix-2.0';
 import { splitPathComponents } from '@gjsify/utils/core';
 
 import { createNodeError } from './errors.js';
-
-import type { OpenSpec } from './posix-flags.js';
+import { openFlagValues, type OpenSpec } from './posix-flags.js';
 
 /** POSIX errno numbers for the codes this module raises, so `err.errno` is Node's. */
 const ERRNO: Record<string, number> = {
@@ -102,6 +102,8 @@ function describe(code: string): string {
             return 'file table overflow';
         case 'EROFS':
             return 'read-only file system';
+        case 'ENOSPC':
+            return 'no space left on device';
         case 'ESPIPE':
             return 'invalid seek';
         case 'ENXIO':
@@ -139,23 +141,18 @@ export function fdPath(fd: number): string | null {
 }
 
 /**
- * How often a call has to be refused with EACCES before that is believed.
+ * How often a call has to be refused without a reason to be seen before the kernel is asked for it.
  *
  * EACCES is what the classifiers answer when nothing on disk explains the refusal, and another
  * process can remove the reason before they look: a lock file that existed at the open is gone
- * at the lookup. A lock built on `wx` then gave up under contention. Answering EEXIST instead
- * would be a guess too, one that makes it spin forever on a full disk. So the kernel is asked
- * again, and a call that then succeeds is what the caller wanted. The access bits cannot settle
- * it sooner: GIO reads them in a second syscall, which loses the same race.
- *
- * Measured against a process that does nothing but create and remove the name: with the pause
- * about 45 in 100 attempts are refused without a reason to be seen, and 490 000 calls took 18
- * attempts at most. Without it the two loops fall into step, and one call took 115.
+ * at the lookup. No number of looks settles that. The two processes can fall into step, which the
+ * random pause makes rare on Linux and did not on macOS arm64: 24 looks in a row found nothing.
+ * So the looks are only the quick way, and {@link refusalOfTheKernel} decides.
  */
-const MAX_ATTEMPTS = 24;
+const MAX_ATTEMPTS = 8;
 const MAX_PAUSE_US = 50;
 
-/** Is `failure` final, or worth another attempt? Pauses before the latter. */
+/** Is `failure` explained, or refused often enough? Pauses before another attempt. */
 function isFinal(failure: NodeJS.ErrnoException, attempt: number): boolean {
     if (failure.code !== 'EACCES' || attempt === MAX_ATTEMPTS) return true;
     GLib.usleep(Math.floor(Math.random() * MAX_PAUSE_US));
@@ -168,7 +165,8 @@ export function openFd(path: string, spec: OpenSpec, mode: number): number {
         const fd = GLib.open(path, spec.posix, mode);
         if (fd >= 0) return fd;
         const failure = classifyOpenFailure(path, spec);
-        if (isFinal(failure, attempt)) throw failure;
+        if (!isFinal(failure, attempt)) continue;
+        throw failure.code === 'EACCES' ? unexplainedOpen(path, spec, failure) : failure;
     }
 }
 
@@ -177,8 +175,81 @@ export function tryMkdir(path: string, mode: number): NodeJS.ErrnoException | nu
     for (let attempt = 1; ; attempt++) {
         if (GLib.mkdir(path, mode) === 0) return null;
         const failure = classifyMkdirFailure(path);
-        if (isFinal(failure, attempt)) return failure;
+        if (!isFinal(failure, attempt)) continue;
+        if (failure.code !== 'EACCES') return failure;
+        const code = refusalOfTheKernel(() => {
+            const beside = nameBeside(path);
+            Gio.File.new_for_path(beside).make_directory(null);
+            GLib.rmdir(beside);
+        });
+        return fsError(code ?? 'EEXIST', 'mkdir', path);
     }
+}
+
+/** The answer for an `open(2)` that was refused {@link MAX_ATTEMPTS} times without a reason to be seen. */
+function unexplainedOpen(path: string, spec: OpenSpec, failure: NodeJS.ErrnoException): NodeJS.ErrnoException {
+    if (spec.excl) {
+        const code = refusalOfTheKernel(() => {
+            const beside = nameBeside(path);
+            Gio.File.new_for_path(beside).create(Gio.FileCreateFlags.PRIVATE, null).close(null);
+            GLib.unlink(beside);
+        });
+        return fsError(code ?? 'EEXIST', 'open', path);
+    }
+    // GIO opens with these two flag sets and no other; more flags have refusals of their own.
+    const { O_RDONLY, O_RDWR } = openFlagValues();
+    if (spec.posix !== O_RDONLY && spec.posix !== O_RDWR) return failure;
+    const code = refusalOfTheKernel(() => {
+        const file = Gio.File.new_for_path(path);
+        if (spec.writable) file.open_readwrite(null).close(null);
+        else file.read(null).close(null);
+    });
+    return fsError(code ?? 'ENOENT', 'open', path);
+}
+
+/**
+ * Let GIO make a call like the refused one, because its error carries the `errno` that
+ * `GLib.open()` and `GLib.mkdir()` keep. Returns the code, or `null` when the call is granted: then
+ * only the name itself stood in the way, taken or missing at the moment the kernel refused.
+ *
+ * What would be created is asked for under {@link nameBeside}, never under the name itself: GIO takes
+ * no mode, so a directory asked for as 0700 would stand open until a chmod, and a file or link put
+ * there instead would refuse the other process.
+ */
+function refusalOfTheKernel(ask: () => void): string | null {
+    try {
+        ask();
+        return null;
+    } catch (error: unknown) {
+        // Not `createNodeError`: its shared table names NO_SPACE and READ_ONLY wrongly.
+        switch ((error as GLib.Error).code) {
+            case Gio.IOErrorEnum.EXISTS:
+                return 'EEXIST';
+            case Gio.IOErrorEnum.NOT_FOUND:
+                return 'ENOENT';
+            case Gio.IOErrorEnum.NOT_DIRECTORY:
+                return 'ENOTDIR';
+            case Gio.IOErrorEnum.NO_SPACE:
+                return 'ENOSPC';
+            case Gio.IOErrorEnum.READ_ONLY:
+                return 'EROFS';
+            case Gio.IOErrorEnum.TOO_MANY_OPEN_FILES:
+                return 'EMFILE';
+            case Gio.IOErrorEnum.INVALID_FILENAME:
+            case Gio.IOErrorEnum.INVALID_ARGUMENT:
+                return 'EINVAL';
+            default:
+                return 'EACCES';
+        }
+    }
+}
+
+/** A free name in the same directory. It keeps the characters of `path`, which a filesystem can refuse too. */
+function nameBeside(path: string): string {
+    const suffix = `.${GLib.uuid_string_random()}`;
+    const beside = path.replace(/[\\/]+$/, '') + suffix;
+    if (!nameTooLong(beside, 'open')) return beside;
+    return GLib.build_filenamev([GLib.path_get_dirname(path), suffix]);
 }
 
 export function closeFd(fd: number): void {
