@@ -1,8 +1,9 @@
 // The nick lists of a label's wrap modes, apart from the label: `gtk-enums.ts` reads them in suites
 // that load no `@nativescript/core`.
 
-/** `Gtk.NaturalWrapMode`'s nicks, in the enum's order. */
-export const LABEL_NATURAL_WRAP_MODES = ['inherit', 'none', 'word'] as const;
+import { LABEL_NATURAL_WRAP_MODES } from '@gjsify/adwaita-core';
+
+export { LABEL_NATURAL_WRAP_MODES };
 
 export type LabelNaturalWrapMode = (typeof LABEL_NATURAL_WRAP_MODES)[number];
 

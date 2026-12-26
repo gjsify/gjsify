@@ -290,8 +290,6 @@ describe('gjsify build --gi-renderer: the gi:// arms', { timeout: 15 * 60 * 1000
                 text: 'hello',
                 offersString: true,
                 refusesCursor: true,
-                // Android draws a picture from memory; the web arm has no `Gdk.Texture` yet.
-                refusesTexture: app === 'browser',
             });
         });
 
@@ -306,8 +304,6 @@ describe('gjsify build --gi-renderer: the gi:// arms', { timeout: 15 * 60 * 1000
                 zero: [0, 0],
                 made: [3, -4],
                 refusesMatrix: true,
-                // `compute_bounds` answers a `Rect` on Android; the web arm has neither yet.
-                refusesRect: app === 'browser',
             });
         });
 

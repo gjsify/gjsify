@@ -92,7 +92,12 @@ export { GtkText as Text } from '../widgets/gtk-text.js';
 export { GtkTextView as TextView } from '../widgets/gtk-text-view.js';
 export { GtkToggleButton as ToggleButton } from '../widgets/gtk-toggle-button.js';
 export { GtkViewport as Viewport } from '../widgets/gtk-viewport.js';
-export { DropTarget, EventControllerFocus, EventSequenceState, GestureDrag } from '@gjsify/adwaita-core';
+export {
+    DropTarget,
+    GtkEventControllerFocus as EventControllerFocus,
+    EventSequenceState,
+    GestureDrag,
+} from '@gjsify/adwaita-core';
 export { ApplicationInhibitFlags } from '@gjsify/adwaita-core';
 export { GtkApplication as Application } from '../widgets/application.js';
 export {
@@ -112,3 +117,5 @@ export {
     StyleContext,
     UriLauncher,
 } from './gtk-platform.js';
+export { GtkTextBuffer as TextBuffer } from '@gjsify/adwaita-core';
+export type { TextIter } from '@gjsify/adwaita-core';

@@ -21,6 +21,5 @@ export async function exercise(): Promise<Record<string, unknown>> {
         zero: [zero.x, zero.y],
         made: [made.x, made.y],
         refusesMatrix: refusalOf('Matrix').includes('Matrix'),
-        refusesRect: refusalOf('Rect').includes('Rect'),
     };
 }

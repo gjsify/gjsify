@@ -25,3 +25,8 @@ export function nickOf<const Nicks extends readonly string[]>(value: unknown, ni
     if (typeof value === 'number') return nicks[value];
     return nicks.includes(value as string) ? (value as Nicks[number]) : undefined;
 }
+
+/** The nick an enum setter stores: the one a constant names, else the write as it came, for the reader to judge. */
+export function enumNick<Value>(value: Value, nicks: readonly string[]): Exclude<Value, number> {
+    return (typeof value === 'number' ? (nicks[value] ?? String(value)) : value) as Exclude<Value, number>;
+}

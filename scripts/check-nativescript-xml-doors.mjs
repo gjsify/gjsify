@@ -425,6 +425,8 @@ notes.push(
 );
 if (bagged === 0) failures.push('no widget class was found to take a construct-props bag — arm 4 proved nothing');
 
+const CORE_GTK_ENUMS_PATH = 'packages/web/adwaita-core/src/gtk-enums.ts';
+
 // ---------------------------------------------------------------------------
 // 5. the Gtk.Align table agrees with the GIR-derived nick list
 // ---------------------------------------------------------------------------
@@ -436,6 +438,12 @@ try {
 } catch {
     failures.push(`${NS_GTK_ALIGN} is not readable — arm 5 would pass vacuously.`);
 }
+let alignTables = null;
+try {
+    alignTables = readFileSync(join(ROOT, CORE_GTK_ENUMS_PATH), 'utf8');
+} catch {
+    failures.push(`${CORE_GTK_ENUMS_PATH} is not readable — arm 5 would pass vacuously.`);
+}
 try {
     nicks = readNickUnion(readFileSync(join(ROOT, GTK_HOST_NICKS), 'utf8'), 'GtkAlignNick');
 } catch {
@@ -444,9 +452,9 @@ try {
 if (nicks === null && alignSource !== null) {
     failures.push(`${GTK_HOST_NICKS} declares no GtkAlignNick — the table below would be held against nothing.`);
 }
-if (alignSource !== null && nicks !== null) {
-    const order = readStringArray(alignSource, 'GTK_ALIGN_NICKS');
-    const aliases = readRecordLiteral(alignSource, 'GTK_ALIGN_ALIASES');
+if (alignSource !== null && alignTables !== null && nicks !== null) {
+    const order = readStringArray(alignTables, 'GTK_ALIGN_NICKS');
+    const aliases = readRecordLiteral(alignTables, 'GTK_ALIGN_ALIASES');
     const horizontal = readRecordLiteral(alignSource, 'NS_HORIZONTAL_ALIGNMENT');
     const vertical = readRecordLiteral(alignSource, 'NS_VERTICAL_ALIGNMENT');
     const refusals = readRecordLiteral(alignSource, 'GTK_ALIGN_REFUSALS');
@@ -747,35 +755,39 @@ if (iconSizeSource !== null && iconSizeNicks !== null) {
  * resolves by index. That is legitimate only for an enum with no alias; the typelib-read
  * table is what says so, the same premise arm 7 checks for `Gtk.IconSize`.
  */
+const CORE_GTK_ENUMS = CORE_GTK_ENUMS_PATH;
+const CORE_ADW_ENUMS = 'packages/web/adwaita-core/src/adw-enums.ts';
 const ENUM_LISTS = [
     {
         file: `${NS_WIDGETS_DIR}/transition-type.ts`,
         array: 'GTK_REVEALER_TRANSITIONS',
         gtype: 'GtkRevealerTransitionType',
     },
-    { file: `${NS_WIDGETS_DIR}/transition-type.ts`, array: 'GTK_STACK_TRANSITIONS', gtype: 'GtkStackTransitionType' },
-    { file: `${NS_WIDGETS_DIR}/scrolled-window-policy.ts`, array: 'GTK_POLICY_TYPES', gtype: 'GtkPolicyType' },
+    { file: CORE_GTK_ENUMS, array: 'GTK_STACK_TRANSITIONS', gtype: 'GtkStackTransitionType' },
+    { file: CORE_GTK_ENUMS, array: 'GTK_POLICY_TYPES', gtype: 'GtkPolicyType' },
     {
         file: `${NS_WIDGETS_DIR}/window-state.ts`,
         array: 'ADW_DIALOG_PRESENTATION_MODES',
         gtype: 'AdwDialogPresentationMode',
     },
-    { file: `${NS_WIDGETS_DIR}/list-box-state.ts`, array: 'GTK_SELECTION_MODES', gtype: 'GtkSelectionMode' },
-    { file: `${NS_WIDGETS_DIR}/gtk-enums.ts`, array: 'GTK_ORIENTATIONS', gtype: 'GtkOrientation' },
-    { file: `${NS_WIDGETS_DIR}/gtk-enums.ts`, array: 'GTK_WRAP_MODES', gtype: 'GtkWrapMode' },
+    { file: CORE_GTK_ENUMS, array: 'GTK_SELECTION_MODES', gtype: 'GtkSelectionMode' },
+    { file: CORE_GTK_ENUMS, array: 'GTK_DIRECTION_TYPES', gtype: 'GtkDirectionType' },
+    { file: CORE_GTK_ENUMS, array: 'GTK_ACCESSIBLE_ROLES', gtype: 'GtkAccessibleRole' },
+    { file: CORE_GTK_ENUMS, array: 'GTK_ORIENTATIONS', gtype: 'GtkOrientation' },
+    { file: CORE_GTK_ENUMS, array: 'GTK_WRAP_MODES', gtype: 'GtkWrapMode' },
     {
-        file: `${NS_WIDGETS_DIR}/label-modes.ts`,
+        file: CORE_GTK_ENUMS,
         array: 'LABEL_NATURAL_WRAP_MODES',
         gtype: 'GtkNaturalWrapMode',
     },
-    { file: `${NS_WIDGETS_DIR}/gtk-enums.ts`, array: 'GTK_CONTENT_FITS', gtype: 'GtkContentFit' },
-    { file: `${NS_WIDGETS_DIR}/gtk-enums.ts`, array: 'GTK_SIZE_GROUP_MODES', gtype: 'GtkSizeGroupMode' },
-    { file: `${NS_WIDGETS_DIR}/gtk-enums.ts`, array: 'GTK_PROPAGATION_PHASES', gtype: 'GtkPropagationPhase' },
-    { file: `${NS_WIDGETS_DIR}/widget-layout.ts`, array: 'GTK_ACCESSIBLE_PROPERTIES', gtype: 'GtkAccessibleProperty' },
-    { file: `${NS_WIDGETS_DIR}/adw-enums.ts`, array: 'ADW_JUSTIFY_MODES', gtype: 'AdwJustifyMode' },
-    { file: `${NS_WIDGETS_DIR}/input-method.ts`, array: 'GTK_INPUT_PURPOSES', gtype: 'GtkInputPurpose' },
+    { file: CORE_GTK_ENUMS, array: 'GTK_CONTENT_FITS', gtype: 'GtkContentFit' },
+    { file: CORE_GTK_ENUMS, array: 'GTK_SIZE_GROUP_MODES', gtype: 'GtkSizeGroupMode' },
+    { file: CORE_GTK_ENUMS, array: 'GTK_PROPAGATION_PHASES', gtype: 'GtkPropagationPhase' },
+    { file: CORE_GTK_ENUMS, array: 'GTK_ACCESSIBLE_PROPERTIES', gtype: 'GtkAccessibleProperty' },
+    { file: CORE_ADW_ENUMS, array: 'ADW_JUSTIFY_MODES', gtype: 'AdwJustifyMode' },
+    { file: CORE_GTK_ENUMS, array: 'GTK_INPUT_PURPOSES', gtype: 'GtkInputPurpose' },
     { file: 'packages/web/adwaita-core/src/label.ts', array: 'LABEL_JUSTIFICATIONS', gtype: 'GtkJustification' },
-    { file: `${NS_WIDGETS_DIR}/adw-enums.ts`, array: 'ADW_RESPONSE_APPEARANCES', gtype: 'AdwResponseAppearance' },
+    { file: CORE_ADW_ENUMS, array: 'ADW_RESPONSE_APPEARANCES', gtype: 'AdwResponseAppearance' },
 ];
 let enumListMembers = 0;
 let allEnumValues = null;

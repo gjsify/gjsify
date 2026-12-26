@@ -64,6 +64,7 @@
 //   title/subtitle text column added to match Adw.ComboRow; the selection state
 //   machine composed from @gjsify/adwaita-core.
 
+import type { DispatchedSignals } from '../signals.js';
 import { ComboState, deriveRowLabels, GjsifyOptionList, parseListModel, readModelWrite } from '@gjsify/adwaita-core';
 import type { AdwComboOption, AdwListItemsChanged, ComboWatchableModel } from '@gjsify/adwaita-core';
 
@@ -74,6 +75,8 @@ import { applyRowLineClamp, parseRowLinesAttribute } from '../row-line-clamp.js'
 import { TooltipElement } from '../widget-element.js';
 
 export class AdwComboRow extends TooltipElement {
+    static readonly signals: DispatchedSignals = { 'notify::selected': 'notify::selected' };
+
     private _select!: HTMLSelectElement;
     private _valueEl!: HTMLSpanElement;
     /** The label column — kept for `tooltip-text`, which the browser reads off a PART. */

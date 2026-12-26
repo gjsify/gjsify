@@ -513,6 +513,7 @@ export type { GtkPlatform, HostKeyEvent, PlatformHost } from './gtk-platform.js'
 export {
     DropTarget,
     EventControllerFocus,
+    EventControllerFocus as GtkEventControllerFocus,
     EventSequenceState,
     GestureDrag,
     WidgetEventController,
@@ -549,7 +550,7 @@ export { GLibDateTime, getMonotonicTime } from './glib-time.js';
 export { randomInt } from './glib-random.js';
 export { base64Decode } from './glib-base64.js';
 export { formatSize, markupEscapeText } from './glib-text.js';
-export { constantName, nickOf, tableOf } from './enum-table.js';
+export { constantName, enumNick, nickOf, tableOf } from './enum-table.js';
 export type { EnumTable } from './enum-table.js';
 export { EllipsizeMode as PangoEllipsizeMode, Weight as PangoWeight, WrapMode as PangoWrapMode } from './pango.js';
 export {
@@ -1318,3 +1319,47 @@ export type { GioAppInfo } from './gio-app-info.js';
 export { AccentColor, ColorScheme, StyleManagerBase } from './style-manager.js';
 export { RGBA } from './rgba.js';
 export type { StyleSource } from './style-manager.js';
+export {
+    AccessibleProperty,
+    AccessibleRole,
+    Align,
+    ArrowType,
+    ContentFit,
+    DirectionType,
+    GTK_ACCESSIBLE_PROPERTIES,
+    GTK_ACCESSIBLE_ROLES,
+    GTK_ALIGN,
+    GTK_ALIGN_ALIASES,
+    GTK_ALIGN_NICKS,
+    GTK_CONTENT_FITS,
+    GTK_DIRECTION_TYPES,
+    GTK_INPUT_PURPOSES,
+    GTK_ORIENTATIONS,
+    GTK_POLICY_TYPES,
+    GTK_PROPAGATION_PHASES,
+    GTK_SELECTION_MODES,
+    GTK_SIZE_GROUP_MODES,
+    GTK_STACK_TRANSITIONS,
+    GTK_WRAP_MODES,
+    InputPurpose,
+    Justification,
+    LABEL_NATURAL_WRAP_MODES,
+    License,
+    NaturalWrapMode,
+    Orientation,
+    PolicyType,
+    PropagationPhase,
+    SelectionMode,
+    SizeGroupMode,
+    StackTransitionType,
+    TextDirection,
+    TextExtendSelection,
+    TextWindowType,
+    WrapMode,
+} from './gtk-enums.js';
+export { ADW_RESPONSE_APPEARANCES, ResponseAppearance, ADW_JUSTIFY_MODES, JustifyMode } from './adw-enums.js';
+export { SizeGroup } from './size-group.js';
+export type { SizeGroupHost, SizeGroupModeNick } from './size-group.js';
+export { GtkTextBuffer, TextIter } from './text-buffer.js';
+export type { TextSurface } from './text-buffer.js';
+export { takeBuiltObject } from './built-objects.js';

@@ -22,6 +22,7 @@
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web; the
 // label/icon state composed from @gjsify/adwaita-core.
 
+import type { DispatchedSignals } from '../signals.js';
 import { BUTTON_ROW_ACTIVATABLE, ButtonRowState } from '@gjsify/adwaita-core';
 
 import { applyRowTooltip } from '../row-tooltip.js';
@@ -30,6 +31,8 @@ import { attachRowActivation } from './row-activation.js';
 import { TooltipElement } from '../widget-element.js';
 
 export class AdwButtonRow extends TooltipElement {
+    static readonly signals: DispatchedSignals = { activated: 'activated' };
+
     private _contentsEl!: HTMLDivElement;
     private _startIconEl!: GtkImage;
     private _endIconEl!: GtkImage;

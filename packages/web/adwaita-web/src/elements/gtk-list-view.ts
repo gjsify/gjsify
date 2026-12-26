@@ -50,6 +50,7 @@
 // Copyright (c) GNOME contributors (GTK/libadwaita). LGPLv2.1+.
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web.
 
+import { GTK_ORIENTATIONS, GTK_SELECTION_MODES, enumNick } from '@gjsify/adwaita-core';
 import {
     ListViewState,
     normalizeComboOptions,
@@ -133,8 +134,8 @@ export class GtkListView extends WidgetElement {
         return normalizeListSelectionMode(this.getAttribute('selection-mode'));
     }
 
-    set selectionMode(value: AdwListSelectionMode) {
-        this.setAttribute('selection-mode', value);
+    set selectionMode(value: AdwListSelectionMode | number) {
+        this.setAttribute('selection-mode', enumNick(value, GTK_SELECTION_MODES));
     }
 
     get showSeparators(): boolean {
@@ -184,8 +185,8 @@ export class GtkListView extends WidgetElement {
         return this.getAttribute('orientation') === 'horizontal' ? 'horizontal' : 'vertical';
     }
 
-    set orientation(value: BoxOrientation) {
-        this.setAttribute('orientation', value);
+    set orientation(value: BoxOrientation | number) {
+        this.setAttribute('orientation', enumNick(value, GTK_ORIENTATIONS));
     }
 
     connectedCallback() {

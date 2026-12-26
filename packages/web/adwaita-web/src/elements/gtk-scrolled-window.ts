@@ -84,6 +84,7 @@
 // Copyright (c) The GTK Team. LGPLv2.1+.
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web.
 
+import { GTK_POLICY_TYPES, enumNick } from '@gjsify/adwaita-core';
 import { GtkAdjustment } from '@gjsify/adwaita-core';
 import type { AdwAdjustment } from '@gjsify/adwaita-core';
 
@@ -233,8 +234,8 @@ export class GtkScrolledWindow extends WidgetElement {
         return normalizePolicy(this.getAttribute('hscrollbar-policy'));
     }
 
-    set hscrollbarPolicy(value: GtkPolicyType) {
-        this.setAttribute('hscrollbar-policy', value);
+    set hscrollbarPolicy(value: GtkPolicyType | number) {
+        this.setAttribute('hscrollbar-policy', enumNick(value, GTK_POLICY_TYPES));
     }
 
     /** `GtkScrolledWindow:vscrollbar-policy` — `automatic` in the pspec. */
@@ -242,8 +243,8 @@ export class GtkScrolledWindow extends WidgetElement {
         return normalizePolicy(this.getAttribute('vscrollbar-policy'));
     }
 
-    set vscrollbarPolicy(value: GtkPolicyType) {
-        this.setAttribute('vscrollbar-policy', value);
+    set vscrollbarPolicy(value: GtkPolicyType | number) {
+        this.setAttribute('vscrollbar-policy', enumNick(value, GTK_POLICY_TYPES));
     }
 
     /** `gtk_scrolled_window_get_policy`: `[hscrollbar, vscrollbar]` as `Gtk.PolicyType` constants. */

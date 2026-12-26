@@ -29,6 +29,8 @@
 // with the function they belong to. The two about ids (an unknown one, a duplicate one) are
 // GtkBuilder's own refusals, restated where the ids are resolved.
 
+import { takeBuiltObject } from '@gjsify/adwaita-core';
+import { nativePlatformHost } from '../platform-host.js';
 import {
     buildMenu,
     AdwBreakpoint,
@@ -712,13 +714,14 @@ function buildNode(node: SharedTreeNode, context: BuildContext, existing?: View)
     if (node.breakpoints !== undefined) context.breakpointHosts.push({ view: built, element, node });
     for (const child of node.children ?? []) {
         const parent = built as Partial<BuilderParent>;
+        const childBuilt = buildNode(child, context);
+        if (takeBuiltObject(built, childBuilt, child.slot, nativePlatformHost)) continue;
         if (typeof parent._addChildFromBuilder !== 'function') {
             throw new Error(
                 `<${element.xmlName}> takes no XML child: \`${node.tag}\` has no \`_addChildFromBuilder\`, so ` +
                     'the corpus nests a node this element cannot hold.',
             );
         }
-        const childBuilt = buildNode(child, context);
         applyLayout(child, childBuilt, element, node.tag);
         parent._addChildFromBuilder(builderNameFor(element, node.tag, child), childBuilt);
     }
