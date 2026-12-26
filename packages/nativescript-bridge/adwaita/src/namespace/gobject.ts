@@ -28,9 +28,9 @@ import {
     createGObject,
     disconnectInstance,
     emitInstance,
+    registeredClassOf,
     engineForTarget,
     notifyInstance,
-    registeredClassOf,
     type BuiltTemplate,
     type ClassLike,
     type GObjectDoor,
@@ -61,12 +61,14 @@ type EventTarget_ = {
     notify(data: Payload): void;
 };
 
-/** The nearest registered class of what is being constructed: the layer of that class runs. */
-function nearestRegistered(constructed: unknown): unknown {
-    for (let each = constructed; typeof each === 'function'; each = Object.getPrototypeOf(each)) {
-        if (registeredClassOf(each) !== undefined) return each;
+/** Instances whose construction has run: the layer beneath the most basic registered class runs it. */
+const CONSTRUCTED = new WeakSet<object>();
+
+function hasRegistered(klass: unknown): boolean {
+    for (let each = klass; typeof each === 'function'; each = Object.getPrototypeOf(each)) {
+        if (registeredClassOf(each) !== undefined) return true;
     }
-    return undefined;
+    return false;
 }
 
 /** `emittedSignals` is what the builder checks before it connects a handler or a `bind`. */
@@ -85,11 +87,16 @@ function spliceLayer(klass: ClassLike): void {
     const Parent = Object.getPrototypeOf(klass) as Constructor;
     const baseNotify = (Parent.prototype as EventTarget_).notify;
 
+    // A port widget applies whatever bag it is handed (and throws on an undeclared key), so it gets
+    // none. A registered ancestor's own constructor gets what the class above passed.
+    const overRegistered = hasRegistered(Parent);
+
     class Registered extends (Parent as new (...args: never[]) => object) {
-        constructor(params?: Record<string, unknown>) {
-            super();
-            if (nearestRegistered(new.target) !== klass) return;
-            const rest = constructRegistered(this, params);
+        constructor(...args: unknown[]) {
+            super(...((overRegistered ? args : []) as never[]));
+            if (CONSTRUCTED.has(this)) return;
+            CONSTRUCTED.add(this);
+            const rest = constructRegistered(this, args[0] as Record<string, unknown> | undefined);
             applyConstructProps(this, rest);
         }
     }

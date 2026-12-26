@@ -169,6 +169,39 @@ function write(instance: GObjectInstance, value: unknown): void {
 
 export const GOBJECT_VECTORS: readonly GObjectVector[] = [
     {
+        row: 'registerClass',
+        rule: 'a registered class under a registered class hands its own constructor arguments up to it',
+        holds: 'oracle',
+        widget: true,
+        observe(s) {
+            const { GObject: G } = s;
+            const { ParamSpec: P, ParamFlags: F } = G;
+            type Ctor = new (...args: unknown[]) => GObjectInstance;
+            class Middle extends (s.Widget as unknown as Ctor) {
+                declare shell: { bench: string };
+                constructor(...args: unknown[]) {
+                    super({ code: 'middle' });
+                    this.shell = args[0] as { bench: string };
+                }
+            }
+            G.registerClass(
+                { GTypeName: 'GoVecMiddle', Properties: { code: P.string('code', '', '', F.READWRITE, '') } },
+                Middle as unknown as GObjectConstructor,
+            );
+            class Lower extends Middle {
+                declare seen: string;
+                constructor() {
+                    super({ bench: 'demo' });
+                    this.seen = this.shell.bench;
+                }
+            }
+            G.registerClass({ GTypeName: 'GoVecLower' }, Lower as unknown as GObjectConstructor);
+            const lower = new Lower();
+            return [lower.seen, (lower as unknown as { code: string }).code];
+        },
+        shows: ['demo', 'middle'],
+    },
+    {
         row: 'ParamSpec',
         rule: 'a generated accessor notifies once per change and not on an equal value (_generateAccessors)',
         holds: 'oracle',
