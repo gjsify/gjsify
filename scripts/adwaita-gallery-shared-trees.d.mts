@@ -46,6 +46,7 @@ export interface SharedNode {
     /** Value-carrying extension blocks, one key per kind — ADR 0072. */
     extensions?: {
         strings?: { value: string; translatable?: { context?: string } }[];
+        widgets?: string[];
         responses?: {
             id: string;
             label: string;

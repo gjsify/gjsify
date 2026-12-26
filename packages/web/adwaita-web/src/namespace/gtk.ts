@@ -144,7 +144,7 @@ export {
     STYLE_PROVIDER_PRIORITY_USER,
 } from '@gjsify/adwaita-core';
 export { CssProvider, FileLauncher, IconTheme, show_uri, StyleContext, Settings, UriLauncher } from './gtk-platform.js';
-export { SizeGroup } from './size-group.js';
+export { GtkSizeGroup as SizeGroup } from './size-group.js';
 export { GtkTextBuffer as TextBuffer } from '@gjsify/adwaita-core';
 export type { TextIter } from '@gjsify/adwaita-core';
 export { WidgetElement as Widget } from '../widget-element.js';
