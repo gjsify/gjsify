@@ -90,6 +90,33 @@ export default async () => {
             });
         });
 
+        await describe('XHR blob files at the end of the program', async () => {
+            const writeTwo = () => [1, 2].map((n) => writeBlobFile(new Uint8Array([n]), '.bin'));
+
+            await it('go with a GApplication that shuts down', async () => {
+                const app = new Gio.Application({ flags: Gio.ApplicationFlags.NON_UNIQUE });
+                app.set_default();
+                let files: string[] = [];
+                app.connect('activate', () => {
+                    files = writeTwo();
+                });
+                app.run([]);
+                expect(files.length).toBe(2);
+                expect(exists(GLib.path_get_dirname(files[0]))).toBe(false);
+            });
+
+            await it('go with process.exit()', async () => {
+                const files = writeTwo();
+                expect(files.every(exists)).toBe(true);
+                process.emit('exit', 0);
+                expect(exists(GLib.path_get_dirname(files[0]))).toBe(false);
+                // Whoever still asks for a blob gets one.
+                const late = writeBlobFile(new Uint8Array([3]), '.bin');
+                expect(exists(late)).toBe(true);
+                removeDirOf(late);
+            });
+        });
+
         await describe('removeAbandonedBlobDirs', async () => {
             const tmp = GLib.dir_make_tmp('gjsify-sweep-XXXXXX');
             const program = (name: string) => {
