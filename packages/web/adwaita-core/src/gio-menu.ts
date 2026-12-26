@@ -48,7 +48,7 @@
 // `Gio.MenuAttributeIter`, `Gio.MenuLinkIter`; glib/gio/gmenumodel.c, gio/gmenu.c.
 // Copyright (c) GNOME contributors (GLib). LGPLv2.1+.
 
-import { Variant } from './glib-variant.js';
+import { Variant, VariantType } from './glib-variant.js';
 import {
     checkPropertyValue,
     GIR_TYPE,
@@ -315,7 +315,7 @@ export class GioMenuItem extends GObjectObject {
     }
 
     /** `g_menu_item_get_attribute_value` — see {@link GioMenuModel.get_item_attribute_value}. */
-    get_attribute_value(name: string, expectedType: string | null = null): Variant | null {
+    get_attribute_value(name: string, expectedType: ExpectedType = null): Variant | null {
         return matchingAttribute(ITEM_ENTRY.get(this)!, name, expectedType);
     }
 
@@ -344,16 +344,19 @@ export class GioMenuItem extends GObjectObject {
 
 registerBaseClass(GioMenuItem as never, 'GMenuItem', {});
 
+type ExpectedType = string | VariantType | null;
+
 /**
  * One attribute read, with GIO's `expected_type` filter — the one place both the item's
  * reader and the model's reader have to agree, so it is written once.
  *
  * A MISMATCHED `expected_type` ANSWERS `null`. Measured: GIO neither converts nor throws,
- * so a caller cannot tell a typo from an absence and must not try. The type is a STRING
- * here rather than a `GLib.VariantType`, which the variant subset does not have — the
- * divergence is in `MENU_MODEL_DIVERGENCE_VECTORS` under `variant-type-is-a-string`.
+ * so a caller cannot tell a typo from an absence and must not try. A type STRING is taken
+ * beside a `GLib.VariantType`, which GIO does not (`MENU_MODEL_DIVERGENCE_VECTORS`,
+ * `variant-type-is-a-string`).
  */
-function matchingAttribute(entry: MenuEntry, name: string, expectedType: string | null): Variant | null {
+function matchingAttribute(entry: MenuEntry, name: string, expected: ExpectedType): Variant | null {
+    const expectedType = expected instanceof VariantType ? expected.dup_string() : expected;
     const value = entry.attributes.get(name);
     if (value === undefined) return null;
     if (expectedType !== null && expectedType !== undefined && value.get_type_string() !== expectedType) return null;
@@ -509,11 +512,9 @@ export abstract class GioMenuModel extends GObjectObject {
     /**
      * `g_menu_model_get_item_attribute_value`.
      *
-     * `expectedType` is a type STRING and not a `GLib.VariantType`, which the variant subset
-     * does not have (`MENU_MODEL_DIVERGENCE_VECTORS`, `variant-type-is-a-string`). A
-     * mismatch answers `null` rather than converting or throwing, as GIO does.
+     * `expectedType` is a `GLib.VariantType` or its type string. A mismatch answers `null` rather than converting or throwing, as GIO does.
      */
-    get_item_attribute_value(itemIndex: number, attribute: string, expectedType: string | null = null): Variant | null {
+    get_item_attribute_value(itemIndex: number, attribute: string, expectedType: ExpectedType = null): Variant | null {
         return this.vfunc_get_item_attribute_value(itemIndex, attribute, expectedType);
     }
 
@@ -553,7 +554,7 @@ export abstract class GioMenuModel extends GObjectObject {
     abstract vfunc_get_item_attribute_value(
         itemIndex: number,
         attribute: string,
-        expectedType: string | null,
+        expectedType: ExpectedType,
     ): Variant | null;
 
     abstract vfunc_get_item_link(itemIndex: number, link: string): GioMenuModel | null;
@@ -710,7 +711,7 @@ export class GioMenu extends GioMenuModel {
     override vfunc_get_item_attribute_value(
         itemIndex: number,
         attribute: string,
-        expectedType: string | null,
+        expectedType: ExpectedType,
     ): Variant | null {
         const entry = entryAt(this, itemIndex);
         return entry === undefined ? null : matchingAttribute(entry, attribute, expectedType);
