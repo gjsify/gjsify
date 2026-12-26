@@ -26,6 +26,8 @@ export class AudioBufferSourceNode extends AudioNode {
 
     /** @internal */
     _player: GstPlayer | null = null;
+    /** @internal the sources of its context that sound; null for one without a context */
+    _sounding: Set<AudioBufferSourceNode> | null = null;
     private _gains: GainNode[] = [];
     private _started = false;
 
@@ -54,8 +56,7 @@ export class AudioBufferSourceNode extends AudioNode {
                 duration,
                 playbackRate: this._effectiveRate,
                 onEnded: () => {
-                    this._unregisterGains();
-                    this._player = null;
+                    this._letGo();
                     this.onended?.();
                 },
             });
@@ -78,7 +79,22 @@ export class AudioBufferSourceNode extends AudioNode {
             return;
         }
 
+        // A buffer without a single frame has ended already.
+        if (this._player.ended) return;
+        this._sounding?.add(this);
         this._registerGains();
+    }
+
+    /** @internal stop at once and without `ended` (AudioContext.close()) */
+    _release(): void {
+        this._player?.discard();
+        this._letGo();
+    }
+
+    private _letGo(): void {
+        this._unregisterGains();
+        this._sounding?.delete(this);
+        this._player = null;
     }
 
     /** @internal playbackRate with detune folded in (W3C: rate · 2^(cents/1200)) */

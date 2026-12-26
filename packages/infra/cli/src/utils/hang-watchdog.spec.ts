@@ -16,6 +16,7 @@ import {
     hangGraceMs,
     heartbeatEnv,
     parseHeartbeat,
+    readBacktrace,
 } from './hang-watchdog.js';
 
 const CHILD = 4242;
@@ -144,6 +145,24 @@ export default async () => {
         });
     });
 
+    await describe('readBacktrace', async () => {
+        await it('keeps the frames, up to the limit', () => {
+            const out = 'PID 1 - process\nTID 1:\n#0  0x1 poll\n#1  0x2 g_main_loop_run\n';
+            expect(readBacktrace(out, 'eu-stack: some thread moved').frames).toBe(out.trim());
+            expect(readBacktrace(out, '', 3).frames).toBe('PID 1 - process\nTID 1:\n#0  0x1 poll');
+        });
+
+        await it('does not take a list of threads for a backtrace, and passes on the reason', () => {
+            const read = readBacktrace(
+                'PID 808 - process\nTID 808:\nTID 810:\n',
+                "eu-stack: dwfl_thread_getframes tid 808: Operation not permitted\neu-stack: Couldn't show any frames.\n",
+            );
+            expect(read.frames).toBeUndefined();
+            expect(read.missing).toContain('tid 808: Operation not permitted');
+            expect(read.missing).toContain('CAP_SYS_PTRACE');
+        });
+    });
+
     await describe('formatHangReport', async () => {
         await it('names the test and says why the run could not', () => {
             const report = formatHangReport({ label: LABEL, overdueMs: 35_000, pid: 4242 });
@@ -157,7 +176,7 @@ export default async () => {
                 label: LABEL,
                 overdueMs: 1_000,
                 pid: 1,
-                backtrace: 'TID 1:\n#0 gst_pad_push',
+                backtrace: { frames: 'TID 1:\n#0 gst_pad_push' },
             });
             expect(report).toContain('native backtrace');
             expect(report).toContain('    #0 gst_pad_push');
@@ -171,6 +190,17 @@ export default async () => {
             const report = formatHangReport({ label: LABEL, overdueMs: 1_000, pid: 1 });
             expect(report).toContain('no native backtrace');
             expect(report).toContain('eu-stack');
+        });
+
+        await it('says why there is none, and which threads there are', () => {
+            const report = formatHangReport({
+                label: LABEL,
+                overdueMs: 1_000,
+                pid: 1,
+                backtrace: { missing: 'spawnSync eu-stack ENOENT', threads: 'gjs, alsa-pipewire' },
+            });
+            expect(report).toContain('no native backtrace: spawnSync eu-stack ENOENT');
+            expect(report).toContain('alsa-pipewire');
         });
 
         await it('hands the reader the knob that would clear a false positive', () => {

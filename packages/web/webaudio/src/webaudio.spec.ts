@@ -948,6 +948,8 @@ export default async () => {
         });
 
         await it('close() releases the element pipelines connected to the context', async () => {
+            // Forgotten elements of earlier cases count as well, until the collector finds them.
+            stopAllPipelines();
             const ctx = new AudioContext();
             const el = new HTMLAudioElement(wavFile(1));
             const g = ctx.createGain();
@@ -957,7 +959,8 @@ export default async () => {
             await closeAll(ctx);
             expect(el._hasPipeline).toBe(false);
             expect(el.paused).toBe(true);
-            expect(livePipelineCount()).toBe(0);
+            // One that is still opening its device is stopped a little later.
+            expect(await until(() => livePipelineCount() === 0)).toBe(true);
         });
     });
 

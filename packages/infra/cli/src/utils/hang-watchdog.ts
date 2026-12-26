@@ -32,6 +32,7 @@
 // missed hang costs a CI job's time limit, a wrong kill costs a running program and its data.
 
 import { spawnSync } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
 
 /** One line of the heartbeat file. */
 export interface Heartbeat {
@@ -119,20 +120,21 @@ export function formatHangReport(input: {
     overdueMs: number;
     pid: number;
     graceMs?: number;
-    backtrace?: string;
+    backtrace?: NativeBacktrace;
 }): string {
     const lines = [
         `⏱ hang: "${input.label}" is ${Math.round(input.overdueMs / 1000)}s past its own deadline`,
         `  gjs pid ${input.pid} stopped turning its main loop, so @gjsify/unit's timeout cannot fire`,
         `  (see packages/gjs/unit/src/heartbeat.ts). Killing it rather than holding the job open.`,
     ];
-    if (input.backtrace) {
+    if (input.backtrace?.frames) {
         lines.push('  native backtrace at the moment of the hang:');
-        for (const l of input.backtrace.split('\n')) lines.push(`    ${l}`);
+        for (const l of input.backtrace.frames.split('\n')) lines.push(`    ${l}`);
     } else {
         // Said out loud. Silence here reads as "the guard had nothing to add", when what it
         // means is that the one artefact a dead process cannot be asked for again was missed.
-        lines.push('  no native backtrace: eu-stack (elfutils) absent, refused the attach, or found nothing');
+        lines.push(`  no native backtrace: ${input.backtrace?.missing ?? 'nobody asked eu-stack (elfutils) for one'}`);
+        if (input.backtrace?.threads) lines.push(`  its threads: ${input.backtrace.threads}`);
     }
     if (input.graceMs !== undefined) {
         // The knob travels WITH the accusation: whoever reads this is the one person who can
@@ -143,35 +145,62 @@ export function formatHangReport(input: {
     return lines.join('\n');
 }
 
+/** What could be learned about a wedged process: its frames, or why there are none. */
+export interface NativeBacktrace {
+    frames?: string;
+    missing?: string;
+    /** The names of its threads, which need no permission: `alsa-pipewire` is an answer too. */
+    threads?: string;
+}
+
 /**
  * Best-effort native backtrace of a wedged process, capped at `maxLines`.
  *
  * `eu-stack` (elfutils) needs no debuginfo to name the frames. It is NOT in the base image of
  * every runner — `.docker/ci-fedora.Dockerfile` installs it on purpose, and macOS and Windows
- * runners have no such tool at all, so this returning `undefined` is a normal outcome. On
+ * runners have no such tool at all, so having no frames is a normal outcome. On
  * the measured webrtc shape it prints the answer outright — `g_main_loop_run` under
  * `ffi_call`, i.e. a GI call that entered a loop it never left — which is what no amount of
  * re-running recovers once the process is gone.
  *
- * WHATEVER it produced is kept, even on a non-zero exit: unwinding a live process is partial
- * by nature (a thread that moves mid-walk fails the walk), and the frames it did get are
- * exactly the ones worth having. Absent, unpermitted (`ptrace_scope`) or slow, this returns
- * `undefined` and the report is printed without it — diagnostics must never be the reason a
- * hang report fails to appear, and 5 s is the most this may add to a report someone is waiting
- * for.
+ * Diagnostics must never be the reason a hang report fails to appear, and 5 s is the most this may
+ * add to a report someone is waiting for.
  */
-export function captureNativeBacktrace(pid: number, maxLines = 40): string | undefined {
+export function captureNativeBacktrace(pid: number, maxLines = 40): NativeBacktrace {
+    const r = spawnSync('eu-stack', ['-p', String(pid)], {
+        encoding: 'utf8',
+        timeout: 5_000,
+        maxBuffer: 4 * 1024 * 1024,
+    });
+    const read = readBacktrace(r.stdout ?? '', r.stderr || (r.error?.message ?? ''), maxLines);
+    return read.frames ? read : { ...read, threads: threadNames(pid) };
+}
+
+/**
+ * What `eu-stack` printed, told apart by its frames.
+ *
+ * WHATEVER frames it produced are kept, even on a non-zero exit: unwinding a live process is
+ * partial by nature (a thread that moves mid-walk fails the walk). But one that was refused the
+ * attach still lists every thread, without a frame, and says why on stderr only. INCIDENT
+ * (2026-12-26): a CI report showed eleven bare `TID` lines as its backtrace.
+ */
+export function readBacktrace(stdout: string, stderr: string, maxLines = 40): NativeBacktrace {
+    if (/^#\d+/m.test(stdout)) return { frames: stdout.trim().split('\n').slice(0, maxLines).join('\n') };
+    const reason = stderr.trim().split('\n', 1)[0];
+    if (!reason) return { missing: 'eu-stack (elfutils) found none' };
+    const refused = /not permitted/i.test(reason);
+    return {
+        missing: refused ? `${reason} (kernel.yama.ptrace_scope, or a container without CAP_SYS_PTRACE)` : reason,
+    };
+}
+
+/** The distinct thread names of `pid`, or `undefined` where there is no `/proc` or the process has gone. */
+function threadNames(pid: number): string | undefined {
     try {
-        const r = spawnSync('eu-stack', ['-p', String(pid)], {
-            encoding: 'utf8',
-            timeout: 5_000,
-            maxBuffer: 4 * 1024 * 1024,
-        });
-        const out = typeof r.stdout === 'string' ? r.stdout.trim() : '';
-        if (out.length === 0) return undefined;
-        return out.split('\n').slice(0, maxLines).join('\n');
-    } catch (_e) {
-        /* no eu-stack, or no permission to attach — the report stands without it */
+        const tasks = readdirSync(`/proc/${pid}/task`);
+        return [...new Set(tasks.map((t) => readFileSync(`/proc/${pid}/task/${t}/comm`, 'utf8').trim()))].join(', ');
+    } catch {
+        // macOS and Windows have no /proc, and a thread may end between the two reads.
         return undefined;
     }
 }
