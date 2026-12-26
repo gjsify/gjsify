@@ -31,6 +31,10 @@
 // `process.on('exit')` for everything else — each registered at most once, and
 // both harmless together because `stopPipeline()` is idempotent.
 //
+// The bus watch belongs here for the same reason. A watch is a GLib source of the main context: it
+// keeps its callback, and through it the player, its samples and the pipeline, until somebody
+// takes it off. Reaching NULL does not do that.
+//
 // Registration is opportunistic and retried: `Gio.Application.get_default()` is
 // null until the app is constructed, and `globalThis.process` only exists once
 // the `@gjsify/process` polyfill is registered. Callers that own a lifecycle of
@@ -38,11 +42,24 @@
 // do not depend on either hook.
 
 import Gio from 'gi://Gio?version=2.0';
+import GLib from 'gi://GLib?version=2.0';
 import { Gst } from './gst-init.js';
 import type Gst1 from '@girs/gst-1.0';
 
 /** Pipelines created by this package that have not reached NULL yet. */
 const LIVE_PIPELINES = new Set<Gst1.Element>();
+
+/** Those of them with a bus watch: GStreamer logs an error for a watch taken off twice. */
+const WATCHED_PIPELINES = new Set<Gst1.Element>();
+
+/** Pipelines whose sound is over, oldest first, waiting to be brought to NULL. */
+const ENDED_PIPELINES: Gst1.Element[] = [];
+
+/** How long a pipeline whose sound is over waits for an idle main loop before it is stopped anyway. */
+const STOP_ANYWAY_MS = 250;
+
+let idleSource: number | null = null;
+let timerSource: number | null = null;
 
 let appHookInstalled = false;
 let processHookInstalled = false;
@@ -82,13 +99,59 @@ export function trackPipeline(pipeline: Gst1.Element): void {
     ensureShutdownHook();
 }
 
+/** Hand every bus message of `pipeline` to `onMessage`, on the main thread, until it is stopped. */
+export function watchPipeline(pipeline: Gst1.Element, onMessage: (msg: Gst1.Message) => void): void {
+    WATCHED_PIPELINES.add(pipeline);
+    pipeline.get_bus()!.add_watch(GLib.PRIORITY_DEFAULT, (_bus: Gst1.Bus, msg: Gst1.Message) => {
+        onMessage(msg);
+        return GLib.SOURCE_CONTINUE;
+    });
+}
+
+function unwatchPipeline(pipeline: Gst1.Element): void {
+    if (WATCHED_PIPELINES.delete(pipeline)) pipeline.get_bus()!.remove_watch();
+}
+
+/**
+ * Stop a pipeline whose sound is over, without making the caller wait.
+ *
+ * The way to NULL flushes the audio device and takes several ms, which dropped frames when it ran
+ * in the bus callback of every short sound. So it waits for an idle main loop. One that draws
+ * without a pause never gets there, and then a timer stops the oldest quarter at each tick: a few
+ * at a time, and the queue cannot grow faster than it is worked off.
+ *
+ * The watch goes at once. That is cheap, also from inside its own callback, and lets go of the
+ * player and its samples.
+ */
+export function stopPipelineSoon(pipeline: Gst1.Element): void {
+    unwatchPipeline(pipeline);
+    ENDED_PIPELINES.push(pipeline);
+    idleSource ??= GLib.idle_add(GLib.PRIORITY_LOW, () => {
+        stopOldest(1);
+        if (ENDED_PIPELINES.length > 0) return GLib.SOURCE_CONTINUE;
+        idleSource = null;
+        return GLib.SOURCE_REMOVE;
+    });
+    timerSource ??= GLib.timeout_add(GLib.PRIORITY_DEFAULT, STOP_ANYWAY_MS, () => {
+        stopOldest(Math.ceil(ENDED_PIPELINES.length / 4));
+        if (ENDED_PIPELINES.length > 0) return GLib.SOURCE_CONTINUE;
+        timerSource = null;
+        return GLib.SOURCE_REMOVE;
+    });
+}
+
+function stopOldest(count: number): void {
+    for (const pipeline of ENDED_PIPELINES.splice(0, count)) stopPipeline(pipeline);
+}
+
 /**
  * Bring one tracked pipeline to NULL and forget it. Idempotent, and a no-op for
  * a pipeline that some other path already tore down — which is what makes the
- * deferred idle in `GstPlayer` safe to race against shutdown.
+ * deferred {@link stopPipelineSoon} safe to race against shutdown.
  */
 export function stopPipeline(pipeline: Gst1.Element): void {
     if (!LIVE_PIPELINES.delete(pipeline)) return;
+    unwatchPipeline(pipeline);
     pipeline.set_state(Gst.State.NULL);
 }
 
