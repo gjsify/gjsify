@@ -45,6 +45,7 @@ import { bindSlottedChildren } from '../slotted-children.js';
 import { applyRowLineClamp, parseRowLinesAttribute } from '../row-line-clamp.js';
 import { TooltipElement } from '../widget-element.js';
 import { construct, type ConstructProperties } from '../code/construct.js';
+import { renderRowText, rowUsesMarkup } from '../row-markup.js';
 
 /** `Gtk.Adjustment`'s six properties, as `AdwAdjustmentInput` names them. */
 const ADJUSTMENT_FIELDS = ['value', 'lower', 'upper', 'stepIncrement', 'pageIncrement', 'pageSize'] as const;
@@ -85,7 +86,17 @@ export class AdwSpinRow extends TooltipElement {
     private _initialized = false;
 
     static get observedAttributes() {
-        return ['title', 'subtitle', 'value', 'adjustment', 'digits', 'tooltip-text', 'title-lines', 'subtitle-lines'];
+        return [
+            'use-markup',
+            'title',
+            'subtitle',
+            'value',
+            'adjustment',
+            'digits',
+            'tooltip-text',
+            'title-lines',
+            'subtitle-lines',
+        ];
     }
 
     get value(): number {
@@ -188,6 +199,7 @@ export class AdwSpinRow extends TooltipElement {
         if (!this._initialized) return;
         if (
             name === 'title' ||
+            name === 'use-markup' ||
             name === 'subtitle' ||
             name === 'tooltip-text' ||
             // The two `*-lines` attributes are LABEL geometry, not the adjustment: without
@@ -218,9 +230,9 @@ export class AdwSpinRow extends TooltipElement {
             title: this.getAttribute('title'),
             subtitle: this.getAttribute('subtitle'),
         });
-        this._titleEl.textContent = labels.title;
+        renderRowText(this._titleEl, labels.title, rowUsesMarkup(this));
         this._titleEl.hidden = !labels.titleVisible;
-        this._subtitleEl.textContent = labels.subtitle;
+        renderRowText(this._subtitleEl, labels.subtitle, rowUsesMarkup(this));
         this._subtitleEl.hidden = !labels.subtitleVisible;
         applyRowTooltip(this, [this._textEl, this._controlEl]);
         this._applyLineClamping();

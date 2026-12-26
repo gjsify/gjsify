@@ -75,6 +75,7 @@ import { stringListSlot } from '../string-list-slot.js';
 import { applyRowLineClamp, parseRowLinesAttribute } from '../row-line-clamp.js';
 import { TooltipElement } from '../widget-element.js';
 import { construct, type ConstructProperties } from '../code/construct.js';
+import { renderRowText, rowUsesMarkup } from '../row-markup.js';
 
 export class AdwComboRow extends TooltipElement {
     constructor(properties?: ConstructProperties) {
@@ -112,6 +113,7 @@ export class AdwComboRow extends TooltipElement {
 
     static get observedAttributes() {
         return [
+            'use-markup',
             'title',
             'subtitle',
             'model',
@@ -384,9 +386,9 @@ export class AdwComboRow extends TooltipElement {
             subtitle: this.useSubtitle ? this._state.selectedLabel : this.getAttribute('subtitle'),
         });
         this._valueEl.hidden = this.useSubtitle;
-        this._titleEl.textContent = labels.title;
+        renderRowText(this._titleEl, labels.title, rowUsesMarkup(this));
         this._titleEl.hidden = !labels.titleVisible;
-        this._subtitleEl.textContent = labels.subtitle;
+        renderRowText(this._subtitleEl, labels.subtitle, !this.useSubtitle && rowUsesMarkup(this));
         this._subtitleEl.hidden = !labels.subtitleVisible;
         // The <select> is stretched over the whole row (`position: absolute; inset: 0`,
         // `_combo_row.scss`), so it is what the pointer actually lands on — the label column
