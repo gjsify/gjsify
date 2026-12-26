@@ -9,12 +9,11 @@ import { spawnSync } from 'node:child_process';
 
 const runtime = new URL('../gtk-runtime.js', import.meta.url).href;
 
-const endAs = (child) =>
-    spawnSync(
-        process.execPath,
-        ['--input-type=module', '-e', `import { endLikeChild } from ${JSON.stringify(runtime)}; endLikeChild(${JSON.stringify(child)});`],
-        { encoding: 'utf8' },
-    );
+const endAs = (child) => {
+    const script = `import { endLikeChild } from ${JSON.stringify(runtime)};
+        endLikeChild(${JSON.stringify(child)});`;
+    return spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8' });
+};
 
 describe('endLikeChild', () => {
     it('passes an exit status through', () => {
