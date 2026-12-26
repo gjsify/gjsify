@@ -134,6 +134,9 @@ export * as GObject from './namespace/gobject.js';
 // GtkSource (ADR 0094 amendment): `GtkSource.View` over `@gjsify/gtksource-core`, `./namespace/gtksource.ts`.
 export * as GtkSource from './namespace/gtksource.js';
 
+// Priel (`gi://Priel`, ADR 0155): the two of its widgets the web re-creates, `./namespace/priel.ts`.
+export * as Priel from './namespace/priel.js';
+
 // WHAT DID NOT MOVE INTO THE NAMESPACE, and the rule that decides it. A member exists
 // for an element whose GIR tag names a real widget; `WEB_ELEMENT_ALIGNMENT` declares the
 // rest `webOnly`, meaning no widget in the reference vocabulary stands behind it, so
