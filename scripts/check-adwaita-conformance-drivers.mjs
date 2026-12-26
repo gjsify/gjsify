@@ -290,6 +290,16 @@ const MODULE_REASONS = {
     // namespace, never imported, so the file-chooser table carries their `bytes`/`error` rows.
     'glib-bytes': { table: 'FILE_CHOOSER_VECTORS' },
     'glib-error': { table: 'FILE_CHOOSER_VECTORS' },
+    // The desktop members of GLib and the Pango enums share one table: real gi://GLib and
+    // gi://Pango are its oracle, core and both doors drive it. `enum-table` and `utf8` are the
+    // helpers its rows go through.
+    'enum-table': { table: 'GLIB_DESKTOP_VECTORS' },
+    'glib-base64': { table: 'GLIB_DESKTOP_VECTORS' },
+    'glib-random': { table: 'GLIB_DESKTOP_VECTORS' },
+    'glib-text': { table: 'GLIB_DESKTOP_VECTORS' },
+    'glib-time': { table: 'GLIB_DESKTOP_VECTORS' },
+    pango: { table: 'GLIB_DESKTOP_VECTORS' },
+    utf8: { table: 'GLIB_DESKTOP_VECTORS' },
     // The letter table `glib-unichar.ts` reads, generated from a pinned UCD. Its behaviour is
     // that module's: `GLIB_UNICHAR_VECTORS`, driven by the core, both doors and real gi://GLib.
     'glib-unichar.generated': { table: 'GLIB_UNICHAR_VECTORS' },

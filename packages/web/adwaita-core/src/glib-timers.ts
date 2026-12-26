@@ -4,7 +4,7 @@
 // the host they hand in.
 //
 // A TRUE SUBSET of `GLib`: the names and the semantics are GLib's, and a later stage only adds
-// members. What GLib has and this does not (`MainLoop`, `Source`, `timeout_add_seconds`,
+// members. `Source` is `remove` alone. What GLib has and this does not (`MainLoop`,
 // `idle_add_full`, `main_context_*`) is not defined here; the `gi://GLib` arm refuses it by name.
 //
 // WHERE A HOST LOOP CANNOT HONOUR GLIB:
@@ -40,6 +40,10 @@ export interface GLibTimers {
     idle_add(priority: number, run: SourceFunc): number;
     timeout_add(priority: number, milliseconds: number, run: SourceFunc): number;
     source_remove(sourceId: number): boolean;
+    /** `GLib.timeout_add` in whole seconds. */
+    timeout_add_seconds(priority: number, seconds: number, run: SourceFunc): number;
+    /** `GLib.Source`, as far as `Source.remove(id)`, which is `source_remove`. */
+    readonly Source: { remove(sourceId: number): boolean };
 }
 
 interface IdleSource {
@@ -102,7 +106,7 @@ export function createGLibTimers(host: TimerHost = globalHost): GLibTimers {
         }
     }
 
-    return {
+    const timers: Omit<GLibTimers, 'timeout_add_seconds' | 'Source'> = {
         PRIORITY_HIGH: -100,
         PRIORITY_DEFAULT: 0,
         PRIORITY_HIGH_IDLE: 100,
@@ -152,5 +156,18 @@ export function createGLibTimers(host: TimerHost = globalHost): GLibTimers {
             console.warn(`GLib-CRITICAL: Source ID ${String(sourceId)} was not found when attempting to remove it`);
             return false;
         },
+    };
+
+    return {
+        ...timers,
+        timeout_add_seconds(priority, seconds, run) {
+            if (typeof seconds !== 'number' || !Number.isInteger(seconds) || seconds < 0) {
+                throw new TypeError(
+                    `GLib.timeout_add_seconds: interval has to be a non-negative integer, got ${String(seconds)}`,
+                );
+            }
+            return timers.timeout_add(priority, seconds * 1000, run);
+        },
+        Source: Object.freeze({ remove: (sourceId: number) => timers.source_remove(sourceId) }),
     };
 }

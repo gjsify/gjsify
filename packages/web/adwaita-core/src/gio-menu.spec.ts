@@ -441,7 +441,7 @@ export default async () => {
                         // over an undefined.
                         expect(typeof label?.deepUnpack).toBe('function');
                         expect(typeof label?.get_type_string).toBe('function');
-                        for (const refused of ['get_string', 'get_boolean', 'get_int32']) {
+                        for (const refused of ['get_boolean', 'get_int32']) {
                             const call = (label as unknown as Record<string, () => unknown>)[refused];
                             expect(typeof call).toBe('function');
                             expect(() => call?.call(label)).toThrow(

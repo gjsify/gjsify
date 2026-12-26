@@ -5,11 +5,11 @@
 // prefix up the parent chain, a window's own actions under `win`, and from a window the application
 // under `app`. A port supplies only `parent(widget)`; the walk lives here once.
 //
-// A SUBSET: what GIO does and this does not (`add_action_entries`, `Gio.PropertyAction`, state, a
-// parameter that is not null) is refused by name, never ignored.
+// A SUBSET: what GIO does and this does not (`add_action_entries`, `Gio.PropertyAction`, state) is refused by name, never ignored.
 //
 // Reference: GLib gio/gsimpleaction.c, gio/gactionmap.c, gio/gactiongroup.c; gtk/gtkwidget.c
 
+import { Variant } from './glib-variant.js';
 import { UnsupportedGObjectError } from './gobject.js';
 
 /** `activate` handler: the action that fired and the caller's parameter (`null` when none). */
@@ -190,10 +190,10 @@ const GROUP_METHODS = {
     },
     /** `g_action_group_activate_action`: an unknown or disabled action does nothing, as on GIO. */
     activate_action(this: object, name: string, parameter: unknown = null): void {
-        if (parameter !== null) {
-            throw refuse('activate_action with a parameter', 'needs a GLib.Variant');
+        if (parameter !== null && !(parameter instanceof Variant)) {
+            throw new TypeError(`activate_action: the parameter has to be a GLib.Variant or null`);
         }
-        actionRegistryOf(this, false)?.lookup_action(name)?.activate(null);
+        actionRegistryOf(this, false)?.lookup_action(name)?.activate(parameter);
     },
     get_action_enabled(this: object, name: string): boolean {
         return actionRegistryOf(this, false)?.lookup_action(name)?.enabled ?? false;
