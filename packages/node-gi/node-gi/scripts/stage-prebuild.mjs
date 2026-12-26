@@ -74,7 +74,7 @@ const HOMEBREW_DEFAULT_PREFIX = {
  * loader concern (`gtk-runtime.js`). The two mechanisms look interchangeable and
  * are not.
  *
- * @param {string} target `darwin-x64` | `darwin-arm64`
+ * @param {string} target `darwin-arm64`
  */
 export function darwinAddonRpaths(target) {
     const arch = target.slice('darwin-'.length);

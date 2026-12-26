@@ -68,7 +68,6 @@ export default async () => {
             // a wrong answer wearing the right error message.
             expect(nodeRuntimeBinaryName('win32-x64')).toBe('node.exe');
             expect(nodeRuntimeBinaryName('darwin-arm64')).toBe('node');
-            expect(nodeRuntimeBinaryName('darwin-x64')).toBe('node');
         });
     });
 
@@ -77,7 +76,7 @@ export default async () => {
             // Linux gets NO package: a `.deb`/`.rpm` declares a dependency on the
             // distribution's Node instead (`depends.ts` → NODE_PACKAGE). Adding
             // `linux-x64` here would be adding a package that does not exist.
-            expect([...NODE_RUNTIME_TARGETS]).toStrictEqual(['darwin-arm64', 'darwin-x64', 'win32-x64', 'win32-arm64']);
+            expect([...NODE_RUNTIME_TARGETS]).toStrictEqual(['darwin-arm64', 'win32-x64', 'win32-arm64']);
             expect(isNodeRuntimeTarget('linux-x64')).toBe(false);
             expect(isNodeRuntimeTarget('darwin-arm64')).toBe(true);
         });
@@ -124,7 +123,7 @@ export default async () => {
             // built, and only the caller can say so usefully.
             const cwd = mkdtempSync(join(tmpdir(), 'gjsify-node-runtime-empty-'));
             try {
-                expect(resolveNodeRuntime('darwin-x64', { cwd, env: {} })).toBe(null);
+                expect(resolveNodeRuntime('win32-x64', { cwd, env: {} })).toBe(null);
             } finally {
                 rmSync(cwd, { recursive: true, force: true });
             }

@@ -37,7 +37,6 @@
     },
     "optionalDependencies": {
         "@gjsify/node-runtime-darwin-arm64": "file:../../packages/node-runtime/node-runtime-darwin-arm64",
-        "@gjsify/node-runtime-darwin-x64": "file:../../packages/node-runtime/node-runtime-darwin-x64",
         "@gjsify/node-runtime-win32-x64": "file:../../packages/node-runtime/node-runtime-win32-x64"
     },
     "gjsify": {

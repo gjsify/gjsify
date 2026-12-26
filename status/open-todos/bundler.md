@@ -116,9 +116,9 @@ rolldown 1.1.4 ships it in `SourceDescription`, so the field is documented API, 
 guess.
 
 Why it is not fixed here: the change itself is a few lines of Rust, but the artifact
-is a committed prebuild for four platforms (`linux-x64`, `linux-arm64`,
-`darwin-arm64`, `darwin-x64`). Building it needs `valac` plus a `refs/rolldown`
-checkout at the pinned commit, and shipping one platform's `.so` while three go stale
+is a committed prebuild for three platforms (`linux-x64`, `linux-arm64`,
+`darwin-arm64`). Building it needs `valac` plus a `refs/rolldown`
+checkout at the pinned commit, and shipping one platform's `.so` while two go stale
 is the "declared target with no loadable artifact" shape this repo refuses. So it
 belongs in a change that goes through `prebuilds.yml`.
 

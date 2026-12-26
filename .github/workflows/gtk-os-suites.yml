@@ -247,7 +247,7 @@
 #     a capability probe, precisely so the suites RUN rather than standing down and
 #     reporting a green zero-test run.
 #   · `@gjsify/gtk-host`'s full suite — the element model every renderer binds to,
-#     solid/vue/react over the curated widget table — on darwin-arm64, darwin-x64
+#     solid/vue/react over the curated widget table — on darwin-arm64
 #     and win32-x64.
 #
 # WHAT IT DOES NOT PROVE, STATED SO NOBODY READS IT AS MORE
@@ -284,12 +284,10 @@
 # governance decision with a trap behind it.
 #
 # The macOS CONCURRENCY caveat from `macos-suites.yml` applies here too and this
-# workflow adds two more macOS jobs to the pool. The `scope` job is the first answer
-# to it: a PR that cannot reach `@gjsify/gtk-host`, `@gjsify/react-native`, node-gi
-# or anything that shapes their build skips both legs (WHAT A PR MAY SKIP in
-# `windows-suites.yml`). The second is the darwin matrix itself: arm64 always runs
-# on a PR, darwin-x64 only behind the `ci:macos` label (same `scope` job, see its
-# `darwin-matrix` output) — `main`, the nightly and a dispatch always get both.
+# workflow adds one more macOS job to the pool. The `scope` job is the answer
+# to it: a PR that cannot reach `@gjsify/gtk-host`, `@gjsify/react-native`, node-gi or
+# anything that shapes their build skips both legs (WHAT A PR MAY SKIP in
+# `windows-suites.yml`).
 
 name: GTK OS suites
 
@@ -303,11 +301,7 @@ on:
     - cron: '30 6 * * *'
   workflow_dispatch:
   pull_request:
-    # `labeled` on top of GitHub's three defaults: the `scope` job below reads
-    # the `ci:macos` label at run start to decide the darwin-x64 leg, so a
-    # label added to an ALREADY-OPEN PR needs its own trigger to take effect —
-    # without it, opting in needed a throwaway push.
-    types: [opened, synchronize, reopened, labeled, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review]
 
 # Coalesced on `main` push, NOT on `pull_request` — same construction and the
 # same reason as `macos-suites.yml`: this workflow is ADVISORY, and keying the
@@ -335,32 +329,12 @@ jobs:
     timeout-minutes: 10
     outputs:
       run: ${{ steps.scope.outputs.run }}
-      # arm64 always runs; darwin-x64 is gated behind the SAME `ci:macos` label
-      # `main.yml` and `macos-suites.yml` already use — this workflow adds two
-      # more macOS jobs to an already-saturated pool (see the header's
-      # CONCURRENCY caveat), and the Intel leg is the one this repo can afford
-      # to skip on an unlabelled PR. `main`, the nightly and a dispatch always
-      # get both arches.
-      darwin-matrix: ${{ steps.matrix.outputs.matrix }}
     steps:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
       - id: scope
         uses: ./.github/actions/suite-scope
-      - id: matrix
-        name: Decide whether the darwin-x64 leg runs
-        env:
-          EVENT: ${{ github.event_name }}
-          MACOS_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'ci:macos') }}
-        run: |
-          if [ "$EVENT" = "pull_request" ] && [ "$MACOS_LABEL" != "true" ]; then
-            echo 'matrix=[{"arch":"arm64","runner":"macos-latest"}]' >> "$GITHUB_OUTPUT"
-            echo "[ci] darwin-x64 leg (macos-15-intel): skipped (pull_request without the ci:macos label) — arm64 still runs"
-          else
-            echo 'matrix=[{"arch":"arm64","runner":"macos-latest"},{"arch":"x64","runner":"macos-15-intel"}]' >> "$GITHUB_OUTPUT"
-            echo "[ci] darwin-x64 leg (macos-15-intel): enabled ($EVENT)"
-          fi
 
   darwin:
     # `node-gi on Node` rather than a bare `node`: the suite is `test:gjs-on-node`, whose
@@ -374,13 +348,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Computed in `scope` above: arm64 always, x64 only when the label
-        # check enabled it. Both arches are otherwise real, separate ARTIFACTS
-        # — `release.yml` publishes `gtk-runtime-darwin-x64` and
-        # `gtk-runtime-darwin-arm64` from two different relocation runs — and
-        # Homebrew's prefix differs (`/usr/local` vs `/opt/homebrew`), so a
-        # leaf-name `dlopen` that resolves on Intel fails on Apple silicon.
-        include: ${{ fromJSON(needs.scope.outputs.darwin-matrix) }}
+        include:
+          - arch: arm64
+            runner: macos-latest
 
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
@@ -454,8 +424,7 @@ jobs:
       # The manifest gate `release.yml` publishes behind, run here against the
       # tarball a consumer actually receives. `--expect-host-target` compares the
       # bundle's own recorded platform to THIS runner, so an artifact mixup cannot
-      # run the arm64 closure on Intel and surface four steps later as an
-      # inscrutable dlopen error.
+      # surface four steps later as an inscrutable dlopen error.
       #
       # `--allow-legacy-license-record` USED to be here, marking this the
       # PUBLISHED-closure role: `licenses.binariesCovered` postdates the 0.45.0

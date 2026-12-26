@@ -10,6 +10,9 @@
   and #1144 (macOS + deno). See § *4. Exactly one GObject type registry per process*.
 - Related: [ADR 0017 (native distribution)](0017-native-package-distribution.md), [ADR 0018 (OS-axis declaration)](0018-os-axis-declaration.md), `docs/node-gi-platform-notes.md` § batteries-included GTK bundles
 
+> **Amended by [ADR 0161](0161-intel-macos-is-no-longer-a-target.md):** `darwin-x64` is no longer a
+> target. What this ADR says about it is history.
+
 ## Context
 
 `@gjsify/node-gi` needs a GTK/GObject-Introspection stack at runtime. Two can be

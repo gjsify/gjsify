@@ -8,8 +8,10 @@ import { after, describe, it } from 'node:test';
 
 import {
     emptyPrebuildPackages,
+    missingNameFindings,
     newestCommittingRun,
     prebuildRunFinding,
+    publishableNames,
 } from '../../../scripts/check-release-cut-ready.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'gjsify-release-cut-ready-'));
@@ -35,6 +37,40 @@ describe('emptyPrebuildPackages', () => {
         const findings = emptyPrebuildPackages(root);
         assert.equal(findings.length, 1, findings.join('\n'));
         assert.match(findings[0], /^empty: /);
+    });
+});
+
+describe('publishableNames', () => {
+    it('takes public workspaces and the carved-out groups, not private, excluded or @girs ones', () => {
+        const tree = mkdtempSync(join(tmpdir(), 'gjsify-release-names-'));
+        after(() => rmSync(tree, { recursive: true, force: true }));
+        const add = (dir, manifest) => {
+            mkdirSync(join(tree, dir), { recursive: true });
+            writeFileSync(join(tree, dir, 'package.json'), JSON.stringify(manifest));
+        };
+        add('.', { workspaces: ['packages/node/*', '!packages/node/skip', 'website'] });
+        add('packages/node/a', { name: 'a' });
+        add('packages/node/skip', { name: 'skip' });
+        add('packages/node/hidden', { name: 'hidden', private: true });
+        add('packages/node/types', { name: '@girs/x' });
+        add('packages/napi/napi', { name: 'napi' });
+        add('website', { name: 'website', private: true });
+
+        assert.deepEqual(publishableNames(tree), ['a', 'napi']);
+    });
+});
+
+describe('missingNameFindings', () => {
+    it('accepts only a name npm answers 200 for', async () => {
+        const status = async (name) => {
+            if (name === 'offline') throw new Error('ETIMEDOUT');
+            return { live: 200, fresh: 404, limited: 429 }[name];
+        };
+        const findings = await missingNameFindings(['live', 'fresh', 'limited', 'offline'], status, 2);
+        assert.equal(findings.length, 3, findings.join('\n'));
+        assert.match(findings[0], /^fresh: not on npm yet/);
+        assert.match(findings[1], /^limited: could not ask npm.*429/);
+        assert.match(findings[2], /^offline: could not ask npm.*ETIMEDOUT/);
     });
 });
 

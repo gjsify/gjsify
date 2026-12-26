@@ -95,7 +95,7 @@ export default async () => {
                 // on a foreign host for a required one (EBADPLATFORM). Optional
                 // means npm takes the matching one and skips the rest.
                 const optional = pkg.optionalDependencies ?? {};
-                for (const target of ['darwin-arm64', 'darwin-x64', 'win32-x64']) {
+                for (const target of ['darwin-arm64', 'win32-x64']) {
                     const spec = optional[`@gjsify/node-runtime-${target}`];
                     expect(typeof spec).toBe('string');
                     // The checkout-relative `file:` edge is resolved to the

@@ -1008,29 +1008,33 @@ describe('CLI ship macOS self-contained runtime E2E', { timeout: 10 * 60 * 1000 
         assert.match(out, new RegExp(`^-rwxr-xr-x .*${APP_NAME}\\.app/Contents/Helpers/${APP_NAME}$`, 'm'));
     });
 
-    it('RED: refuses an arm64 closure labelled x64, naming the file', () => {
+    it('RED: refuses an Intel closure labelled arm64, naming the file', () => {
         // The check `assertPayloadMatchesArch` has always done, made non-vacuous by
         // this milestone: before the runtime was staged, a darwin payload was
         // JavaScript and text, and nothing in it had a `cputype` to disagree with
         // the label at all.
         //
         // Reached through `GJSIFY_GTK_RUNTIME`, which is the only way an operator
-        // CAN produce this — resolution by name derives the target from `--arch`, so
-        // `--arch x64` alone simply finds no `darwin-x64` closure and stages none.
+        // CAN produce this — resolution by name derives the target from `--arch`.
         // The override names a DIRECTORY and nothing in that directory's name says
-        // which architecture it holds, which is exactly the mistake this refusal is
-        // for.
-        const closure = join(projectDir, 'node_modules', '@gjsify', 'node-gi', 'prebuilds', `darwin-${ARCH}`, 'gtk');
+        // which architecture it holds. An Intel closure kept from before ADR 0161 is
+        // such a directory, and the reverse label (`--arch x64`) has no closure to
+        // stage any more.
+        const closure = join(tmpDir, 'intel-closure');
+        cpSync(join(projectDir, 'node_modules', '@gjsify', 'node-gi', 'prebuilds', `darwin-${ARCH}`, 'gtk'), closure, {
+            recursive: true,
+        });
+        writeFileSync(
+            join(closure, 'lib', 'libglib-2.0.0.dylib'),
+            machO([{ cmd: LC_ID_DYLIB, str: '@loader_path/libglib-2.0.0.dylib' }, SYSTEM_DYLIB], { arch: 'x64' }),
+        );
         const refusal = shipExpectingFailure(
-            ['ship', 'darwin', '--skip-build', '--stage', '--arch', 'x64', '--out', 'ship-x64'],
+            ['ship', 'darwin', '--skip-build', '--stage', '--arch', ARCH, '--out', 'ship-intel-closure'],
             projectDir,
             { ...process.env, GJSIFY_GTK_RUNTIME: closure },
         );
-        assert.match(refusal, /the payload is arm64, but the package would be labelled x64/);
-        assert.match(
-            refusal,
-            /libgtk-4\.1\.dylib is built for arm64|libglib-2\.0\.0\.dylib is built for arm64|libpixbufloader-svg\.so is built for arm64|gst-plugin-scanner is built for arm64/,
-        );
+        assert.match(refusal, /libglib-2\.0\.0\.dylib is built for x64/);
+        assert.match(refusal, /labelled arm64/);
     });
 
     it('CONTROL: a project without the packages stages no runtime and says which to install', async () => {

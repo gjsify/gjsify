@@ -107,8 +107,8 @@ export const pillarCoverage: readonly PillarCoverage[] = [
     },
     {
         category: 'Runtime engines',
-        total: 14,
-        full: 10,
+        total: 12,
+        full: 8,
         partial: 4,
         stub: 0,
     },

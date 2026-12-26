@@ -5,6 +5,9 @@
 - Deciders: Pascal Garber
 - Related: [ADR 0017 (native distribution)](0017-native-package-distribution.md), [ADR 0018 (OS-axis declaration)](0018-os-axis-declaration.md), [ADR 0021 (in-process prebuild resolution)](0021-launcher-free-prebuild-resolution.md), [ADR 0023 (which GTK a process uses)](0023-gtk-source-precedence.md), [docs/publishing.md](../publishing.md), `status/open-todos.md` § *gjsify on Flatpak — remaining roadmap*
 
+> **Amended by [ADR 0161](0161-intel-macos-is-no-longer-a-target.md):** `darwin-x64` is no longer a
+> target. What this ADR says about it is history.
+
 ## Context
 
 gjsify can build an application for four targets on three operating systems. It cannot hand a

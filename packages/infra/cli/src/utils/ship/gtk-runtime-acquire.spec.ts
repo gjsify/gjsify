@@ -88,7 +88,7 @@ export default async () => {
             const pkg = packageWithClosure();
             const fetched: string[] = [];
             const result = await acquireGtkRuntime({
-                target: 'darwin-x64',
+                target: 'darwin-arm64',
                 version: '0.64.4',
                 discovery: { cwd: bareProject(), env: {} },
                 ensure: async (spec) => {
@@ -96,7 +96,7 @@ export default async () => {
                     return pkg;
                 },
             });
-            expect(fetched).toStrictEqual(['@gjsify/gtk-runtime-darwin-x64@0.64.4']);
+            expect(fetched).toStrictEqual(['@gjsify/gtk-runtime-darwin-arm64@0.64.4']);
             expect(result).toStrictEqual({ kind: 'fetched', dir: pkg });
         });
 

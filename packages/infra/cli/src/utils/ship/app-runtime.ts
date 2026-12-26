@@ -92,13 +92,13 @@ import type { StagedFile } from './types.js';
 /**
  * The targets a relocated GTK closure is published for.
  *
- * The same three `@gjsify/gtk-runtime-*` packages node-gi resolves, and
+ * The same `@gjsify/gtk-runtime-*` packages node-gi resolves, and
  * deliberately NOT derived from {@link NODE_RUNTIME_TARGETS}: the two lists agree
  * today by coincidence of which platforms lack a dependable system stack, and
  * deriving one from the other would make a future Linux GTK bundle silently imply
  * a bundled Linux interpreter (which `node-runtime.ts` refuses on purpose).
  */
-export const GTK_RUNTIME_TARGETS = ['darwin-arm64', 'darwin-x64', 'win32-x64', 'win32-arm64'] as const;
+export const GTK_RUNTIME_TARGETS = ['darwin-arm64', 'win32-x64', 'win32-arm64'] as const;
 
 export type GtkRuntimeTarget = (typeof GTK_RUNTIME_TARGETS)[number];
 
@@ -382,7 +382,8 @@ export function resolveGiCompanions(
         if (!isGtkRuntimeTarget(key) || key.startsWith('win32-')) {
             throw new Error(
                 `gjsify ship: \`gjsify.ship.giCompanions.${key}\` is not a target with a staged GTK closure. ` +
-                    `Known: ${GTK_RUNTIME_TARGETS.filter((t) => t.startsWith('darwin-')).join(', ')}.`,
+                    `Known: ${GTK_RUNTIME_TARGETS.filter((t) => t.startsWith('darwin-')).join(', ')}.` +
+                    (key === 'darwin-x64' ? ' Intel macOS is no longer a gjsify target (ADR 0161).' : ''),
             );
         }
     }

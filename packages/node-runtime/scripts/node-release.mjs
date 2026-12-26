@@ -93,17 +93,6 @@ export const TARGETS = {
         os: 'darwin',
         cpu: 'arm64',
     },
-    'darwin-x64': {
-        target: 'darwin-x64',
-        distTag: 'darwin-x64',
-        archive: (v) => `node-${v}-darwin-x64.tar.xz`,
-        kind: 'tar.xz',
-        member: 'bin/node',
-        binaryName: 'node',
-        magic: [0xcf, 0xfa, 0xed, 0xfe],
-        os: 'darwin',
-        cpu: 'x64',
-    },
     'win32-x64': {
         target: 'win32-x64',
         distTag: 'win-x64',

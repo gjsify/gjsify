@@ -129,5 +129,5 @@ package's declared `nativeEntrySpecs`. Discriminator: bundle a one-line
 default bundler engine cannot sit on an experimental host. But the entry above may be
 recording a wall that is a detour, and the cost of the bridges is paid every release.
 Graduation gates for reopening this: the Tier 2 items in the section above, plus
-linux-arm64 / darwin-x64 napi prebuilds and a reproducible toolchain story.
+a reproducible toolchain story.
 

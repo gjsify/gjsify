@@ -183,6 +183,16 @@
 				</parameter>
 			</parameters>
 		</function>
+		<method name="watch_tickets" c:identifier="gjsify_tls_session_access_watch_tickets" throws="1">
+			<return-value transfer-ownership="full">
+				<type name="none" c:type="void"/>
+			</return-value>
+			<parameters>
+				<instance-parameter name="self" transfer-ownership="none">
+					<type name="GjsifyTls.SessionAccess" c:type="GjsifyTlsSessionAccess*"/>
+				</instance-parameter>
+			</parameters>
+		</method>
 		<method name="is_session_reused" c:identifier="gjsify_tls_session_access_is_session_reused" throws="1">
 			<return-value transfer-ownership="full">
 				<type name="gboolean" c:type="gboolean"/>
@@ -264,6 +274,11 @@
 				<type name="GjsifyTls.SessionAccess" c:type="GjsifyTlsSessionAccess*"/>
 			</return-value>
 		</constructor>
+		<glib:signal name="ticket-received">
+			<return-value transfer-ownership="full">
+				<type name="none" c:type="void"/>
+			</return-value>
+		</glib:signal>
 	</class>
 	<record name="SessionAccessClass" c:type="GjsifyTlsSessionAccessClass" glib:is-gtype-struct-for="SessionAccess">
 		<field name="parent_class" readable="0" private="1">

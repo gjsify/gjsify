@@ -14,10 +14,12 @@ export async function runContract(makeStore, { windows }) {
     const a = makeStore(`${run}-a`);
     const b = makeStore(`${run}-b`);
     const nested = makeStore(`${run}-a/sub`);
+    const upper = makeStore(`${run}-A`);
     try {
         await a.clear();
         await b.clear();
         await nested.clear();
+        await upper.clear();
 
         // round trip, missing -> null
         assert((await a.get('absent')) === null, 'a missing key reads null');
@@ -50,6 +52,24 @@ export async function runContract(makeStore, { windows }) {
         assert((await a.get('schlüssel-ü-日本')) === 'pässwörd-🔑-日本語', 'non-ASCII round trip');
         assert((await a.keys()).includes('schlüssel-ü-日本'), 'non-ASCII key is listed');
 
+        // case tells keys and namespaces apart, and '%' is an ordinary character
+        await a.set('Token', 'capital');
+        await a.set('token', 'small');
+        await a.set('%54oken', 'percent');
+        assert((await a.get('Token')) === 'capital', 'a key differing only in case is another item');
+        assert((await a.get('token')) === 'small', 'the lower-case key keeps its own value');
+        assert((await a.get('%54oken')) === 'percent', 'a percent sequence is not decoded');
+        const listed = await a.keys();
+        for (const key of ['Token', 'token', '%54oken']) assert(listed.includes(key), `${key} is listed as written`);
+        await a.del('token');
+        assert((await a.get('Token')) === 'capital', 'delete leaves the other case alone');
+        assert((await upper.get('imap')) === null, 'a namespace differing only in case is another one');
+        assert((await upper.keys()).length === 0, 'and it lists nothing');
+        await upper.set('imap', 'upper');
+        assert((await a.get('imap')) === 'second', 'a write there does not touch this one');
+        await upper.clear();
+        assert((await a.get('imap')) === 'second', 'nor does clearing it');
+
         // delete is idempotent
         await a.del('smtp');
         await a.del('smtp');
@@ -77,5 +97,6 @@ export async function runContract(makeStore, { windows }) {
         await a.clear().catch(() => {});
         await b.clear().catch(() => {});
         await nested.clear().catch(() => {});
+        await upper.clear().catch(() => {});
     }
 }

@@ -16,11 +16,10 @@ runner ([`../scripts/build-gtk-runtime-darwin.mjs`](../scripts/build-gtk-runtime
 and shipped via the package tarball / staged into node-gi's
 `prebuilds/darwin-arm64/gtk/`.
 
-The Intel sibling [`@gjsify/gtk-runtime-darwin-x64`](../gtk-runtime-darwin-x64)
-shares that ONE builder: nothing in the relocation pass is arch-dependent, so the
-target is derived from the running Node (`darwin-${process.arch}`) and `--out` is
-cross-checked against the destination package's own `os`/`cpu`. Neither package
-ships a copy of the script; `gtk/manifest.json` records its repo path under
+The builder derives its target from the running Node (`darwin-${process.arch}`) and
+cross-checks `--out` against the destination package's own `os`/`cpu`. It also built an
+Intel sibling until [ADR 0161](../../../docs/adr/0161-intel-macos-is-no-longer-a-target.md)
+retired that target. The package does not ship the script; `gtk/manifest.json` records its repo path under
 `builder` so a consumer holding only the tarball can find the recipe.
 
 ## Layout
@@ -49,13 +48,11 @@ build-time Homebrew GTK stack (the closure *source*, not shipped):
    sibling reference to `@loader_path/<leaf>` with `install_name_tool`, then
    **ad-hoc re-sign** it (`codesign --force --sign -`). Re-signing is mandatory
    on Apple silicon: `install_name_tool` invalidates the code signature and dyld
-   refuses to load a mis-signed dylib. On Intel the signature is not enforced, but
-   re-signing keeps ONE code path.
+   refuses to load a mis-signed dylib.
 3. **Verify** — re-read every relocated image and fail on any absolute reference to
    a library the bundle *does* carry. The predicate is `$(brew --prefix)`-**derived**,
-   not the literal `/opt/homebrew`: that literal is vacuously absent on an Intel
-   runner (prefix `/usr/local`), so a hardcoded grep would have passed while proving
-   nothing. OS-provided libraries the bundle deliberately leaves alone are reported,
+   not the literal `/opt/homebrew`: under any other prefix a hardcoded grep passes
+   while proving nothing. OS-provided libraries the bundle deliberately leaves alone are reported,
    never failed.
 4. **Typelibs** — copy into `gtk/girepository-1.0` **only the typelibs this bundle
    can back**, and then prove it. Details in
@@ -107,8 +104,7 @@ batteries-included install, and nothing elsewhere.
 The `gtk/` payload is gitignored and built ONLY on macOS, so it cannot be produced
 by the main (ubuntu) release publish. A dedicated macOS job in
 [`.github/workflows/release.yml`](../../../.github/workflows/release.yml) —
-`publish-gtk-runtime-darwin`, a two-leg matrix over `arm64` (`macos-latest`) and
-`x64` (`macos-15-intel`) — owns both darwin packages' publish end to end:
+`publish-gtk-runtime-darwin` — owns this package's publish end to end:
 
 1. On `release: published` it checks out the tag (the version `@release-it/bumper`
    already bumped in this package's `package.json`, in lockstep with the train).
@@ -144,12 +140,10 @@ flags of the build script are a *separate* node-gi concern (see
 [`node-gi.yml`](../../../.github/workflows/node-gi.yml) → `macos-gtk-runtime`) and
 are **not** part of this tarball.
 
-This was the PATTERN the two siblings now follow:
+This was the PATTERN its Windows sibling now follows:
 [`@gjsify/gtk-runtime-win32-x64`](../gtk-runtime-win32-x64) has its own
 `windows-latest` publish job (gvsbuild closure source, no relocation step — Windows
-resolves DLLs by search path), and
-[`@gjsify/gtk-runtime-darwin-x64`](../gtk-runtime-darwin-x64) is a second leg of
-*this* job, since it shares this package's builder outright.
+resolves DLLs by search path).
 
 ## Typelib symmetry — a typelib without its library is worse than none
 

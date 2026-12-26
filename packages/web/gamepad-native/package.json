@@ -6,7 +6,6 @@
     "files": [],
     "gjsify": {
         "platforms": [
-            "darwin-x64",
             "darwin-arm64",
             "linux-x64",
             "linux-arm64",
@@ -25,7 +24,7 @@
         },
         "osNotes": {
             "linux": "Builds for linux-x64 and linux-arm64 with only libc, libm and the host GLib as load-time dependencies (libudev and D-Bus are dlopen()ed by SDL). A virtual uinput controller connects, reports buttons and axes, and disconnects in CI; a real controller has not been checked yet, and until SDL is compared against libmanette on real hardware (ADR 0075 Amendment 1) @gjsify/gamepad keeps libmanette as the Linux default.",
-            "darwin": "Builds, loads and enumerates on macOS 15+ with only system frameworks and the host GLib as runtime dependencies (measured on arm64; darwin-x64 is built by CI). Input from a real controller has not been verified yet (ADR 0075 stage 4).",
+            "darwin": "Builds, loads and enumerates on macOS 15+ with only system frameworks and the host GLib as runtime dependencies (measured on arm64). Input from a real controller has not been verified yet (ADR 0075 stage 4).",
             "win32": "Builds with MSVC as @gjsify/gamepad-native-win32-x64, linking only Windows system DLLs, and initialises, enumerates zero devices and shuts down under Node through @gjsify/node-gi in CI. Input from a real controller has not been verified yet (ADR 0075 stage 4)."
         },
         "tier": 1
@@ -63,7 +62,6 @@
     "homepage": "https://github.com/gjsify/gjsify/tree/main/packages/web/gamepad-native#readme",
     "optionalDependencies": {
         "@gjsify/gamepad-native-darwin-arm64": "workspace:*",
-        "@gjsify/gamepad-native-darwin-x64": "workspace:*",
         "@gjsify/gamepad-native-linux-arm64": "workspace:*",
         "@gjsify/gamepad-native-linux-x64": "workspace:*",
         "@gjsify/gamepad-native-win32-x64": "workspace:*"

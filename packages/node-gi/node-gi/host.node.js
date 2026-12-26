@@ -8,7 +8,7 @@
 // gi.js did inline before the seam existed; behaviour on Node/Bun/Deno/GJS is unchanged.
 import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
-import { hostTarget, nativeCandidates, packageRoot } from './native-paths.js';
+import { hostTarget, nativeCandidates, packageRoot, retiredTargetNotice } from './native-paths.js';
 import { describeAddonLoadFailure } from './load-diagnostics.js';
 import {
     activateBundledGtkRuntime,
@@ -127,6 +127,8 @@ function loadNative() {
             }
         }
     }
+    const retired = retiredTargetNotice();
+    if (retired) throw new Error(`@gjsify/node-gi: no native addon. ${retired}`);
     throw new Error(
         `@gjsify/node-gi: native addon not found for ${RUNTIME} on ${hostTarget()}. ` +
             `Expected a prebuild at prebuilds/${hostTarget()}/node_gi.node or a local build. ` +
