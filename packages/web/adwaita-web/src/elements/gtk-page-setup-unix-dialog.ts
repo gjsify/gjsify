@@ -309,13 +309,13 @@ export class GtkPageSetupUnixDialog extends AdwDialog {
 
         const cancel = document.createElement('button');
         cancel.type = 'button';
-        cancel.className = 'adw-page-setup-cancel';
+        cancel.className = 'adw-button text-button adw-page-setup-cancel';
         cancel.textContent = 'Cancel';
         cancel.addEventListener('click', () => this._respond(RESPONSE_CANCEL));
 
         const apply = document.createElement('button');
         apply.type = 'button';
-        apply.className = 'adw-page-setup-apply suggested-action';
+        apply.className = 'adw-button text-button adw-page-setup-apply suggested-action';
         apply.textContent = 'Apply';
         apply.addEventListener('click', () => this._respond(RESPONSE_OK));
 

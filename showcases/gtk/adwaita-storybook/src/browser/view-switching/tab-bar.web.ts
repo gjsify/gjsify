@@ -75,7 +75,7 @@ export class TabBarWebStory extends StoryElement {
         button.className = 'adw-button flat image-button';
         button.title = tooltip;
         const image = document.createElement('gtk-image');
-        image.setAttribute('icon', icon);
+        image.setAttribute('icon-name', icon.replace(/-symbolic$/, ''));
         button.appendChild(image);
         return button;
     }

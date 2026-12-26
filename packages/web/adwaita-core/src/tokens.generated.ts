@@ -45,6 +45,26 @@ export const ADWAITA_TOKENS: Readonly<Record<string, AdwTokenValues>> = {
         light: 'rgba(0, 0, 6, 0.12)',
         dark: 'rgba(0, 0, 6, 0.36)',
     },
+    '--headerbar-border-color': {
+        light: 'rgba(0, 0, 6, 0.8)',
+        dark: '#ffffff',
+    },
+    '--overview-bg-color': {
+        light: '#f3f3f5',
+        dark: '#28282c',
+    },
+    '--overview-fg-color': {
+        light: 'rgba(0, 0, 6, 0.8)',
+        dark: '#ffffff',
+    },
+    '--thumbnail-bg-color': {
+        light: '#ffffff',
+        dark: '#39393d',
+    },
+    '--thumbnail-fg-color': {
+        light: 'rgba(0, 0, 6, 0.8)',
+        dark: '#ffffff',
+    },
     '--separator-color': {
         light: 'rgba(0, 0, 6, 0.1)',
         dark: 'rgba(255, 255, 255, 0.08)',
@@ -301,4 +321,4 @@ export const ADWAITA_UNRESOLVED_TOKENS: readonly string[] = [
 ];
 
 /** How many tokens the light contract carries — derived, never typed. */
-export const ADWAITA_TOKEN_COUNT = 69;
+export const ADWAITA_TOKEN_COUNT = 74;

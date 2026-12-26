@@ -287,3 +287,8 @@ adw-tab-view {
     }
   }
 }
+
+// A bound `<adw-tab-bar>` is the bar; the view's built-in one would repeat it.
+adw-tab-view[external-bar] > .adw-tab-bar {
+  display: none;
+}

@@ -7,6 +7,11 @@
 // Copyright (c) 2023-2024 GNOME Foundation Inc. (libadwaita). LGPLv2.1+.
 // Modifications: Implemented for @gjsify/adwaita-web Web Components.
 
+// Every element that extends AdwDialog, because each is its own tag and none inherits a
+// tag selector: one missing here renders as unstyled text in the page flow.
+// `adw-dialog.spec.ts` walks the registry and fails on a subclass this list forgot.
+$dialog-hosts: 'adw-dialog, adw-shortcuts-dialog, gtk-about-dialog, gtk-print-unix-dialog, gtk-page-setup-unix-dialog';
+
 // Bottom-sheet layout — shared by the explicit mode and the auto/narrow query.
 @mixin adw-dialog-bottom-sheet {
   .adw-dialog-scrim {
@@ -28,11 +33,7 @@
 }
 
 // Host: contributes nothing to layout while closed; the `open` class reveals it.
-// The two Unix print dialogs extend AdwDialog and reuse its scrim and sheet verbatim, so
-// they share this block — without it a closed one renders unstyled in the page flow.
-adw-dialog,
-gtk-print-unix-dialog,
-gtk-page-setup-unix-dialog {
+#{$dialog-hosts} {
   display: none;
 
   &.open {
@@ -190,10 +191,10 @@ gtk-page-setup-unix-dialog {
 
 // --- Adaptive (auto) presentation: bottom sheet on narrow viewports ---
 @media (max-width: 550px) {
-  adw-dialog[data-presentation='auto'],
-  gtk-print-unix-dialog[data-presentation='auto'],
-  gtk-page-setup-unix-dialog[data-presentation='auto'] {
-    @include adw-dialog-bottom-sheet;
+  #{$dialog-hosts} {
+    &[data-presentation='auto'] {
+      @include adw-dialog-bottom-sheet;
+    }
   }
 }
 

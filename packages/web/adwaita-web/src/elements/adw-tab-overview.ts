@@ -397,6 +397,9 @@ export class AdwTabOverview extends WidgetElement {
 
         this._applyOpen();
         this._syncAll();
+        // A view among the children connects AFTER this element and only then adopts its
+        // declared pages, without a signal; read them once the insertion is done.
+        queueMicrotask(() => this._syncAll());
     }
 
     disconnectedCallback() {
@@ -569,6 +572,8 @@ export class AdwTabOverview extends WidgetElement {
 
     /** `set_open` + `set_overview_visible` (:916-939): one visibility, two surfaces. */
     private _applyOpen(): void {
+        // `open` may be written before connect, which builds both surfaces and applies it then.
+        if (!this._initialized) return;
         const open = this.open;
         this._overviewEl.hidden = !open;
         this._childEl.classList.toggle('background', open);
@@ -603,7 +608,7 @@ export class AdwTabOverview extends WidgetElement {
         this.toggleAttribute('open', open);
         this._reflecting = false;
         this._applyOpen();
-        if (open) this._syncAll();
+        if (open && this._initialized) this._syncAll();
     }
 
     // --- Search --------------------------------------------------------------

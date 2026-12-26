@@ -51,7 +51,7 @@ export class PrintUnixDialogWebStory extends StoryElement {
         center.style.justifyContent = 'center';
         center.style.minHeight = '160px';
 
-        const button = document.createElement('button');
+        const button = document.createElement('gtk-button');
         button.textContent = 'Print…';
         button.setAttribute('pill', '');
         button.setAttribute('suggested', '');

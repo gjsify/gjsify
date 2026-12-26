@@ -754,19 +754,19 @@ export class GtkPrintUnixDialog extends AdwDialog {
 
         this._previewButton = document.createElement('button');
         this._previewButton.type = 'button';
-        this._previewButton.className = 'adw-print-preview';
+        this._previewButton.className = 'adw-button text-button adw-print-preview';
         this._previewButton.textContent = 'Preview';
         this._previewButton.addEventListener('click', () => this._respond(RESPONSE_APPLY));
 
         const cancel = document.createElement('button');
         cancel.type = 'button';
-        cancel.className = 'adw-print-cancel';
+        cancel.className = 'adw-button text-button adw-print-cancel';
         cancel.textContent = 'Cancel';
         cancel.addEventListener('click', () => this._respond(RESPONSE_CANCEL));
 
         this._printButton = document.createElement('button');
         this._printButton.type = 'button';
-        this._printButton.className = 'adw-print-print suggested-action';
+        this._printButton.className = 'adw-button text-button adw-print-print suggested-action';
         this._printButton.textContent = 'Print';
         this._printButton.addEventListener('click', () => this._respond(RESPONSE_OK));
 

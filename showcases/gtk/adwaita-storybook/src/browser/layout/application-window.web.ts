@@ -48,6 +48,7 @@ export class ApplicationWindowWebStory extends StoryElement {
         backButton.setAttribute('flat', '');
 
         const headerBar = document.createElement('adw-header-bar');
+        headerBar.setAttribute('slot', 'top');
         headerBar.style.width = '460px';
         headerBar.append(backButton, this._title);
 

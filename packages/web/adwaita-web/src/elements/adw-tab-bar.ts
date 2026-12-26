@@ -128,24 +128,40 @@ export class AdwTabBar extends WidgetElement {
      * they drift apart. `bindSlottedChildren` moves the node; the bin holds it.
      */
     get startActionWidget(): HTMLElement | null {
-        return (this._startEl?.firstElementChild as HTMLElement | null) ?? null;
+        return (
+            (this._startEl?.firstElementChild as HTMLElement | null) ??
+            this.querySelector<HTMLElement>(':scope > [slot="start-action-widget"]')
+        );
     }
 
     set startActionWidget(widget: HTMLElement | null) {
         if (this.startActionWidget === widget) return;
-        this._startEl.replaceChildren(...(widget === null ? [] : [widget]));
+        if (this._initialized) this._startEl.replaceChildren(...(widget === null ? [] : [widget]));
+        else this._parkActionWidget('start-action-widget', widget);
         this.dispatchEvent(new CustomEvent('notify::start-action-widget', { bubbles: true, detail: { widget } }));
     }
 
     /** `Adw.TabBar:end-action-widget` — the widget shown AFTER the tabs. */
     get endActionWidget(): HTMLElement | null {
-        return (this._endEl?.firstElementChild as HTMLElement | null) ?? null;
+        return (
+            (this._endEl?.firstElementChild as HTMLElement | null) ??
+            this.querySelector<HTMLElement>(':scope > [slot="end-action-widget"]')
+        );
     }
 
     set endActionWidget(widget: HTMLElement | null) {
         if (this.endActionWidget === widget) return;
-        this._endEl.replaceChildren(...(widget === null ? [] : [widget]));
+        if (this._initialized) this._endEl.replaceChildren(...(widget === null ? [] : [widget]));
+        else this._parkActionWidget('end-action-widget', widget);
         this.dispatchEvent(new CustomEvent('notify::end-action-widget', { bubbles: true, detail: { widget } }));
+    }
+
+    /** Before connect there is no action box: leave the widget as the slotted child it will adopt. */
+    private _parkActionWidget(slot: string, widget: HTMLElement | null): void {
+        this.querySelector(`:scope > [slot="${slot}"]`)?.remove();
+        if (widget === null) return;
+        widget.slot = slot;
+        this.append(widget);
     }
 
     /**
@@ -327,10 +343,14 @@ export class AdwTabBar extends WidgetElement {
     private _bindView(): void {
         this._unbindView();
         for (const type of VIEW_EVENTS) this._view?.addEventListener(type, this._onViewChange);
+        // `Adw.TabView` draws no bar of its own in libadwaita. The element does, for a view
+        // used alone; a bound bar takes that job over, or the tabs show twice.
+        this._view?.setAttribute('external-bar', '');
     }
 
     private _unbindView(): void {
         for (const type of VIEW_EVENTS) this._view?.removeEventListener(type, this._onViewChange);
+        this._view?.removeAttribute('external-bar');
     }
 
     private _onViewChange = (): void => {
@@ -344,6 +364,8 @@ export class AdwTabBar extends WidgetElement {
      * its focus.
      */
     private _syncChips(): void {
+        // `view` may be set before connect, which builds the strip and syncs it then.
+        if (!this._initialized) return;
         const pages = this._view?.pages ?? [];
         const seen = new Set<string>();
         pages.forEach((page, position) => {

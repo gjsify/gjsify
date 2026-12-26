@@ -27,6 +27,28 @@ function unmountAll(): void {
 }
 
 export const GtkButtonTest = async () => {
+    await describe('<gtk-button> text content', async () => {
+        await it('is the label once, not a second time beside the inner button', () => {
+            const el = document.createElement('gtk-button');
+            el.textContent = 'Show dialog';
+            document.body.appendChild(el);
+            expect(el.textContent).toBe('Show dialog');
+            expect(el.children.length).toBe(1);
+            unmountAll();
+        });
+
+        await it('appended after connect replaces the label', async () => {
+            const el = document.createElement('gtk-button');
+            el.textContent = 'Before';
+            document.body.appendChild(el);
+            el.append('After');
+            await Promise.resolve();
+            expect(el.textContent).toBe('After');
+            expect(el.querySelector('button')?.textContent).toBe('After');
+            unmountAll();
+        });
+    });
+
     // Rows naming a class the LONG way (`suggested-action`) are the NativeScript
     // variant spelling — this element has no such attribute. They are partitioned
     // out here rather than skipped inside the loop, and the partition is asserted,

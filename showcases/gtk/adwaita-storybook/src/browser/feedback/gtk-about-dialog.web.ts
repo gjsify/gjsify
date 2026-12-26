@@ -16,7 +16,7 @@ interface AboutDialogElement extends HTMLElement {
 
 export class GtkAboutDialogWebStory extends StoryElement {
     private _dialog: AboutDialogElement | null = null;
-    private _button: HTMLButtonElement | null = null;
+    private _button: HTMLElement | null = null;
 
     constructor() {
         super(GtkAboutDialogWebStory.getMetadata(), 'Default');
@@ -33,7 +33,7 @@ export class GtkAboutDialogWebStory extends StoryElement {
         center.style.justifyContent = 'center';
         center.style.minHeight = '160px';
 
-        this._button = document.createElement('button');
+        this._button = document.createElement('gtk-button');
         this._button.textContent = 'Show dialog';
         this._button.setAttribute('pill', '');
         this._button.setAttribute('suggested', '');

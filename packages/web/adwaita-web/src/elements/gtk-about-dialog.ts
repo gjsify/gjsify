@@ -473,15 +473,14 @@ export class GtkAboutDialog extends AdwDialog {
             // `gtk_stack_page_set_visible` — and a page that stops being visible is also
             // dropped from the switcher, because the switcher lists the pages the stack
             // holds and no more.
-            const visible = this._pageVisible(page);
-            if (element.hidden === !visible) continue;
-            element.hidden = !visible;
-            if (!visible) this._populated.delete(page);
+            if (!this._pageVisible(page)) this._populated.delete(page);
         }
-        if (this._pages.get(this._stackEl.dataset.visible ?? 'main')?.hidden !== false) {
-            this._stackEl.dataset.visible = 'main';
-            this._pages.get('main')!.hidden = false;
-        }
+        // Whether a page is OFFERED (the switcher) is not whether it is SHOWN: only the
+        // stack's current page is, and a page that stops being offered hands back to `main`.
+        const current = this.visiblePage;
+        const shown = current !== 'main' && !this._pageVisible(current as ExtraPage) ? 'main' : current;
+        this._stackEl.dataset.visible = shown;
+        for (const [key, page] of this._pages) page.hidden = key !== shown;
         this._renderMain();
         this._renderSwitcher();
     }
@@ -507,7 +506,9 @@ export class GtkAboutDialog extends AdwDialog {
 
     /** Whether the stack switcher has anything to show (`update_stack_switcher_visibility`). */
     private _visiblePages(): ExtraPage[] {
-        return EXTRA_PAGES.filter((page) => this._pages.get(page)?.hidden === false);
+        // The base renders its header once before this class has built its stack.
+        if (this._stackEl === undefined) return [];
+        return EXTRA_PAGES.filter((page) => this._pageVisible(page));
     }
 
     private _renderSwitcher(): void {
