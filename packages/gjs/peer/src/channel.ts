@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events';
 import { BlobReceiver, sendBlob } from './blob.js';
 import type { BlobDoneHandler, BlobOfferHandler, BlobSource, SendBlobOptions } from './blob.js';
 import { MAX_MESSAGE_BYTES } from './frames.js';
+import { NewestOnly } from './newest-only.js';
 import type { Device } from './devices.js';
 import type { WsConnection } from './websocket.js';
 
@@ -11,6 +12,14 @@ export const DEFAULT_DEAD_AFTER_MS = 45_000;
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 /** How long a replaced channel stays when this side never replaced it, e.g. because the new path failed here. */
 const REPLACED_GRACE_MS = 5000;
+/**
+ * What a channel keeps for the other device at most: requests until they are answered, and messages
+ * until they have left. Beyond it the channel ends. Not reading on until the other side catches up
+ * would be kinder, but two devices that both wait like that never go on.
+ */
+const MAX_HELD_BYTES = 32 * MAX_MESSAGE_BYTES;
+/** What a message costs beside its text, so that very small ones count too. */
+const MESSAGE_OVERHEAD_BYTES = 1024;
 
 /** The error a request handler throws to answer with `{t:"err"}`; anything else becomes `internal`. */
 export class RpcError extends Error {
@@ -61,7 +70,8 @@ interface Pending {
 
 /**
  * One authenticated connection to one paired device. Requests multiplex by id; events fan out by
- * topic. Events: `event` (topic, data), `close` (reason).
+ * topic. Events: `event` (topic, data), `close` (reason; `overloaded` when the other device asked for
+ * more than it read).
  */
 export class Channel extends EventEmitter {
     readonly #conn: WsConnection;
@@ -79,6 +89,8 @@ export class Channel extends EventEmitter {
     /** `sendBlob` calls in progress: between two chunks no request is pending. */
     #sendingBlobs = 0;
     #rtt: number | undefined;
+    #heldBytes = 0;
+    readonly #pongs = new NewestOnly<number>((n, onSent) => this.#send({ t: 'pong', n }, onSent));
     /** Whether this channel goes through the relay. */
     readonly path: ChannelPath;
     handler: RequestHandler | undefined;
@@ -212,11 +224,23 @@ export class Channel extends EventEmitter {
         this.#finish(reason);
     }
 
-    #send(frame: Frame): void {
+    #send(frame: Frame, onSent?: () => void): void {
         const text = JSON.stringify(frame);
-        if (Buffer.byteLength(text) > MAX_MESSAGE_BYTES)
-            throw new RangeError(`frame exceeds ${MAX_MESSAGE_BYTES} bytes`);
-        this.#conn.send(text);
+        const bytes = Buffer.byteLength(text);
+        if (bytes > MAX_MESSAGE_BYTES) throw new RangeError(`frame exceeds ${MAX_MESSAGE_BYTES} bytes`);
+        const release = this.#hold(bytes);
+        this.#conn.send(text, () => {
+            release();
+            onSent?.();
+        });
+    }
+
+    /** Count `bytes` until the returned function runs; too many end the channel. */
+    #hold(bytes: number): () => void {
+        const cost = bytes + MESSAGE_OVERHEAD_BYTES;
+        this.#heldBytes += cost;
+        if (this.#heldBytes > MAX_HELD_BYTES) this.close('overloaded');
+        return () => (this.#heldBytes -= cost);
     }
 
     #beat(): void {
@@ -260,7 +284,7 @@ export class Channel extends EventEmitter {
         }
         switch (frame.t) {
             case 'req':
-                void this.#answer(frame);
+                void this.#answer(frame, this.#hold(Buffer.byteLength(text)));
                 break;
             case 'res':
             case 'err': {
@@ -277,7 +301,7 @@ export class Channel extends EventEmitter {
                 this.emit('event', frame.topic, frame.d);
                 break;
             case 'ping':
-                this.#send({ t: 'pong', n: frame.n });
+                this.#pongs.push(frame.n);
                 break;
             case 'pong': {
                 const sent = this.#pings.get(frame.n);
@@ -288,6 +312,7 @@ export class Channel extends EventEmitter {
                 break;
             }
             case 'drained':
+                if (this.#peerDrained) break;
                 this.#peerDrained = true;
                 this.#settleDrain();
                 if (!this.#draining)
@@ -300,7 +325,8 @@ export class Channel extends EventEmitter {
         }
     }
 
-    async #answer(frame: Extract<Frame, { t: 'req' }>): Promise<void> {
+    async #answer(frame: Extract<Frame, { t: 'req' }>, release: () => void): Promise<void> {
+        if (this.#closed) return;
         try {
             let r: unknown;
             if (frame.m.startsWith('blob.')) r = await this.#blobs.handle(frame.m, frame.p);
@@ -317,6 +343,8 @@ export class Channel extends EventEmitter {
                     ? error
                     : new RpcError('internal', (error as Error)?.message ?? 'internal error');
             this.#send({ t: 'err', id: frame.id, e: { code: e.code, message: e.message } });
+        } finally {
+            release();
         }
     }
 

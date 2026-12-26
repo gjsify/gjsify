@@ -78,7 +78,9 @@ not in the device list, or is revoked, is dropped before the first frame (unknow
 only while a pairing is open, and then may send nothing but `pair`). Frames are JSON text, at most
 1 MiB. A ping every 15 s; 45 s of silence closes the channel (`heartbeatMs`, `deadAfterMs`). One
 channel per device pair: when both dial, the connection dialled by the lower device id survives.
-Requests are not replayed. The package carries its own small RFC 6455 framing because
+Requests are not replayed. A device that asks or is sent more than it reads cannot fill the memory:
+beyond 32 MiB of unanswered requests and unsent messages the channel closes with `overloaded`.
+The package carries its own small RFC 6455 framing because
 `@gjsify/ws` (libsoup) can neither serve TLS nor present a client certificate.
 
 ## Blobs
