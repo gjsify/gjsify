@@ -82,13 +82,12 @@ export const setupForBrowser = async (input: BrowserFactoryInput): Promise<Brows
         nodePrefixAliases[`node:${bare}`] = target;
     }
 
-    // Legacy overrides — kept as a separate Record so future per-target
-    // shims have an explicit landing pad. Today: empty. The `process` /
-    // `assert` entries that lived here historically have moved into
-    // `ALIASES_NODE_FOR_BROWSER` (assert → `@gjsify/assert`, process →
-    // `@gjsify/process`) — pulling them out of this layer means the new
-    // tabular values are not silently shadowed by a stale `@gjsify/empty`.
-    const browserPolyfillAliases: Record<string, string> = {};
+    // Browser entries the slot table cannot route (the root slot is `none`, the entry
+    // `partial`). An alias of THIS target and never an `exports` condition: `--app gjs`
+    // resolves with `browser` too, so a condition hands a GNOME app the page's shell.
+    const browserPolyfillAliases: Record<string, string> = {
+        '@gjsify/adwaita-app': '@gjsify/adwaita-app/browser',
+    };
 
     // Derived `@gjsify/<X>` aliases driven by per-package `gjsify.runtimes`
     // triplet declarations. Merge order: derived (lowest priority) → curated

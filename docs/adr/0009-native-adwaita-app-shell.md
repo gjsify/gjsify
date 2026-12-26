@@ -180,8 +180,9 @@ pipeline; the compiling is still `glib-compile-resources`, through the CLI's own
 The package was GNOME-only. ADR 0098 has since given `--app browser` an `Adw.Application`, and a
 desktop app built for the web stopped at this package: its root imports `system` and `gettext`.
 
-The root export now has a `browser` condition (`src/browser.ts`, also the `./browser` subpath)
-with the application lifecycle, the alert dialogs, the toast helper and the async-view mounter.
+`--app browser` now resolves the package to `src/browser.ts` (the `./browser` subpath), an alias
+of that target and not an `exports` condition, because `--app gjs` resolves with `browser` too.
+It has the application lifecycle, the alert dialogs, the toast helper and the async-view mounter.
 The rest stays GNOME-only and is absent there, so importing it fails the build by name:
 
 - `pickFile` / `saveFile` resolve a filesystem **path**; a page gets no path, only a `Gio.File`.

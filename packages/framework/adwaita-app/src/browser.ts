@@ -1,4 +1,4 @@
-// The `browser` condition of `@gjsify/adwaita-app` (ADR 0009, amended): the part of the shell
+// What `--app browser` resolves `@gjsify/adwaita-app` to (ADR 0009, amended): the part of the shell
 // that is only Adw/Gtk, built with `--app browser --gi-renderer`. Everything else in the root
 // entry is GNOME's (argv, gettext catalogues, paths, subprocesses, devtools), and importing one
 // of those names here fails the build by name.

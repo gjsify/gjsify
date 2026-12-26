@@ -467,6 +467,14 @@ describe('gjsify build --gi-renderer: the gi:// arms', { timeout: 15 * 60 * 1000
         assert.deepEqual(report.application, { seen: ['startup', 'about', 'quit', 'dialog'], code: 0 });
     });
 
+    // `--app gjs` resolves with the `browser` condition as well, and must still get GNOME's shell.
+    it('--app gjs builds @gjsify/adwaita-app from its root, not its browser entry', () => {
+        const built = build('adwaita-app.ts', 'gjs', { arm: false, name: 'adwaita-app' });
+        assert.equal(built.status, 0, `build failed\n${built.output}`);
+        // The devtools export is wired by the root entry alone.
+        assert.match(readFileSync(built.outFile, 'utf-8'), /org\.gjsify\.Devtools/);
+    });
+
     // ADR 0094: both rows answer `GtkSource` — NativeScript out of its own package, the browser out of
     // the renderer's root barrel — and a member neither implements is refused by name.
     for (const app of ['nativescript', 'browser']) {
