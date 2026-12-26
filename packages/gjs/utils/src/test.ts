@@ -1,5 +1,6 @@
 import { run } from '@gjsify/unit';
 import fontMapSuite from './font-map.spec.js';
+import gioErrorsSuite from './gio-errors.spec.js';
 import hostOsSuite from './host-os.spec.js';
 import hostProcessSuite from './host-process.spec.js';
 import lagMonitorSuite from './lag-monitor.spec.js';
@@ -15,6 +16,7 @@ import xmlScanSuite from './xml-scan.spec.js';
 
 run({
     fontMapSuite,
+    gioErrorsSuite,
     hostOsSuite,
     hostProcessSuite,
     lagMonitorSuite,
