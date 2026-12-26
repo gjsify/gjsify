@@ -153,5 +153,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     ].filter(Boolean);
     for (const finding of findings) console.error(`::error::${finding}`);
     if (findings.length > 0) process.exit(1);
-    console.log('release cut ready: prebuilds.yml is green, every per-target package has its binaries, every name is on npm');
+    console.log(
+        'release cut ready: prebuilds.yml is green, every per-target package has its binaries, every name is on npm',
+    );
 }
