@@ -66,7 +66,11 @@ It also reads four environment variables:
 | `GJSIFY_GLOBAL_PREFIX` | Install prefix. Default `~/.local/share/gjsify/global`. |
 | `GJSIFY_GLOBAL_BIN_DIR` | Where the launcher goes. Default `~/.local/bin`. |
 | `GJSIFY_INSTALL_BOOTSTRAP_URL` | Alternate bootstrap bundle. A `file://` URL works. |
-| `GJSIFY_INSTALL_REGISTRY` | npm registry override. |
+| `GJSIFY_INSTALL_REGISTRY` | npm registry the bootstrap falls back to when GitHub refuses it. |
+
+When GitHub does not hand out the default bootstrap bundle, the installer takes the same file
+from the npm package `@gjsify/cli` and checks it against the SHA-512 integrity the registry
+publishes. A bundle you chose yourself is never replaced this way.
 
 ## Change what gets generated
 
