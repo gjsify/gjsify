@@ -44,6 +44,7 @@ import { bindSlottedChildren, type AdwSlottedChildren } from '../slotted-childre
 import { type GtkImage, createGtkImage } from './gtk-image.js';
 import { TooltipElement } from '../widget-element.js';
 import { construct, type ConstructProperties } from '../code/construct.js';
+import { renderRowText, rowUsesMarkup } from '../row-markup.js';
 
 /**
  * Show/hide a rendered part. `hidden` carries the semantics and is what the conformance
@@ -92,7 +93,16 @@ export class AdwEntryRow extends TooltipElement {
     private _lastLength = 0;
 
     static get observedAttributes(): string[] {
-        return ['title', 'text', 'editable', 'max-length', 'show-apply-button', 'activates-default', 'tooltip-text'];
+        return [
+            'use-markup',
+            'title',
+            'text',
+            'editable',
+            'max-length',
+            'show-apply-button',
+            'activates-default',
+            'tooltip-text',
+        ];
     }
 
     /**
@@ -200,6 +210,7 @@ export class AdwEntryRow extends TooltipElement {
         if (!this._initialized) return;
         switch (name) {
             case 'title':
+            case 'use-markup':
                 this._renderTitle();
                 break;
             case 'text':
@@ -410,8 +421,8 @@ export class AdwEntryRow extends TooltipElement {
 
     private _renderTitle(): void {
         const title = this.getAttribute('title') ?? '';
-        this._emptyTitle.textContent = title;
-        this._title.textContent = title;
+        renderRowText(this._emptyTitle, title, rowUsesMarkup(this));
+        renderRowText(this._title, title, rowUsesMarkup(this));
     }
 
     /** Paint one render snapshot. Overridden (via `super`) by the password row. */

@@ -180,6 +180,7 @@ export interface SharedTreeNode {
      */
     extensions?: Readonly<{
         strings?: readonly { readonly value: string; readonly translatable?: { readonly context?: string } }[];
+        widgets?: readonly string[];
         responses?: readonly {
             readonly id: string;
             readonly label: string;

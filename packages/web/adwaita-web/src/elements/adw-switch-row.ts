@@ -44,6 +44,7 @@ import { attachRowActivation } from './row-activation.js';
 import type { GtkSwitch } from './gtk-switch.js';
 import { TooltipElement } from '../widget-element.js';
 import { construct, type ConstructProperties } from '../code/construct.js';
+import { renderRowText, rowUsesMarkup } from '../row-markup.js';
 
 export class AdwSwitchRow extends TooltipElement {
     /** The GTK signals this element dispatches, each with the DOM event it arrives as (ADR 0093). */
@@ -60,7 +61,7 @@ export class AdwSwitchRow extends TooltipElement {
     private _initialized = false;
 
     static get observedAttributes() {
-        return ['title', 'subtitle', 'active', 'tooltip-text', 'title-lines', 'subtitle-lines'];
+        return ['use-markup', 'title', 'subtitle', 'active', 'tooltip-text', 'title-lines', 'subtitle-lines'];
     }
 
     /** The start (prefix) section — append icons/widgets here imperatively. */
@@ -185,10 +186,10 @@ export class AdwSwitchRow extends TooltipElement {
             title: this.getAttribute('title'),
             subtitle: this.getAttribute('subtitle'),
         });
-        this._titleEl.textContent = title;
+        renderRowText(this._titleEl, title, rowUsesMarkup(this));
         // `string_is_not_empty` applies to the TITLE too, inherited from AdwActionRow.
         this._titleEl.hidden = !titleVisible;
-        this._subtitleEl.textContent = subtitle;
+        renderRowText(this._subtitleEl, subtitle, rowUsesMarkup(this));
         this._subtitleEl.hidden = !subtitleVisible;
         // The switch is NOT a part here: `unfocusable` and consumer-facing, and a
         // tooltip the consumer put on it has to keep winning over the row's.

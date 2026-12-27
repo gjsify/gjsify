@@ -38,6 +38,10 @@ function observe(vector: ConstructVector): unknown {
             const { accessibilityLabel, accessibilityHint } = root.getViewById('described');
             return [{ label: accessibilityLabel, description: accessibilityHint }];
         }
+        case 'widgets': {
+            const group = buildWithSiblings(vector.tree).objects.get('group') as { get_widgets(): { id: string }[] };
+            return group.get_widgets().map((widget) => widget.id);
+        }
         case 'strings':
             return (build(vector.tree) as unknown as Pick<AdwComboRow, 'options'>).options.map(
                 (option) => option.label,

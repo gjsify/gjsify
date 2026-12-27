@@ -199,6 +199,7 @@ const validateExtensions = (extensions, where) => {
     const KINDS = {
         strings: ['value', 'translatable'],
         responses: ['id', 'label', 'translatable', 'appearance', 'enabled'],
+        widgets: null,
     };
     if (extensions === null || typeof extensions !== 'object' || Object.keys(extensions).length === 0) {
         problems.push(`${where}: "extensions" is ${JSON.stringify(extensions)}. Absence says a node carries none.`);
@@ -219,6 +220,11 @@ const validateExtensions = (extensions, where) => {
         }
         entries.forEach((entry, i) => {
             const at = `${where} > extensions.${kind}[${i}]`;
+            // `widgets` holds ids, not records.
+            if (fields === null) {
+                if (typeof entry !== 'string' || entry.length === 0) problems.push(`${at}: an object id.`);
+                return;
+            }
             const extra = Object.keys(entry ?? {}).filter((field) => !fields.includes(field));
             if (entry === null || typeof entry !== 'object' || extra.length > 0) {
                 problems.push(`${at}: ${JSON.stringify(entry)} holds only ${fields.join(', ')}.`);
@@ -1283,8 +1289,14 @@ const checkExtensions = (job, result) => {
             }),
         );
     }
+    for (const block of golden.matchAll(/<widgets>([\s\S]*?)<\/widgets>/g)) {
+        for (const widget of block[1].matchAll(/<widget\b([^>]*?)\/?>/g)) {
+            wanted.push(spell({ kind: 'widgets', id: attr(widget[1], 'name') }));
+        }
+    }
     const carried = [];
     const walk = (node) => {
+        for (const id of node.extensions?.widgets ?? []) carried.push(spell({ kind: 'widgets', id }));
         for (const string of node.extensions?.strings ?? []) {
             carried.push(
                 spell({

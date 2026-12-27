@@ -44,6 +44,7 @@ import { type GtkImage, createGtkImage } from './gtk-image.js';
 import { attachRowActivation } from './row-activation.js';
 import { TooltipElement } from '../widget-element.js';
 import { construct, type ConstructProperties } from '../code/construct.js';
+import { renderRowText, rowUsesMarkup } from '../row-markup.js';
 
 export class AdwExpanderRow extends TooltipElement {
     private _headerEl!: HTMLDivElement;
@@ -79,6 +80,7 @@ export class AdwExpanderRow extends TooltipElement {
 
     static get observedAttributes() {
         return [
+            'use-markup',
             'title',
             'subtitle',
             'expanded',
@@ -257,9 +259,9 @@ export class AdwExpanderRow extends TooltipElement {
             title: this.getAttribute('title'),
             subtitle: this.getAttribute('subtitle'),
         });
-        this._titleEl.textContent = labels.title;
+        renderRowText(this._titleEl, labels.title, rowUsesMarkup(this));
         this._titleEl.hidden = !labels.titleVisible;
-        this._subtitleEl.textContent = labels.subtitle;
+        renderRowText(this._subtitleEl, labels.subtitle, rowUsesMarkup(this));
         this._subtitleEl.hidden = !labels.subtitleVisible;
 
         const showSwitch = this.hasAttribute('show-enable-switch');
