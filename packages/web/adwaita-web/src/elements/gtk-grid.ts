@@ -37,6 +37,7 @@
 // Copyright (c) The GTK Team. LGPLv2.1+.
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web.
 
+import { GTK_ORIENTATIONS, enumNick } from '@gjsify/adwaita-core';
 import { normalizeBoxOrientation, normalizeBoxSpacing, type BoxOrientation } from '@gjsify/adwaita-core';
 import { WidgetElement } from '../widget-element.js';
 
@@ -90,8 +91,8 @@ export class GtkGrid extends WidgetElement {
         return normalizeBoxOrientation(this.getAttribute('orientation'));
     }
 
-    set orientation(value: BoxOrientation) {
-        this.setAttribute('orientation', value);
+    set orientation(value: BoxOrientation | number) {
+        this.setAttribute('orientation', enumNick(value, GTK_ORIENTATIONS));
     }
 
     connectedCallback() {

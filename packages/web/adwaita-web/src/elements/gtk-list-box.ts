@@ -49,6 +49,7 @@
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web; the selection rules
 // composed from @gjsify/adwaita-core.
 
+import { GTK_SELECTION_MODES, enumNick } from '@gjsify/adwaita-core';
 import {
     listBoxSelect,
     listBoxSelectAll,
@@ -101,8 +102,8 @@ export class GtkListBox extends WidgetElement {
         return normalizeBoxSelectionMode(this.getAttribute('selection-mode'));
     }
 
-    set selectionMode(value: AdwBoxSelectionMode) {
-        this.setAttribute('selection-mode', value);
+    set selectionMode(value: AdwBoxSelectionMode | number) {
+        this.setAttribute('selection-mode', enumNick(value, GTK_SELECTION_MODES));
     }
 
     /** Default TRUE (gtklistbox.c:543), so the attribute is the OFF switch. */

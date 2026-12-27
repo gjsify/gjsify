@@ -9,7 +9,16 @@ import { CURRENT_TIME as GDK_PLATFORM_CURRENT_TIME, GDK_KEYS, createGdk } from '
 
 import { webClipboardHost } from '../clipboard-host.js';
 
-export { RGBA } from '@gjsify/adwaita-core';
+export {
+    FileList,
+    GdkTexture as Texture,
+    RGBA,
+    DragAction,
+    EVENT_PROPAGATE,
+    EVENT_STOP,
+    ModifierType,
+} from '@gjsify/adwaita-core';
+export type { PaintableLike as Paintable } from '@gjsify/adwaita-core';
 
 export const gdk = createGdk(webClipboardHost);
 
@@ -29,6 +38,8 @@ export const {
     KEY_s,
     KEY_w,
     KEY_Return,
+    KEY_KP_Enter,
+    KEY_F9,
     KEY_Escape,
     KEY_Left,
     KEY_Up,

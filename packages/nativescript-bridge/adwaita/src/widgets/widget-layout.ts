@@ -111,6 +111,9 @@ import {
 } from '@gjsify/adwaita-core';
 import { gdk } from '../namespace/gdk.js';
 import { controllerMembers } from '../controller-host.js';
+import { GTK_ACCESSIBLE_PROPERTIES } from '@gjsify/adwaita-core';
+
+export { GTK_ACCESSIBLE_PROPERTIES };
 
 /**
  * The slice of a NativeScript `View` these accessors read and write — what makes a class
@@ -150,30 +153,6 @@ export const NOTIFY_SENSITIVE = 'notify::sensitive';
 export const NOTIFY_VISIBLE = 'notify::visible';
 
 const DISPLAY = widgetDisplayMembers(gdk);
-
-/** `Gtk.AccessibleProperty`, in the enum's order; a view has a place for the ones {@link describe} writes. */
-export const GTK_ACCESSIBLE_PROPERTIES = [
-    'autocomplete',
-    'description',
-    'has-popup',
-    'key-shortcuts',
-    'label',
-    'level',
-    'modal',
-    'multi-line',
-    'multi-selectable',
-    'orientation',
-    'placeholder',
-    'read-only',
-    'required',
-    'role-description',
-    'sort',
-    'value-max',
-    'value-min',
-    'value-now',
-    'value-text',
-    'help-text',
-] as const;
 
 /** The `View` member an accessible property lands on. The others say nothing a screen reader here asks for. */
 const ACCESSIBLE_MEMBERS: Readonly<Record<string, 'accessibilityLabel' | 'accessibilityHint' | 'accessibilityValue'>> =

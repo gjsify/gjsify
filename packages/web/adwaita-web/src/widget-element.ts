@@ -19,7 +19,14 @@
 import { isWidgetNode, widgetTreeMembers } from '@gjsify/adwaita-core';
 import type { ActionGroupLike } from '@gjsify/adwaita-core';
 
-import { WIDGET_VISIBLE_GETTERS, installElementApi, markLazyElementApi, notifyElement } from './gobject-elements.js';
+import {
+    WIDGET_VISIBLE_GETTERS,
+    installElementApi,
+    isSensitive,
+    markLazyElementApi,
+    notifyElement,
+    writeSensitive,
+} from './gobject-elements.js';
 import { dispatchedSignalsOf, type DispatchedSignals } from './signals.js';
 import { isMapped } from './widget-mapping.js';
 
@@ -38,7 +45,11 @@ function widgetChild(from: Element, first: ElementLink, next: ElementLink): Elem
 
 export class WidgetElement extends HTMLElement {
     /** `Gtk.Widget::map` / `::unmap`, which every subclass inherits (`dispatchedSignalsOf`). */
-    static readonly signals: DispatchedSignals = { map: 'map', unmap: 'unmap' };
+    static readonly signals: DispatchedSignals = {
+        map: 'map',
+        unmap: 'unmap',
+        'notify::sensitive': 'notify::sensitive',
+    };
 
     /** `Gtk.Widget:visible`. */
     get visible(): boolean {
@@ -60,6 +71,21 @@ export class WidgetElement extends HTMLElement {
     /** `gtk_widget_insert_action_group`: what a menu or a shortcut below resolves `name.action` in. */
     insert_action_group(name: string, group: ActionGroupLike | null): void {
         widgetTreeMembers().insert_action_group.call(this, name, group);
+    }
+    /** `Gtk.Widget:sensitive`. */
+    get sensitive(): boolean {
+        return isSensitive(this);
+    }
+    set sensitive(value: boolean) {
+        writeSensitive(this, value);
+    }
+    /** `gtk_widget_get_sensitive`. */
+    get_sensitive(): boolean {
+        return this.sensitive;
+    }
+    /** `gtk_widget_set_sensitive`. */
+    set_sensitive(sensitive: boolean): void {
+        this.sensitive = sensitive;
     }
     /**
      * `gtk_widget_get_first_child`: the first child WIDGET, `null` for a leaf.

@@ -233,7 +233,7 @@ describe('report-target-gap', () => {
                 const issues = issuesOf(target).filter((issue) => issue.issue === 'undeclared-notify');
                 assert.deepEqual(
                     issues,
-                    [{ issue: 'undeclared-notify', tag: 'GtkToggleButton', name: 'sensitive', line: 15 }],
+                    [{ issue: 'undeclared-notify', tag: 'GtkToggleButton', name: 'can-shrink', line: 15 }],
                     target,
                 );
             }
@@ -244,7 +244,7 @@ describe('report-target-gap', () => {
                 const issues = issuesOf(target).filter((issue) => issue.tag === 'GtkToggleButton');
                 assert.deepEqual(
                     issues,
-                    [{ issue: 'undeclared-notify', tag: 'GtkToggleButton', name: 'sensitive', line: 15 }],
+                    [{ issue: 'undeclared-notify', tag: 'GtkToggleButton', name: 'can-shrink', line: 15 }],
                     target,
                 );
             }
@@ -260,7 +260,7 @@ describe('report-target-gap', () => {
                 ]);
                 assert.deepEqual(keys.sort(), [
                     ['GtkButton::activate', ['signals.blp']],
-                    ['GtkToggleButton::notify::sensitive', ['signals.blp']],
+                    ['GtkToggleButton::notify::can-shrink', ['signals.blp']],
                 ]);
             }
         });

@@ -89,6 +89,7 @@
 
 import {
     LABEL_WRAP_MODES,
+    enumNick,
     labelDisplayText,
     labelEllipsizeOverflowValue,
     labelWidthCharsExtent,
@@ -243,8 +244,8 @@ export class GtkInscription extends WidgetElement {
         return normalizeInscriptionWrapMode(this.getAttribute('wrap-mode'));
     }
 
-    set wrapMode(value: LabelWrapMode) {
-        this._write('wrap-mode', value);
+    set wrapMode(value: LabelWrapMode | number) {
+        this._write('wrap-mode', enumNick(value, LABEL_WRAP_MODES));
     }
 
     /**

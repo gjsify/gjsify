@@ -29,21 +29,9 @@
 // Copyright (c) The GTK Team. LGPLv2.1+.
 
 import type { DeclaredProperty } from './signals.js';
+import { GTK_INPUT_PURPOSES } from '@gjsify/adwaita-core';
 
-/** `Gtk.InputPurpose`'s nicks, in enum order — position IS the constant (held by `check-nativescript-xml-doors`). */
-export const GTK_INPUT_PURPOSES = [
-    'free-form',
-    'alpha',
-    'digits',
-    'number',
-    'phone',
-    'url',
-    'email',
-    'name',
-    'password',
-    'pin',
-    'terminal',
-] as const;
+export { GTK_INPUT_PURPOSES };
 
 /** `Gtk.InputHints` bits, measured on GJS 1.88 / GTK 4.22. */
 export const GTK_INPUT_HINT_BITS = Object.freeze({

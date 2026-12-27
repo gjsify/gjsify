@@ -29,6 +29,7 @@
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web; the
 // edit icon node is <gtk-image>.
 
+import type { DispatchedSignals } from '../signals.js';
 import {
     ENTRY_ROW_APPLY_ICON_NAME,
     ENTRY_ROW_APPLY_TOOLTIP,
@@ -55,6 +56,13 @@ function setPartVisible(part: HTMLElement, visible: boolean): void {
 }
 
 export class AdwEntryRow extends TooltipElement {
+    static readonly signals: DispatchedSignals = {
+        changed: 'changed',
+        apply: 'apply',
+        'entry-activated': 'entry-activated',
+        'notify::text': 'notify::text',
+    };
+
     /** The headless `update_empty` derivation + apply latch (ADR 0004). */
     protected readonly _state = new EntryRowState();
     protected _input!: HTMLInputElement;
