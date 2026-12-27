@@ -42,7 +42,7 @@ import {
 } from '@gjsify/adwaita-core';
 import type { SharedTreeNode } from '@gjsify/adwaita-core/conformance';
 
-import type { View } from '@nativescript/core';
+import type { Observable, View } from '@nativescript/core';
 
 import { buildInto } from '../builder/index.js';
 import { ENGINE_TARGET } from '../engine-target.js';
@@ -50,7 +50,7 @@ import { gdk } from './gdk.js';
 import { nativePlatformHost } from '../platform-host.js';
 import { registerTemplateClass, type TemplateClass } from '../builder/template-classes.js';
 import { applyConstructProps } from '../widgets/construct-props.js';
-import { emittedSignalsOf } from '../widgets/signals.js';
+import { connectDeclared, disconnectDeclared, emitDeclaredSignal, emittedSignalsOf } from '../widgets/signals.js';
 import { watchWidgetSignal } from '../widgets/widget-signals.js';
 
 type Constructor = new (...args: never[]) => object;
@@ -139,10 +139,15 @@ const door: GObjectDoor = {
     name: 'adwaita-nativescript',
 
     dispatch(target, event, args) {
+        if (emitDeclaredSignal(target as Observable, event, args)) return;
         (target as EventTarget_).notify({ eventName: event, object: target, args });
     },
 
     listen(target, event, handler) {
+        // What the port widget below declares is its GObject's, and no NativeScript listener hears it.
+        const widget = target as Observable;
+        const id = connectDeclared(widget, event, (_self, data) => handler(target, data));
+        if (id !== null) return () => void disconnectDeclared(widget, id);
         // A payload carrying an `accumulator` is a signal with a handled-accumulator (`close-request`):
         // each return value is folded in, and handlers after the one that took it over do not run.
         const listener = (data: Payload): void => {

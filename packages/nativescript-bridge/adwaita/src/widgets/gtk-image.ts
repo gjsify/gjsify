@@ -38,7 +38,7 @@ import { adwaitaAccent, onAdwaitaAccentChanged } from '@gjsify/adwaita-core';
 import { scaleDip } from '../app-scale.js';
 import { adwaitaColorScheme, onAdwaitaColorSchemeChanged, themeIconColor } from './color-scheme.js';
 import { imageClassColor, inheritedImageColor } from './image-style-classes.js';
-import { classNameWith, normalizeStyleClasses, withCssClass, withoutCssClass } from './style-classes.js';
+import { classNameOf, normalizeStyleClasses, withCssClass, withoutCssClass } from './style-classes.js';
 import { drawIcon, onIconsChanged } from './icon-render.js';
 import {
     DEFAULT_ICON_PIXEL_SIZE,
@@ -251,7 +251,7 @@ export class GtkImage extends withSignals(Image) {
 
     private _setClasses(classes: readonly string[]): void {
         this._styleClasses = [...classes];
-        this.className = classNameWith('adw-icon', this._styleClasses);
+        this.className = classNameOf(this, 'adw-icon', this._styleClasses);
         this._syncThemeColor();
     }
 

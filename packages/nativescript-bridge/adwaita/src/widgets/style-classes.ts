@@ -102,6 +102,30 @@ export function classNameWith(base: string, classes: readonly string[]): string 
     return [base, ...classes].filter((name) => name !== '').join(' ');
 }
 
+/** The classes a container gave a child for its place, by child. */
+const placeClasses = new WeakMap<object, string[]>();
+
+/**
+ * Give `view` the class its place in a container styles it by (`adw-row-prefix` …). It is not one of the
+ * widget's `css-classes`, so {@link classNameOf} keeps it when those change later.
+ */
+export function wearPlaceClass(view: { className: string }, name: string): void {
+    const held = placeClasses.get(view) ?? [];
+    if (!held.includes(name)) placeClasses.set(view, [...held, name]);
+    if (!(view.className ?? '').split(' ').includes(name)) view.className = `${view.className ?? ''} ${name}`.trim();
+}
+
+/** Take the class of a place away again, for a child that leaves it. */
+export function dropPlaceClass(view: { className: string }, name: string): void {
+    placeClasses.set(view, withoutCssClass(placeClasses.get(view) ?? [], name));
+    view.className = withoutCssClass((view.className ?? '').split(' '), name).join(' ');
+}
+
+/** {@link classNameWith} for `view`, with the classes of its place. */
+export function classNameOf(view: object, base: string, classes: readonly string[]): string {
+    return classNameWith(base, [...classes, ...(placeClasses.get(view) ?? [])]);
+}
+
 /**
  * The list after `gtk_widget_add_css_class(name)` — GTK's own method, and the door a GJS
  * snippet reaches for.

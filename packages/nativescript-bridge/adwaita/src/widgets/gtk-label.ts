@@ -131,7 +131,7 @@ import {
     type LabelLink,
 } from '@gjsify/adwaita-core';
 
-import { classNameWith, normalizeStyleClasses, withCssClass, withoutCssClass } from './style-classes.js';
+import { classNameOf, normalizeStyleClasses, withCssClass, withoutCssClass } from './style-classes.js';
 import { applyLineLimit } from './line-limit.js';
 import { labelMarkupFormattedString, labelMarkupNeedsSpans } from './label-markup.js';
 import { labelMarkupDrawNative, labelMarkupHoldNative } from './label-markup-native.js';
@@ -636,7 +636,7 @@ export class GtkLabel extends withSignals(Label) {
 
     private _setClasses(classes: readonly string[]): void {
         this._styleClasses = [...classes];
-        this.className = classNameWith('', this._styleClasses);
+        this.className = classNameOf(this, '', this._styleClasses);
     }
 
     private _render(): void {

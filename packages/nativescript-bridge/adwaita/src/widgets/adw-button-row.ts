@@ -31,7 +31,7 @@ import { applyTemplateXalign } from './gtk-label.js';
 import { attachRowPressFeedback } from './row-press.js';
 import { ButtonRowState, buttonRowIconVisuals } from './row-state.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
-import { classNameWith, normalizeStyleClasses, withCssClass, withoutCssClass } from './style-classes.js';
+import { classNameOf, normalizeStyleClasses, withCssClass, withoutCssClass } from './style-classes.js';
 
 /** The classes every button row carries, which a `styleClasses` write keeps. */
 const BUTTON_ROW_BASE_CLASS_NAME = 'adw-row adw-action-row adw-button-row';
@@ -150,7 +150,7 @@ export class AdwButtonRow extends AdwActionRow {
 
     private _setClasses(classes: string[]): void {
         this._styleClasses = classes;
-        this.className = classNameWith(BUTTON_ROW_BASE_CLASS_NAME, classes);
+        this.className = classNameOf(this, BUTTON_ROW_BASE_CLASS_NAME, classes);
         for (const icon of [this._startIcon, this._endIcon]) icon.syncColor();
     }
 

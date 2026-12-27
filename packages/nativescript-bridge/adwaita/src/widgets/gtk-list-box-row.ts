@@ -16,12 +16,16 @@
 import type { EventData } from '@nativescript/core';
 
 import { ACTIVATED, AdwActionRow } from './adw-action-row.js';
+import { builderSlotsOf } from './builder-slots.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
 import { AdwSingleChildBase } from './single-child-base.js';
 import { xmlBoolean } from './xml-values.js';
 
 export class GtkListBoxRow extends AdwSingleChildBase {
     static readonly GTypeName: string = 'GtkListBoxRow';
+
+    /** `child: …` in a `.blp`; the one destination, so also the fallback. */
+    static readonly builderSlots: readonly string[] = builderSlotsOf(['child'], 'child');
 
     static override readonly emittedSignals: readonly string[] = [...super.emittedSignals, ACTIVATED];
 

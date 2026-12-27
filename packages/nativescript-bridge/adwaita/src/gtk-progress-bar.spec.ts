@@ -5,11 +5,12 @@ import { describe, expect, it } from '@gjsify/unit';
 import { build } from './builder/index.js';
 import * as Gtk from './namespace/gtk.js';
 
-/** The trough's column shares, as the bar cut them. */
+/** The trough's column shares, as the bar cut them: in whole parts, as Android's native `ItemSpec` holds an `int`. */
 const columns = (bar: Gtk.ProgressBar): number[] =>
-    (bar as unknown as { _trough: { getColumns(): { value: number }[] } })._trough
-        .getColumns()
-        .map((spec) => Math.round(spec.value * 1e6) / 1e6);
+    (bar as unknown as { _trough: { getColumns(): { value: number }[] } })._trough.getColumns().map((spec) => {
+        expect(Number.isInteger(spec.value)).toBe(true);
+        return spec.value / 1000;
+    });
 
 export const GtkProgressBarNsTest = async () => {
     await describe('Gtk.ProgressBar', async () => {

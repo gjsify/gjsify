@@ -32,6 +32,7 @@ import { builderSlotsOf } from './builder-slots.js';
 import { bannerTitleText } from './chrome.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
 import { withSignals } from './signals.js';
+import { wearPlaceClass } from './style-classes.js';
 
 // Re-export the headless surface so existing consumers keep importing it from
 // `@gjsify/adwaita-nativescript` unchanged.
@@ -125,7 +126,7 @@ export class AdwToastOverlay extends withSignals(GridLayout) {
         if (this._content) this.removeChild(this._content);
         this._content = view;
         if (view) {
-            view.className = `${view.className ?? ''} adw-toast-overlay-content`.trim();
+            wearPlaceClass(view, 'adw-toast-overlay-content');
             GridLayout.setColumn(view, 0);
             GridLayout.setRow(view, 0);
             // Insert BELOW the toast strip so the strip paints on top.

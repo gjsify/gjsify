@@ -697,7 +697,9 @@ function buildNode(node: SharedTreeNode, context: BuildContext, existing?: View)
     const element = elementOf(node);
     const probe = existing ?? new element.ctor();
     const built =
-        probe instanceof View ? buildView(node, element, probe, context) : buildValue(node, element, probe, context);
+        probe instanceof View
+            ? buildView(node, element, probe, context)
+            : buildValue(node, element, probe, context, existing);
     bindSignals(built, element, node, context);
     for (const [property, binding] of Object.entries(node.bindings ?? {})) {
         context.binds.push({
@@ -920,7 +922,14 @@ function applyAccessibility(view: View, node: SharedTreeNode, context: BuildCont
     }
 }
 
-function buildValue(node: SharedTreeNode, element: Element, probe: object, context: BuildContext): object {
+/** `existing`: the object a template builds into, a registered `Adw.AlertDialog`, where `new` would make a second one. */
+function buildValue(
+    node: SharedTreeNode,
+    element: Element,
+    probe: object,
+    context: BuildContext,
+    existing?: object,
+): object {
     if (node.id !== undefined && context.values === undefined) {
         throw new Error(
             `<${element.xmlName} id="${node.id}"> reaches nothing: \`${node.tag}\` is not a view, and ` +
@@ -966,7 +975,8 @@ function buildValue(node: SharedTreeNode, element: Element, probe: object, conte
         }
         bag.strings = strings.map((string) => String(translated(context.translate, string.value, string.translatable)));
     }
-    const built = new element.ctor(bag);
+    const built = existing ?? new element.ctor(bag);
+    if (existing) for (const [prop, value] of Object.entries(bag)) writeGtkProperty(existing as View, prop, value);
     applyResponses(built, element, node, context);
     if (node.id !== undefined && context.values !== undefined) {
         if (context.values.has(node.id) || context.ids.has(node.id)) {

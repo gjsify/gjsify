@@ -38,6 +38,7 @@ export class Canvas2DBridge extends withSignals(NsView) {
     private _height = -1;
     private _contentWidth = 0;
     private _contentHeight = 0;
+    private _drawn = false;
 
     createNativeView(): object {
         return this.driver.createNativeView(this._context);
@@ -146,6 +147,10 @@ export class Canvas2DBridge extends withSignals(NsView) {
 
     private allocated(width: number, height: number): void {
         if (!this._canvas) {
+            // A view that left the window and came back has a new, empty canvas: whoever draws hears of it
+            // as of a resize, for `onReady` runs once.
+            const again = this._drawn;
+            this._drawn = true;
             this._width = width;
             this._height = height;
             this._canvas = new NsCanvas(width, height, this.driver);
@@ -153,6 +158,7 @@ export class Canvas2DBridge extends withSignals(NsView) {
             const ready = this._readyCallbacks;
             this._readyCallbacks = [];
             if (this._ctx) for (const cb of ready) cb(this._canvas, this._ctx);
+            if (again) this._tellSize(width, height);
             return;
         }
         // Compared with the last ALLOCATION, not with the canvas: a ready callback may have sized
@@ -163,6 +169,10 @@ export class Canvas2DBridge extends withSignals(NsView) {
         this._canvas.width = width;
         this._canvas.height = height;
         this._canvas.dispatchEvent({ type: 'resize' });
+        this._tellSize(width, height);
+    }
+
+    private _tellSize(width: number, height: number): void {
         this.notify({ eventName: 'resize', object: this, size: [width, height] } as EventData);
         for (const cb of this._resizeCallbacks) cb(width, height);
     }

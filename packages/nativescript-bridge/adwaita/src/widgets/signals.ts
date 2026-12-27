@@ -573,6 +573,8 @@ type GiConnect = (this: object, key: string, handler: (...args: unknown[]) => un
 type GiDisconnect = (this: object, id: number) => void;
 /** `g_signal_emit_by_name`, same. */
 type GiEmit = (this: object, key: string, ...args: unknown[]) => unknown;
+/** `g_object_notify`, by property name. Also takes a NativeScript payload, which nobody sends here. */
+type GiNotify = (this: object, property: string) => void;
 
 /**
  * The three verbs a route-D registration installs and this seam routes over. `notify` is NOT
@@ -610,6 +612,7 @@ interface Declaration {
     giConnect?: GiConnect;
     giDisconnect?: GiDisconnect;
     giEmit?: GiEmit;
+    giNotify?: GiNotify;
 }
 
 /** Every declaration, keyed on the class that carries it. */
@@ -633,6 +636,7 @@ interface Resolved {
     readonly giConnect: GiConnect | undefined;
     readonly giDisconnect: GiDisconnect | undefined;
     readonly giEmit: GiEmit | undefined;
+    readonly giNotify: GiNotify | undefined;
 }
 
 const RESOLVED = new WeakMap<object, Resolved>();
@@ -669,6 +673,7 @@ function resolvedFor(ctor: object): Resolved {
         giConnect: undefined,
         giDisconnect: undefined,
         giEmit: undefined,
+        giNotify: undefined,
     };
     const merged = resolved as { -readonly [K in keyof Resolved]: Resolved[K] };
     for (const declaration of declarationsOf(ctor)) {
@@ -679,6 +684,7 @@ function resolvedFor(ctor: object): Resolved {
         if (declaration.giConnect !== undefined) merged.giConnect = declaration.giConnect;
         if (declaration.giDisconnect !== undefined) merged.giDisconnect = declaration.giDisconnect;
         if (declaration.giEmit !== undefined) merged.giEmit = declaration.giEmit;
+        if (declaration.giNotify !== undefined) merged.giNotify = declaration.giNotify;
     }
     RESOLVED.set(ctor, resolved);
     return resolved;
@@ -699,6 +705,60 @@ function giKeyOf(resolved: Resolved, eventName: string): string | null {
     if (!eventName.startsWith('notify::')) return null;
     const canonical = resolved.canonicalOf.get(eventName.slice('notify::'.length));
     return canonical === undefined ? null : `notify::${canonical}`;
+}
+
+type DeclaredCallback = (self: Observable, data: EventData) => unknown;
+
+/**
+ * Subscribe to a declared member of `self`'s class chain; `null` when `eventName` is none. A
+ * widget's own `connect` asks here, and so does a class registered over one (`namespace/gobject.ts`),
+ * whose `connect` is the core's and knows only what was registered with it.
+ */
+export function connectDeclared(self: Observable, eventName: string, callback: DeclaredCallback): number | null {
+    const resolved = resolvedFor(self.constructor);
+    const key = giKeyOf(resolved, eventName);
+    if (key === null) return null;
+    // The pure-JS leg's declared channel is the seam's own table, not the observable's, so that
+    // leg has exactly the doors route D has.
+    if (!resolved.routeD) return declaredConnect(self, key, eventName, callback);
+    // GJS hands a handler `(self, ...args)`; this port hands it `(self, data)` with the port's own
+    // payload, so the real emission is reshaped into one. A `notify::` carries a GParamSpec in GJS
+    // and a bare payload here, as the pure-JS leg's does — the value a snippet wants is on `self`.
+    const isNotify = key.startsWith('notify::');
+    const real = resolved.giConnect!.call(self, key, (emitter: unknown, ...rest: unknown[]) => {
+        const object = emitter as Observable;
+        return callback(
+            object,
+            (isNotify ? { eventName, object } : { eventName, object, args: rest }) as unknown as EventData,
+        );
+    });
+    let live = REAL_HANDLERS.get(self);
+    if (live === undefined) REAL_HANDLERS.set(self, (live = new Set()));
+    live.add(real);
+    return GOBJECT_ID_BASE + real;
+}
+
+/** Remove what {@link connectDeclared} returned `handlerId` for; false when it was not one of those. */
+export function disconnectDeclared(self: Observable, handlerId: number): boolean {
+    if (handlerId < GOBJECT_ID_BASE) return declaredDisconnect(self, handlerId);
+    const real = handlerId - GOBJECT_ID_BASE;
+    // The port's contract, not GObject's: an id nothing holds throws here too, where
+    // `g_signal_handler_disconnect` would only log a CRITICAL.
+    if (REAL_HANDLERS.get(self)?.delete(real) !== true) throw unknownHandler(self, handlerId);
+    resolvedFor(self.constructor).giDisconnect!.call(self, real);
+    return true;
+}
+
+/** Emit a declared member of `self`'s class chain; false when `eventName` is none. */
+export function emitDeclaredSignal(self: Observable, eventName: string, args: readonly unknown[]): boolean {
+    const resolved = resolvedFor(self.constructor);
+    const key = giKeyOf(resolved, eventName);
+    if (key === null) return false;
+    if (!resolved.routeD) emitDeclared(self, key, args);
+    // `g_signal_emit_by_name` knows no detail: a property is announced by `g_object_notify`.
+    else if (key.startsWith('notify::')) resolved.giNotify!.call(self, key.slice('notify::'.length));
+    else resolved.giEmit!.call(self, key, ...args);
+    return true;
 }
 
 /** Record a door's declaration against its class. Returns the entry so a door can finish it. */
@@ -823,14 +883,16 @@ function captureGiVerbs(declaration: Declaration): void {
     declaration.giConnect = prototype.connect as GiConnect | undefined;
     declaration.giDisconnect = prototype.disconnect as GiDisconnect | undefined;
     declaration.giEmit = prototype.emit as GiEmit | undefined;
+    declaration.giNotify = prototype.notify as GiNotify | undefined;
     if (
         declaration.giConnect === undefined ||
         declaration.giDisconnect === undefined ||
-        declaration.giEmit === undefined
+        declaration.giEmit === undefined ||
+        declaration.giNotify === undefined
     ) {
         throw new Error(
             `Registering '${meta!.GTypeName}' over its NativeScript base installed no ` +
-                'connect/disconnect/emit, so the widget would answer neither GObject nor this port. ' +
+                'connect/disconnect/emit/notify, so the widget would answer neither GObject nor this port. ' +
                 'ADR 0105 refuses a silent fallback here: the subset is reachable only by calling ' +
                 "usePureJsGObjectEngine() from '@gjsify/adwaita-core' before the port loads.",
         );
@@ -1167,34 +1229,8 @@ export function withSignals<TBase extends ObservableConstructor>(Base: TBase, me
         }
 
         connect(eventName: string, callback: (self: this, data: EventData) => unknown): number {
-            const resolved = resolvedFor(this.constructor);
-            const key = giKeyOf(resolved, eventName);
-            if (resolved.routeD && key !== null) {
-                // GJS hands a handler `(self, ...args)`; this port hands it `(self, data)` with
-                // the port's own payload, so the real emission is reshaped into one. A
-                // `notify::` carries a GParamSpec in GJS and a bare payload here, as the
-                // pure-JS leg's does — the value a snippet wants is on `self`.
-                const isNotify = key.startsWith('notify::');
-                const real = resolved.giConnect!.call(this, key, (self: unknown, ...rest: unknown[]) => {
-                    const object = self as Observable;
-                    const data = (isNotify ? { eventName, object } : { eventName, object, args: rest }) as EventData;
-                    return callback(self as this, data);
-                });
-                let live = REAL_HANDLERS.get(this);
-                if (live === undefined) REAL_HANDLERS.set(this, (live = new Set()));
-                live.add(real);
-                return GOBJECT_ID_BASE + real;
-            }
-            if (key !== null) {
-                // The pure-JS leg's declared channel — the seam's own table, not the
-                // observable's, so this leg has exactly the doors route D has.
-                return declaredConnect(
-                    this,
-                    key,
-                    eventName,
-                    callback as (self: Observable, data: EventData) => unknown,
-                );
-            }
+            const id = connectDeclared(this, eventName, callback as DeclaredCallback);
+            if (id !== null) return id;
             // One wrapper per connect, so two handlers sharing a callback stay two
             // handlers — `removeEventListener(name, callback)` would drop both.
             // A payload carrying an `accumulator` is a signal with a handled-accumulator (`close-request`):
@@ -1212,26 +1248,12 @@ export function withSignals<TBase extends ObservableConstructor>(Base: TBase, me
         }
 
         disconnect(handlerId: number): void {
-            if (handlerId >= GOBJECT_ID_BASE) {
-                const real = handlerId - GOBJECT_ID_BASE;
-                // The port's contract, not GObject's: an id nothing holds throws here too,
-                // where `g_signal_handler_disconnect` would only log a CRITICAL.
-                if (REAL_HANDLERS.get(this)?.delete(real) !== true) throw unknownHandler(this, handlerId);
-                resolvedFor(this.constructor).giDisconnect!.call(this, real);
-                return;
-            }
-            if (declaredDisconnect(this, handlerId)) return;
+            if (disconnectDeclared(this, handlerId)) return;
             pureDisconnect(this, handlerId);
         }
 
         emit(eventName: string, ...args: unknown[]): void {
-            const resolved = resolvedFor(this.constructor);
-            const key = giKeyOf(resolved, eventName);
-            if (key !== null) {
-                if (resolved.routeD) resolved.giEmit!.call(this, key, ...args);
-                else emitDeclared(this, key, args);
-                return;
-            }
+            if (emitDeclaredSignal(this, eventName, args)) return;
             // GJS's own refusal, worded as GJS words it. NativeScript's dispatch is `notify`.
             throw new Error(
                 `No signal '${eventName}' on object '${this.constructor.name}'. emit() is GObject's ` +

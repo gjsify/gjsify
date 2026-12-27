@@ -822,10 +822,13 @@ export class FileDialog {
         const store = this.#filters;
         for (let i = 0; store && i < store.get_n_items(); i++)
             filters.push(fileFilterSpec(store.get_item(i) as FileFilter));
+        const defaultFilter = this.#defaultFilter ? fileFilterSpec(this.#defaultFilter) : null;
+        // GTK applies a default filter that stands alone; a driver only has to know one place.
+        if (defaultFilter && filters.length === 0) filters.push(defaultFilter);
         return {
             title: this.#title,
             filters,
-            defaultFilter: this.#defaultFilter ? fileFilterSpec(this.#defaultFilter) : null,
+            defaultFilter,
             initialName: this.#initialName,
             parent,
         };

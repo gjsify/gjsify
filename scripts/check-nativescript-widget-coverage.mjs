@@ -172,17 +172,12 @@ const KNOWN_GAPS = {
         gaps: ['inverted', 'mode'],
         why: 'One continuous fill from the start edge. The discrete blocks and the filling from the other end have no user yet.',
     },
-    'gtk-password-entry': {
-        gaps: ['activatesDefault'],
-        why: "The answer of the 'gtk-entry' row: a default widget is a toplevel concept, and this surface has none.",
-    },
     'gtk-picture': {
         gaps: ['isolateContents', 'keepAspectRatio'],
         why: '`isolate-contents` is about blend modes in a GSK snapshot, which NativeScript has none of. `keep-aspect-ratio` is deprecated since GTK 4.8 in favour of `content-fit`, which is here.',
     },
     'gtk-text': {
         gaps: [
-            'activatesDefault',
             'enableEmojiCompletion',
             'imModule',
             'invisibleChar',
@@ -351,8 +346,8 @@ const KNOWN_GAPS = {
         why: "The box is a one-axis `GridLayout` (gtk-box.ts, box-layout.ts) and adds what the platform has no word for — the gap, a `pixel` track between children because `Style` carries no `columnGap`/`rowGap`, the spare space an expanding child is handed (`*` tracks), and GTK's child verbs. The two baseline properties are the same absence `gtk-align.ts` already declares for `Gtk.Align`'s three baseline members: nothing in @nativescript/core measures a text baseline, so there is no allocation for a baseline child or a baseline position to change. `homogeneous` is set as equal `*` tracks, which is equal but not minimal (GTK gives every child the largest child's size); that approximation is declared in box-layout.ts, not listed here.",
     },
     'gtk-button': {
-        gaps: ['canShrink', 'hasFrame'],
-        why: "Three of the five gaps this entry used to carry are gone, and the reason they were here is the reason they closed: the class extended the REAL NativeScript `Button`, which hosts no child view, so `label` was NS's inherited `text` — \"a divergence no gate sees because `text` is inherited rather than declared here\" — and `icon-name` had no slot to reach at all. It is a tappable `GridLayout` with one cell now, so `label`, `iconName` and `useUnderline` are declared properties and `child` is the slot the other two replace (gtk-button.ts). What is left is the GTK chrome NativeScript has no counterpart for: `has-frame` draws the button's frame or not, and this port's frame is the `.adw-button` fill a style class replaces; `can-shrink` is the size-negotiation property no `GridLayout` has a minimum/natural protocol behind, the same answer `adw-split-button` and `adw-inline-view-switcher` give. `<gtk-button>` declares four names on the web surface.",
+        gaps: ['hasFrame'],
+        why: "Three of the five gaps this entry used to carry are gone, and the reason they were here is the reason they closed: the class extended the REAL NativeScript `Button`, which hosts no child view, so `label` was NS's inherited `text` — \"a divergence no gate sees because `text` is inherited rather than declared here\" — and `icon-name` had no slot to reach at all. It is a tappable `GridLayout` with one cell now, so `label`, `iconName` and `useUnderline` are declared properties and `child` is the slot the other two replace (gtk-button.ts). What is left is the GTK chrome NativeScript has no counterpart for: `has-frame` draws the button's frame or not, and this port's frame is the `.adw-button` fill a style class replaces. `can-shrink` is held without an effect: a label here never asks for less than its text. `<gtk-button>` declares four names on the web surface.",
     },
     'gtk-drop-down': {
         gaps: ['enableSearch', 'searchMatchMode', 'showArrow'],
@@ -360,7 +355,6 @@ const KNOWN_GAPS = {
     },
     'gtk-entry': {
         gaps: [
-            'activatesDefault',
             'enableEmojiCompletion',
             'hasFrame',
             'imModule',
@@ -386,10 +380,6 @@ const KNOWN_GAPS = {
             'visibility',
         ],
         why: 'The port is "the bare input" (gtk-entry.ts:8-10) — a `TextField` in a `GridLayout` with four properties. Three whole families of `Gtk.Entry` are absent: the two ICON packs (activatable, name, sensitive and two tooltip spellings each), the PROGRESS bar drawn inside the entry, and the INPUT-METHOD leftovers (`im-module`, emoji, overwrite, the invisible-char pair); `input-purpose` and `input-hints` are mapped onto `keyboardType`/`secure`/`autocorrect` by `input-method.ts`. `visibility` is the sharpest of them: `Gtk.Entry:visibility` is password masking, and the port already answers to `visibility` from NativeScript `View` meaning show-or-hide — the same name for two controls, which is why it is listed rather than mapped. `<gtk-entry>` declares 28 names on the web surface, this one 26; the two the web still lists are `max-length` and `placeholder-text`, which converged here.',
-    },
-    'gtk-search-entry': {
-        gaps: ['activatesDefault'],
-        why: "The three are `GtkEntry`'s own and the search field inherits the same ledger as its base (see 'gtk-entry' above): a default widget is a toplevel concept, and `input-purpose` / `input-hints` are inherited from `GtkEntry` (input-method.ts).",
     },
     'gtk-image': {
         gaps: ['file', 'resource', 'useFallback'],

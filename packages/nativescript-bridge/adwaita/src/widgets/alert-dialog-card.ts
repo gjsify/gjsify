@@ -9,6 +9,7 @@ import type { View } from '@nativescript/core';
 import type { AdwAlertDialog } from './adw-alert-dialog.js';
 import { ADW_DIALOG_CLOSED, AdwDialog } from './adw-dialog.js';
 import { GtkBox } from './gtk-box.js';
+import { ACTIVATE_DEFAULT } from './default-response.js';
 import { GtkButton } from './gtk-button.js';
 import { GtkLabel } from './gtk-label.js';
 
@@ -26,6 +27,7 @@ function text(label: string, styleClass: string): GtkLabel {
 export class AlertDialogCard {
     private readonly _dialog = new AdwDialog();
     private readonly _content = new GtkBox();
+    private readonly _buttons = new Map<string, GtkButton>();
     private _resolve: ((response: string) => void) | null = null;
 
     constructor(
@@ -47,7 +49,9 @@ export class AlertDialogCard {
             button.sensitive = enabled;
             button.connect('clicked', () => this.respond(id));
             content.append(button);
+            this._buttons.set(id, button);
         }
+        Object.assign(content, { [ACTIVATE_DEFAULT]: () => this._respondDefault() });
         this._dialog.child = content;
         this._dialog.addEventListener(ADW_DIALOG_CLOSED, () => this._settle(this._alert.closeResponse));
     }
@@ -58,6 +62,18 @@ export class AlertDialogCard {
             this._resolve = resolve;
             this._dialog.present(parent);
         });
+    }
+
+    /** `adw_alert_dialog_set_response_enabled` while the card is on screen. */
+    setEnabled(response: string, enabled: boolean): void {
+        const button = this._buttons.get(response);
+        if (button !== undefined) button.sensitive = enabled;
+    }
+
+    /** Return in an entry with `activates-default`; a disabled response is not given. */
+    private _respondDefault(): void {
+        const id = this._alert.defaultResponse;
+        if (id !== null && this._buttons.get(id)?.sensitive === true) this.respond(id);
     }
 
     /** Close the card with `response` as the answer. */

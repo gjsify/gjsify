@@ -41,6 +41,7 @@ import type { AdwTextDirection } from '@gjsify/adwaita-core';
 import { builderSlotsOf, resolveBuilderSlot } from './builder-slots.js';
 import { xmlBoolean, xmlNumber } from './xml-values.js';
 import { withSignals } from './signals.js';
+import { wearPlaceClass } from './style-classes.js';
 
 /** Event name emitted when the sidebar visibility changes. */
 export const NOTIFY_SHOW_SIDEBAR = 'notify::show-sidebar';
@@ -223,7 +224,7 @@ export abstract class AdwSplitViewBase<TState extends NsSplitViewState = NsSplit
         if (this._sidebar) this.removeChild(this._sidebar);
         this._sidebar = view;
         if (view) {
-            view.className = `${view.className ?? ''} adw-split-view-sidebar`.trim();
+            wearPlaceClass(view, 'adw-split-view-sidebar');
             this._syncSidebarSide(view);
             view.width = this.sidebarWidth;
             this.addChild(view);
@@ -239,7 +240,7 @@ export abstract class AdwSplitViewBase<TState extends NsSplitViewState = NsSplit
         if (this._content) this.removeChild(this._content);
         this._content = view;
         if (view) {
-            view.className = `${view.className ?? ''} adw-split-view-content`.trim();
+            wearPlaceClass(view, 'adw-split-view-content');
             this.addChild(view);
         }
         this._state.setPaneMounted('content', view !== null);

@@ -35,7 +35,7 @@ import { GtkButton } from './gtk-button.js';
 import { HeaderBarAncestry } from './header-bar-ancestry.js';
 import { type SideChild, balancedSideWidth, sideNaturalWidth } from './header-bar-balance.js';
 import { builderSlotsOf, resolveBuilderSlot } from './builder-slots.js';
-import { classNameWith, normalizeStyleClasses } from './style-classes.js';
+import { classNameOf, normalizeStyleClasses } from './style-classes.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
 import { withSignals } from './signals.js';
 import { xmlBoolean } from './xml-values.js';
@@ -258,7 +258,7 @@ export class AdwHeaderBar extends withSignals(GridLayout) {
 
     set styleClasses(value: string | null | undefined) {
         this._styleClasses = normalizeStyleClasses(value);
-        this.className = classNameWith('adw-header-bar', this._styleClasses);
+        this.className = classNameOf(this, 'adw-header-bar', this._styleClasses);
     }
 
     /** `Adw.HeaderBar:show-back-button`: whether a page that can be left offers the way back. */

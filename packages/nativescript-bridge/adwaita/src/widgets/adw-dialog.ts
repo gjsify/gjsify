@@ -92,6 +92,12 @@ class DialogCard extends GridLayout implements InsetBearer {
 export class AdwDialog extends AdwSingleChildBase {
     static readonly GTypeName: string = 'AdwDialog';
 
+    static override readonly emittedSignals: readonly string[] = [
+        ...super.emittedSignals,
+        ADW_DIALOG_CLOSED,
+        ADW_DIALOG_CLOSE_ATTEMPT,
+    ];
+
     /** `child` is the one destination, so it is also the fallback. */
     static readonly builderSlots: readonly string[] = builderSlotsOf(['child'], 'child');
 

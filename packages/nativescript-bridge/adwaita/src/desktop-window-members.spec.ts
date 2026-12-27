@@ -256,6 +256,8 @@ async function widgets(): Promise<void> {
         await it('a level bar keeps its value in its range', () => {
             const bar = new Gtk.LevelBar({ minValue: 0, maxValue: 10, value: 4 });
             expect(bar.value).toBe(4);
+            const trough = (bar as unknown as { _trough: { getColumns(): { value: number }[] } })._trough;
+            expect(trough.getColumns().map((column) => column.value)).toStrictEqual([400, 600]);
             bar.value = 20;
             expect(bar.value).toBe(10);
         });

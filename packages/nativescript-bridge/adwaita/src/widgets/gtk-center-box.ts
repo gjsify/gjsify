@@ -17,10 +17,16 @@ import { transitionNick } from './transition-type.js';
 const CENTER_BOX_SLOTS = ['start', 'center', 'end'] as const;
 type Slot = (typeof CENTER_BOX_SLOTS)[number];
 
+/** `[start]` names a child type and `start-widget:` a property; a `.blp` may write either. */
+const CENTER_BOX_PROPERTIES = ['start-widget', 'center-widget', 'end-widget'] as const;
+
 export class GtkCenterBox extends AdwStyledLayoutBase {
     static readonly GTypeName: string = 'GtkCenterBox';
 
-    static readonly builderSlots: readonly string[] = builderSlotsOf(CENTER_BOX_SLOTS, 'start');
+    static readonly builderSlots: readonly string[] = builderSlotsOf(
+        [...CENTER_BOX_SLOTS, ...CENTER_BOX_PROPERTIES],
+        'start',
+    );
 
     private readonly _held: Record<Slot, View | null> = { start: null, center: null, end: null };
     private _orientation: (typeof GTK_ORIENTATIONS)[number] = 'horizontal';
@@ -70,7 +76,7 @@ export class GtkCenterBox extends AdwStyledLayoutBase {
     }
 
     _addChildFromBuilder(name: string, view: View): void {
-        this._put(resolveBuilderSlot(name, CENTER_BOX_SLOTS, 'start'), view);
+        this._put(resolveBuilderSlot(name.replace(/-widget$/, ''), CENTER_BOX_SLOTS, 'start'), view);
     }
 
     private _put(slot: Slot, view: View | null): void {

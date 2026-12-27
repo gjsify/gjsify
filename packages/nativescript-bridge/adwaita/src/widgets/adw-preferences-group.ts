@@ -31,7 +31,7 @@ import { AdwSliderRow } from './adw-slider-row.js';
 import { GtkListBoxRow } from './gtk-list-box-row.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
 import { withSignals } from './signals.js';
-import { StyleClassList, type AdwStyleClassesInput } from './style-classes.js';
+import { type AdwStyleClassesInput, classNameOf, StyleClassList } from './style-classes.js';
 
 /**
  * The one slot a template may name — everything else is a row. Spelled as this widget's own
@@ -326,6 +326,6 @@ export class AdwPreferencesGroup extends withSignals(StackLayout) implements NsS
     }
 
     private _restyle(): void {
-        this.className = this._classList.className;
+        this.className = classNameOf(this, this._classList.className, []);
     }
 }
