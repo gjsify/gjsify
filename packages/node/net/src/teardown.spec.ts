@@ -123,6 +123,30 @@ export default async () => {
             await new Promise<void>((resolve) => server.once('close', () => resolve()));
         });
 
+        await it('close() follows when a peer went away in the middle of a write', async () => {
+            // The peer says goodbye, never reads, then resets: the write fails after the end was read,
+            // and nothing but that failure is left to close the socket.
+            const accepted: Socket[] = [];
+            const errors: string[] = [];
+            const server = createServer((socket) => {
+                socket.on('error', (err: NodeJS.ErrnoException) => errors.push(String(err.code)));
+                socket.resume();
+                for (let i = 0; i < 4; i++) socket.write(Buffer.alloc(4 * 1024 * 1024));
+                accepted.push(socket);
+            });
+            const client = connect({ port: await listen(server), host: '127.0.0.1' });
+            client.on('error', () => {});
+            client.pause();
+            await firstOf(client, ['connect'], 2000);
+            client.end();
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            client.destroy();
+            const socket = accepted[0]!;
+            expect(socket.destroyed ? 'close' : await firstOf(socket, ['close'], 2000)).toBe('close');
+            expect(errors.length).toBe(1);
+            await closeServer(server);
+        });
+
         await it('close() on a server that is not listening: callback gets ERR_SERVER_NOT_RUNNING, no error event', async () => {
             const server = createServer();
             let errorEvents = 0;
