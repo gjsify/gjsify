@@ -386,10 +386,6 @@ const ALIASES_NODE_FOR_BROWSER_TABLE = {
     worker_threads: '@gjsify/worker_threads/browser', // partial slot — name the platform entry
     zlib: '@gjsify/zlib/browser', // partial slot — name the platform entry
 
-    // GJS built-in module name → gettext over a `.mo` the page fetched, so shared
-    // `import Gettext from 'gettext'` code needs no variant for the browser.
-    gettext: '@gjsify/adwaita-web/gettext',
-
     // Third-party
     'node-fetch': '@gjsify/empty', // (A') native-available: wants @gjsify/fetch/globals
     ws: '@gjsify/ws/browser', // partial slot — name the platform entry

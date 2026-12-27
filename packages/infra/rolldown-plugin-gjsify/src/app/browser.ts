@@ -89,6 +89,11 @@ export const setupForBrowser = async (input: BrowserFactoryInput): Promise<Brows
         '@gjsify/adwaita-app': '@gjsify/adwaita-app/browser',
     };
 
+    // The GJS built-in `gettext` is answered by the renderer, over a `.mo` the page fetched. Only
+    // with the arm on: a project without it need not have the renderer's package installed.
+    const gettext = giRenderer && `${giRenderer.renderer}/gettext`;
+    const rendererAliases: Record<string, string> = gettext ? { gettext, 'node:gettext': gettext } : {};
+
     // Derived `@gjsify/<X>` aliases driven by per-package `gjsify.runtimes`
     // triplet declarations. Merge order: derived (lowest priority) → curated
     // bare/`node:*` Node-builtin map → legacy per-target overrides → user.
@@ -97,6 +102,7 @@ export const setupForBrowser = async (input: BrowserFactoryInput): Promise<Brows
         ...getDerivedAliasesSync('browser'),
         ...nodePrefixAliases,
         ...browserPolyfillAliases,
+        ...rendererAliases,
         ...input.pluginOptions.aliases,
         ...input.userAliases,
     };

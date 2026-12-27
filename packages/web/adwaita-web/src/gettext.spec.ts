@@ -1,11 +1,10 @@
-// `import Gettext from 'gettext'` in a page: the bare specifier, as shared code writes it.
-import Gettext from 'gettext';
-
+// GJS's `gettext` module in a page. That `--gi-renderer` sends the bare `gettext` here is held by
+// `app/browser.spec.ts` of `@gjsify/rolldown-plugin-gjsify`; this bundle is built without the arm.
 import { registerDefaultTranslate } from '@gjsify/adwaita-core';
 import { POLISH_MO } from '@gjsify/adwaita-core/conformance';
 import { describe, expect, it } from '@gjsify/unit';
 
-import { addCatalogue } from './gettext.js';
+import Gettext, { addCatalogue } from './gettext.js';
 import { mountSharedTree } from './shared-tree-builder.js';
 
 export const GettextTest = async () => {
