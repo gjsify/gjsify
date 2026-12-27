@@ -8,8 +8,9 @@
 // `@gjsify/adwaita-gobject-native`'s opt-in is what fills it on a device, over GLib's
 // `dgettext` / `dpgettext2` — the functions GtkBuilder itself calls.
 //
-// A slot rather than an import: the core stays free of any platform binding, and a renderer
-// that needs no translation (the web one, today) never reads it.
+// In a browser `@gjsify/adwaita-web/gettext` fills it, from a `.mo` file the page fetched.
+//
+// A slot rather than an import: the core stays free of any platform binding.
 
 /** Translates `text`, disambiguated by the `C_()` `context` when there is one. */
 export type DefaultTranslate = (text: string, context?: string) => string;

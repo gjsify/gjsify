@@ -876,7 +876,7 @@ function buildView(node: SharedTreeNode, element: Element, view: View, context: 
         view.id = node.id;
     }
     const references = declaredBuilderReferences(element.ctor);
-    for (const [authored, model] of menuAssignments(node, context.menus)) {
+    for (const [authored, model] of menuAssignments(node, context.menus, context.translate)) {
         const prop = propertyOf(authored);
         if (!hasGtkProperty(view, prop)) throw unknownProperty(element, node.tag, authored, prop, authored, view);
         // `buildMenu`, because since ADR 0128 `menuModel` takes a real `Gio.MenuModel` and
@@ -965,7 +965,7 @@ function buildValue(
         );
     }
     const bag: Record<string, unknown> = {};
-    for (const [authored, model] of menuAssignments(node, context.menus)) {
+    for (const [authored, model] of menuAssignments(node, context.menus, context.translate)) {
         const prop = propertyOf(authored);
         if (!hasGtkProperty(probe, prop)) throw unknownProperty(element, node.tag, authored, prop, authored, probe);
         bag[prop] = buildMenu(model);

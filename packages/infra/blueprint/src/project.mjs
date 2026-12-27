@@ -579,6 +579,8 @@ const menuNodeOf = (member) => {
             );
         }
         node[field] = field === 'useMarkup' ? attribute.value.value === 'true' : attribute.value.value;
+        // `label` is the one member attribute a person reads, so the mark needs no key.
+        if (field === 'label') Object.assign(node, markingOf(attribute.value));
     }
     if (target !== undefined) {
         if (typeof node.action !== 'string') {

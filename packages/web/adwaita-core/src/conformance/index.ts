@@ -954,3 +954,5 @@ export type {
     GLibLanguageTagVector,
     GLibLanguageVector,
 } from './glib-language.js';
+export { POLISH_MO, POLISH_MO_BIG_ENDIAN } from './mo-catalogue.js';
+export * from './translate-tree.js';

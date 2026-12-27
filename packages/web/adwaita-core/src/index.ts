@@ -1300,6 +1300,9 @@ export type {
 } from './gobject.js';
 export { registerDefaultTranslate, registeredDefaultTranslate } from './default-translate.js';
 export type { DefaultTranslate } from './default-translate.js';
+export { parsePluralRule, readMoCatalogue } from './mo-catalogue.js';
+export type { MoCatalogue, PluralRule } from './mo-catalogue.js';
+export { translatedMenu, translatedTree } from './translate-tree.js';
 export { engineForTarget, registerGObjectEngine, registeredEngine, resetRegisteredEngine } from './engine.js';
 export type {
     EngineTarget,

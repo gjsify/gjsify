@@ -169,6 +169,8 @@ export type MenuNodeShape =
     | {
           kind: 'item';
           label: string;
+          /** The `_()` mark of `label`, as `SharedNode.translatable` holds a prop's. */
+          translatable?: { context?: string };
           action?: string;
           icon?: string;
           verbIcon?: string;
@@ -181,6 +183,7 @@ export type MenuNodeShape =
     | {
           kind: 'section';
           label?: string;
+          translatable?: { context?: string };
           displayHint?: 'horizontal-buttons' | 'circular-buttons' | 'inline-buttons';
           textDirection?: 'ltr' | 'rtl' | 'none';
           items: MenuNodeShape[];
@@ -188,6 +191,7 @@ export type MenuNodeShape =
     | {
           kind: 'submenu';
           label: string;
+          translatable?: { context?: string };
           icon?: string;
           submenuAction?: string;
           macosSpecial?: string;
