@@ -40,7 +40,10 @@ source.start();
 
 - **Gain composes.** Every `GainNode` on the path from a source to the destination multiplies into the playback volume; a change to any of them (or a `connect`/`disconnect`) updates a playing source.
 - **Ramps are timed.** `linearRampToValueAtTime` and `exponentialRampToValueAtTime` run on a GLib timeout from the current value and end exactly on the target; `cancelScheduledValues` stops them.
-- **`detune`** on `AudioBufferSourceNode` (cents); the effective rate is `playbackRate · 2^(detune/1200)`, read when `start()` is called.
+- **`playbackRate` and `detune`** on `AudioBufferSourceNode` change pitch and length together; the effective rate is `playbackRate · 2^(detune/1200)`.
+- **`loop`, `loopStart` and `loopEnd`** repeat without a seam. With `loop = false` the round goes on to the end of the buffer.
+- **All of them can change while the sound plays.** The new value is heard about 0.3 s later, after what the pipeline and the device already hold.
+- **`start(when, offset, duration)`**: `duration` counts seconds of the buffer, whole and partial rounds included, whatever the rate.
 
 - **Streaming music via `createMediaElementSource(audio)`.** The node's player is the element's own `playbin` (no appsink/appsrc copy, so streaming stays streaming). Its pipeline volume is `element.volume · every GainNode on the path to the destination`, recomputed live on gain changes, ramps, `connect` and `disconnect`; `muted` forces 0. A node with no path to the destination is silent. One source node per element.
 - **`HTMLAudioElement` is a real `EventTarget`.** `volume`/`muted` apply live; `loadedmetadata`, `durationchange`, `loadeddata`, `canplay`, `canplaythrough`, `play`, `playing`, `pause`, `ended`, `seeking`/`seeked`, `volumechange`, `error` fire from the pipeline bus; `timeupdate` fires every 250 ms only while playing. `duration`, `currentTime`, `readyState`, `ended` are live.
@@ -51,8 +54,10 @@ source.start();
 ## Limitations
 
 - `readyState` jumps from 0 to 4 once the pipeline prerolls (no 1–3 steps); element `playbackRate`, `preload`, `crossOrigin` and TimeRanges (`buffered`, `seekable`) are not implemented.
-- `start(when)` ignores `when`; the source starts immediately.
-- `loopStart` / `loopEnd` are not honoured; a loop covers the whole buffer.
+- `stop(when)` ignores `when`; the source stops immediately.
+- The effective rate of a source stays between 1/64 and 64, and `playbackRate` between 1/16 and 16. It never plays backwards, and rate 0 does not hold it.
+- Loop points are rounded to whole frames.
+- A source reads its buffer second by second while it plays, so samples written after `start()` may be heard.
 - `createStereoPanner()`, `createBiquadFilter()` and `createDynamicsCompressor()` return inert nodes (they do not process audio).
 - `decodeAudioData` decodes synchronously on the calling thread. Chunked/async decoding is tracked in [#2784](https://github.com/gjsify/gjsify/issues/2784).
 

@@ -9,6 +9,7 @@
 
 import { AudioNode } from './audio-node.js';
 import { AudioParam } from './audio-param.js';
+import type { LoopSettings } from './buffer-cursor.js';
 import { GstPlayer } from './gst-player.js';
 import type { GainNode } from './gain-node.js';
 import { pathGains } from './audio-path.js';
@@ -16,11 +17,8 @@ import type { AudioBuffer } from './audio-buffer.js';
 
 export class AudioBufferSourceNode extends AudioNode {
     buffer: AudioBuffer | null = null;
-    loop = false;
-    loopStart = 0;
-    loopEnd = 0;
     readonly playbackRate: AudioParam;
-    /** Cents; effective rate = playbackRate · 2^(detune/1200). Read when start() is called. */
+    /** Cents; effective rate = playbackRate · 2^(detune/1200). */
     readonly detune: AudioParam;
     onended: (() => void) | null = null;
 
@@ -30,16 +28,56 @@ export class AudioBufferSourceNode extends AudioNode {
     _sounding: Set<AudioBufferSourceNode> | null = null;
     private _gains: GainNode[] = [];
     private _started = false;
+    private readonly _loop: LoopSettings = { loop: false, loopStart: 0, loopEnd: 0 };
 
     constructor() {
         super(0, 1); // 0 inputs (source node), 1 output
         this.playbackRate = new AudioParam(1, 0.0625, 16);
         this.detune = new AudioParam(0, -153600, 153600);
+        this.playbackRate._onChange = this.detune._onChange = () => this._refreshPlayer();
     }
 
+    get loop(): boolean {
+        return this._loop.loop;
+    }
+    set loop(value: boolean) {
+        this._setLoop({ loop: !!value });
+    }
+
+    /** Seconds. The two count only when `0 <= loopStart < loopEnd`, else the whole buffer loops. */
+    get loopStart(): number {
+        return this._loop.loopStart;
+    }
+    set loopStart(value: number) {
+        this._setLoop({ loopStart: value });
+    }
+
+    get loopEnd(): number {
+        return this._loop.loopEnd;
+    }
+    set loopEnd(value: number) {
+        this._setLoop({ loopEnd: value });
+    }
+
+    private _setLoop(change: Partial<LoopSettings>): void {
+        Object.assign(this._loop, change);
+        this._refreshPlayer();
+    }
+
+    private _refreshPlayer(): void {
+        this._player?.refresh(this._effectiveRate);
+    }
+
+    /**
+     * @param when on the clock of the context; the past means now
+     * @param duration seconds of the buffer, not of the clock: at double rate it takes half as long
+     */
     start(when = 0, offset = 0, duration?: number): void {
         if (this._started) {
             throw new DOMException('AudioBufferSourceNode can only be started once', 'InvalidStateError');
+        }
+        if (when < 0 || offset < 0 || (duration !== undefined && duration < 0)) {
+            throw new RangeError('AudioBufferSourceNode.start: when, offset and duration must not be negative');
         }
         this._started = true;
 
@@ -51,7 +89,8 @@ export class AudioBufferSourceNode extends AudioNode {
             this._player = new GstPlayer({
                 audioBuffer: this.buffer,
                 volume,
-                loop: this.loop,
+                loop: this._loop,
+                delay: Math.max(0, when - this.playbackRate._clock()),
                 offset,
                 duration,
                 playbackRate: this._effectiveRate,

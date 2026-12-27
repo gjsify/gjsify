@@ -106,6 +106,8 @@ export default async () => {
                     // easier, never red.
                     await after(300);
                     gain.gain.value = 0.5;
+                    source.loop = true;
+                    source.playbackRate.value = 2;
                     element.volume = 0.5;
                     element.pause();
                     void element.play();
