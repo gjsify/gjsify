@@ -15,6 +15,7 @@ interface GioFile {
     query_filesystem_info(...args: unknown[]): unknown;
 }
 interface GLibModule {
+    Error: new (domain: unknown, code: number, message: string) => Error;
     mkdir(path: string, mode: number): number;
     rmdir(path: string): number;
     unlink(path: string): number;
@@ -23,6 +24,7 @@ interface GLibModule {
 interface GioModule {
     FileInfo: new () => { set_attribute_boolean(attribute: string, value: boolean): void };
     _LocalFilePrototype: GioFile;
+    IOErrorEnum: { INVALID_FILENAME: number };
 }
 
 /** The code `attempt` is refused with on `path` in a fresh directory, and what it left there. */
@@ -89,6 +91,23 @@ export default async () => {
                 }
                 expect(made.length).toBe(1);
                 expect(made[0]!.endsWith('/lock')).toBe(false);
+            });
+
+            await it('calls a parent that is being removed on macOS EINVAL for mkdir and ENOENT for mkdir -p', async () => {
+                // What `mkdir(2)` answers there now and then, and what Node makes of it.
+                const { make_directory } = file;
+                file.make_directory = () => {
+                    const { INVALID_FILENAME } = Gio.IOErrorEnum;
+                    throw new GLib.Error(Gio.IOErrorEnum, INVALID_FILENAME, 'Invalid argument');
+                };
+                try {
+                    const taken = { before: make, hide: unmake, show: make };
+                    expect(refusal(file, taken, (path) => mkdirSync(path)).code).toBe('EINVAL');
+                    const deep = refusal(file, taken, (path) => void mkdirSync(path, { recursive: true }));
+                    expect(deep.code).toBe('ENOENT');
+                } finally {
+                    file.make_directory = make_directory;
+                }
             });
 
             await it('refuses an exclusive create with EEXIST', async () => {
