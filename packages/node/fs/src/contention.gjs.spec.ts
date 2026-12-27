@@ -2,14 +2,17 @@
 // always in step, so whatever refused the call is gone at each lookup and back at the next call.
 
 import { describe, expect, it, on } from '@gjsify/unit';
-import { closeSync, mkdirSync, mkdtempSync, openSync, readdirSync, rmSync } from 'node:fs';
+import { chmodSync, closeSync, mkdirSync, mkdtempSync, openSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
+import { CAN_DENY_SEARCH, NO_DENY_SEARCH_REASON } from './capabilities.spec.js';
 
 interface GioFile {
     get_path(): string | null;
     query_info(...args: unknown[]): unknown;
     make_directory(cancellable: null): boolean;
+    query_filesystem_info(...args: unknown[]): unknown;
 }
 interface GLibModule {
     mkdir(path: string, mode: number): number;
@@ -18,6 +21,7 @@ interface GLibModule {
     file_set_contents(path: string, contents: string): boolean;
 }
 interface GioModule {
+    FileInfo: new () => { set_attribute_boolean(attribute: string, value: boolean): void };
     _LocalFilePrototype: GioFile;
 }
 
@@ -102,6 +106,61 @@ export default async () => {
                     expect(left).toStrictEqual([]);
                 });
             }
+        });
+
+        // GitHub's macOS runners say so of a volume they write to.
+        await describe('fs — a mount that claims to be read-only', async () => {
+            const claimed = (act: () => void) => {
+                const { query_filesystem_info } = file;
+                file.query_filesystem_info = () => {
+                    const info = new Gio.FileInfo();
+                    info.set_attribute_boolean('filesystem::readonly', true);
+                    return info;
+                };
+                try {
+                    act();
+                } finally {
+                    file.query_filesystem_info = query_filesystem_info;
+                }
+            };
+
+            await it('does not decide about an exclusive create', async () => {
+                claimed(() => {
+                    const taken = { before: write, hide: remove, show: write };
+                    expect(refusal(file, taken, (path) => closeSync(openSync(path, 'wx'))).code).toBe('EEXIST');
+                });
+            });
+
+            await it('does not decide about an open for r+', async () => {
+                claimed(() => {
+                    const missing = { before: () => {}, hide: write, show: remove };
+                    expect(refusal(file, missing, (path) => closeSync(openSync(path, 'r+'))).code).toBe('ENOENT');
+                });
+            });
+
+            await it.failing(
+                'is still the answer for w and a, which nobody asks the kernel about',
+                async () => {
+                    const dir = mkdtempSync(join(tmpdir(), 'gjsify-fs-readonly-'));
+                    chmodSync(dir, 0o555);
+                    const codes: unknown[] = [];
+                    claimed(() => {
+                        for (const flags of ['w', 'a']) {
+                            try {
+                                closeSync(openSync(join(dir, 'file'), flags));
+                                codes.push('opened');
+                            } catch (e: unknown) {
+                                codes.push((e as NodeJS.ErrnoException).code);
+                            }
+                        }
+                    });
+                    chmodSync(dir, 0o755);
+                    rmSync(dir, { recursive: true, force: true });
+                    expect(codes).toStrictEqual(['EROFS', 'EROFS']);
+                },
+                NO_DENY_SEARCH_REASON,
+                { when: !CAN_DENY_SEARCH },
+            );
         });
     });
 };

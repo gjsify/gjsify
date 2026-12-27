@@ -186,6 +186,16 @@ export function tryMkdir(path: string, mode: number): NodeJS.ErrnoException | nu
     }
 }
 
+/**
+ * Does GIO have a call like this open, for {@link refusalOfTheKernel}? An exclusive create is tried on
+ * a name beside. Otherwise GIO opens with these two flag sets and no other, and more flags have
+ * refusals of their own.
+ */
+function kernelCanBeAsked(spec: OpenSpec): boolean {
+    const { O_RDONLY, O_RDWR } = openFlagValues();
+    return spec.excl || spec.posix === O_RDONLY || spec.posix === O_RDWR;
+}
+
 /** The answer for an `open(2)` that was refused {@link MAX_ATTEMPTS} times without a reason to be seen. */
 function unexplainedOpen(path: string, spec: OpenSpec, failure: NodeJS.ErrnoException): NodeJS.ErrnoException {
     if (spec.excl) {
@@ -196,9 +206,7 @@ function unexplainedOpen(path: string, spec: OpenSpec, failure: NodeJS.ErrnoExce
         });
         return fsError(code ?? 'EEXIST', 'open', path);
     }
-    // GIO opens with these two flag sets and no other; more flags have refusals of their own.
-    const { O_RDONLY, O_RDWR } = openFlagValues();
-    if (spec.posix !== O_RDONLY && spec.posix !== O_RDWR) return failure;
+    if (!kernelCanBeAsked(spec)) return failure;
     const code = refusalOfTheKernel(() => {
         const file = Gio.File.new_for_path(path);
         if (spec.writable) file.open_readwrite(null).close(null);
@@ -480,7 +488,8 @@ function refusalNotAboutThePath(
     // for a plain chmod-0444 EACCES — on the darwin leg only, invisible from Linux.
     const deniedByMode = existing !== null && (existing.get_attribute_uint32('unix::mode') & 0o222) === 0;
 
-    if ((spec.writable || spec.creat) && !deniedByMode) {
+    // Such a claim is therefore only an answer where nobody can ask the kernel for its own.
+    if ((spec.writable || spec.creat) && !deniedByMode && !kernelCanBeAsked(spec)) {
         try {
             const fsInfo = file.query_filesystem_info('filesystem::readonly', null);
             if (fsInfo.get_attribute_boolean('filesystem::readonly')) return fsError('EROFS', 'open', path);
