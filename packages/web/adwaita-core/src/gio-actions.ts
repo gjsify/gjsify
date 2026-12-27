@@ -42,7 +42,7 @@ function refuse(feature: string, detail: string): UnsupportedGObjectError {
     );
 }
 
-/** `Gio.SimpleAction`: `name`, `enabled`, the `activate` signal and `activate()`. */
+/** `Gio.SimpleAction`: `name`, `enabled`, their accessors, the `activate` signal and `activate()`. */
 export class SimpleAction implements ActionLike {
     readonly name: string;
     enabled: boolean;
@@ -61,6 +61,19 @@ export class SimpleAction implements ActionLike {
         this.name = props.name;
         this.enabled = props.enabled ?? true;
         this.parameter_type = props.parameter_type ?? props.parameterType ?? null;
+    }
+
+    get_name(): string {
+        return this.name;
+    }
+
+    get_enabled(): boolean {
+        return this.enabled;
+    }
+
+    /** `g_simple_action_set_enabled`. */
+    set_enabled(enabled: boolean): void {
+        this.enabled = enabled;
     }
 
     /** `g_signal_connect`. Only `activate` exists; any other name is refused rather than ignored. */

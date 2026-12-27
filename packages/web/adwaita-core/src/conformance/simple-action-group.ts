@@ -7,6 +7,9 @@ import type { ConstructHarness } from './constructs.js';
 
 export interface GioSimpleActionLike {
     enabled: boolean;
+    get_name(): string;
+    get_enabled(): boolean;
+    set_enabled(enabled: boolean): void;
     connect(signal: 'activate', handler: () => void): number;
 }
 
@@ -38,6 +41,7 @@ export const SIMPLE_ACTION_GROUP_ROWS = [
     'remove',
     'activate',
     'disabled',
+    'set_enabled',
     'unknown',
 ] as const;
 
@@ -134,6 +138,22 @@ export const SIMPLE_ACTION_GROUP_VECTORS: readonly SimpleActionGroupVector[] = [
             return log;
         },
         shows: ['a'],
+    },
+    {
+        row: 'set_enabled',
+        rule: 'set_enabled switches the action like its property, and get_enabled and get_name answer',
+        observe(subject) {
+            const log: string[] = [];
+            const { group, actions } = named(subject, ['a'], log);
+            const [action] = actions;
+            action!.set_enabled(false);
+            group.activate_action('a', null);
+            const off = [action!.enabled, action!.get_enabled()];
+            action!.set_enabled(true);
+            group.activate_action('a', null);
+            return [off, action!.get_enabled(), action!.get_name(), log];
+        },
+        shows: [[false, false], true, 'a', ['a']],
     },
     {
         row: 'unknown',
