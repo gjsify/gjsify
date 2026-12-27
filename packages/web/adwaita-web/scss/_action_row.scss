@@ -46,6 +46,12 @@ adw-spin-row {
     flex-shrink: 0;
   }
 
+  // The one suffix whose minimum is below its natural width: it wraps in the width of the row.
+  .adw-action-row-suffix:has(> adw-wrap-box) {
+    flex-shrink: 1;
+    min-width: min-content;
+  }
+
   // The text column's own rule is `_row.scss`'s shared `.adw-row-text` — one spelling
   // for all five rows, so the clamp selectors below can name it too.
 
