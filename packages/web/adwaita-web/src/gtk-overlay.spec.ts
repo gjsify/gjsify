@@ -137,5 +137,20 @@ export const GtkOverlayTest = async () => {
             expect(late.classList.contains('top')).toBe(false);
             host.remove();
         });
+
+        await it('lets a click through to the child below what takes none', async () => {
+            const { el, host } = mount([
+                { tag: 'button', attrs: { id: 'below', halign: 'fill', valign: 'fill' } },
+                { tag: 'div', slot: 'overlay', attrs: { halign: 'start', valign: 'start' } },
+            ]);
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+            const above = el.overlayLayer.firstElementChild as HTMLElement;
+            above.append(document.createElement('span'));
+            const { x, y } = above.getBoundingClientRect();
+            expect(above.contains(document.elementFromPoint(x + 5, y + 5))).toBe(true);
+            above.setAttribute('can-target', 'false');
+            expect(document.elementFromPoint(x + 5, y + 5)?.id).toBe('below');
+            host.remove();
+        });
     });
 };

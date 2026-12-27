@@ -139,7 +139,9 @@ export const GtkRevealerTest = async () => {
             const { el, host } = mount({ 'transition-duration': '0', 'transition-type': 'crossfade' });
             const child = el.querySelector('.adw-revealer-clip')?.firstElementChild as HTMLElement;
             expect(child.style.opacity).toBe('0');
+            expect(getComputedStyle(child).pointerEvents).toBe('none');
             el.revealChild = true;
+            expect(getComputedStyle(child).pointerEvents).toBe('auto');
             expect(child.style.opacity).toBe('1');
             // `none` is not a fading type at all, so the property is left unset rather than
             // pinned to 1 — `gtk_revealer_snapshot` pushes no opacity for it.
