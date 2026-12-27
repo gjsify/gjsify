@@ -38,6 +38,72 @@ export const BuiltObjectsTest = async () => {
             expect(seen.join()).toBe('changed,changed,changed');
         });
 
+        await it('puts a key controller and a drag on the widget they are written in', () => {
+            const seen: string[] = [];
+            const { root } = buildWithSiblings(
+                {
+                    tag: 'GtkDrawingArea',
+                    children: [
+                        { tag: 'GtkEventControllerKey', signals: [{ name: 'key-pressed', handler: 'key' }] },
+                        {
+                            tag: 'GtkGestureDrag',
+                            signals: [
+                                { name: 'drag-begin', handler: 'begin' },
+                                { name: 'drag-update', handler: 'update' },
+                            ],
+                        },
+                    ],
+                },
+                {
+                    scope: {
+                        key: () => true,
+                        begin: (_drag: unknown, x: number, y: number) => void seen.push(`begin ${x},${y}`),
+                        update: (_drag: unknown, x: number, y: number) => void seen.push(`update ${x},${y}`),
+                    },
+                },
+            );
+            const touch = (action: string, x: number, y: number): void =>
+                (root as unknown as { notify(data: object): void }).notify({
+                    eventName: 'touch',
+                    object: root,
+                    action,
+                    getX: () => x,
+                    getY: () => y,
+                });
+            touch('down', 10, 20);
+            touch('move', 13, 24);
+            expect(seen.join('; ')).toBe('begin 10,20; update 3,4');
+        });
+
+        await it('lets one button follow whether another one is sensitive', () => {
+            const seen: unknown[] = [];
+            const { objects } = buildWithSiblings(
+                {
+                    tag: 'GtkBox',
+                    children: [
+                        {
+                            tag: 'GtkButton',
+                            id: 'first',
+                            signals: [{ name: 'notify', detail: 'sensitive', handler: 'changed' }],
+                        },
+                        {
+                            tag: 'GtkButton',
+                            id: 'second',
+                            bindings: { sensitive: { source: 'first', property: 'sensitive' } },
+                        },
+                    ],
+                },
+                { scope: { changed: () => void seen.push('changed') } },
+            );
+            const first = objects.get('first') as Gtk.Button;
+            const second = objects.get('second') as Gtk.Button;
+            first.sensitive = false;
+            expect(second.sensitive).toBe(false);
+            first.sensitive = true;
+            expect(second.sensitive).toBe(true);
+            expect(seen.length).toBe(2);
+        });
+
         await it('refuses a signal the focus controller does not have', () => {
             expect(() =>
                 buildWithSiblings(

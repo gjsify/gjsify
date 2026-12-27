@@ -108,6 +108,8 @@ export class EventControllerFocus extends WidgetEventController {
 
 /** `Gtk.GestureDrag`: `drag-begin (x, y)`, then `drag-update` and `drag-end` with the offset from there. */
 export class GestureDrag extends WidgetEventController {
+    static readonly GTypeName: string = 'GtkGestureDrag';
+    static readonly emittedSignals: readonly string[] = ['drag-begin', 'drag-update', 'drag-end'];
     protected readonly typeName = 'GtkGestureDrag';
     protected readonly signals = ['drag-begin', 'drag-update', 'drag-end'];
     #start: { x: number; y: number } | null = null;

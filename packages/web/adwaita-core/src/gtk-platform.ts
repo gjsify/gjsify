@@ -250,6 +250,7 @@ type KeyHandler = (controller: EventControllerKey, keyval: number, keycode: numb
 
 /** `Gtk.EventControllerKey`: `key-pressed` and `key-released`, the first one's return value counts. */
 export class EventControllerKey {
+    static readonly GTypeName: string = 'GtkEventControllerKey';
     static readonly emittedSignals: readonly string[] = ['key-pressed', 'key-released'];
 
     readonly #handlers = new Map<number, { signal: string; handler: KeyHandler }>();
