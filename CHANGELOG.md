@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.66.4](https://github.com/gjsify/gjsify/compare/v0.66.3...v0.66.4) (2026-12-27)
+
+### Features
+
+* `Gtk.SizeGroup` and row markup on the web ([#2908](https://github.com/gjsify/gjsify/issues/2908)) ([496483a](https://github.com/gjsify/gjsify/commit/496483a17345249eff04a23c61b90d766ef2a3f8)), closes [#2902](https://github.com/gjsify/gjsify/issues/2902) [#2904](https://github.com/gjsify/gjsify/issues/2904) [#2905](https://github.com/gjsify/gjsify/issues/2905)
+* **adwaita-web:** speak the language of the page ([#2936](https://github.com/gjsify/gjsify/issues/2936)) ([befc891](https://github.com/gjsify/gjsify/commit/befc891ed7f2ba85e116834a9ef3ec6b8fa3cbfa))
+* draw an application's window on the web arm ([#2934](https://github.com/gjsify/gjsify/issues/2934)) ([9c7ba45](https://github.com/gjsify/gjsify/commit/9c7ba4510c3dcaf71ccea6bf72385b59fac8a95a)), closes [#2936](https://github.com/gjsify/gjsify/issues/2936)
+* hold key and drag controllers in templates ([#2910](https://github.com/gjsify/gjsify/issues/2910)) ([d7b562e](https://github.com/gjsify/gjsify/commit/d7b562ebd032b6df8b96e391a957bd3e48ba0bf9)), closes [#2925](https://github.com/gjsify/gjsify/issues/2925)
+
+### Bug Fixes
+
+* **stream:** destroy a stream whose write failed ([#2939](https://github.com/gjsify/gjsify/issues/2939)) ([294d0d6](https://github.com/gjsify/gjsify/commit/294d0d6afa947e15edd8308055c80949d1f7a830)), closes [#2890](https://github.com/gjsify/gjsify/issues/2890)
+
+### Maintenance
+
+* update native prebuilds [skip ci] ([064a539](https://github.com/gjsify/gjsify/commit/064a53993461ef8796d9004eea4ad731127e14a8))
+
 ## [0.66.3](https://github.com/gjsify/gjsify/compare/v0.66.2...v0.66.3) (2026-12-27)
 
 ### Features

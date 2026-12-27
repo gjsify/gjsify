@@ -1,6 +1,6 @@
 {
     "name": "@gjsify/resolve-npm",
-    "version": "0.66.3",
+    "version": "0.66.4",
     "description": "Resolve NPM package aliases",
     "type": "module",
     "main": "lib/index.mjs",
