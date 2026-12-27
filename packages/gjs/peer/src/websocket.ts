@@ -13,6 +13,7 @@ import {
     OP_TEXT,
     encodeFrame,
 } from './frames.js';
+import { NewestOnly } from './newest-only.js';
 
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const MAX_HEAD_BYTES = 8192;
@@ -55,6 +56,9 @@ export class WsConnection extends EventEmitter {
     #closed = false;
     #closeSent = false;
     #lastRx = Date.now();
+    #isPingLeaving = false;
+    /** RFC 6455 § 5.5.3 lets a pong answer only the latest of several pings. */
+    readonly #pongs = new NewestOnly<Buffer>((payload, onSent) => this.#write(OP_PONG, payload, onSent));
     readonly #maxBytes: number;
 
     private constructor(
@@ -194,7 +198,7 @@ export class WsConnection extends EventEmitter {
                 } else if (opcode === OP_BINARY && this.listenerCount('binary') > 0) {
                     this.emit('binary', payload);
                 } else if (opcode === OP_PING) {
-                    this.#write(OP_PONG, payload);
+                    this.#pongs.push(payload);
                 } else if (opcode === OP_CLOSE) {
                     const code = payload.length >= 2 ? payload.readUInt16BE(0) : 1005;
                     const reason = payload.length > 2 ? payload.subarray(2).toString('utf8') : '';
@@ -212,9 +216,9 @@ export class WsConnection extends EventEmitter {
         }
     }
 
-    /** Send one text message. */
-    send(text: string): void {
-        this.#sendMessage(OP_TEXT, Buffer.from(text, 'utf8'));
+    /** Send one text message; `onSent` runs once it left. */
+    send(text: string, onSent?: () => void): void {
+        this.#sendMessage(OP_TEXT, Buffer.from(text, 'utf8'), onSent);
     }
 
     /** Send one binary message. False asks the caller to wait for `drain`; `onSent` runs once it left. */
@@ -222,9 +226,11 @@ export class WsConnection extends EventEmitter {
         return this.#sendMessage(OP_BINARY, bytes, onSent);
     }
 
-    /** Ask for a sign of life; the answer shows in `lastRx`. */
+    /** Ask for a sign of life, unless the last question has not even left; the answer shows in `lastRx`. */
     ping(): void {
-        this.#write(OP_PING, new Uint8Array(0));
+        if (this.#isPingLeaving) return;
+        this.#isPingLeaving = true;
+        this.#write(OP_PING, new Uint8Array(0), () => (this.#isPingLeaving = false));
     }
 
     /** Stop reading; what the socket had already delivered still arrives. */

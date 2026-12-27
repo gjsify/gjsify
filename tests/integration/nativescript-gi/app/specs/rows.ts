@@ -161,15 +161,13 @@ export const rowsSpec = (engine: 'real-gio' | 'pure-js') => async (): Promise<vo
             expect(row.prefix).toBe(null);
         });
 
-        await it('a prefix widget REPLACES the icon, and clears the property with it', () => {
+        await it('a prefix widget stands beside the icon, which stays', () => {
             const row = new Adw.ActionRow({ iconName: 'network-wireless-symbolic' });
             expect(row.iconName).toBe('network-wireless-symbolic');
             const label = new Label();
-            // The twin threw here. A declared property cannot refuse from a notify:: handler —
-            // node-gi logs and SWALLOWS the exception — so this is `add_prefix`'s own one-slot rule.
             row.add_prefix(label);
             expect(row.prefix === label).toBe(true);
-            expect(row.iconName).toBe('');
+            expect(row.iconName).toBe('network-wireless-symbolic');
         });
 
         await it('activate() is gated on activatable and emits as a NativeScript event', () => {

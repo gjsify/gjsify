@@ -20,6 +20,7 @@ import {
     type PreferencesSearchRow,
     type SearchPreferencesOptions,
 } from '@gjsify/adwaita-core';
+import { rowUsesMarkup } from './row-markup.js';
 
 /**
  * The rows that derive from `AdwActionRow` and therefore have their SUBTITLE searched
@@ -73,10 +74,8 @@ function describeRow(row: Element): PreferencesSearchRow<Element> {
         subtitle,
         visible: isVisible(row),
         isActionRow: ACTION_ROW_TAGS.has(row.tagName.toLowerCase()),
-        // The browser rows paint their title as TEXT, not as Pango markup, so
-        // the string compared is the string shown. Rendering markup is a
-        // separate, still-open gap; closing it flips this one flag.
-        useMarkup: false,
+        // The rows draw Pango markup, so the text compared is the text shown.
+        useMarkup: rowUsesMarkup(row),
         useUnderline: false,
         ref: row,
     };

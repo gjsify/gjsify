@@ -38,6 +38,15 @@ export default async () => {
             expect(d.getResponseEnabled('cancel')).toBe(true);
         });
 
+        await it('removeResponse takes one out and leaves the others in order', () => {
+            const d = new AdwAlertResponses();
+            d.addResponses('a', 'A', 'b', 'B', 'c', 'C');
+            d.removeResponse('b');
+            d.removeResponse('unknown');
+            expect(d.hasResponse('b')).toBe(false);
+            expect(d.responses.map((r) => r.id).join()).toBe('a,c');
+        });
+
         await it('addResponses registers id/label pairs', () => {
             const d = new AdwAlertResponses();
             d.addResponses('a', 'A', 'b', 'B');

@@ -11,6 +11,8 @@ import { createGObject } from '@gjsify/adwaita-core';
 
 import { webDoor } from '../gobject-door.js';
 
+export { BindingFlags } from '@gjsify/adwaita-core';
+
 const gobject = createGObject(webDoor);
 
 const GObjectObject = gobject.Object;

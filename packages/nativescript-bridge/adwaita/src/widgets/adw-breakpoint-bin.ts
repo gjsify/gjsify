@@ -6,11 +6,11 @@
 //
 // The breakpoints themselves are not children here: the tree builder wires the `breakpoints` a
 // template carries (`wireBreakpoints`), measures this view with `observeViewSize`, and reports
-// the applied index through {@link AdwBreakpointBin._applyBreakpoint}. `adwaita-core` decides
+// the applied one through {@link AdwBreakpointBin._applyBreakpoint}. `adwaita-core` decides
 // which breakpoint wins; this class only holds the answer and announces a change.
 //
-// `current-breakpoint` holds an `AdwBreakpoint` (one per authored definition, made on first use
-// so the same index always answers the same object) or null while no condition matches.
+// `current-breakpoint` holds an `AdwBreakpoint` (one per authored definition, the object a named
+// `Adw.Breakpoint phone { }` is in the template) or null while no condition matches.
 //
 // DIFFERENCE: libadwaita also drops the current breakpoint when the child goes away
 // (`adw_breakpoint_bin_set_child`, `has-child` handling). A childless bin here keeps it.
@@ -18,7 +18,7 @@
 // Reference: refs/libadwaita/src/adw-breakpoint-bin.c (AdwBreakpointBin)
 // Copyright (c) GNOME contributors (libadwaita). LGPLv2.1+.
 
-import { AdwBreakpoint, TYPE_OBJECT } from '@gjsify/adwaita-core';
+import { type AdwBreakpoint, TYPE_OBJECT } from '@gjsify/adwaita-core';
 import { AdwBin } from './adw-bin.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
 import { pushDeclared, withProperties, type GObjectNotify } from './signals.js';
@@ -53,7 +53,6 @@ export class AdwBreakpointBin extends withProperties(AdwBin, {
     declare notify: GObjectNotify;
 
     private _current: AdwBreakpoint | null = null;
-    private readonly _definitions = new Map<number, AdwBreakpoint>();
 
     constructor(props?: ConstructProps<AdwBreakpointBin>) {
         super();
@@ -65,19 +64,8 @@ export class AdwBreakpointBin extends withProperties(AdwBin, {
         return this._current;
     }
 
-    /**
-     * Called by the tree builder after every evaluation. `index` is the applied definition (null
-     * for none) and `condition` the authored text of that definition. Emits only on a change.
-     */
-    _applyBreakpoint(index: number | null, condition: string | null): void {
-        let next: AdwBreakpoint | null = null;
-        if (index !== null) {
-            next = this._definitions.get(index) ?? null;
-            if (next === null) {
-                next = new AdwBreakpoint(condition, { onApply: () => {} });
-                this._definitions.set(index, next);
-            }
-        }
+    /** Called by the tree builder after every evaluation, `null` for none. Emits only on a change. */
+    _applyBreakpoint(next: AdwBreakpoint | null): void {
         if (next === this._current) return;
         this._current = next;
         pushDeclared(this, 'current-breakpoint', next);

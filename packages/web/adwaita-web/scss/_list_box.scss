@@ -86,3 +86,46 @@ gtk-list-box-row {
 gtk-list-box.separators > gtk-list-box-row:not(:last-child) {
   border-bottom: 1px solid var(--border-color);
 }
+// The rows libadwaita adds. Each draws the line below itself for the card it usually sits in; a
+// plain list has none (_lists.scss:29-32 draws it for `.separators` only).
+$adw-rows: adw-action-row, adw-button-row, adw-combo-row, adw-entry-row, adw-expander-row,
+  adw-password-entry-row, adw-preferences-row, adw-spin-row, adw-switch-row;
+
+gtk-list-box:not(.boxed-list, .boxed-list-separate, .content) > :is(#{$adw-rows}) {
+  border-bottom-width: 0;
+
+  &.selected {
+    background-color: color-mix(in srgb, var(--accent-bg-color) 25%, transparent);
+  }
+}
+
+gtk-list-box.separators:not(.boxed-list, .boxed-list-separate) > :is(#{$adw-rows}):not(:last-child) {
+  border-bottom: 1px solid var(--border-color);
+}
+
+// `.navigation-sidebar` (_sidebars.scss:4-60): no ground of its own, and rows as rounded fills with
+// the menu margin around them. The selection is a neutral fill here, not the accent colour.
+gtk-list-box.navigation-sidebar {
+  padding: var(--spacing-xs) 0;
+  color: inherit;
+  background-color: transparent;
+
+  > :is(gtk-list-box-row, #{$adw-rows}) {
+    min-height: 36px;
+    margin: 0 var(--spacing-xs) 2px;
+    border-radius: 6px;
+
+    &:hover {
+      background-color: color-mix(in srgb, currentColor 7%, transparent);
+    }
+
+    &:active,
+    &.selected {
+      background-color: color-mix(in srgb, currentColor 10%, transparent);
+    }
+
+    &.selected:hover {
+      background-color: color-mix(in srgb, currentColor 13%, transparent);
+    }
+  }
+}

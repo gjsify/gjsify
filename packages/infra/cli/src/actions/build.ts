@@ -26,7 +26,7 @@ import {
 import { pnpPlugin } from '@gjsify/rolldown-plugin-pnp';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { chmod, copyFile, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { normalizeBundlerOptions, mergeBundlerOptions } from '../utils/normalize-bundler-options.js';
 import { inputSourceDirs, isOutdirInsideSource, libraryOutputLeakError } from '../utils/library-output.js';
 import {
@@ -43,6 +43,13 @@ import { giSystemProbes } from '../utils/gi-runtime-paths.js';
 import { escapeRawNulForGjs } from '../utils/gjs-source-escape.js';
 import { assertNodeBundleGlobalsShimmed } from '../utils/node-bundle-guard.js';
 import { DEP_CHANGE_LOCKFILES } from '../utils/package-inputs.js';
+import {
+    bundleInputsPath,
+    createBundleInputsRecorder,
+    newestBundleInputMtimeMs,
+    readBundleInputs,
+    type BundleInputsRecorder,
+} from '../utils/bundle-inputs.js';
 
 const DEFAULT_GJS_SHEBANG = '#!/usr/bin/env -S gjs -m';
 
@@ -131,9 +138,15 @@ function runningCliFile(): string | null {
 }
 
 /**
- * Fresh when the cached GJS bundle is newer than BOTH the source file AND the
- * project's lockfile (the dep-change signal). Missing bundle/source → not fresh
- * (rebuild). Shared by the plugin + config GJS-bundle caches.
+ * Fresh when the cached GJS bundle is newer than the source file, EVERY file it
+ * was made of (the list its build recorded beside it, `utils/bundle-inputs.ts`)
+ * and the project's lockfile (the dep-change signal). Missing bundle/source → not
+ * fresh (rebuild). Shared by every cache behind {@link BuildAction.bundleFileForGjsCached}.
+ *
+ * The entry alone is not enough: a `gjsify.config.js` that imports a helper kept
+ * its old settings after the helper changed, and a suite ran with them. A bundle
+ * without a list, or whose engine could not vouch for it, is not fresh either —
+ * the same reading `gjsify test` has.
  *
  * `anchorFile` is the running CLI, and only set when this bundle was allowed the
  * toolchain fallback. Such a bundle can carry code from the CLI's OWN install,
@@ -147,7 +160,9 @@ async function isBundleFresh(outfile: string, sourcePath: string, cwd: string, a
         const srcStat = await stat(sourcePath);
         const depMtime = await newestLockfileMtime(cwd);
         const anchorMtime = anchorFile === undefined ? 0 : (await stat(anchorFile)).mtimeMs;
-        return outStat.mtimeMs >= Math.max(srcStat.mtimeMs, depMtime, anchorMtime);
+        if (outStat.mtimeMs < Math.max(srcStat.mtimeMs, depMtime, anchorMtime)) return false;
+        const recorded = readBundleInputs(outfile);
+        return recorded !== null && recorded.watchList && outStat.mtimeMs >= newestBundleInputMtimeMs(recorded.inputs);
     } catch {
         return false;
     }
@@ -670,10 +685,10 @@ export class BuildAction {
      * artifact is imported, not executed).
      *
      * Cached under `node_modules/.cache/gjsify/<cacheSubdir>/`, keyed by the source
-     * path. Invalidated when the source OR the project lockfile is newer than the
-     * cached bundle (a dep bump rewrites the lockfile but not the source mtime).
-     * `<noCacheEnv>=1` forces a rebuild (covers the residual window: a transitive
-     * dep edited in place, touching neither the source nor a lockfile).
+     * path. Invalidated when the source, a file it imports (however far away) or the
+     * project lockfile is newer than the cached bundle — see {@link isBundleFresh}.
+     * `<noCacheEnv>=1` forces a rebuild (covers the residual window: an input
+     * replaced by a file with an OLDER timestamp, as `cp -p` or `tar` leave one).
      */
     static async bundleFileForGjsCached(
         inputPath: string,
@@ -686,10 +701,8 @@ export class BuildAction {
             define?: Record<string, string>;
             /**
              * Whether a fresh cached bundle may be reused (default true). Set
-             * false when the caller's input has a module graph the freshness
-             * check cannot see — the entry's own mtime plus the lockfile covers
-             * installed deps, not workspace sources. See `utils/node-script.ts`,
-             * which runs repo BUILD scripts and so cannot afford a stale one.
+             * false when the caller cannot afford a stale one at all — see
+             * `utils/node-script.ts`, which runs repo BUILD scripts.
              */
             cache?: boolean;
             /**
@@ -729,7 +742,7 @@ export class BuildAction {
         const cacheDir = join(cwd, 'node_modules', '.cache', 'gjsify', opts.cacheSubdir);
         const safeName = opts.label.replace(/[^a-zA-Z0-9._-]/g, '_');
         // The policy belongs in the cache KEY, not only in the build: one file under two
-        // policies is two artifacts, and the freshness check below (entry mtime + lockfile)
+        // policies is two artifacts, and the freshness check below (timestamps of the inputs)
         // cannot see the `package.json` edit that changed one. Callers without a policy keep
         // their existing cache filenames.
         // The anchor belongs in the key for the same reason: with it the artifact may
@@ -760,7 +773,12 @@ export class BuildAction {
         }
 
         if (opts.verbose) console.debug(`[gjsify] bundling ${inputPath} for GJS → ${outfile}`);
-        await BuildAction.bundleFileForGjs(inputPath, outfile, { ...opts, toolchainAnchor: anchorFile });
+        const recorder = createBundleInputsRecorder(outfile);
+        // The old list goes first: a build that dies half way must not leave a new bundle
+        // beside the list of the old one.
+        await rm(bundleInputsPath(outfile), { force: true });
+        await BuildAction.bundleFileForGjs(inputPath, outfile, { ...opts, toolchainAnchor: anchorFile, recorder });
+        recorder.write();
         return outfile;
     }
 
@@ -783,6 +801,8 @@ export class BuildAction {
             toolchainAnchor?: string | null;
             /** `silent` drops warnings, never errors — errors reject the build either way. */
             logLevel?: 'silent';
+            /** Collects the files this bundle is made of; the caller writes the list. */
+            recorder?: BundleInputsRecorder;
         },
     ): Promise<void> {
         await mkdir(dirname(outfile), { recursive: true });
@@ -795,8 +815,10 @@ export class BuildAction {
                 output: { file: outfile },
                 ...(opts.define ? { transform: { define: opts.define } } : {}),
                 ...(opts.logLevel ? { logLevel: opts.logLevel } : {}),
+                ...(opts.recorder ? { plugins: [opts.recorder.plugin] } : {}),
             },
         }).buildApp('gjs', {
+            onWatchFiles: opts.recorder?.addWatchFiles,
             preserveDefaultExport: opts.preserveDefaultExport ?? true,
             // The CALLER decides whether this input is toolchain, because this helper
             // alone cannot tell a config file from a consumer's `node ./src/main.mjs`.

@@ -117,6 +117,19 @@ export default async () => {
         );
 
         await describe('adwaita-core: the file-chooser driver seam', async () => {
+            await it('hands the driver a default filter that stands alone as the one filter', async () => {
+                const filter = new FileFilter({ name: 'Text' });
+                filter.add_pattern('*.txt');
+                scripted.script({ basename: 'a.txt' });
+                const dialog = new FileDialog({ defaultFilter: filter });
+                await (dialog.open as unknown as (p: unknown, c: unknown) => Promise<unknown>)(null, null);
+                expect(
+                    scripted
+                        .last()!
+                        .filters.map(({ name }) => name)
+                        .join(),
+                ).toBe('Text');
+            });
             await it('hands the driver the title, initial name, default filter and parent', async () => {
                 const filter = FileFilter.new();
                 filter.set_name('Text');

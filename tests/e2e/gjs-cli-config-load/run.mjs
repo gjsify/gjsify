@@ -28,7 +28,17 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    rmSync,
+    statSync,
+    symlinkSync,
+    writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -85,6 +95,14 @@ const NODE_CONFIG = [
 // A plain-value config (no `node:`/npm imports) — imports fine under GJS, no bundling.
 const PLAIN_CONFIG =
     "export default { bundler: { transform: { define: { 'process.env.V': JSON.stringify('plain-value-marker') } } } }\n";
+
+// The same, but the setting comes from a helper two imports away.
+const HELPED_CONFIG = [
+    "import { existsSync } from 'node:fs'",
+    "import { marker } from './scripts/settings.mjs'",
+    "export default { bundler: { transform: { define: { 'process.env.V': JSON.stringify(existsSync('.') && marker) } } } }",
+    '',
+].join('\n');
 
 describe('gjsify.config.js under the GJS CLI', { skip: SKIP, timeout: 5 * 60 * 1000 }, () => {
     let tmpDir;
@@ -143,6 +161,37 @@ describe('gjsify.config.js under the GJS CLI', { skip: SKIP, timeout: 5 * 60 * 1
             /9\.9\.9-gjs-loaded/,
             'the config define (read via node:fs) must land in the GJS-bundle output',
         );
+    });
+
+    it('sees a change of a file the config imports, and reuses its bundle until then', () => {
+        const dir = makeProject('gjs-helped-config', '0.0.0', HELPED_CONFIG);
+        mkdirSync(join(dir, 'scripts'));
+        writeFileSync(join(dir, 'scripts', 'settings.mjs'), "export { marker } from './marker.mjs'\n");
+        const setMarker = (value) =>
+            writeFileSync(join(dir, 'scripts', 'marker.mjs'), `export const marker = '${value}'\n`);
+        const build = () => {
+            const r = spawnSync(
+                'gjs',
+                ['-m', CLI_BUNDLE, 'build', 'src/index.ts', '--app', 'gjs', '--outfile', 'out.gjs.mjs', '--no-minify'],
+                { cwd: dir, encoding: 'utf-8', timeout: 4 * 60 * 1000, env: gjsEnv() },
+            );
+            const log = `${r.stdout ?? ''}${r.stderr ?? ''}`;
+            assert.equal(r.status, 0, `the build must succeed. Output:\n${log}`);
+            return readFileSync(join(dir, 'out.gjs.mjs'), 'utf-8');
+        };
+        const configBundle = () => {
+            const cache = join(dir, 'node_modules', '.cache', 'gjsify', 'config');
+            const [entry] = readdirSync(cache);
+            return statSync(join(cache, entry, 'gjsify.config.mjs')).mtimeMs;
+        };
+
+        setMarker('marker-one');
+        assert.match(build(), /marker-one/);
+        const first = configBundle();
+        assert.match(build(), /marker-one/);
+        assert.equal(configBundle(), first, 'an unchanged config must not be bundled again');
+        setMarker('marker-two');
+        assert.match(build(), /marker-two/, 'the changed helper must reach the build');
     });
 
     it('the same node:-importing config also loads on the Node CLI', () => {

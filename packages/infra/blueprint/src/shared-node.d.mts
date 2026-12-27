@@ -78,13 +78,15 @@ export interface SharedNode {
      */
     styleClasses?: string[];
     /**
-     * The extension blocks that carry plain values: `strings [ ]` on a `Gtk.StringList` and
-     * `responses [ ]` on an `Adw.AlertDialog`, in source order, each string with its `_()`
+     * The extension blocks that carry plain values: `strings [ ]` on a `Gtk.StringList`,
+     * `widgets [ ]` on a `Gtk.SizeGroup` and `responses [ ]` on an `Adw.AlertDialog`, in source order, each string with its `_()`
      * marking beside it (ADR 0072). A response's flags become `appearance` and `enabled`, the
      * two attributes GtkBuilder writes for them. Every other extension stays a named loss.
      */
     extensions?: {
         strings?: { value: string; translatable?: { context?: string } }[];
+        /** `widgets [ ]` of a `Gtk.SizeGroup`: the ids of the objects it groups. */
+        widgets?: string[];
         responses?: {
             id: string;
             label: string;
@@ -131,6 +133,8 @@ export interface SharedNode {
         }
     >;
     breakpoints?: {
+        /** `Adw.Breakpoint phone { }`: the object a template child or `current-breakpoint` answers. */
+        id?: string;
         condition: string;
         setters: {
             object: string;
@@ -165,6 +169,8 @@ export type MenuNodeShape =
     | {
           kind: 'item';
           label: string;
+          /** The `_()` mark of `label`, as `SharedNode.translatable` holds a prop's. */
+          translatable?: { context?: string };
           action?: string;
           icon?: string;
           verbIcon?: string;
@@ -177,6 +183,7 @@ export type MenuNodeShape =
     | {
           kind: 'section';
           label?: string;
+          translatable?: { context?: string };
           displayHint?: 'horizontal-buttons' | 'circular-buttons' | 'inline-buttons';
           textDirection?: 'ltr' | 'rtl' | 'none';
           items: MenuNodeShape[];
@@ -184,6 +191,7 @@ export type MenuNodeShape =
     | {
           kind: 'submenu';
           label: string;
+          translatable?: { context?: string };
           icon?: string;
           submenuAction?: string;
           macosSpecial?: string;

@@ -10,6 +10,19 @@ gtk-entry {
   min-width: 0;
 }
 
+// Among other widgets in a row an entry grows only when it says so. Its natural size is its
+// `width-chars` / `max-width-chars`, or 150px of text without them (`MIN_ENTRY_WIDTH`, gtktext.c),
+// plus the padding.
+gtk-box:not([orientation='vertical']) > gtk-entry:not([hexpand]):not([data-computed-hexpand]),
+adw-wrap-box > gtk-entry {
+  flex-basis: auto;
+  width: calc(var(--gtk-entry-text-width, 150px) + 24px);
+}
+
+gtk-box:not([orientation='vertical']) > gtk-entry:not([hexpand]):not([data-computed-hexpand]) {
+  flex-grow: 0;
+}
+
 .adw-entry {
   box-sizing: border-box;
   width: 100%;

@@ -4,8 +4,8 @@
 // `WidgetElement` is `HTMLElement` plus `gtk_widget_get_visible` / `gtk_widget_set_visible` over
 // the DOM's `hidden` attribute, TRUE until hidden as GtkWidget's default is, and the `map` /
 // `unmap` signals with `gtk_widget_get_mapped` (`widget-mapping.ts`); `installVisible`
-// (`gobject-elements.ts`) gives the same to a class that does not extend it. It notifies only
-// where the element declares `notify::visible`. A subclass with its own `visible`
+// (`gobject-elements.ts`) gives the same to a class that does not extend it, and notifies only
+// where that class declares `notify::visible`. A subclass with its own `visible`
 // (`<gtk-stack-page>`, `<adw-sidebar>`) keeps its own.
 //
 // `TooltipElement` adds `Gtk.Widget:tooltip-text` for the elements that render the
@@ -16,10 +16,18 @@
 // Reference: GTK gtk/gtkwidget.c (gtk_widget_set_visible, gtk_widget_set_tooltip_text)
 // Copyright (c) GNOME contributors (GTK). LGPLv2.1+.
 
-import { isWidgetNode } from '@gjsify/adwaita-core';
+import { isWidgetNode, widgetTreeMembers } from '@gjsify/adwaita-core';
+import type { ActionGroupLike } from '@gjsify/adwaita-core';
 
-import { WIDGET_VISIBLE_GETTERS, installElementApi, markLazyElementApi, notifyElement } from './gobject-elements.js';
-import { dispatchedSignalsOf, type DispatchedSignals } from './signals.js';
+import {
+    WIDGET_VISIBLE_GETTERS,
+    installElementApi,
+    isSensitive,
+    markLazyElementApi,
+    notifyElement,
+    writeSensitive,
+} from './gobject-elements.js';
+import type { DispatchedSignals } from './signals.js';
 import { isMapped } from './widget-mapping.js';
 
 /** Element links, walked until one lands on a widget: `isWidgetNode` says which those are. */
@@ -37,7 +45,13 @@ function widgetChild(from: Element, first: ElementLink, next: ElementLink): Elem
 
 export class WidgetElement extends HTMLElement {
     /** `Gtk.Widget::map` / `::unmap`, which every subclass inherits (`dispatchedSignalsOf`). */
-    static readonly signals: DispatchedSignals = { map: 'map', unmap: 'unmap' };
+    static readonly signals: DispatchedSignals = {
+        map: 'map',
+        unmap: 'unmap',
+        'notify::root': 'notify::root',
+        'notify::sensitive': 'notify::sensitive',
+        'notify::visible': 'notify::visible',
+    };
 
     /** `Gtk.Widget:visible`. */
     get visible(): boolean {
@@ -46,7 +60,7 @@ export class WidgetElement extends HTMLElement {
     set visible(value: boolean) {
         const before = !this.hidden;
         this.toggleAttribute('hidden', !value);
-        if (!this.hidden !== before && 'notify::visible' in dispatchedSignalsOf(this)) notifyElement(this, 'visible');
+        if (!this.hidden !== before) notifyElement(this, 'visible');
     }
     /** `gtk_widget_get_visible`. */
     get_visible(): boolean {
@@ -55,6 +69,25 @@ export class WidgetElement extends HTMLElement {
     /** `gtk_widget_set_visible`. */
     set_visible(visible: boolean): void {
         this.visible = visible;
+    }
+    /** `gtk_widget_insert_action_group`: what a menu or a shortcut below resolves `name.action` in. */
+    insert_action_group(name: string, group: ActionGroupLike | null): void {
+        widgetTreeMembers().insert_action_group.call(this, name, group);
+    }
+    /** `Gtk.Widget:sensitive`. */
+    get sensitive(): boolean {
+        return isSensitive(this);
+    }
+    set sensitive(value: boolean) {
+        writeSensitive(this, value);
+    }
+    /** `gtk_widget_get_sensitive`. */
+    get_sensitive(): boolean {
+        return this.sensitive;
+    }
+    /** `gtk_widget_set_sensitive`. */
+    set_sensitive(sensitive: boolean): void {
+        this.sensitive = sensitive;
     }
     /**
      * `gtk_widget_get_first_child`: the first child WIDGET, `null` for a leaf.

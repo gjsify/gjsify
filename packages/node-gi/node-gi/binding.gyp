@@ -63,6 +63,16 @@
             "GCC_ENABLE_CPP_EXCEPTIONS": "NO"
           }
         } ],
+        # A darwin prebuild records no GLib load command: it binds GLib, GObject AND
+        # GIO to what its host process already loaded (docs/prebuilds.md § One GLib).
+        # girepository pulls in the first two but not GIO, which GI would load only at
+        # the first Gio call: a bridge opened before that bound `g_task_new` to NULL
+        # and segfaulted (GjsifySecret). So the addon loads GIO itself, as gjs does.
+        [ "OS=='mac'", {
+          "libraries": [
+            "<!@(pkg-config --libs gio-2.0)"
+          ]
+        } ],
         [ "OS=='win'", {
           # gvsbuild GTK4 (GLib >= 2.80, girepository-2.0) is MSVC-ABI, so the addon
           # builds with node-gyp's default MSVC toolchain and loads into stock

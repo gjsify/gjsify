@@ -39,6 +39,7 @@ export interface ExpectNode {
     /** String-list items and dialog responses. No gallery block authors one. */
     extensions?: {
         strings?: { value: string; translatable?: { context?: string } }[];
+        widgets?: string[];
         responses?: {
             id: string;
             label: string;
@@ -63,6 +64,7 @@ export interface ExpectNode {
         { source: string; property: string; flags?: ('bidirectional' | 'inverted' | 'no-sync-create')[]; }
     >;
     breakpoints?: {
+        id?: string;
         condition: string;
         setters: {
             object: string;

@@ -35,3 +35,10 @@ gtk-revealer {
 .adw-revealer-clip {
   display: block;
 }
+
+// `gtk_revealer_set_position` takes `child-visible` from the child of a closed revealer, so it is
+// not picked. A closed crossfade keeps its size and is only
+// transparent.
+gtk-revealer:not(.revealed) > .adw-revealer-clip {
+  pointer-events: none;
+}

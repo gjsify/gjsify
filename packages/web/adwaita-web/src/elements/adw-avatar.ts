@@ -30,8 +30,13 @@ import {
 
 import { type GtkImage, createGtkImage } from './gtk-image.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 export class AdwAvatar extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _textEl!: HTMLSpanElement;
     private _iconEl!: GtkImage;
     private _imageEl!: HTMLImageElement;

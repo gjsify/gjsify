@@ -91,6 +91,8 @@ adw-alert-dialog {
   font-size: var(--font-size-base);
   line-height: 1.4;
   text-align: center;
+  // A `GtkLabel` keeps the line breaks of its text.
+  white-space: pre-line;
 }
 
 // Extra child slot, displayed below the body.

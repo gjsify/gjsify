@@ -310,7 +310,8 @@ function mkdirSyncRecursive(pathStr: string, mode: number): string | undefined {
         assertIsDirectory(pathStr, failure);
         return undefined;
     }
-    if (failure.code !== 'ENOENT') throw failure;
+    // macOS answers EINVAL for a name in a directory that is being removed: missing, as for ENOENT.
+    if (failure.code !== 'ENOENT' && failure.code !== 'EINVAL') throw failure;
 
     const parentPath = join(pathStr, '..');
     const resolvedParent = Gio.File.new_for_path(parentPath).get_path()!;
@@ -319,6 +320,8 @@ function mkdirSyncRecursive(pathStr: string, mode: number): string | undefined {
     const firstCreated = mkdirSyncRecursive(resolvedParent, mode);
     const secondFailure = tryMkdir(pathStr, mode);
     if (!secondFailure) return firstCreated ?? pathStr;
+    // Node looks at the name after any other refusal here, and reports that it is not there.
+    if (secondFailure.code === 'EINVAL') throw fsError('ENOENT', 'mkdir', pathStr);
     if (secondFailure.code !== 'EEXIST') throw secondFailure;
     // Another process made it in between, which is what the caller wanted.
     assertIsDirectory(pathStr, secondFailure);

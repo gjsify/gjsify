@@ -1,11 +1,13 @@
 // AudioNode — base class for all audio graph nodes.
 // Reference: https://developer.mozilla.org/en-US/docs/Web/API/AudioNode
 
+import { WeakNodeSet } from './weak-node-set.js';
+
 export class AudioNode {
     /** @internal downstream connections */
     _outputs: Set<AudioNode> = new Set();
     /** @internal upstream connections */
-    _inputs: Set<AudioNode> = new Set();
+    _inputs = new WeakNodeSet();
 
     readonly numberOfInputs: number;
     readonly numberOfOutputs: number;

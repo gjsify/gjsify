@@ -15,6 +15,9 @@ import { run } from '@gjsify/unit';
 
 import { Canvas2DBridgeNsTest } from './canvas2d/canvas2d-bridge.spec.js';
 import { AdwApplicationNsTest } from './application.spec.js';
+import { TemplateChildrenTest } from './template-children.spec.js';
+import { RegisteredOverDeclaredTest } from './registered-over-declared.spec.js';
+import { BuiltObjectsTest } from './built-objects.spec.js';
 import cssLengthNsTestSuite from './css-length.spec.js';
 import { GioResourceNsTest } from './gio-resource.spec.js';
 import { AdwBlueprintTreesNsTest } from './blueprint-trees.spec.js';
@@ -56,11 +59,14 @@ import { GtkSearchEntryNsTest } from './gtk-search-entry.spec.js';
 import { GtkToggleButtonNsTest } from './gtk-toggle-button.spec.js';
 import { GtkWindowMembersNsTest } from './window-members.spec.js';
 import { GtkWidgetTreeNsTest } from './widget-tree.spec.js';
+import { DesktopWindowMembersNsTest } from './desktop-window-members.spec.js';
+import { HeaderBarChromeNsTest } from './header-bar-chrome.spec.js';
 import { AdwGtkValueDoorsNsTest } from './gtk-value-doors.spec.js';
 import { AdwRegisterBarrelNsTest } from './register-barrel.spec.js';
 import { AdwBreakpointBinNsTest } from './adw-breakpoint-bin.spec.js';
 import { AdwParamValuesNsTest } from './param-values.spec.js';
 import { AdwShadowedPropertiesNsTest } from './shadowed-properties.spec.js';
+import { AdwPropertyVerbsNsTest } from './property-verbs.spec.js';
 import { AdwSharedTreesNsTest } from './shared-trees.spec.js';
 import { AdwValueListsNsTest } from './value-lists.spec.js';
 import { AdwViewSwitcherStackNsTest } from './view-switcher-stack.spec.js';
@@ -87,6 +93,9 @@ import { GtkEntryPropertiesNsTest } from './entry-properties.spec.js';
 
 run({
     AdwApplicationNsTest,
+    RegisteredOverDeclaredTest,
+    TemplateChildrenTest,
+    BuiltObjectsTest,
     cssLengthNsTestSuite,
     GioResourceNsTest,
     AdwSharedTreesNsTest,
@@ -149,6 +158,8 @@ run({
     PopupMenuWidgetsNsTest,
     MenuModelDoorNsTest,
     AdwGtkValueDoorsNsTest,
+    DesktopWindowMembersNsTest,
+    HeaderBarChromeNsTest,
     AdwViewSwitcherStackNsTest,
     AdwValueListsNsTest,
     AdwBlueprintTreesNsTest,
@@ -156,6 +167,7 @@ run({
     AdwBreakpointBinNsTest,
     AdwParamValuesNsTest,
     AdwShadowedPropertiesNsTest,
+    AdwPropertyVerbsNsTest,
     AdwGalleryBlueprintsNsTest,
     Canvas2DBridgeNsTest,
 });

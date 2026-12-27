@@ -289,7 +289,7 @@ describe('gjsify build --gi-renderer: the gi:// arms', { timeout: 15 * 60 * 1000
                 accepted: true,
                 text: 'hello',
                 offersString: true,
-                refusesTexture: true,
+                refusesCursor: true,
             });
         });
 
@@ -300,7 +300,11 @@ describe('gjsify build --gi-renderer: the gi:// arms', { timeout: 15 * 60 * 1000
             assert.equal(report.error, null, `bundle failed to evaluate: ${report.error}`);
             assert.equal(report.kind, 'function', 'Graphene.Point.zero is not a function');
             assert.equal(report.applicationError, undefined, `the run failed: ${report.applicationError}`);
-            assert.deepEqual(report.application, { zero: [0, 0], made: [3, -4], refusesRect: true });
+            assert.deepEqual(report.application, {
+                zero: [0, 0],
+                made: [3, -4],
+                refusesMatrix: true,
+            });
         });
 
         it(`--app ${app} --gi-renderer answers gi://Pango?version=1.0 and the desktop members of GLib`, () => {
@@ -538,7 +542,7 @@ describe('gjsify build --gi-renderer: the gi:// arms', { timeout: 15 * 60 * 1000
     it('--app browser --gi-renderer fails the build on a refused construct, naming file and line', () => {
         const built = build('template-refused.ts', 'browser', { name: 'template-refused' });
         assert.notEqual(built.status, 0, `a refused construct built anyway\n${built.output}`);
-        assert.match(built.output, /23-widget-reference-list\.blp:\d+/, 'the refusal does not name file and line');
+        assert.match(built.output, /56-action-widgets-menu-ids\.blp:\d+/, 'the refusal does not name file and line');
     });
 
     it('--app browser --gi-renderer builds a grid layout block', () => {

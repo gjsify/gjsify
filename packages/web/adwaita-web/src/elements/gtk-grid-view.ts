@@ -39,6 +39,7 @@
 import { ADW_GRID_VIEW_MAX_COLUMNS, ADW_GRID_VIEW_MIN_COLUMNS, gridViewColumns } from '@gjsify/adwaita-core';
 
 import { GtkListView } from './gtk-list-view.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** The gap between cells — what `_grid_view.scss` sets, and the answer with no stylesheet. */
 const GRID_SPACING = 6;
@@ -60,6 +61,10 @@ function cssPixels(value: string, fallback: number): number {
 }
 
 export class GtkGridView extends GtkListView {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _observer: ResizeObserver | null = null;
 
     static get observedAttributes() {

@@ -95,6 +95,16 @@ export class StatementSync {
      * cursor out from under it.
      */
     #resetGeneration = 0;
+    /**
+     * What the last execution bound, by parameter index; null when binding it failed half way.
+     *
+     * SQLite copies a bound text or blob, and a statement keeps its copies until it is finalized,
+     * which is when the garbage collector gets to it. It cannot see that memory, so it does not
+     * hurry: a `db.prepare(…).run(text)` per row held every text. {@link #reset} drops the copies,
+     * and {@link expandedSQL} binds these values again.
+     */
+    #lastValues: [index: number, value: unknown][] | null = null;
+    #holdsValues = false;
 
     constructor(
         sentinel: symbol,
@@ -126,13 +136,22 @@ export class StatementSync {
     }
 
     get sourceSQL(): string {
+        this.#ensureValid();
         return this.#sql;
     }
 
     get expandedSQL(): string {
-        // Bindings survive reset(), so this still answers for the last execution rather
-        // than for a statement with every parameter cleared.
-        return this.#statement.expanded_sql ?? this.#sql;
+        this.#ensureValid();
+        const values = this.#lastValues;
+        if (this.#holdsValues || !values?.length) {
+            return this.#statement.expanded_sql ?? this.#sql;
+        }
+        for (const [index, value] of values) this.#bindValue(value, index);
+        try {
+            return this.#statement.expanded_sql ?? this.#sql;
+        } finally {
+            this.#statement.clear_bindings();
+        }
     }
 
     run(...args: unknown[]): RunResult {
@@ -300,6 +319,9 @@ export class StatementSync {
     #reset(): void {
         this.#resetGeneration++;
         this.#statement.reset();
+        if (!this.#holdsValues) return;
+        this.#statement.clear_bindings();
+        this.#holdsValues = false;
     }
 
     /**
@@ -313,6 +335,8 @@ export class StatementSync {
     #bindParams(args: unknown[]): void {
         const statement = this.#statement;
         statement.clear_bindings();
+        this.#lastValues = null;
+        const values: [index: number, value: unknown][] = [];
 
         let anonIndex = 1;
         let anonStart = 0;
@@ -329,6 +353,7 @@ export class StatementSync {
                     throw new InvalidStateError(`Unknown named parameter '${key}'`);
                 }
                 this.#bindValue(bag[key], index);
+                values.push([index, bag[key]]);
             }
             anonStart++;
         }
@@ -340,8 +365,11 @@ export class StatementSync {
                 anonIndex++;
             }
             this.#bindValue(args[i], anonIndex);
+            values.push([anonIndex, args[i]]);
             anonIndex++;
         }
+        this.#lastValues = values;
+        this.#holdsValues = values.length > 0;
     }
 
     /** 1-based index for a name written without its `$`/`:`/`@`, or 0 for no such name. */

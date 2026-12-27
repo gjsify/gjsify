@@ -49,11 +49,16 @@
 
 import { bindSlottedChildren } from '../slotted-children.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** The edges `gtk_overlay_child_update_style_classes` can pin a child to. */
 const EDGES = ['left', 'right', 'top', 'bottom'] as const;
 
 export class GtkOverlay extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _childEl!: HTMLDivElement;
     private _layerEl!: HTMLDivElement;
     private _initialized = false;

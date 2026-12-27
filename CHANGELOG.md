@@ -1,5 +1,72 @@
 # Changelog
 
+## [0.66.3](https://github.com/gjsify/gjsify/compare/v0.66.2...v0.66.3) (2026-12-27)
+
+### Features
+
+* answer desktop UI members on the web arm ([#2902](https://github.com/gjsify/gjsify/issues/2902)) ([f3929c8](https://github.com/gjsify/gjsify/commit/f3929c89e3b5812bb87120bb657131fe0bc28d88))
+* build widget trees in code on the web arm ([#2904](https://github.com/gjsify/gjsify/issues/2904)) ([2ace4b1](https://github.com/gjsify/gjsify/commit/2ace4b1ab7b19ea183cb94ff7e42e0752d04ceb9)), closes [#2902](https://github.com/gjsify/gjsify/issues/2902) [#2896](https://github.com/gjsify/gjsify/issues/2896) [#2889](https://github.com/gjsify/gjsify/issues/2889) [#2896](https://github.com/gjsify/gjsify/issues/2896) [#2908](https://github.com/gjsify/gjsify/issues/2908)
+
+### Bug Fixes
+
+* **fs:** let GIO name a refusal nothing explains ([#2926](https://github.com/gjsify/gjsify/issues/2926)) ([df1efd7](https://github.com/gjsify/gjsify/commit/df1efd7910205f11ff0711063a625934db2588af)), closes [#2860](https://github.com/gjsify/gjsify/issues/2860)
+* **node-gi:** load GIO on macOS for prebuild bindings ([#2913](https://github.com/gjsify/gjsify/issues/2913)) ([27cf27a](https://github.com/gjsify/gjsify/commit/27cf27afcbcceac44f1c84c9fb06a15d7d7a7ed2))
+* **peer:** let a later dial replace the old channel ([#2938](https://github.com/gjsify/gjsify/issues/2938)) ([7806ddc](https://github.com/gjsify/gjsify/commit/7806ddc0bd5b55e7734fc2bbfe24b316ac6818c9))
+* **utils:** give GIO errors their own Node code ([#2927](https://github.com/gjsify/gjsify/issues/2927)) ([3b79a3f](https://github.com/gjsify/gjsify/commit/3b79a3f3a1d1e01021d0ae1a269b6a2732959f23))
+* **webaudio:** close a sound's files at once ([#2937](https://github.com/gjsify/gjsify/issues/2937)) ([948719a](https://github.com/gjsify/gjsify/commit/948719a778451787e8304f9b1460a956c6e19a85)), closes [#2920](https://github.com/gjsify/gjsify/issues/2920)
+
+### Maintenance
+
+* update native prebuilds [skip ci] ([c919bce](https://github.com/gjsify/gjsify/commit/c919bce5da0e030a1bf8098fb85d25a10a5c8a7d))
+
+## [0.66.2](https://github.com/gjsify/gjsify/compare/v0.66.1...v0.66.2) (2026-12-27)
+
+### Features
+
+* **adwaita-web:** priel widgets and stories ([#2909](https://github.com/gjsify/gjsify/issues/2909)) ([b69ea19](https://github.com/gjsify/gjsify/commit/b69ea1908099dd593c6d4318734c5e62403561ec)), closes [#2907](https://github.com/gjsify/gjsify/issues/2907) [#2903](https://github.com/gjsify/gjsify/issues/2903)
+
+### Bug Fixes
+
+* **adwaita-nativescript:** run a real app's templates ([#2925](https://github.com/gjsify/gjsify/issues/2925)) ([5e27f41](https://github.com/gjsify/gjsify/commit/5e27f41ac25426f4a82fc185ad116f70c043d3e0)), closes [#2889](https://github.com/gjsify/gjsify/issues/2889) [#2902](https://github.com/gjsify/gjsify/issues/2902) [#2908](https://github.com/gjsify/gjsify/issues/2908) [#2910](https://github.com/gjsify/gjsify/issues/2910)
+* **cli:** gjsify credits runs again ([#2918](https://github.com/gjsify/gjsify/issues/2918)) ([f6f5a8e](https://github.com/gjsify/gjsify/commit/f6f5a8e7ee61765d983181fdce828d2cdd5df691))
+* **net:** destroy a TLS socket without waiting ([#2933](https://github.com/gjsify/gjsify/issues/2933)) ([d50fb95](https://github.com/gjsify/gjsify/commit/d50fb9585afca5e908ddc50baf592887f1686e52))
+* **node-gi:** report a re-exec'd child killed by a signal ([#2914](https://github.com/gjsify/gjsify/issues/2914)) ([92615fe](https://github.com/gjsify/gjsify/commit/92615fe438f74a10b1704a928588a00aaccdf378))
+* **sqlite:** let go of bound texts after a run ([#2928](https://github.com/gjsify/gjsify/issues/2928)) ([2a2bf23](https://github.com/gjsify/gjsify/commit/2a2bf23a2808375e96358e6cb23093c9f5cbaf9c)), closes [#2431](https://github.com/gjsify/gjsify/issues/2431)
+* **stream:** convert pushed chunks as Node does ([#2923](https://github.com/gjsify/gjsify/issues/2923)) ([40b20d2](https://github.com/gjsify/gjsify/commit/40b20d245b71461368db7f7044847d870627bfbd))
+* **webaudio:** let go of a sound that is over ([#2920](https://github.com/gjsify/gjsify/issues/2920)) ([3ee8f44](https://github.com/gjsify/gjsify/commit/3ee8f440f731bb6bbb10e4b5748679b152f2ee27))
+* **webaudio:** loop, playbackRate and detune are heard ([#2932](https://github.com/gjsify/gjsify/issues/2932)) ([829ea3b](https://github.com/gjsify/gjsify/commit/829ea3b7eb12b834f4431b0cade28f5476dda717))
+
+### Maintenance
+
+* update native prebuilds [skip ci] ([cb88bc9](https://github.com/gjsify/gjsify/commit/cb88bc920a3e8283c7872921f52a7013d637fb1d))
+
+## [0.66.1](https://github.com/gjsify/gjsify/compare/v0.66.0...v0.66.1) (2026-12-26)
+
+### Features
+
+* **adwaita-nativescript:** run a desktop window on a phone ([#2889](https://github.com/gjsify/gjsify/issues/2889)) ([e930b6c](https://github.com/gjsify/gjsify/commit/e930b6c4b0abf9f6a44134cd894c929dc54ccfc4))
+* **storybook:** lead with the showy widgets ([#2907](https://github.com/gjsify/gjsify/issues/2907)) ([39fd4b4](https://github.com/gjsify/gjsify/commit/39fd4b4308e145f8fb1d237f2acdc9e42a49f238))
+
+### Bug Fixes
+
+* **canvas2d:** sharp browser canvas on HiDPI ([#2912](https://github.com/gjsify/gjsify/issues/2912)) ([08d7ea6](https://github.com/gjsify/gjsify/commit/08d7ea6fdd313523ffd1f8b20aa5749b6ecefbbe))
+* **cli:** the config cache sees changed imports ([#2917](https://github.com/gjsify/gjsify/issues/2917)) ([c72f389](https://github.com/gjsify/gjsify/commit/c72f38988ca5d680aec58359f6670d9a48a4dbf9))
+* close three browser build gaps ([#2898](https://github.com/gjsify/gjsify/issues/2898)) ([8627922](https://github.com/gjsify/gjsify/commit/8627922e532e03a60d33f3f4961b9e4fc5489492))
+* **fetch:** blob files go when the program ends ([#2922](https://github.com/gjsify/gjsify/issues/2922)) ([0281d8a](https://github.com/gjsify/gjsify/commit/0281d8a72dd49e63695270cbc778780ae06c43da))
+* **install:** survive a refusing release CDN ([#2919](https://github.com/gjsify/gjsify/issues/2919)) ([ac9c818](https://github.com/gjsify/gjsify/commit/ac9c8188836cc55cde0b6c8765b5523f168e3b76))
+* **peer:** bound what an unread connection holds ([#2921](https://github.com/gjsify/gjsify/issues/2921)) ([96432b3](https://github.com/gjsify/gjsify/commit/96432b388dc970c8325c94a4d73fabbcded3b2df))
+* **peer:** end a channel that holds too much ([#2924](https://github.com/gjsify/gjsify/issues/2924)) ([6cad9a1](https://github.com/gjsify/gjsify/commit/6cad9a133c49a0e294c5c85a8211cf9b091a8dea)), closes [#2921](https://github.com/gjsify/gjsify/issues/2921)
+* **webgl:** call GL in the own context ([#2906](https://github.com/gjsify/gjsify/issues/2906)) ([98c38af](https://github.com/gjsify/gjsify/commit/98c38af0e725f2069a244ece2ab50dbcf9f222b9))
+
+### Documentation
+
+* **secret-store:** a packaged app carries the library ([#2916](https://github.com/gjsify/gjsify/issues/2916)) ([98d3cb6](https://github.com/gjsify/gjsify/commit/98d3cb617777a7e5341cb7c8243aa453857658f6))
+
+### Maintenance
+
+* update native prebuilds [skip ci] ([3f63e1b](https://github.com/gjsify/gjsify/commit/3f63e1b5308aadcf435699cd8947f163e10a3448))
+* update native prebuilds [skip ci] ([4faa5f7](https://github.com/gjsify/gjsify/commit/4faa5f71f540b277c4d6aa499eb844eec9f62ce0))
+
 ## [0.66.0](https://github.com/gjsify/gjsify/compare/v0.65.0...v0.66.0) (2026-12-26)
 
 ### ⚠ BREAKING CHANGES

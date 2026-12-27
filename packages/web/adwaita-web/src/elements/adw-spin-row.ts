@@ -35,36 +35,27 @@
 //   title/subtitle text column added to match Adw.SpinRow; the adjustment state
 //   machine composed from @gjsify/adwaita-core.
 
+import { rowDerivesFrom } from '../list-row.js';
+import { AdwActionRow } from './adw-action-row.js';
+import type { DispatchedSignals } from '../signals.js';
 import { SpinState, deriveRowLabels, normalizeAdjustment, parseAdjustment } from '@gjsify/adwaita-core';
 import type { AdwAdjustment, AdwAdjustmentInput } from '@gjsify/adwaita-core';
-import { attributeOf } from '@gjsify/adwaita-core/tags';
 
+import { adjustmentOfNode, authorAdjustment, authorValue, authoredRange } from '../authored-range.js';
 import { applyRowTooltip } from '../row-tooltip.js';
 import { bindSlottedChildren } from '../slotted-children.js';
 import { applyRowLineClamp, parseRowLinesAttribute } from '../row-line-clamp.js';
 import { TooltipElement } from '../widget-element.js';
-
-/** `Gtk.Adjustment`'s six properties, as `AdwAdjustmentInput` names them. */
-const ADJUSTMENT_FIELDS = ['value', 'lower', 'upper', 'stepIncrement', 'pageIncrement', 'pageSize'] as const;
-
-/**
- * The range a `<gtk-adjustment>` child authors: every field written as a number, under its
- * GObject attribute spelling (`step-increment`). An absent or non-numeric field is not
- * authored, so it cannot overwrite what the row already holds — the same contract
- * `parseAdjustment` gives the JSON attribute.
- */
-function authoredAdjustment(node: Node): AdwAdjustmentInput {
-    const input: Record<string, number> = {};
-    if (!(node instanceof Element)) return input;
-    for (const field of ADJUSTMENT_FIELDS) {
-        const raw = node.getAttribute(attributeOf(field));
-        const value = raw === null ? Number.NaN : Number.parseFloat(raw);
-        if (Number.isFinite(value)) input[field] = value;
-    }
-    return input;
-}
+import { construct, type ConstructProperties } from '../code/construct.js';
+import { renderRowText, rowUsesMarkup } from '../row-markup.js';
 
 export class AdwSpinRow extends TooltipElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
+    static readonly signals: DispatchedSignals = { 'notify::value': 'notify::value' };
+
     private _input!: HTMLInputElement;
     /** The label column — kept for `tooltip-text`, which the browser reads off a PART. */
     private _textEl!: HTMLDivElement;
@@ -77,14 +68,28 @@ export class AdwSpinRow extends TooltipElement {
     private _initialized = false;
 
     static get observedAttributes() {
-        return ['title', 'subtitle', 'value', 'adjustment', 'tooltip-text', 'title-lines', 'subtitle-lines'];
+        return [
+            'use-markup',
+            'title',
+            'subtitle',
+            'value',
+            'adjustment',
+            'digits',
+            'tooltip-text',
+            'title-lines',
+            'subtitle-lines',
+        ];
     }
 
     get value(): number {
-        return this._state.value;
+        return this._initialized ? this._state.value : this._roundToStep(authoredRange(this).value);
     }
 
     set value(v: number) {
+        if (!this._initialized) {
+            authorValue(this, v);
+            return;
+        }
         // Round to step precision BEFORE the core clamp so repeated stepping
         // cannot accumulate floating-point drift (0.1 + 0.2 → 0.30000000000000004).
         this._state.setValue(this._roundToStep(v));
@@ -99,10 +104,14 @@ export class AdwSpinRow extends TooltipElement {
      * so the property and the attribute mean the same thing.
      */
     get adjustment(): AdwAdjustment {
-        return this._state.adjustment;
+        return this._initialized ? this._state.adjustment : { ...authoredRange(this), value: this.value };
     }
 
     set adjustment(v: AdwAdjustmentInput | string) {
+        if (!this._initialized) {
+            authorAdjustment(this, v);
+            return;
+        }
         this._state.configure(typeof v === 'string' ? parseAdjustment(v) : v);
     }
 
@@ -159,7 +168,7 @@ export class AdwSpinRow extends TooltipElement {
         bindSlottedChildren(this, [
             {
                 name: 'adjustment',
-                consume: (node) => this._state.configure(normalizeAdjustment(authoredAdjustment(node))),
+                consume: (node) => this._state.configure(normalizeAdjustment(adjustmentOfNode(node))),
             },
         ]).install(text, control);
         const authoredValue = this.getAttribute('value');
@@ -180,6 +189,7 @@ export class AdwSpinRow extends TooltipElement {
         if (!this._initialized) return;
         if (
             name === 'title' ||
+            name === 'use-markup' ||
             name === 'subtitle' ||
             name === 'tooltip-text' ||
             // The two `*-lines` attributes are LABEL geometry, not the adjustment: without
@@ -195,6 +205,11 @@ export class AdwSpinRow extends TooltipElement {
             this._state.configure(parseAdjustment(val));
             return;
         }
+        if (name === 'digits') {
+            this._state.setValue(this._roundToStep(this._state.value));
+            this._syncValue();
+            return;
+        }
         // `value`, the only other observed attribute reaching here.
         this._state.setValue(this._roundToStep(Number.parseFloat(val || '0')));
     }
@@ -205,9 +220,9 @@ export class AdwSpinRow extends TooltipElement {
             title: this.getAttribute('title'),
             subtitle: this.getAttribute('subtitle'),
         });
-        this._titleEl.textContent = labels.title;
+        renderRowText(this._titleEl, labels.title, rowUsesMarkup(this));
         this._titleEl.hidden = !labels.titleVisible;
-        this._subtitleEl.textContent = labels.subtitle;
+        renderRowText(this._subtitleEl, labels.subtitle, rowUsesMarkup(this));
         this._subtitleEl.hidden = !labels.subtitleVisible;
         applyRowTooltip(this, [this._textEl, this._controlEl]);
         this._applyLineClamping();
@@ -245,9 +260,24 @@ export class AdwSpinRow extends TooltipElement {
         this.setAttribute('value', String(this._state.value));
     }
 
+    /** `Adw.SpinRow:digits`; unset, the step decides how many decimals show. */
+    get digits(): number {
+        const range = this._initialized ? this._state.adjustment : authoredRange(this);
+        return this._digits ?? this._countDecimals(range.stepIncrement);
+    }
+
+    set digits(value: number) {
+        this.setAttribute('digits', String(value));
+    }
+
+    private get _digits(): number | null {
+        const declared = Number.parseInt(this.getAttribute('digits') ?? '', 10);
+        return declared >= 0 ? declared : null;
+    }
+
     private _roundToStep(n: number): number {
         if (!Number.isFinite(n)) return n;
-        const decimals = this._countDecimals(this._state.adjustment.stepIncrement);
+        const decimals = this.digits;
         return decimals > 0 ? parseFloat(n.toFixed(decimals)) : n;
     }
 
@@ -258,9 +288,10 @@ export class AdwSpinRow extends TooltipElement {
     }
 
     private _formatValue(v: number): string {
-        const decimals = this._countDecimals(this._state.adjustment.stepIncrement);
+        const decimals = this.digits;
         return decimals > 0 ? v.toFixed(decimals) : String(v);
     }
 }
 
+rowDerivesFrom(AdwSpinRow, AdwActionRow);
 customElements.define('adw-spin-row', AdwSpinRow);

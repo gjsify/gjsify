@@ -189,17 +189,16 @@
 // `.toolbar gtk-button { … }`.
 $_keeps-frame: ':not(.raised):not(.suggested-action):not(.destructive-action):not(.opaque)';
 
-.toolbar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px;
-
-  gtk-button#{$_keeps-frame} .adw-button.icon-only,
-  gtk-button#{$_keeps-frame}:has(adw-button-content) .adw-button,
-  gtk-menu-button#{$_keeps-frame} .adw-button,
+@mixin _flat-buttons {
+  :is(gtk-button, gtk-toggle-button)#{$_keeps-frame} .adw-button.icon-only,
+  :is(gtk-button, gtk-toggle-button)#{$_keeps-frame}:has(adw-button-content) .adw-button,
+  gtk-menu-button#{$_keeps-frame} .adw-menu-button-button,
   adw-split-button#{$_keeps-frame} .adw-button {
     background-color: transparent;
+
+    &.checked {
+      background-color: color-mix(in srgb, currentColor 10%, transparent);
+    }
 
     &:hover {
       background-color: var(--button-hover-color);
@@ -216,7 +215,7 @@ $_keeps-frame: ':not(.raised):not(.suggested-action):not(.destructive-action):no
   .linked,
   .adw-linked {
     gtk-button#{$_keeps-frame} .adw-button,
-    gtk-menu-button#{$_keeps-frame} .adw-button,
+    gtk-menu-button#{$_keeps-frame} .adw-menu-button-button,
     adw-split-button#{$_keeps-frame} .adw-button {
       background-color: var(--button-bg-color);
 
@@ -229,6 +228,15 @@ $_keeps-frame: ':not(.raised):not(.suggested-action):not(.destructive-action):no
       }
     }
   }
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+
+  @include _flat-buttons;
 
   // Stand-alone OSD toolbars — the floating video-player-controls shape
   // (:99-102).
@@ -236,6 +244,13 @@ $_keeps-frame: ':not(.raised):not(.suggested-action):not(.destructive-action):no
     padding: 12px;
     border-radius: calc(var(--button-radius) + 6px);
   }
+}
+
+// A header bar's buttons follow the same list: upstream extends `%toolbar` there
+// (`_header-bar.scss`), so an icon in a header bar needs no `.flat` to look like one.
+adw-header-bar,
+gtk-header-bar {
+  @include _flat-buttons;
 }
 
 // _misc.scss:21-32 — a separator that reserves whitespace instead of drawing a

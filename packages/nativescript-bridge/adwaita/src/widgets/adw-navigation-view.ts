@@ -10,11 +10,11 @@
 // FIDELITY: approximated. An NS `Frame` gives real native push/pop with the platform's
 // slide animation but requires each page to be a `Page`/`Frame`-routed module — too
 // heavy for a drop-in widget, and it imposes its own header chrome. This overlays plain
-// `View`s in one `GridLayout` and shows the top via `visibility`. COMPROMISES: (1) no
+// `View`s in one `GridLayout` and shows the top via `visibility`. COMPROMISE: no
 // slide/back-swipe animation or gesture (the CSS subset has no transition; an app can
-// wrap this in `view.animate()` or use a `Frame`); (2) no automatic back button — the
-// consumer wires one to `pop()`, using `canGoBack()` / `backButtonTooltip()` for its
-// visibility and label. The push/pop STACK SEMANTICS are faithful.
+// wrap this in `view.animate()` or use a `Frame`). The way back is libadwaita's: an
+// `Adw.HeaderBar` in a page shows the button, and the window's back key pops
+// (`header-bar-ancestry.ts`). The push/pop STACK SEMANTICS are faithful.
 //
 // Visual spec ported from `@gjsify/adwaita-web`'s `adw-navigation-view`.
 // Reference: refs/libadwaita/src/adw-navigation-view.c
@@ -54,6 +54,11 @@ export interface AdwNavigationEventData extends EventData {
 /** Payload of the `notify::visible-page` event. */
 export type NotifyVisiblePageEventData = AdwNavigationEventData;
 
+/** What a page says about itself; nothing for a bare view, which carries none of the three. */
+function ownPageProps(view: View): AdwNavigationPageProps {
+    return view instanceof AdwNavigationPage ? { tag: view.tag, title: view.title, canPop: view.canPop } : {};
+}
+
 export class AdwNavigationView extends withSignals(GridLayout) {
     static readonly GTypeName: string = 'AdwNavigationView';
 
@@ -72,9 +77,13 @@ export class AdwNavigationView extends withSignals(GridLayout) {
                     view.className = navigationPageClassName(view.className);
                     GridLayout.setColumn(view, 0);
                     GridLayout.setRow(view, 0);
+                    if (view instanceof AdwNavigationPage) view._setOwner(this);
                     this.addChild(view);
                 },
-                detachPage: (view) => this.removeChild(view),
+                detachPage: (view) => {
+                    if (view instanceof AdwNavigationPage) view._setOwner(null);
+                    this.removeChild(view);
+                },
                 setPageVisibility: (view, visibility) => {
                     view.visibility = visibility;
                 },
@@ -95,9 +104,13 @@ export class AdwNavigationView extends withSignals(GridLayout) {
      * Register a page (optionally with a tag for `push(tag)`). A page added while
      * the stack is EMPTY is pushed automatically, so the view is never blank —
      * which also re-arms after `replace([])`.
+     *
+     * An {@link AdwNavigationPage} brings its own `tag`, `title` and `can-pop`, as
+     * `adw_navigation_view_add` reads them off the page; what is passed beside it wins.
      */
     add(view: View, tag: string | null = null, options: Omit<AdwNavigationPageProps, 'tag'> = {}): boolean {
-        return this._nav.add(view, tag, options);
+        const own = ownPageProps(view);
+        return this._nav.add(view, tag ?? own.tag ?? null, { title: own.title, canPop: own.canPop, ...options });
     }
 
     /**
@@ -112,11 +125,6 @@ export class AdwNavigationView extends withSignals(GridLayout) {
      * dropping it — the C's `g_warning` — would empty every template written that way.
      */
     _addChildFromBuilder(_name: string, view: View): void {
-        if (view instanceof AdwNavigationPage) {
-            this.add(view, view.tag, { title: view.title, canPop: view.canPop });
-            view._setOwner(this);
-            return;
-        }
         this.add(view);
     }
 
@@ -139,7 +147,8 @@ export class AdwNavigationView extends withSignals(GridLayout) {
 
     /** Push a page (a previously-registered tag, or a fresh view) onto the stack. */
     push(viewOrTag: View | string, options: AdwNavigationPageProps = {}): boolean {
-        return this._nav.push(viewOrTag, options);
+        if (typeof viewOrTag === 'string') return this._nav.push(viewOrTag);
+        return this._nav.push(viewOrTag, { ...ownPageProps(viewOrTag), ...options });
     }
 
     /** Push the page carrying `tag` — `adw_navigation_view_push_by_tag`. */
@@ -168,7 +177,7 @@ export class AdwNavigationView extends withSignals(GridLayout) {
 
     /** Replace the whole stack; the last entry becomes visible. Never animates. */
     replace(entries: ReadonlyArray<View | string | null>): void {
-        this._nav.replace(entries);
+        this._nav.replace(entries, ownPageProps);
     }
 
     /** Replace the stack with the pages carrying `tags` — `adw_navigation_view_replace_with_tags`. */

@@ -10,7 +10,8 @@
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, posix, win32 } from 'node:path';
-import { existsSync } from 'node:fs';
+import { existsSync, writeSync } from 'node:fs';
+import { constants as osConstants } from 'node:os';
 import { composeDyldFallback, pathCovers, splitSearchPath, systemGiLibraryDirs } from './system-gi.js';
 import { nativeCandidates, prebuildAddonPath } from './native-paths.js';
 
@@ -375,7 +376,25 @@ export function maybeReexecForGtkRuntime() {
         env,
     });
     if (res.error) throw res.error; // spawn failed outright — surface it, don't silently continue mis-linked
-    process.exit(res.status === null ? 1 : res.status);
+    endLikeChild(res);
+}
+
+/**
+ * End this process the way the re-exec'd child ended. A child killed by a signal
+ * (a native crash) has no exit status, and printed nothing of its own: say which
+ * signal, then die of it too, so the caller sees a crash and not a plain failure.
+ * @param {{ status: number | null, signal: NodeJS.Signals | null }} child
+ * @returns {never}
+ */
+export function endLikeChild({ status, signal }) {
+    if (signal) {
+        // writeSync, because what follows would cut off a pending async write.
+        writeSync(2, `node-gi: the re-executed process was killed by ${signal}\n`);
+        process.kill(process.pid, signal);
+        // Reached only if something in this process handles the signal.
+        process.exit(128 + (osConstants.signals[signal] ?? 0));
+    }
+    process.exit(status ?? 1);
 }
 
 /**

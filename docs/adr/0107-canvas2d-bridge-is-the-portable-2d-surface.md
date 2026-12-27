@@ -29,7 +29,9 @@ to `set_draw_func`, and there is no cairo context on NativeScript. `Canvas2DBrid
    an `android.graphics.Canvas` draws into. It lives in `@gjsify/adwaita-nativescript/canvas2d`. Its
    context is a TRUE SUBSET: `canvas.width/height`, `fillStyle`, `strokeStyle`, `lineWidth`,
    `globalAlpha`, `imageSmoothingEnabled`, `fillRect`, `clearRect`, `beginPath`, `moveTo`, `lineTo`,
-   `rect`, `closePath`, `fill`, `stroke`, `save`, `restore`. Every other member is ABSENT, so calling
+   `rect`, `closePath`, `fill`, `stroke`, `save`, `restore`, and text on one line: `font` (a size in px,
+   `bold` or not; the letters are the platform's), `textAlign`, `fillText` without `maxWidth` and
+   `measureText().width`. Every other member is ABSENT, so calling
    it is a `TypeError`, never a silent no-op. A gradient or pattern assigned to a style throws.
    Colours are `#rgb`, `#rrggbb`, `rgb()`, `rgba()` and named colours, parsed by
    `@gjsify/canvas2d-core/color`.
@@ -56,8 +58,8 @@ to `set_draw_func`, and there is no cairo context on NativeScript. `Canvas2DBrid
 - One drawing source runs on all three targets, provided it stays in the subset.
 - `@gjsify/adwaita-web` and `@gjsify/adwaita-nativescript` become optional peers of
   `@gjsify/canvas2d` (ADR 0003 exempts optional peers from the tier rule).
-- The NativeScript driver is not verified on a device; it is covered off-device through a recording
-  backend.
+- The NativeScript driver is covered off-device through a recording backend, and drew the charts of an
+  application on an Android emulator.
 
 ## Alternatives rejected
 

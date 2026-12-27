@@ -279,7 +279,8 @@ window leaves.
     ```ts
     import Gtk from 'gi://Gtk?version=4.0';
 
-    const box = new Gtk.CenterBox({ shrink_center_last: true });
+    // The centre keeps its size and the sides share the rest; `shrink-center-last` is not here.
+    const box = new Gtk.CenterBox();
     box.set_start_widget(new Gtk.Label({ label: 'Start' }));
     box.set_center_widget(new Gtk.Label({ label: 'Centre' }));
     box.set_end_widget(new Gtk.Label({ label: 'End' }));

@@ -12,6 +12,7 @@ import testSuiteStarttlsUpgrade from './starttls-upgrade.gjs.spec.js';
 import testSuiteStarttlsServer from './starttls-server.spec.js';
 import testSuiteSniParser from './internal/sni-parser.spec.js';
 import testSuiteLargeWrite from './large-write.spec.js';
+import testSuiteDestroyFull from './destroy-full.spec.js';
 import testSuiteTransformEnd from './transform-end.spec.js';
 import testSuiteSessionTicket from './session-ticket.spec.js';
 import testSuiteSessionAccess from './session-access.gjs.spec.js';
@@ -31,5 +32,6 @@ run({
     testSuiteSessionAccess,
     testSuiteSessionTicket,
     testSuiteLargeWrite,
+    testSuiteDestroyFull,
     testSuiteTransformEnd,
 });

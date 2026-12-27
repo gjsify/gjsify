@@ -8,6 +8,7 @@ import { run } from '@gjsify/unit';
 import '@gjsify/adwaita-web';
 
 import { AdwViewStackTest } from './view-stack.spec.js';
+import { GettextTest } from './gettext.spec.js';
 import { AdwNavigationViewTest } from './navigation-view.spec.js';
 import { AdwSidebarTest } from './adw-sidebar.spec.js';
 import { AdwEntryRowsTest } from './entry-rows.spec.js';
@@ -31,6 +32,11 @@ import { AdwDialogTest } from './adw-dialog.spec.js';
 import { WidgetMapTest } from './widget-map.spec.js';
 import { AdwWindowTest } from './adw-window.spec.js';
 import { AdwShortcutsTest } from './adw-shortcuts.spec.js';
+import { CodeWidgetsTest } from './code-widgets.spec.js';
+import { DesktopMembersTest } from './desktop-members.spec.js';
+import { ListRowTest } from './list-row.spec.js';
+import { RegisteredWidgetsTest } from './registered-widgets.spec.js';
+import { WindowPartsTest } from './window-parts.spec.js';
 import { AdwApplicationWindowTest } from './adw-application-window.spec.js';
 import { AdwAlertDialogTest } from './adw-alert-dialog.spec.js';
 import { GtkDropDownTest } from './gtk-drop-down.spec.js';
@@ -54,6 +60,7 @@ import { GtkMenuButtonTest } from './gtk-menu-button.spec.js';
 import { GtkPopoverTest } from './gtk-popover.spec.js';
 import { GtkPopoverRoleTest } from './gtk-popover-role.spec.js';
 import { GtkPopoverBinTest } from './gtk-popover-bin.spec.js';
+import { PrielTest } from './priel.spec.js';
 import { GtkPopoverMenuTest } from './gtk-popover-menu.spec.js';
 import { GtkPopoverMenuBarTest } from './gtk-popover-menu-bar.spec.js';
 import { GioMenuTest } from './gio-menu.spec.js';
@@ -308,6 +315,11 @@ run({
     WidgetMapTest,
     AdwWindowTest,
     AdwShortcutsTest,
+    DesktopMembersTest,
+    CodeWidgetsTest,
+    ListRowTest,
+    RegisteredWidgetsTest,
+    WindowPartsTest,
     AdwApplicationWindowTest,
     GtkDropDownTest,
     AdwRowStateTest,
@@ -323,6 +335,7 @@ run({
     GtkPopoverTest,
     GtkPopoverRoleTest,
     GtkPopoverBinTest,
+    PrielTest,
     GtkPopoverMenuTest,
     GtkPopoverMenuBarTest,
     GioMenuTest,
@@ -332,6 +345,7 @@ run({
     GtkAboutDialogTest,
     GtkEmojiChooserTest,
     GtkPrintDialogsTest,
+    GettextTest,
     AdwViewStackTest,
     AdwNavigationViewTest,
     AdwSidebarTest,

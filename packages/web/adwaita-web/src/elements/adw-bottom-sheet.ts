@@ -67,6 +67,7 @@ import { bindSlottedChildren, type AdwSlot } from '../slotted-children.js';
 import { installElementApi } from '../gobject-elements.js';
 import type { DispatchedSignals } from '../signals.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** The persistent content. Child of <adw-bottom-sheet>; consumed at connect time. */
 export class AdwBottomSheetContent extends WidgetElement {}
@@ -211,9 +212,10 @@ export class AdwBottomSheet extends WidgetElement {
         return outcome;
     }
 
-    constructor() {
+    constructor(properties?: ConstructProperties) {
         super();
         installElementApi(this);
+        construct(this, properties);
     }
 
     connectedCallback() {

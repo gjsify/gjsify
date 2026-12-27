@@ -499,6 +499,25 @@ export default async () => {
             });
         });
 
+        await it('lets go of a device it had stopped reading from when the slow one leaves', async () => {
+            await withRelay({}, async ({ server, port, key }) => {
+                const slow = await RawDevice.join(port, key);
+                const fast = await RawDevice.join(port, key, { side: 'higher', mode: 'dial' });
+                slow.socket.pause();
+                // Until neither the relay nor the sockets on the way take any more.
+                let isStuck = false;
+                while (!isStuck)
+                    isStuck =
+                        !fast.ws.sendBinary(Buffer.alloc(64 * 1024)) &&
+                        (await Promise.race([once(fast.ws, 'drain').then(() => false), tick(300).then(() => true)]));
+                slow.socket.destroy();
+                // Well before the 15 s after which the relay drops it in any case.
+                await until(() => fast.isClosed && server.stats.joined === 0, 5000);
+                expect(fast.isClosed).toBe(true);
+                expect(server.stats.joined).toBe(0);
+            });
+        });
+
         await it('closes a connection that sent more than it may, and refuses a message that is too large', async () => {
             await withRelay({ limits: { bytesPerConnection: 1000 } }, async ({ port, key }) => {
                 for (const size of [1001, 70_000]) {

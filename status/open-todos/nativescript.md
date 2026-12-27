@@ -768,7 +768,7 @@ The slot backfill (all 80 declarable packages), `@gjsify/native-fs-bridge`, the 
 Level 2 (platform file resolution + platform defines) is owned by gjsify. **Level 3 (north-star, L, multi-week):** make `gjsify build --app nativescript` (or the Vite preset) produce a standalone NS-loadable production bundle, replacing `@nativescript/{webpack,vite}` for the JS-bundling step. The NS-runtime subset still to replicate: main-entry + bundle-emit to NS's expected dist layout (≈150 LOC sans HMR), static-copy of `App_Resources`/fonts/assets, the `@NativeClass()` transform (≈43 LOC), optionally app-components/XML page registration (≈278 LOC — skippable for code-only canvas apps) + CSS/theme-core. HMR is the bulk of `@nativescript/vite`'s complexity and is NOT needed to ship (production-only target). **Hard blocker:** NS's CLI bundler dispatch is a hardcoded `webpack|rspack|vite` switch — `bundler: 'gjsify'` needs an upstream NS-CLI PR for a pluggable bundler, OR gjsify masquerades under the `vite` name (current Level-1 path). The spawn contract is discoverable (`node <bundler>/bin build --config=<path>`, `NATIVESCRIPT_BUNDLER_ENV` JSON env, dist copied into APK assets).
 
 
-### The NativeScript theme ships libadwaita's label TYPOGRAPHY but none of its label COLOURS
+### The theme-class gate does not hold the label classes the NativeScript theme now ships
 
 `scripts/check-nativescript-theme-classes.mjs` now reads the storybook showcase's views
 and templates as well as the bridge's widgets, and it closed three `adw-`-prefixed gaps
@@ -809,18 +809,12 @@ has neither property, and `.numeric` is absent rather than empty because a utili
 sets nothing is a lie. `.document`/`.monospace` are embedder font tokens, not theme
 constants.
 
-**WHAT IS STILL OPEN IS THE COLOUR HALF** — `.accent`, `.success`, `.warning`, `.error`.
-It is not a copy like the ramp was: upstream derives each one as
-`oklab(from var(--…-bg-color) var(--standalone-color-oklab))` (`_colors.scss:168-193`),
-so the standalone colour exists nowhere in the tree as a literal. Porting it means
-running that derivation per scheme — `@gjsify/adwaita-core` already does exactly this for
-the accent (`adwaitaAccentColor`, the `min(l, 0.5)`/`max(l, 0.85)` branches), so the work
-is extending that to the three status roles and then wiring them into
-`accent-theme.ts`-style override tables, because an app can change the accent at runtime
-and `.accent` has to follow it.
-
-Progress: `.accent` now reaches a `Gtk.Image` (resolved into the bitmap colour, `image-style-classes.ts`);
-the Label and the three status roles are still open.
+**THE COLOUR HALF HAS LANDED TOO.** `.accent`, `.success`, `.warning` and `.error` colour a label, a
+row and the icons in both, in either scheme: `status-colors.ts` runs upstream's
+`oklab(from var(--…-bg-color) var(--standalone-color-oklab))` per scheme, `accent-theme.ts` follows an
+accent changed at runtime. Open is the gate below, and one case: the text of a row's own child widgets
+does not take the row's colour when the class is written after the row is on screen, because a
+NativeScript label inherits no `color`.
 
 Setting the two properties on the Label is NOT the fix, and this is the trap worth
 writing down: NativeScript drops a CSS value for any property a widget set as a LOCAL one
@@ -896,3 +890,36 @@ an object property whose value type is neither `GObject` nor `Gio.ListModel`. Un
 then the engine's gate is a second gate behind a firing one, which is the shape a rule
 rots in unnoticed. Reaching it on the host leg would mean mutating a real ParamSpec's
 `valueType` after construction, which measures a fabricated object and not a door.
+
+### The layout rules of the NativeScript boxes exist on Android only
+
+`box-view.android.ts`, `flex-view.android.ts`, `dialog-card-view.android.ts` and `switch-view.android.ts`
+bring GTK's measuring to `Gtk.Box`, `Gtk.FlowBox`, `Adw.WrapBox`, `Adw.Dialog` and the switch
+(ADR 0034 § Amendment 25). On iOS their base files answer `null`: a row too narrow for its children
+overflows, lines break where the platform breaks them, and a dialog with a scrolling content takes the
+whole height. There the layout runs in TypeScript (`onMeasure` / `onLayout` of the widget), so the pure
+halves (`boxTrackPlan`, `box-minimum.ts`, `flowBoxLines`, `wrapBoxLines`) can be used as they are.
+
+No suite holds the native views. They were compared by eye with a desktop window on an Android 16
+emulator; `tests/integration/nativescript-gi/` could assert a handful of frames.
+
+### Members a shared desktop template finds on NativeScript and not on the web
+
+- The derived verbs (`get_title ()`, `set_title ()` of any property) exist at runtime and in no declared
+  type, so TypeScript code against the package's own types does not see them.
+- `measure ()`, `compute_bounds ()`, `Gtk.EventControllerFocus`, `Gtk.GestureDrag` and `Gtk.DropTarget`
+  have no door in `@gjsify/adwaita-web`; the controllers themselves are in the core.
+- `@gjsify/adwaita-web` lays out header bar, banner and wrap box in CSS and does not use the core's
+  `headerBarBackTarget`, banner and `wrapBoxLines` rules.
+- An `Adw.Breakpoint` in a template loses its `id` on the web.
+
+### An app that loads the real GIO registers its resources past the port's icon theme
+
+With `@gjsify/adwaita-gobject-native`, `Gio.resources_register` is the real one, and
+`Gtk.IconTheme` of the port reads the embedded resources of ADR 0116. An application has to hand its
+icons to the port itself.
+
+### The words the NativeScript port writes itself are not translated
+
+"Back", "Close" and "Preferences" are GTK's and libadwaita's own words, translated there by their
+catalogues. The port has no catalogue, so they stay English in a translated application.

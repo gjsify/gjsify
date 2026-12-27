@@ -32,8 +32,13 @@
 
 import { bindSlottedChildren } from '../slotted-children.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 export class AdwBin extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _observer: MutationObserver | null = null;
 
     /** `Adw.Bin:child` — the one child, or `null`. The last one appended is the one that stays. */

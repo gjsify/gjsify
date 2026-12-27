@@ -1,0 +1,165 @@
+// The two Priel widgets. Values from Priel's `src/stylesheet/{context-bin,refresh-view}.css`
+// and `docs/design/{context-bin,refresh-view}.md`.
+
+// Both are containers: their children bring their own typography.
+priel-context-bin,
+priel-refresh-view {
+  box-sizing: border-box;
+}
+
+priel-context-bin {
+  display: block;
+  position: relative;
+}
+
+.priel-context-anchor {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+// The browser's own long-press callout would compete with the menu.
+@media (pointer: coarse) {
+  priel-context-bin {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+}
+
+// context-bin.css: the child of a bin takes over the row's padding, so the whole row answers a
+// press. `rich-list` is GTK's taller, roomier row.
+gtk-list-box.flush-rows > gtk-list-box-row,
+gtk-list-box.rich-list > gtk-list-box-row:has(> .adw-list-box-row-contents > priel-context-bin) {
+  padding: 0;
+}
+
+gtk-list-box.rich-list priel-context-bin > :first-child:not(.priel-context-anchor) {
+  min-height: 32px;
+  padding: 8px 12px;
+  column-gap: 12px;
+}
+
+gtk-list-box-row.has-open-popup {
+  background-color: var(--view-hover-color, var(--button-hover-color));
+}
+
+priel-refresh-view {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  min-height: 0;
+  overscroll-behavior: contain;
+
+  * {
+    overscroll-behavior-y: contain;
+  }
+
+  &[allow-mouse-drag] {
+    user-select: none;
+  }
+
+  > :not(.priel-refresh-chrome) {
+    flex: 1 1 0;
+    min-height: 0;
+    margin-top: var(--priel-gap, 0);
+  }
+}
+
+.priel-refresh-chrome {
+  display: contents;
+}
+
+// The indicator sits 12px below the top and is clipped to the gap.
+.priel-refresh-gap {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--priel-gap, 0);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.priel-refresh-indicator {
+  position: absolute;
+  top: 12px;
+  left: calc(50% - 12px);
+  width: 24px;
+  height: 24px;
+
+  > * {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 200ms cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  }
+
+  > adw-spinner,
+  &.spinning > .cue {
+    opacity: 0;
+  }
+
+  &.spinning > adw-spinner {
+    opacity: 1;
+  }
+
+  .cue gtk-image {
+    opacity: var(--dim-opacity);
+    transition: opacity 200ms cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  }
+
+  .cue.armed gtk-image {
+    opacity: 1;
+  }
+
+  @media (prefers-contrast: more) {
+    .cue gtk-image {
+      opacity: var(--disabled-opacity);
+    }
+  }
+}
+
+.priel-refresh-floating {
+  position: absolute;
+  top: 6px;
+  left: calc(50% - 18px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 250ms,
+    visibility 250ms;
+
+  &.revealed {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  > .osd {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 9999px;
+
+    @media (prefers-contrast: more) {
+      box-shadow: 0 0 0 1px currentColor;
+    }
+  }
+}
+
+.priel-refresh-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .priel-refresh-floating {
+    transition: none;
+  }
+}

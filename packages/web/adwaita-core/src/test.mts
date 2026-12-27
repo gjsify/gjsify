@@ -6,6 +6,8 @@ import viewStackTestSuite from './view-stack.spec.js';
 import navigationViewTestSuite from './navigation-view.spec.js';
 import sidebarTestSuite from './sidebar.spec.js';
 import defaultTranslateTestSuite from './default-translate.spec.js';
+import moCatalogueTestSuite from './mo-catalogue.spec.js';
+import translateTreeTestSuite from './translate-tree.spec.js';
 import entryRowTestSuite from './entry-row.spec.js';
 import splitViewTestSuite from './split-view.spec.js';
 import splitButtonTestSuite from './split-button.spec.js';
@@ -69,6 +71,7 @@ import markupTestSuite from './markup.spec.js';
 import tagsTestSuite from './tags.spec.js';
 import sourceTestSuite from './source.spec.js';
 import gobjectTestSuite from './gobject.spec.js';
+import propertyVerbsTestSuite from './property-verbs.spec.js';
 import engineSlotTestSuite from './engine-slot.spec.js';
 import gobjectOracleTestSuite from './gobject.gjs.spec.js';
 import applicationTestSuite from './application.spec.js';
@@ -81,6 +84,7 @@ import acceleratorsTestSuite from './accelerators.spec.js';
 import glibTimersTestSuite from './glib-timers.spec.js';
 import glibTimersOracleTestSuite from './glib-timers.gjs.spec.js';
 import gdkTestSuite from './gdk.spec.js';
+import gtkDesktopMembersTestSuite from './gtk-desktop-members.spec.js';
 import gdkOracleTestSuite from './gdk.gjs.spec.js';
 import grapheneTestSuite from './graphene.spec.js';
 import gtkPlatformTestSuite from './gtk-platform.spec.js';
@@ -103,6 +107,7 @@ import glibUnicharOracleTestSuite from './glib-unichar.gjs.spec.js';
 import gioAppInfoTestSuite from './gio-app-info.spec.js';
 import gioAppInfoOracleTestSuite from './gio-app-info.gjs.spec.js';
 import carouselDoorsOracleTestSuite from './carousel-doors.gjs.spec.js';
+import prielOracleTestSuite from './priel.gjs.spec.js';
 import releaseNotesTestSuite from './release-notes.spec.js';
 import aboutDialogDoorsOracleTestSuite from './about-dialog-doors.gjs.spec.js';
 import styleManagerTestSuite from './style-manager.spec.js';
@@ -156,6 +161,8 @@ run({
     navigationViewTestSuite,
     sidebarTestSuite,
     defaultTranslateTestSuite,
+    moCatalogueTestSuite,
+    translateTreeTestSuite,
     entryRowTestSuite,
     splitViewTestSuite,
     splitButtonTestSuite,
@@ -187,6 +194,7 @@ run({
     tagsTestSuite,
     sourceTestSuite,
     gobjectTestSuite,
+    propertyVerbsTestSuite,
     engineSlotTestSuite,
     gobjectOracleTestSuite,
     applicationTestSuite,
@@ -199,6 +207,7 @@ run({
     glibTimersTestSuite,
     glibTimersOracleTestSuite,
     gdkTestSuite,
+    gtkDesktopMembersTestSuite,
     gdkOracleTestSuite,
     grapheneTestSuite,
     gtkPlatformTestSuite,
@@ -234,4 +243,6 @@ run({
     gioResourceOracleTestSuite,
     iconThemeResourcesTestSuite,
     iconThemeResourcesOracleTestSuite,
+    // LAST: loading libpriel registers its resources, and the Gio resource oracle lists `/`.
+    prielOracleTestSuite,
 });

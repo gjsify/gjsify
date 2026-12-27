@@ -49,10 +49,9 @@ export interface RunNodeScriptOptions {
 /**
  * Whether the on-the-fly GJS bundle may be reused across runs.
  *
- * OFF by default: `bundleFileForGjsCached` invalidates on the ENTRY file's mtime plus the
- * project lockfile, which covers a plugin or a config but NOT a repo script, whose imports
- * are workspace packages that change without any lockfile write. A stale bundle there does
- * not fail loudly — the script runs and EMITS BUILD OUTPUT from code that no longer exists
+ * OFF by default. `bundleFileForGjsCached` compares the timestamps of every file the bundle
+ * was made of, workspace packages included, but an input replaced by one with an OLDER
+ * timestamp still passes. A stale bundle here does not fail loudly — the script runs and EMITS BUILD OUTPUT from code that no longer exists
  * in the tree, and a build script is the worst place to reintroduce that.
  *
  * The cost is one bundle per invocation, and only under GJS. `GJSIFY_NODE_SCRIPT_CACHE=1`

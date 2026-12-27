@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from '@gjsify/unit';
 
-import { Point, computePoint, type PointNode } from './graphene.js';
+import { Point, Rect, computePoint, type PointNode } from './graphene.js';
 
 const node = (root: object, left: number, top: number): PointNode => ({
     getRootNode: () => root,
@@ -31,6 +31,15 @@ export default async () => {
             expect(point.init(5, 6)).toBe(point);
             expect(point.x).toBe(5);
             expect(point.y).toBe(6);
+        });
+    });
+
+    await describe('Graphene.Rect', async () => {
+        await it('is empty from zero() and holds what init() gave it', () => {
+            const rect = Rect.zero();
+            expect([rect.get_x(), rect.get_y(), rect.get_width(), rect.get_height()]).toStrictEqual([0, 0, 0, 0]);
+            expect(rect.init(1, 2, 30, 40)).toBe(rect);
+            expect([rect.get_x(), rect.get_y(), rect.get_width(), rect.get_height()]).toStrictEqual([1, 2, 30, 40]);
         });
     });
 

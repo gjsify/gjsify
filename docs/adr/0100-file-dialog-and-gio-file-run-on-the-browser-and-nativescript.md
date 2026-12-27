@@ -77,7 +77,9 @@ honour is refused by name.**
 | `save(parent, cancellable, callback)` + `save_finish(result)` | implemented, as above |
 | `await dialog.open(parent, null)` after `Gio._promisify` | implemented: `Gio._promisify` is exported with the same call shape, so `bootstrap.ts` keeps working. `open`/`save` resolve a `File`; a missing `_finish` pair throws at the `_promisify` call |
 | `set_title`, `set_filters`, `set_default_filter`, `set_initial_name`, `set_modal` | implemented, same checks as the constructor |
-| `open_multiple`, `select_folder`, `select_multiple_folders` + `_finish` | refused by name until the gap report lists them (ADR 0096 § 2) |
+| `open_multiple` + `_finish` | implemented on NativeScript, resolving a `Gio.ListModel` of files; a driver without it fails with `Gtk.DialogError.FAILED` |
+| `select_folder` + `_finish` | present, and fails with `Gtk.DialogError.FAILED` where the driver has none: a tree picked on Android has no path a `Gio.File` could list |
+| `select_multiple_folders` + `_finish` | refused by name |
 | `initial_folder`, `initial_file`, `accept_label` | refused by name. A folder is not a thing the web or SAF lets a page choose |
 | `Gtk.FileChooserNative`, `Gtk.FileChooserDialog`, `Gtk.FileChooserWidget` | refused by name |
 
@@ -99,7 +101,7 @@ reads, and any other member throws by name.
 | `add_mime_type(m)` | `types[].accept` MIME | `accept="m"` | `EXTRA_MIME_TYPES` |
 | `add_pattern("*")` | the filter is the accept-all option | no `accept` | `*/*` |
 | any other glob (`a*.s`, `[ab].s`) | refused by name | refused | refused |
-| `add_pixbuf_formats`, `add_mime_type` of a wildcard other than `*/*` | refused | refused | `type/*` implemented |
+| `add_mime_type` of a wildcard other than `*/*`, and `add_pixbuf_formats`, which is `image/*` | refused | refused | `type/*` implemented |
 
 Case: GTK's `add_pattern` is case-sensitive and `add_suffix` is not. File System Access matches
 extensions case-insensitively. The vector pins GJS's behaviour; the browser cell records the
@@ -120,7 +122,7 @@ A `File` is created only by a dialog (or `File.new_for_path`, § 5). It carries 
 | browser, File System Access | `FileSystemFileHandle` | `null` | refused by name | `handle.name` |
 | browser, OPFS (no File System Access) | a `FileSystemFileHandle` in the Origin Private File System (§ 4) | `null` | refused | `handle.name` |
 | browser, `<input type=file>` | the `File` object, read-only; copied into OPFS on open, so the handle becomes the OPFS one (§ 4) | `null` | refused | `file.name` |
-| Android, SAF | `content://` URI | `null` | the URI | `OpenableColumns.DISPLAY_NAME` |
+| Android, SAF | `content://` URI | `null`; a driver that copies the document says `path` | the URI | `OpenableColumns.DISPLAY_NAME` |
 
 `null` for `get_path()` is GJS's own answer for a file with no local path (a portal `content://` or
 `smb://` file), so a caller written for GJS already handles it.
@@ -129,6 +131,7 @@ A `File` is created only by a dialog (or `File.new_for_path`, § 5). It carries 
 |---|---|
 | `load_contents_async(cancellable)` + `load_contents_finish` | implemented; resolves `[Uint8Array, etag]` as GJS does, `etag` `null`. Reads the handle in full |
 | `replace_contents_async(contents, etag, make_backup, flags, cancellable)` + `_finish` | implemented for `etag` `null`, `make_backup` `false`, `flags` `Gio.FileCreateFlags.NONE`. Anything else throws naming the argument. Writes in place and truncates |
+| `replace_contents_bytes_async(…)` | the same with a `GLib.Bytes`, this package's or the real one of an app that loads GLib itself |
 | `get_basename()`, `get_path()`, `get_uri()` | as the table |
 | `replace_async(etag, make_backup, flags, io_priority, cancellable)` + `replace_finish` → `Gio.FileOutputStream` | implemented for `etag` `null`, `make_backup` `false`, `flags` `Gio.FileCreateFlags.NONE`; anything else throws naming the argument. Opens the handle for writing and truncates |
 | `Gio.FileOutputStream.write_bytes_async(bytes, io_priority, cancellable)` + `write_bytes_finish` | implemented; `bytes` is a `GLib.Bytes`, the result the count written. Writes after the last write; a write after `close_async` throws |
@@ -356,7 +359,7 @@ reachable through `gi://`. `FILE_CHOOSER_VECTORS` enforces the subset part.
 
 ## What this does not decide
 
-- `Gio.OutputStream` and `GLib.Bytes` beyond the calls in § 3, folders and multiple selection, drag-and-drop files, and the
+- `Gio.OutputStream` and `GLib.Bytes` beyond the calls in § 3, what a picked folder could be on Android, drag-and-drop files, and the
   clipboard.
 - Handles across restarts, and iOS (document picker is the obvious cell, not reasoned here).
 

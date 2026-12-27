@@ -205,6 +205,10 @@ const GALLERY = GALLERY_SECTIONS.map((section) => sectionDir(section.dir)).join(
  * could honestly show. "It would be work" is not a reason — those get a block.
  */
 const NOT_IN_THE_GALLERY = {
+    'context-bin':
+        'Priel.ContextBin belongs to Priel, not to GTK or libadwaita, which are what the gallery pages document; the storybook shows it under "Priel".',
+    'refresh-view':
+        'Priel.RefreshView belongs to Priel, not to GTK or libadwaita, which are what the gallery pages document; the storybook shows it under "Priel".',
     widgets:
         'Overview/Widgets is not a widget: it composes a dozen of them into one window to answer "do these look right TOGETHER". The gallery answers that with its own index page (adwaita/index.mdx), which is that composition in the site\'s own layout — a second copy of the storybook overview would be the same picture twice.',
 };
@@ -744,6 +748,18 @@ const PANE_TEXT_DIVERGENCES = {
     'Gtk.WindowControls':
         'property: the NativeScript Gtk.Window has no titlebar slot and none of icon_name, resizable, ' +
         'maximized or deletable, so its pane builds the controls beside the window instead of in it.',
+    'Gtk.LevelBar':
+        'property: the port draws one continuous trough — no `mode`, and no add_offset_value() for the ' +
+        'classes that colour a level — so its battery is a share of the bar and not three of five blocks.',
+    'Gtk.CenterBox':
+        'property: the port shares what the centre leaves between the two sides and never shrinks the ' +
+        'centre, so it has no shrinkCenterLast.',
+    'Gtk.Picture':
+        'property: the port draws a Gdk.Texture made from bytes and nothing else, so its pane reads the file ' +
+        'first; can-shrink is held and changes nothing, and the deprecated keep-aspect-ratio is left out.',
+    'Gtk.Viewport':
+        'property: the port has the viewport only as what Gtk.ScrolledWindow puts around its child, where ' +
+        'scroll_to() moves it; it takes no child of its own and has no scroll-to-focus.',
     'Gtk.Entry':
         'property: widthRequest and halign are GTK size and alignment requests, and the port has no layout ' +
         'surface to put them on.',

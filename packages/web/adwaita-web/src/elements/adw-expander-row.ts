@@ -25,10 +25,13 @@
 // disclosure state machine composed from @gjsify/adwaita-core, the enable
 // switch from <gtk-switch> and the chevron from <gtk-image>.
 
+import { rowDerivesFrom } from '../list-row.js';
+import { AdwPreferencesRow } from './adw-preferences-row.js';
 import { ExpanderState, deriveRowLabels } from '@gjsify/adwaita-core';
 
 import { bindEmptySections } from '../empty-sections.js';
 import { applyRowTooltip } from '../row-tooltip.js';
+import type { DispatchedSignals } from '../signals.js';
 import { bindSlottedChildren } from '../slotted-children.js';
 import { applyRowLineClamp, parseRowLinesAttribute } from '../row-line-clamp.js';
 
@@ -43,8 +46,15 @@ import type { GtkSwitch } from './gtk-switch.js';
 import { type GtkImage, createGtkImage } from './gtk-image.js';
 import { attachRowActivation } from './row-activation.js';
 import { TooltipElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
+import { renderRowText, rowUsesMarkup } from '../row-markup.js';
 
 export class AdwExpanderRow extends TooltipElement {
+    static override readonly signals: DispatchedSignals = {
+        'notify::expanded': 'notify::expanded',
+        'notify::enable-expansion': 'notify::enable-expansion',
+    };
+
     private _headerEl!: HTMLDivElement;
     private _titleEl!: HTMLSpanElement;
     private _subtitleEl!: HTMLSpanElement;
@@ -63,7 +73,7 @@ export class AdwExpanderRow extends TooltipElement {
      */
     private _reflectingEnable = false;
 
-    constructor() {
+    constructor(properties?: ConstructProperties) {
         super();
         // Subscribed in the constructor, NOT connectedCallback, so a disclosure set
         // before the element is connected still reflects to the attribute. The
@@ -73,10 +83,12 @@ export class AdwExpanderRow extends TooltipElement {
             this._reflectExpanded(expanded);
             if (this._initialized) this._render();
         });
+        construct(this, properties);
     }
 
     static get observedAttributes() {
         return [
+            'use-markup',
             'title',
             'subtitle',
             'expanded',
@@ -255,9 +267,9 @@ export class AdwExpanderRow extends TooltipElement {
             title: this.getAttribute('title'),
             subtitle: this.getAttribute('subtitle'),
         });
-        this._titleEl.textContent = labels.title;
+        renderRowText(this._titleEl, labels.title, rowUsesMarkup(this));
         this._titleEl.hidden = !labels.titleVisible;
-        this._subtitleEl.textContent = labels.subtitle;
+        renderRowText(this._subtitleEl, labels.subtitle, rowUsesMarkup(this));
         this._subtitleEl.hidden = !labels.subtitleVisible;
 
         const showSwitch = this.hasAttribute('show-enable-switch');
@@ -291,4 +303,5 @@ export class AdwExpanderRow extends TooltipElement {
     }
 }
 
+rowDerivesFrom(AdwExpanderRow, AdwPreferencesRow);
 customElements.define('adw-expander-row', AdwExpanderRow);

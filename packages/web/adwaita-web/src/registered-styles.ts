@@ -4,30 +4,34 @@
 // subclass collapsed to an inline box of zero width. GTK has no such seam because a subclass keeps
 // its parent's CSS node name.
 //
-// So the rules of the base tag are copied to the subclass tag, once per tag, from the stylesheets
-// the page has when the first instance connects: every selector that names the base tag as a type
-// selector, with that name replaced. The copy is adopted last, so it sits where the base's rules do
-// relative to the author's own.
+// So an instance says which tags it derives from (`data-gjsify-base`), and every rule that names
+// such a tag as a type selector also takes the elements that derive from it:
+//
+//     adw-bin > gtk-box   →   :is(adw-bin, :where([data-gjsify-base~="adw-bin"])) > gtk-box
+//
+// `:is()` counts as its most specific argument and `:where()` as nothing, so the rule keeps the
+// specificity of the bare tag, and its place in the cascade. The rules are changed in place and not
+// copied per class: a copy of `:is(gtk-box, gtk-label)` for a box subclass still names `gtk-label`,
+// so the next label subclass copied both, and the number of rules doubled with every class.
 
+const ATTRIBUTE = 'data-gjsify-base';
+
+/** The tags a registered tag derives from, nearest first. */
+const BASES = new Map<string, readonly string[]>();
+
+/** The registered tags whose bases were looked up in the stylesheets of the page. */
 const DONE = new Set<string>();
 
-/** Splits a selector list at its top-level commas (`:is(a, b)` stays whole). */
-function splitSelectorList(list: string): string[] {
-    const parts: string[] = [];
-    let depth = 0;
-    let start = 0;
-    for (let i = 0; i < list.length; i++) {
-        const c = list[i];
-        if (c === '(' || c === '[') depth++;
-        else if (c === ')' || c === ']') depth--;
-        else if (c === ',' && depth === 0) {
-            parts.push(list.slice(start, i).trim());
-            start = i + 1;
-        }
-    }
-    parts.push(list.slice(start).trim());
-    return parts;
+/** The rules of a sheet by every word in their selector. */
+interface SheetIndex {
+    /** Top-level rules already indexed; a sheet that only grew is continued from here. */
+    seen: number;
+    byWord: Map<string, CSSStyleRule[]>;
 }
+
+// Reading `selectorText` serialises the selector, so each sheet is read once and not once per class.
+const INDEX = new WeakMap<CSSStyleSheet, SheetIndex>();
+const WIDENED = new WeakMap<CSSStyleRule, Set<string>>();
 
 function rulesOf(sheet: CSSStyleSheet): CSSRuleList | null {
     try {
@@ -37,37 +41,60 @@ function rulesOf(sheet: CSSStyleSheet): CSSRuleList | null {
     }
 }
 
-function copyRules(rules: CSSRuleList, from: RegExp, to: string, out: string[]): void {
-    for (const rule of Array.from(rules)) {
-        if (rule instanceof CSSStyleRule) {
-            const mine = splitSelectorList(rule.selectorText).filter((selector) => from.test(selector));
-            if (mine.length === 0) continue;
-            const selector = mine.map((s) => s.replace(new RegExp(from.source, 'g'), to)).join(', ');
-            out.push(`${selector} { ${rule.style.cssText} }`);
-        } else if ('cssRules' in rule) {
-            // @media, @supports, @layer: copy the wrapper around what matches inside it
-            const inner: string[] = [];
-            copyRules((rule as CSSGroupingRule).cssRules, from, to, inner);
-            if (inner.length === 0) continue;
-            const head = rule.cssText.slice(0, rule.cssText.indexOf('{')).trim();
-            out.push(`${head} { ${inner.join('\n')} }`);
+function indexRule(rule: CSSRule, byWord: Map<string, CSSStyleRule[]>): void {
+    if (rule instanceof CSSStyleRule) {
+        for (const word of new Set(rule.selectorText.match(/[\w-]+/g) ?? [])) {
+            const list = byWord.get(word);
+            if (list) list.push(rule);
+            else byWord.set(word, [rule]);
+        }
+    }
+    // @media, @supports, @layer, and what is nested in a style rule
+    if ('cssRules' in rule) {
+        for (const inner of Array.from((rule as CSSGroupingRule).cssRules)) indexRule(inner, byWord);
+    }
+}
+
+function rulesNaming(sheet: CSSStyleSheet, word: string): readonly CSSStyleRule[] {
+    const rules = rulesOf(sheet);
+    if (!rules) return [];
+    let index = INDEX.get(sheet);
+    if (!index || index.seen > rules.length) {
+        index = { seen: 0, byWord: new Map() };
+        INDEX.set(sheet, index);
+    }
+    for (; index.seen < rules.length; index.seen++) indexRule(rules[index.seen], index.byWord);
+    return index.byWord.get(word) ?? [];
+}
+
+/** Lets the rules that name `base` also take what derives from it. */
+function widen(base: string): void {
+    // A type selector only: not `.adw-bin`, `#adw-bin`, `:adw-bin`, nor a word in an attribute.
+    const type = new RegExp(`(?<![\\w\\-.#:"'=\\\\\\[])${base}(?![\\w-])`, 'g');
+    const either = `:is(${base}, :where([${ATTRIBUTE}~="${base}"]))`;
+    for (const sheet of [...Array.from(document.styleSheets), ...document.adoptedStyleSheets]) {
+        for (const rule of rulesNaming(sheet, base)) {
+            const done = WIDENED.get(rule) ?? new Set();
+            if (done.has(base)) continue;
+            WIDENED.set(rule, done.add(base));
+            const selector = rule.selectorText.replace(type, either);
+            if (selector !== rule.selectorText) rule.selectorText = selector;
         }
     }
 }
 
-/** Gives `tag` the rules that `base` has in the page's stylesheets. Runs once per tag. */
-export function inheritStyles(tag: string, base: string | null | undefined): void {
-    if (!base || DONE.has(tag)) return;
+/** Notes at registration that `tag` derives from `base`, the tag of its parent class. */
+export function registerStyleBase(tag: string, base: string | null | undefined): void {
+    if (base) BASES.set(tag, [base, ...(BASES.get(base) ?? [])]);
+}
+
+/** Gives a connecting instance of a registered class the rules its base tags have in the page. */
+export function inheritStyles(element: HTMLElement): void {
+    const tag = element.localName;
+    const bases = BASES.get(tag);
+    if (!bases) return;
+    if (!element.hasAttribute(ATTRIBUTE)) element.setAttribute(ATTRIBUTE, bases.join(' '));
+    if (DONE.has(tag)) return;
     DONE.add(tag);
-    const from = new RegExp(`(?<![\\w-])${base}(?![\\w-])`);
-    const css: string[] = [];
-    const sheets = [...Array.from(document.styleSheets), ...document.adoptedStyleSheets];
-    for (const sheet of sheets) {
-        const rules = rulesOf(sheet);
-        if (rules) copyRules(rules, from, tag, css);
-    }
-    if (css.length === 0) return;
-    const copy = new CSSStyleSheet();
-    copy.replaceSync(css.join('\n'));
-    document.adoptedStyleSheets = [...document.adoptedStyleSheets, copy];
+    for (const base of bases) widen(base);
 }

@@ -197,8 +197,7 @@ export class Writable_ extends Stream_ {
                 // synchronously so follow-up writes fire on the same tick.
                 nextTick(() => {
                     if (err) {
-                        callback(err);
-                        this.emit('error', err);
+                        this._failWrite(err, callback);
                         return;
                     }
                     callback();
@@ -212,11 +211,7 @@ export class Writable_ extends Stream_ {
             }
             // Asynchronous completion — full defer.
             if (err) {
-                nextTick(() => {
-                    callback(err);
-                    this.emit('error', err);
-                    this._drainWriteBuffer();
-                });
+                nextTick(() => this._failWrite(err, callback));
             } else {
                 nextTick(() => {
                     callback();
@@ -229,6 +224,26 @@ export class Writable_ extends Stream_ {
             }
         });
         sync = false;
+    }
+
+    /** Node's `onwriteError`: the writes still waiting fail with the same error, and `end()` never finishes. */
+    private _failWrite(err: Error, callback: ErrCallback): void {
+        const waiting = this._writeBuffer.splice(0);
+        this._writableState.writing = false;
+        this._ending = false;
+        callback(err);
+        for (const next of waiting) {
+            this.writableLength -= this.writableObjectMode ? 1 : chunkLen(next.chunk);
+            next.callback(err);
+        }
+        this._errorOrDestroy(err);
+    }
+
+    /** Node's `errorOrDestroy`. On a stream destroyed already the error went to the callback only. */
+    private _errorOrDestroy(err: Error): void {
+        if (this.destroyed) return;
+        if (this._autoDestroy) this.destroy(err);
+        else this.emit('error', err);
     }
 
     private _drainWriteBuffer(): void {
@@ -419,14 +434,18 @@ export class Writable_ extends Stream_ {
                     this.writableLength -= this.writableObjectMode ? 1 : chunkLen(b.chunk);
                 }
                 if (err) {
-                    for (const b of buffered) b.callback(err);
-                    this.emit('error', err);
-                } else {
-                    for (const b of buffered) b.callback();
-                    if (this.writableNeedDrain && this.writableLength <= this.writableHighWaterMark) {
-                        this.writableNeedDrain = false;
-                        this.emit('drain');
-                    }
+                    // Deferred like a failed `_write`, so an `end()` still running cannot finish the stream.
+                    nextTick(() =>
+                        this._failWrite(err, () => {
+                            for (const b of buffered) b.callback(err);
+                        }),
+                    );
+                    return;
+                }
+                for (const b of buffered) b.callback();
+                if (this.writableNeedDrain && this.writableLength <= this.writableHighWaterMark) {
+                    this.writableNeedDrain = false;
+                    this.emit('drain');
                 }
                 this._drainWriteBuffer();
             });

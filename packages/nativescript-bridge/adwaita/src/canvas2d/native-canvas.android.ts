@@ -22,6 +22,7 @@ import type {
     AndroidPaint,
     AndroidPath,
 } from './android-types.js';
+import type { TextFont } from './canvas-subset.js';
 import type { NativeCanvasDriver } from './native-driver.js';
 
 declare const android: AndroidNamespace;
@@ -39,6 +40,7 @@ class AndroidNativeCanvas implements NativeCanvasDriver {
     private readonly rectPaint: AndroidPaint;
     private readonly pathPaint: AndroidPaint;
     private readonly clearPaint: AndroidPaint;
+    private readonly textPaint: AndroidPaint;
 
     constructor() {
         const { Paint, Path, PorterDuff, PorterDuffXfermode } = android.graphics;
@@ -47,6 +49,8 @@ class AndroidNativeCanvas implements NativeCanvasDriver {
         this.rectPaint.setAntiAlias(false);
         this.pathPaint = new Paint();
         this.pathPaint.setAntiAlias(true);
+        this.textPaint = new Paint();
+        this.textPaint.setAntiAlias(true);
         this.clearPaint = new Paint();
         this.clearPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
         this.applySmoothing();
@@ -157,6 +161,23 @@ class AndroidNativeCanvas implements NativeCanvasDriver {
         this.pathPaint.setStrokeWidth(lineWidth);
         this.pathPaint.setColor(argb);
         this.canvas?.drawPath(this.path, this.pathPaint);
+    }
+
+    private wearFont({ size, bold }: TextFont): AndroidPaint {
+        const { Typeface } = android.graphics;
+        this.textPaint.setTextSize(size);
+        this.textPaint.setTypeface(bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        return this.textPaint;
+    }
+
+    fillText(text: string, x: number, y: number, font: TextFont, argb: number): void {
+        const paint = this.wearFont(font);
+        paint.setColor(argb);
+        this.canvas?.drawText(text, x, y, paint);
+    }
+
+    textWidth(text: string, font: TextFont): number {
+        return this.wearFont(font).measureText(text);
     }
 
     setImageSmoothing(enabled: boolean): void {

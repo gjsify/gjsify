@@ -37,12 +37,22 @@
 import { buildMenu, flattenMenu, type AdwMenuModel } from '@gjsify/adwaita-core';
 
 import type { AdwBreakpoint } from '@gjsify/adwaita-core';
+import type { DispatchedSignals } from '../signals.js';
 import type { AdwSlot } from '../slotted-children.js';
 import { AdwWindowFeatures } from './adw-window-features.js';
 import { MenuSlot } from './menu-slot.js';
 import { GtkApplicationWindow } from './gtk-application-window.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 export class AdwApplicationWindow extends GtkApplicationWindow {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
+    static override readonly signals: DispatchedSignals = {
+        'notify::current-breakpoint': 'notify::current-breakpoint',
+    };
+
     private readonly _features = new AdwWindowFeatures(this);
     private readonly _slot = new MenuSlot(() => this._renderMenubar());
     private _menubarEl: HTMLDivElement | null = null;
@@ -81,6 +91,11 @@ export class AdwApplicationWindow extends GtkApplicationWindow {
 
     get currentBreakpoint(): AdwBreakpoint | null {
         return this._features.currentBreakpoint;
+    }
+
+    /** @internal The shared-tree builder reports which breakpoint of the template is in force. */
+    _applyTemplateBreakpoint(breakpoint: AdwBreakpoint | null): void {
+        this._features.applyTemplateBreakpoint(breakpoint);
     }
 
     get dialogs(): readonly HTMLElement[] {

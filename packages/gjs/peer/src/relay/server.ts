@@ -203,8 +203,11 @@ export class RelayServer extends EventEmitter {
             clearInterval(connection.beat);
             this.#connections.delete(connection);
             this.#stopWaiting(connection);
+            const { partner } = connection;
             // `close` lets what was copied arrive first.
-            connection.partner?.ws?.close(1000);
+            partner?.ws?.close(1000);
+            // No `drain` comes from this one any more, and unread the partner's own goodbye would go unseen.
+            if (partner?.isPaused) partner.ws?.resume();
         });
         const onRequest = ({ headers }: { headers: ReadonlyMap<string, string> }): void => {
             const forwardedFor = headers.get('x-forwarded-for');

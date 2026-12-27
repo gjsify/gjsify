@@ -118,8 +118,13 @@ any open channel. The app persists the list (one JSON file, `0600`); the package
   `{t:"req", id, m, p}` · `{t:"res", id, r}` · `{t:"err", id, e:{code, message}}` ·
   `{t:"evt", topic, d}` · `{t:"ping", n}` / `{t:"pong", n}`. Request ids multiplex any number of
   calls on one connection. A heartbeat every 15 s; 45 s without a frame closes the channel.
+- **What a channel holds is bounded.** Beyond 32 MiB of requests not answered and messages not sent it
+  closes with `overloaded`, and one pong waits at most. Pausing the reading instead would stop both
+  devices for good once each waits for the other.
 - **One channel per device pair.** When both dial at once, the connection dialled by the
-  **lower device id** survives, the other closes. A direct channel beats a relayed one first (§ 7).
+  **lower device id** survives, the other closes. A channel dialled more than 5 s after the old one
+  opened replaces it, whoever dialled: that device has lost the old one, even if this side still reads
+  what was on its way. A direct channel beats a relayed one first (§ 7).
 
 ### 6. Path choice
 
@@ -176,6 +181,8 @@ connection.
   have a pool of their own. When it is full the oldest one goes, of the same address or of the network
   (IPv4 address, IPv6 /48) that has the most: refusing the newest would let a flood keep the devices
   out. `X-Forwarded-For` counts only from configured proxies.
+- **What a peer that never reads can hold** is bounded too: one pong waits, for the latest ping; fragments
+  are joined as they come; nothing is kept after a malformed frame.
 - **Heartbeat** 50 s, sent by the relay, configurable. nginx cuts a silent WebSocket after 60.0 s with its
   defaults, Caddy 2 and Traefik 3 did not within 200 s (measured 2026-12-25). Mobile carriers' TCP
   timeouts are minutes (Wang et al., SIGCOMM 2011), and every ping wakes a phone. Both sides give up

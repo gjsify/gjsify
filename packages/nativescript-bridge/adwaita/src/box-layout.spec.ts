@@ -81,6 +81,14 @@ export default async () => {
             expect(plan.every((track) => track.unit !== 'star' || track.value === 1)).toBe(true);
         });
 
+        await it('a hidden child keeps its track and takes neither room nor gap', () => {
+            const values = (expands: (boolean | null)[]) =>
+                boxTrackPlan(expands, 8, true).map((track) => (track.unit === 'pixel' ? track.value : track.unit));
+            expect(values([true, null])).toStrictEqual(['star', 0, 'auto']);
+            expect(values([null, true, true])).toStrictEqual(['auto', 0, 'star', 8, 'star']);
+            expect(values([true, null, true])).toStrictEqual(['star', 0, 'auto', 8, 'star']);
+        });
+
         await it('makes every child `*` when homogeneous, expanding or not', () => {
             expect(
                 boxTrackPlan([false, false], 6, true)

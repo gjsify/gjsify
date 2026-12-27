@@ -21,11 +21,16 @@ import { bindSlottedChildren } from '../slotted-children.js';
 import type { DispatchedSignals } from '../signals.js';
 import { createGtkImage } from './gtk-image.js';
 import { TooltipElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** The boolean attributes that select a style class; the mapping lives in the core. */
 const STYLE_ATTRIBUTES = ['flat', 'suggested', 'destructive', 'circular', 'pill'] as const;
 
 export class GtkButton extends TooltipElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     /** The GTK signals this element dispatches, each with the DOM event it arrives as (ADR 0093). */
     static readonly signals: DispatchedSignals = { clicked: 'click' };
 
@@ -143,6 +148,7 @@ export class GtkButton extends TooltipElement {
         // GTK's `.text-button`: what `gtk_button_set_label` stamps on a label-only button.
         if (label && !icon) btn.classList.add('text-button');
 
+        btn.classList.toggle('with-child', child !== null);
         if (child) btn.replaceChildren(child);
         else btn.replaceChildren();
         if (icon) btn.appendChild(createGtkImage(icon));

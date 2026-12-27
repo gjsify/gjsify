@@ -293,17 +293,74 @@ export default async () => {
         await it('is not kept alive by the statement after the insert', async () => {
             const db = new DatabaseSync(nextDb());
             db.exec('CREATE TABLE t(id INTEGER PRIMARY KEY, v TEXT)');
-            // Distinct texts per row, so nothing is shared; the holder of an earlier
-            // execution used to pin its copy until the garbage collector ran.
+            // One transaction, or the time goes into 4500 commits.
+            db.exec('BEGIN');
             const base = 'x'.repeat(64 * 1024);
-            const rss = () => process.memoryUsage().rss;
-            for (let i = 0; i < 50; i++) db.prepare('INSERT INTO t (v) VALUES (?)').run(`${i}${base}`);
-            const before = rss();
-            for (let i = 0; i < 1500; i++) db.prepare('INSERT INTO t (v) VALUES (?)').run(`${i}${base}`);
-            const grown = (rss() - before) / (1024 * 1024);
-            // 1500 × 64 KiB is ~94 MiB; measured ~59 MiB released vs ~150 MiB held, bound midway.
-            expect(grown).toBeLessThan(105);
+            const rss = () => process.memoryUsage().rss / (1024 * 1024);
+            /** What the process grew by, in MiB, while 1500 statements each inserted a text of their own. */
+            const grownByRound = () => {
+                const before = rss();
+                for (let i = 0; i < 1500; i++) db.prepare('INSERT INTO t (v) VALUES (?)').run(`${i}${base}`);
+                return rss() - before;
+            };
+            // Held texts cost each round their full ~94 MiB. Anything else that grows the process,
+            // a heap or a busy machine, spares one of three.
+            const least = Math.min(grownByRound(), grownByRound(), grownByRound());
+            expect(least).toBeLessThan(47);
+            db.exec('COMMIT');
             db.close();
+        });
+    });
+
+    await describe('expandedSQL after an execution', async () => {
+        await it('answers with the values of the last one', async () => {
+            const db = new DatabaseSync(nextDb());
+            db.exec('CREATE TABLE t(id INTEGER PRIMARY KEY, v TEXT, b BLOB)');
+            const insert = db.prepare('INSERT INTO t (v, b) VALUES ($v, ?)');
+            insert.run({ v: "it's" }, new Uint8Array([1, 255]));
+            const expanded = "INSERT INTO t (v, b) VALUES ('it''s', x'01ff')";
+            expect(insert.expandedSQL).toBe(expanded);
+            // Reading it neither uses the values up nor stands in the way of the next execution.
+            expect(insert.expandedSQL).toBe(expanded);
+            insert.run({ v: 'two' }, null);
+            expect(insert.expandedSQL).toBe("INSERT INTO t (v, b) VALUES ('two', NULL)");
+
+            db.close();
+        });
+
+        await it('keeps the values while a row iterator is open', async () => {
+            const db = new DatabaseSync(nextDb());
+            db.exec("CREATE TABLE t(v TEXT); INSERT INTO t VALUES ('a'), ('b'), ('c')");
+            const select = db.prepare('SELECT v || ? AS v FROM t');
+            const expanded = "SELECT v || '-end' AS v FROM t";
+            const value = (row: IteratorResult<unknown>) => (row.value as { v: string }).v;
+
+            const rows = select.iterate('-end');
+            expect(value(rows.next())).toBe('a-end');
+            expect(select.expandedSQL).toBe(expanded);
+            // A run of another statement ends in between, and so lets go of its own values only.
+            db.prepare('SELECT ? AS x').get('other');
+            expect(value(rows.next())).toBe('b-end');
+            expect(value(rows.next())).toBe('c-end');
+            expect(rows.next().done).toBe(true);
+            expect(select.expandedSQL).toBe(expanded);
+
+            for (const row of select.iterate('-left')) {
+                expect((row as { v: string }).v).toBe('a-left');
+                break;
+            }
+            expect(select.expandedSQL).toBe("SELECT v || '-left' AS v FROM t");
+            db.close();
+        });
+
+        await it('refuses once the database is closed', async () => {
+            const db = new DatabaseSync(nextDb());
+            db.exec('CREATE TABLE t(v TEXT)');
+            const insert = db.prepare('INSERT INTO t VALUES (?)');
+            insert.run('a');
+            db.close();
+            expect(() => insert.expandedSQL).toThrow(/statement has been finalized/);
+            expect(() => insert.sourceSQL).toThrow(/statement has been finalized/);
         });
     });
 

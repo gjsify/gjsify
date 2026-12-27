@@ -22,9 +22,14 @@
 // It is a module rather than a copy in each spec because the second copy is where a
 // helper gets lifted, and this was already the second copy.
 
-/** A constructor the `CustomElementRegistry` could hold — the filter both drivers used. */
+import { WidgetElement } from './widget-element.js';
+
+/**
+ * A constructor the `CustomElementRegistry` could hold — the filter both drivers used. `Gtk.Widget`
+ * is the abstract base of the rest, as in GTK, and no tag is its own.
+ */
 function isElementClass(value: unknown): value is CustomElementConstructor {
-    return typeof value === 'function' && value.prototype instanceof HTMLElement;
+    return typeof value === 'function' && value.prototype instanceof HTMLElement && value !== WidgetElement;
 }
 
 /**

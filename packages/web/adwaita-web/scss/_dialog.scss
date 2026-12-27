@@ -61,7 +61,9 @@ $dialog-hosts: 'adw-dialog, adw-shortcuts-dialog, gtk-about-dialog, gtk-print-un
     display: flex;
     flex-direction: column;
     width: min(var(--adw-dialog-content-width, 360px), calc(100vw - 2 * var(--spacing-l)));
-    max-height: min(var(--adw-dialog-content-height, 100vh), calc(100vh - 2 * var(--spacing-l)));
+    // `content-height` is the size the dialog ASKS for, not a limit on what its content may ask.
+    height: var(--adw-dialog-content-height, auto);
+    max-height: calc(100vh - 2 * var(--spacing-l));
     overflow: hidden;
 
     background-color: var(--window-bg-color);
@@ -178,8 +180,21 @@ $dialog-hosts: 'adw-dialog, adw-shortcuts-dialog, gtk-about-dialog, gtk-print-un
     padding: var(--spacing-m) var(--spacing-l) var(--spacing-l);
   }
 
+  // A child with a header bar of its own reaches every edge, as in GTK, and scrolls itself.
+  &.with-header-bar .adw-dialog-content {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    overflow: hidden;
+
+    > * {
+      flex: 1 1 auto;
+      min-height: 0;
+    }
+  }
+
   // A header-less dialog pads the content on all sides.
-  .adw-dialog-header[hidden] + .adw-dialog-content {
+  &:not(.with-header-bar) .adw-dialog-header[hidden] + .adw-dialog-content {
     padding-top: var(--spacing-l);
   }
 

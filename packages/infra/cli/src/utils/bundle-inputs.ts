@@ -80,8 +80,8 @@ export interface BundleInputsRecorder {
     /**
      * Persist the manifest beside `outfile`, so the NEXT freshness check can
      * judge against the same set. Never throws: a manifest that cannot be
-     * written must not fail a test run — it degrades the check to the package
-     * walk, and says so.
+     * written must not fail the build — the next check then judges without it (`gjsify test`
+     * by the package walk, the config and plugin cache by building again), and says so.
      */
     write(): void;
 }
@@ -246,8 +246,8 @@ export function createBundleInputsRecorder(outfile: string): BundleInputsRecorde
                     // Nothing left to clean up — the write never got that far.
                 }
                 console.warn(
-                    `[gjsify test] could not record the build inputs beside ${path} (${(err as Error).message}) — ` +
-                        'the next run judges freshness by the package walk alone, which cannot see outside this package.',
+                    `[gjsify] could not record the build inputs beside ${path} (${(err as Error).message}) — ` +
+                        'the next run cannot tell whether a file outside this package changed.',
                 );
             }
         },
@@ -259,7 +259,8 @@ export function createBundleInputsRecorder(outfile: string): BundleInputsRecorde
  * there is none to trust — never written, unreadable, or written by another
  * version of this shape. `null` is the fallback the caller must handle, not an
  * error: a bundle built by an older CLI, or copied in from elsewhere, has no
- * manifest and is judged by the package walk alone.
+ * manifest. `gjsify test` then judges by the package walk alone; the config and
+ * plugin cache, which has no such walk, builds again.
  */
 export function readBundleInputs(outfile: string): BundleInputs | null {
     let parsed: Partial<BundleInputsManifest>;

@@ -50,6 +50,15 @@ function makeType(name: string): GType {
     return type;
 }
 
+const CLASS_TYPES = new WeakMap<object, GType>();
+
+/** The token of a class a port ships itself, made once per class: its `$gtype`. */
+export function gtypeOf(klass: { readonly name: string; readonly GTypeName?: string }): GType {
+    let type = CLASS_TYPES.get(klass);
+    if (type === undefined) CLASS_TYPES.set(klass, (type = makeType(klass.GTypeName ?? klass.name)));
+    return type;
+}
+
 export const TYPE_STRING = makeType('gchararray');
 export const TYPE_BOOLEAN = makeType('gboolean');
 export const TYPE_INT = makeType('gint');
@@ -389,6 +398,18 @@ export interface BuiltTemplate {
 }
 
 export type BindingFlag = 'bidirectional' | 'sync-create' | 'invert-boolean';
+
+/** `GObject.BindingFlags`. */
+export const BindingFlags = Object.freeze({ DEFAULT: 0, BIDIRECTIONAL: 1, SYNC_CREATE: 2, INVERT_BOOLEAN: 4 } as const);
+
+/** The `GObject.BindingFlags` bits as the names `bindProperties` takes. */
+export function bindingFlagsOf(bits: number): BindingFlag[] {
+    const flags: BindingFlag[] = [];
+    if (bits & BindingFlags.BIDIRECTIONAL) flags.push('bidirectional');
+    if (bits & BindingFlags.SYNC_CREATE) flags.push('sync-create');
+    if (bits & BindingFlags.INVERT_BOOLEAN) flags.push('invert-boolean');
+    return flags;
+}
 
 export interface Binding {
     unbind(): void;
@@ -1029,13 +1050,25 @@ export function constructRegistered(
         }
     }
 
+    const children = new Set<string>();
     for (const [info, template] of built) {
         for (const id of info.internalChildren) {
             const child = template.objects[id];
             if (child === undefined) {
                 throw new Error(`Template of ${info.typeName} has no child object '${id}' for InternalChildren`);
             }
-            (instance as Record<string, unknown>)[`_${id.replace(/-/g, '_')}`] = child;
+            // A widget of a port is a JavaScript object with members of its own. In GJS none of them is
+            // on the instance, so a child `sync` over the port's `_sync()` works there and breaks here.
+            const member = `_${id.replace(/-/g, '_')}`;
+            const taken = children.has(member) ? undefined : (instance as Record<string, unknown>)[member];
+            if (typeof taken === 'function') {
+                throw new Error(
+                    `The child '${id}' of ${info.typeName} would replace the method ${member}() its widget is built with. ` +
+                        'Give the child another id.',
+                );
+            }
+            children.add(member);
+            (instance as Record<string, unknown>)[member] = child;
         }
         info.door.attach(instance, template);
     }

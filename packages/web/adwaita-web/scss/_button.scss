@@ -5,8 +5,37 @@
 
 // <gtk-button> is a thin host that renders an inner <button class="adw-button">;
 // the class set is the real styling API and works on a plain <button> too.
-gtk-button {
+//
+// GTK has ONE node here: whatever the parent allocates the button is the button. So the inner one
+// fills the host, which is the one the parent sizes.
+gtk-button,
+gtk-toggle-button {
   display: inline-flex;
+
+  > .adw-button {
+    flex: 1 1 auto;
+
+    // The child is allocated the whole button and centres itself, if at all (`halign`, `xalign`).
+    &.with-child > :not([halign]) {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+  }
+}
+
+// `button.card`: the card's surface replaces the button's, and the content brings its own margins.
+gtk-button.card > .adw-button {
+  padding: 0;
+  border-radius: inherit;
+  background-color: transparent;
+
+  &:hover {
+    background-color: color-mix(in srgb, currentColor 3%, transparent);
+  }
+
+  &:active {
+    background-color: color-mix(in srgb, currentColor 8%, transparent);
+  }
 }
 
 .adw-button {

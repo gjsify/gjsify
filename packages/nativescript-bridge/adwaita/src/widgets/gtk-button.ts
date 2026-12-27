@@ -71,7 +71,7 @@ import { activateWidgetAction } from './actions.js';
 import { applyNativeTooltip } from './native-tooltip.js';
 import { attachRowPressFeedback } from './row-press.js';
 import { needsOwnSizePass, ownSizeSpecs } from './star-cell.js';
-import { classNameWith, normalizeStyleClasses, withCssClass, withoutCssClass } from './style-classes.js';
+import { classNameOf, normalizeStyleClasses, withCssClass, withoutCssClass } from './style-classes.js';
 import { xmlBoolean } from './xml-values.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
 import { withSignals } from './signals.js';
@@ -81,6 +81,9 @@ export const GTK_BUTTON_CLICKED = 'clicked';
 
 /** The class GTK puts on a button whose only content is an icon (`icon-name`). */
 export const GTK_BUTTON_IMAGE_CLASS = 'image-button';
+
+/** The class GTK gives a button that shows a label. */
+export const GTK_BUTTON_TEXT_CLASS = 'text-button';
 
 /** The class the button's own label carries, so the theme can give it Adwaita's type. */
 export const GTK_BUTTON_LABEL_CLASS = 'adw-button-label';
@@ -107,6 +110,7 @@ export class GtkButton extends withSignals(DockLayout, {
     private _iconName = '';
     private _tooltipText = '';
     private _useUnderline = false;
+    private _canShrink = false;
     private _slot: ButtonSlot = 'empty';
     /** The view currently in the single cell, whichever slot filled it. */
     private _content: View | null = null;
@@ -114,7 +118,7 @@ export class GtkButton extends withSignals(DockLayout, {
     constructor(props?: ConstructProps<GtkButton>) {
         super();
 
-        this.className = classNameWith('adw-button', this._styleClasses);
+        this.className = classNameOf(this, 'adw-button', this._styleClasses);
 
         // Adwaita darkens a button on press rather than showing a Material ripple, and
         // NativeScript auto-applies `:highlighted` only to `Button` — which this is no
@@ -173,6 +177,15 @@ export class GtkButton extends withSignals(DockLayout, {
      * nothing answers is a no-op, where GTK logs a warning; `clicked` fires either way.
      */
     actionName: string | null = null;
+
+    /** `Gtk.Button:can-shrink` — held; a label here never asks for less than its text. */
+    get canShrink(): boolean {
+        return this._canShrink;
+    }
+
+    set canShrink(value: boolean | string) {
+        this._canShrink = xmlBoolean(value, this._canShrink);
+    }
 
     /**
      * `Gtk.Button:icon-name` — an Adwaita symbolic SVG string, not a theme name (see the
@@ -323,17 +336,18 @@ export class GtkButton extends withSignals(DockLayout, {
      * GTK's `:checked` is a state and never a member of `css-classes`.
      */
     protected _restyle(): void {
-        this.className = classNameWith('adw-button', [...this._styleClasses, ...this._stateClasses()]);
+        this.className = classNameOf(this, 'adw-button', [...this._styleClasses, ...this._stateClasses()]);
         this._pinIconColor();
     }
 
     /**
-     * The state classes a button wears beside the caller's list. `image-button` is the one
-     * GTK adds itself: `gtk_button_set_icon_name` marks an icon-only button, and libadwaita
-     * sizes it (34×34, no label padding) through that class.
+     * The state classes a button wears beside the caller's list. `image-button` and `text-button`
+     * are the ones GTK adds itself (`gtk_button_set_icon_name`, `gtk_button_set_label`), and
+     * libadwaita sizes the button through them; a button with a child of its own has neither.
      */
     protected _stateClasses(): readonly string[] {
-        return this._slot === 'icon' ? [GTK_BUTTON_IMAGE_CLASS] : [];
+        if (this._slot === 'icon') return [GTK_BUTTON_IMAGE_CLASS];
+        return this._slot === 'label' ? [GTK_BUTTON_TEXT_CLASS] : [];
     }
 
     /**
@@ -347,9 +361,9 @@ export class GtkButton extends withSignals(DockLayout, {
     private _fill(wrote: 'label' | 'icon' | 'child', value: unknown): void {
         const next = buttonSlotAfterWrite(wrote, value);
         if (buttonSlotDetaches(this._slot, next)) this._detach();
-        const wasIcon = this._slot === 'icon';
+        const before = this._slot;
         this._slot = next;
-        if (wasIcon !== (next === 'icon')) this._restyle();
+        if (before !== next) this._restyle();
 
         if (next === 'empty') {
             this._detach();

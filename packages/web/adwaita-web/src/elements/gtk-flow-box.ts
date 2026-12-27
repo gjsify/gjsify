@@ -34,12 +34,10 @@
 // the geometry GTK measures.
 //
 // WHAT IS NOT HERE, and why nothing was lost. `set_filter_func` / `set_sort_func` are FUNCTION
-// properties with no markup form. `get_child_at_index` / `get_child_at_pos` / `insert` /
-// `prepend` / `remove` are METHODS over a children sequence — `insert` and `prepend` are
-// reachable as markup (append the child in the position it should take), `remove` as
-// `child.remove()`, and the two getters as the `children` collection and the `index` on a
-// cell. `set_hadjustment` / `set_vadjustment` are the scrolled-window relationship ADR 0047
-// gave a portable value for. `get_selected_children` is the `selectedChildren` getter.
+// properties with no markup form. `get_child_at_pos` / `insert` are METHODS over a children
+// sequence: `insert` is reachable as markup (write the child in the position it should take).
+// `set_hadjustment` / `set_vadjustment` are the scrolled-window relationship ADR 0047 gave a
+// portable value for.
 //
 // Reference: refs/gtk/gtk/gtkflowbox.c:750-790 (property enum), :943-1131 (selection),
 //   :3676-3990 (class init, properties, the key table, css name, role), :3977-4010 (the
@@ -49,6 +47,7 @@
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web; the selection rules
 // composed from @gjsify/adwaita-core.
 
+import { GTK_ORIENTATIONS, GTK_SELECTION_MODES, enumNick } from '@gjsify/adwaita-core';
 import {
     listBoxSelect,
     listBoxSelectAll,
@@ -59,14 +58,12 @@ import {
     type AdwBoxSelectionMode,
 } from '@gjsify/adwaita-core';
 
-import type { GtkFlowBoxChild } from './gtk-flow-box-child.js';
+import { GtkFlowBoxChild } from './gtk-flow-box-child.js';
 import { attachRovingFocus } from './roving-focus.js';
+import { clickActivates } from './row-activation.js';
 
-// SIDE-EFFECT import, separate from the type import above for the reason
-// `gtk-list-box.ts` states at its own: a combined import would be elided and take the
-// registration with it.
-import './gtk-flow-box-child.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** `GtkFlowBox:max-children-per-line`'s default — `DEFAULT_MAX_CHILDREN_PER_LINE` (:728). */
 export const ADW_FLOW_BOX_MAX_CHILDREN_PER_LINE = 7;
@@ -75,6 +72,10 @@ export const ADW_FLOW_BOX_MAX_CHILDREN_PER_LINE = 7;
 export type AdwFlowBoxOrientation = 'horizontal' | 'vertical';
 
 export class GtkFlowBox extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _children: GtkFlowBoxChild[] = [];
     private _selection: number[] = [];
     /** `priv->selected_child`, `-1` for the C's NULL. */
@@ -99,8 +100,8 @@ export class GtkFlowBox extends WidgetElement {
         return normalizeBoxSelectionMode(this.getAttribute('selection-mode'));
     }
 
-    set selectionMode(value: AdwBoxSelectionMode) {
-        this.setAttribute('selection-mode', value);
+    set selectionMode(value: AdwBoxSelectionMode | number) {
+        this.setAttribute('selection-mode', enumNick(value, GTK_SELECTION_MODES));
     }
 
     /** Default TRUE (gtkflowbox.c:3723), so the attribute is the OFF switch. */
@@ -168,8 +169,8 @@ export class GtkFlowBox extends WidgetElement {
         return this.getAttribute('orientation') === 'vertical' ? 'vertical' : 'horizontal';
     }
 
-    set orientation(value: AdwFlowBoxOrientation) {
-        this.setAttribute('orientation', value);
+    set orientation(value: AdwFlowBoxOrientation | number) {
+        this.setAttribute('orientation', enumNick(value, GTK_ORIENTATIONS));
     }
 
     /**
@@ -183,7 +184,7 @@ export class GtkFlowBox extends WidgetElement {
         return this._children;
     }
 
-    /** The selected positions, ascending. A method upstream (`get_selected_children`). */
+    /** The selected positions, ascending; `get_selected_children()` answers the cells. */
     get selectedChildren(): number[] {
         return [...this._selection];
     }
@@ -198,7 +199,84 @@ export class GtkFlowBox extends WidgetElement {
         return this._selection.map((position) => this._children[position]).filter((child) => child !== undefined);
     }
 
+    // Methods in GTK and not the accessors of a property, so they answer cells and not positions.
+    get_selected_children(): GtkFlowBoxChild[] {
+        return this.selectedChildElements;
+    }
+
+    get_child_at_index(index: number): GtkFlowBoxChild | null {
+        this._collectChildren();
+        return this._children[index] ?? null;
+    }
+
+    /** `gtk_flow_box_insert` puts a widget that is no `GtkFlowBoxChild` into one (gtkflowbox.c:4560-4570). */
+    private _cellFor(node: Node | string): Node | string {
+        if (!(node instanceof HTMLElement) || node instanceof GtkFlowBoxChild) return node;
+        const cell = new GtkFlowBoxChild();
+        cell.append(node);
+        return cell;
+    }
+
+    override append(...nodes: (Node | string)[]): void {
+        super.append(...nodes.map((node) => this._cellFor(node)));
+        if (this._initialized) this._collectChildren();
+    }
+
+    override prepend(...nodes: (Node | string)[]): void {
+        super.prepend(...nodes.map((node) => this._cellFor(node)));
+        if (this._initialized) this._collectChildren();
+    }
+
+    /** Takes the cell or the widget in it (gtkflowbox.c:4600-4615). */
+    override remove(child?: Element): void {
+        if (child === undefined) super.remove();
+        else HTMLElement.prototype.remove.call(child.closest('gtk-flow-box-child') ?? child);
+    }
+
+    private _resize: ResizeObserver | undefined;
+
+    disconnectedCallback() {
+        this._resize?.disconnect();
+    }
+
+    /**
+     * How many children stand on a line (gtkflowbox.c:1640-1900), as the columns of a grid: as many
+     * as fit at their natural width, between `min-` and `max-children-per-line` and no more than there
+     * are. The columns then share what is left. CSS has no unit for "the widest natural width of these
+     * children", so it is measured.
+     */
+    private _layOut(): void {
+        if (!this.isConnected || this.orientation === 'vertical') return;
+        const shown = this._children.filter((child) => child.style.display !== 'none' && !child.hidden);
+        const width = this.clientWidth;
+        if (width === 0 || shown.length === 0) return;
+        this.classList.add('measuring');
+        const natural = shown.map((child) => Math.ceil(child.getBoundingClientRect().width));
+        this.classList.remove('measuring');
+        const most = Math.min(this.maxChildrenPerLine, shown.length);
+        const least = Math.min(Math.max(1, this.minChildrenPerLine), most);
+        const gap = this.columnSpacing;
+        const fits = (columns: number): boolean => {
+            const widths = Array.from({ length: columns }, () => 0);
+            natural.forEach((size, i) => (widths[i % columns] = Math.max(widths[i % columns]!, size)));
+            const taken = this.homogeneous
+                ? Math.max(...widths) * columns
+                : widths.reduce((sum, size) => sum + size, 0);
+            return taken + gap * (columns - 1) <= width;
+        };
+        let columns = most;
+        while (columns > least && !fits(columns)) columns--;
+        this.style.setProperty('--adw-flow-box-columns', String(columns));
+    }
+
     connectedCallback() {
+        this._buildOnce();
+        // On every connect: `disconnectedCallback` stopped it, and a moved box still changes its width.
+        this._resize ??= new ResizeObserver(() => this._layOut());
+        this._resize.observe(this);
+    }
+
+    private _buildOnce(): void {
         if (this._initialized) return;
         this._initialized = true;
 
@@ -316,7 +394,14 @@ export class GtkFlowBox extends WidgetElement {
     }
 
     private _collectChildren(): void {
-        const next = [...this.querySelectorAll(':scope > gtk-flow-box-child')] as GtkFlowBoxChild[];
+        // What the markup or `insertBefore` put in, `append` has a cell for already.
+        for (const child of Array.from(this.children)) {
+            if (child instanceof GtkFlowBoxChild) continue;
+            const cell = new GtkFlowBoxChild();
+            child.before(cell);
+            cell.append(child);
+        }
+        const next = [...this.children].filter((child) => child instanceof GtkFlowBoxChild);
         if (next.length === this._children.length && next.every((child, index) => child === this._children[index])) {
             return;
         }
@@ -333,6 +418,7 @@ export class GtkFlowBox extends WidgetElement {
      * does (:3617-3623).
      */
     private _syncChildren(): void {
+        this._layOut();
         const canSelect = this.selectionMode !== 'none';
         const selection = new Set(this._selection);
         this._children.forEach((child, position) => {
@@ -353,7 +439,7 @@ export class GtkFlowBox extends WidgetElement {
         // `activate-on-single-click` defaults TRUE (gtkflowbox.c:3723), so a FIRST click
         // activates, and a SECOND one when it is off; `detail` is the only thing that can tell
         // them apart, which is why the threshold is the property and not a constant.
-        if (event.detail < (this.activateOnSingleClick ? 1 : 2)) return;
+        if (!clickActivates(event, this.activateOnSingleClick)) return;
         if (child !== null) this._activate(child);
     }
 

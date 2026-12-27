@@ -422,9 +422,9 @@ function warnNoNativeWatchList(): void {
     console.warn(
         '[gjsify] this `@gjsify/rolldown-native` build reports no watch list: it predates ' +
             '`addWatchFile`, so a file a plugin read itself (a stylesheet\u2019s `@import` chain, an ' +
-            'inlined `readFileSync`) cannot be declared as a build input. `gjsify test` will rebuild ' +
-            'the affected bundles on every run rather than trust a set it cannot see. Upgrade the ' +
-            'engine (it ships in the same release train as the CLI).',
+            'inlined `readFileSync`) cannot be declared as a build input. `gjsify test` and the cache ' +
+            'of configs and plugins will rebuild the affected bundles on every run rather than trust ' +
+            'a set they cannot see. Upgrade the engine (it ships in the same release train as the CLI).',
     );
 }
 

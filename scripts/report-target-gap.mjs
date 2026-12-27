@@ -246,6 +246,44 @@ const constantOf = (file, name, depth = 0) => {
     return UNRESOLVED;
 };
 
+/**
+ * The strings an exported array holds, its spreads followed: `[...MAP_SIGNALS, NOTIFY_ROOT]`.
+ * `complete: false` when an element could not be read.
+ */
+const listOf = (file, name) => {
+    const names = new Set();
+    let complete = true;
+    const collect = (from, wanted, depth) => {
+        const declaration = parse(from)
+            .statements.filter(ts.isVariableStatement)
+            .flatMap((statement) => [...statement.declarationList.declarations])
+            .find((candidate) => candidate.name.getText() === wanted);
+        const value = declaration?.initializer === undefined ? undefined : unwrap(declaration.initializer);
+        if (value === undefined || !ts.isArrayLiteralExpression(value)) {
+            const imported = importOf(parse(from), from, wanted);
+            if (imported?.file !== undefined && depth < 8) collect(imported.file, imported.original, depth + 1);
+            else complete = false;
+            return;
+        }
+        for (const element of value.elements) {
+            const item = unwrap(ts.isSpreadElement(element) ? element.expression : element);
+            if (ts.isSpreadElement(element) && ts.isIdentifier(item)) {
+                collect(from, item.text, depth + 1);
+                continue;
+            }
+            const text = ts.isStringLiteralLike(item)
+                ? item.text
+                : ts.isIdentifier(item)
+                  ? constantOf(from, item.text)
+                  : UNRESOLVED;
+            if (text === UNRESOLVED) complete = false;
+            else names.add(text);
+        }
+    };
+    collect(file, name, 0);
+    return { names, complete };
+};
+
 /** The class `name` as seen from `file`: its source, or `external` when a package supplies it. */
 const classOf = (file, name) => {
     const here = topLevelClass(parse(file), name);
@@ -424,11 +462,18 @@ const loadRenderer = async (target, { renderer, namespaces, specifiers = {} }) =
     const elements = existsSync(join(dir, 'src/elements')) ? definedElements(join(dir, 'src')) : undefined;
     const hasTag = (tag) =>
         classIndex.has(tag) || (elements !== undefined && GIR_CLASS.test(tag) && elements.has(hostTagOf(tag)));
+    // The native mixin gives every widget the same signals through one list, which no class names.
+    // Read here rather than in `declaredSignals`, which follows classes and never a mixin's body.
+    const shared = join(dir, 'src/widgets/widget-signals.ts');
+    const ofEvery = existsSync(shared) ? listOf(shared, 'WIDGET_SIGNALS') : { names: new Set(), complete: true };
+    if (!ofEvery.complete) throw new Error(`${relative(ROOT, shared)}: WIDGET_SIGNALS holds something unreadable`);
     /** The signals the class behind `tag` declares, or undefined when that cannot be read. */
     const signalsOfTag = (tag) => {
         const file = classIndex.get(tag);
         if (file === undefined) return undefined;
         const declared = declaredSignals(file, tag);
+        // A controller or a buffer is an object of the core package and has none of a widget's signals.
+        if (file.startsWith(join(dir, 'src/widgets'))) ofEvery.names.forEach((name) => declared.names.add(name));
         return declared.complete ? declared.names : { partial: declared.names };
     };
     return { target, renderer, capabilities, namespaces, barrels, hasTag, signalsOfTag };

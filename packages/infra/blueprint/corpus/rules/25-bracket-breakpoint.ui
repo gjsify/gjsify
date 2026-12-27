@@ -13,7 +13,7 @@ corresponding .blp file and regenerate this file with blueprint-compiler.
       <object class="GtkLabel" id="labelOne"></object>
     </child>
     <child type="breakpoint">
-      <object class="AdwBreakpoint">
+      <object class="AdwBreakpoint" id="narrow">
         <condition>max-width: 400px</condition>
         <setter object="labelOne" property="visible">false</setter>
       </object>

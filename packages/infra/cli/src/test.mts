@@ -81,6 +81,7 @@ import cliRuntimeClosureSuite from './utils/cli-runtime-closure.spec.js';
 import whoamiCommandSuite from './whoami-command.spec.js';
 import releaseNotesSuite from './release-notes.spec.js';
 import creditsSuite from './credits.spec.js';
+import creditsFlagsSuite from './commands/credits.spec.js';
 import metainfoQualitySuite from './utils/metainfo-quality.spec.js';
 import dirLinkSuite from './utils/dir-link.spec.js';
 import devLinkSuite from './utils/dev-link.spec.js';
@@ -108,6 +109,7 @@ import gitignoreSuite from './utils/gitignore.spec.js';
 import buildCacheSuite from './utils/build-cache.spec.js';
 import packageInputsSuite from './utils/package-inputs.spec.js';
 import bundleInputsSuite from './utils/bundle-inputs.spec.js';
+import gjsBundleCacheSuite from './actions/gjs-bundle-cache.spec.js';
 import htmlEntrySuite from './utils/html-entry.spec.js';
 // `@gjsify/rolldown-plugin-gjsify` has no test runner of its own; its
 // `isRegisterSubpath` regression coverage lives here in the CLI's
@@ -388,6 +390,7 @@ run(
         whoamiCommandSuite,
         releaseNotesSuite,
         creditsSuite,
+        creditsFlagsSuite,
         authNpmrcSuite,
         promptKeySuite,
         dirLinkSuite,
@@ -414,6 +417,7 @@ run(
         buildCacheSuite,
         packageInputsSuite,
         bundleInputsSuite,
+        gjsBundleCacheSuite,
         htmlEntrySuite,
         autoGlobalsSuite,
         aliasPluginSuite,

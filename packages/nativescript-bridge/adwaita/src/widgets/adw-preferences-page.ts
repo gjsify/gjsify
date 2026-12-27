@@ -23,7 +23,7 @@ import type { NsSearchableGroup, NsSearchablePage } from './preferences-search.j
 import { xmlBoolean } from './xml-values.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
 import { withSignals } from './signals.js';
-import { StyleClassList, type AdwStyleClassesInput } from './style-classes.js';
+import { type AdwStyleClassesInput, classNameOf, StyleClassList } from './style-classes.js';
 
 export class AdwPreferencesPage extends withSignals(ScrollView) implements NsSearchablePage {
     static readonly GTypeName: string = 'AdwPreferencesPage';
@@ -200,6 +200,6 @@ export class AdwPreferencesPage extends withSignals(ScrollView) implements NsSea
     }
 
     private _restyle(): void {
-        this.className = this._classList.className;
+        this.className = classNameOf(this, this._classList.className, []);
     }
 }

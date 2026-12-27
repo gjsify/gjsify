@@ -58,6 +58,7 @@
 
 import type { AdwLayoutSlot } from './adw-layout-slot.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** One layout: the element itself, plus the name `AdwLayout:name` carries. */
 interface Layout {
@@ -66,6 +67,10 @@ interface Layout {
 }
 
 export class AdwMultiLayoutView extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     /** The C's own tables: layouts in order, children by id, and the current layout. */
     private _layouts: Layout[] = [];
     private _children = new Map<string, Element>();

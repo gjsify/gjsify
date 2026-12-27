@@ -3635,12 +3635,25 @@ jobs:
         if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
         run: |
           set -euo pipefail
-          brew install gobject-introspection meson ninja pkgconf gjs
+          brew install gobject-introspection meson ninja pkgconf gjs cairo
           echo "PKG_CONFIG_PATH=$(brew --prefix)/lib/pkgconfig:$(brew --prefix)/share/pkgconfig" >> "$GITHUB_ENV"
+
+      - name: Set up Node
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
 
       - name: Target the declared macOS floor
         if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
         uses: ./.github/actions/darwin-deployment-target
+
+      # node-gi BEFORE `meson setup`: meson registers `contract-node` only when
+      # the addon is already there.
+      - name: Build @gjsify/node-gi (node-gyp)
+        if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
+        working-directory: packages/node-gi/node-gi
+        run: npm install --no-audit --no-fund --foreground-scripts
 
       - name: Build @gjsify/secret-store-native (C, Security.framework)
         if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
@@ -3649,10 +3662,14 @@ jobs:
           meson setup build .
           meson compile -C build
 
-      - name: Test @gjsify/secret-store-native (Keychain contract vectors, gjs)
+      - name: Test @gjsify/secret-store-native (Keychain contract vectors, gjs + node-gi)
         if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}
         working-directory: packages/gjs/secret-store-native
-        run: meson test -C build --print-errorlogs
+        env:
+          NODE_GI_NATIVE: build
+        run: |
+          meson test -C build --list | grep -q contract-node || { echo "::error::contract-node is not registered"; exit 1; }
+          meson test -C build --print-errorlogs
 
       - name: Collect @gjsify/secret-store-native prebuilds
         if: ${{ !contains(needs.changes.outputs.skip, '"secret-store-native"') }}

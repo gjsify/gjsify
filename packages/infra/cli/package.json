@@ -1,6 +1,6 @@
 {
     "name": "@gjsify/cli",
-    "version": "0.66.0",
+    "version": "0.66.3",
     "description": "CLI for Gjsify",
     "type": "module",
     "main": "lib/index.js",

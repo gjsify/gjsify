@@ -57,7 +57,9 @@ import type { AdwNavigationPageProps, NavigationDiagnostic, NavigationStackChang
 import { bindSlottedChildren } from '../slotted-children.js';
 import { installElementApi } from '../gobject-elements.js';
 import type { DispatchedSignals } from '../signals.js';
+import { HeaderBackButtons } from '../header-back-button.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** The page properties the core owns, read off the element's attributes. */
 function readPageProps(page: AdwNavigationPage): AdwNavigationPageProps {
@@ -66,6 +68,10 @@ function readPageProps(page: AdwNavigationPage): AdwNavigationPageProps {
 
 /** A single navigation page. Children of <adw-navigation-view>. */
 export class AdwNavigationPage extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     /** Set while the owning view writes an attribute back, so the sync cannot recurse. */
     private _syncing = false;
 
@@ -148,7 +154,7 @@ export class AdwNavigationView extends WidgetElement {
 
     private _pagesEl!: HTMLDivElement;
     // The back button injected into each visible page (so we can remove it).
-    private readonly _backButtons = new WeakMap<AdwNavigationPage, HTMLElement>();
+    private readonly _backButtons = new HeaderBackButtons();
     private _initialized = false;
 
     private readonly _diagnose = (diagnostic: NavigationDiagnostic): void => {
@@ -217,9 +223,10 @@ export class AdwNavigationView extends WidgetElement {
         return this._state.backButtonTooltip();
     }
 
-    constructor() {
+    constructor(properties?: ConstructProperties) {
         super();
         installElementApi(this);
+        construct(this, properties);
     }
 
     connectedCallback() {
@@ -444,6 +451,8 @@ export class AdwNavigationView extends WidgetElement {
     }
 
     private _render(): void {
+        // A page can be pushed before the view is on screen; connecting it draws the stack.
+        if (!this._initialized) return;
         const visible = this._state.visiblePage;
 
         for (const page of this._state.pages) {
@@ -480,35 +489,11 @@ export class AdwNavigationView extends WidgetElement {
         // The tooltip is the title of the page the button REVEALS, so it can change while
         // the button itself stays put (`AdwBackButton`'s `query_tooltip`).
         const tooltip = this._state.backButtonTooltip() ?? BACK_BUTTON_FALLBACK_TOOLTIP;
-        const existing = this._backButtons.get(page);
-        if (existing) {
-            existing.setAttribute('tooltip', tooltip);
-            return;
-        }
-
-        // The button goes into the first <adw-header-bar> inside the page content, the
-        // way AdwHeaderBar grows one when placed inside an AdwNavigationView.
-        const headerBar = page.querySelector('adw-header-bar') as HTMLElement | null;
-        if (!headerBar) return;
-        const start = (headerBar as { startSection?: HTMLElement | null }).startSection ?? null;
-        if (!start) return;
-
-        const back = document.createElement('gtk-button');
-        back.classList.add('adw-navigation-back-button');
-        back.setAttribute('icon', 'go-previous');
-        back.setAttribute('flat', '');
-        back.setAttribute('tooltip', tooltip);
-        back.addEventListener('click', () => this.pop());
-        // Place the back button at the very start of the header.
-        start.insertBefore(back, start.firstChild);
-        this._backButtons.set(page, back);
+        this._backButtons.show(page, tooltip, () => this.pop());
     }
 
     private _removeBackButton(page: AdwNavigationPage): void {
-        const back = this._backButtons.get(page);
-        if (!back) return;
-        if (back.parentNode) back.parentNode.removeChild(back);
-        this._backButtons.delete(page);
+        this._backButtons.hide(page);
     }
 }
 

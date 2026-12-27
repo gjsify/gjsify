@@ -84,6 +84,7 @@ import { stringListSlot } from '../string-list-slot.js';
 
 import { createGtkImage } from './gtk-image.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /**
  * A dropdown option — `value` is the stable id, `label` the shown text. An alias of
@@ -93,6 +94,10 @@ import { WidgetElement } from '../widget-element.js';
 export type GtkDropDownOption = AdwComboOption;
 
 export class GtkDropDown extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     /** The GTK signals this element dispatches, each with the DOM event it arrives as (ADR 0093). */
     static readonly signals: DispatchedSignals = {
         'notify::selected': 'notify::selected',
@@ -156,11 +161,25 @@ export class GtkDropDown extends WidgetElement {
 
     /** The selected index. Out-of-range values are ignored (Gtk.DropDown:selected). */
     get selected(): number {
+        if (this._listUnread()) return Number.parseInt(this.getAttribute('selected') ?? '0', 10) || 0;
         return this._state.selectedIndex;
     }
 
     set selected(value: number) {
+        // Until the build has read the list out of the markup, no index addresses anything
+        // and the write would be dropped as out of range. The attribute keeps it: the build
+        // applies it to the list it was meant for.
+        if (this._listUnread()) {
+            this.setAttribute('selected', String(value));
+            return;
+        }
         this._selectIndex(value);
+    }
+
+    /** Whether the list is still only in the markup: a `model` attribute or a slotted string list. */
+    private _listUnread(): boolean {
+        if (this._initialized || this._state.model !== null) return false;
+        return this.hasAttribute('model') || [...this.children].some((child) => child.getAttribute('slot') === 'model');
     }
 
     /** `gtk_drop_down_get_selected`. */

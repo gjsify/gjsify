@@ -2333,6 +2333,84 @@ export default async () => {
         });
     });
 
+    // Node's onwriteError (lib/internal/streams/writable.js); the lists are what Node 24 prints.
+    await describe('A failed write', async () => {
+        const events = async (stream: Writable, seen: string[]): Promise<string[]> => {
+            for (const event of ['error', 'finish', 'close'])
+                stream.on(event, (err?: Error) => seen.push(err ? `${event} ${err.message}` : event));
+            stream.write('a', (err) => seen.push(`callback a ${err?.message}`));
+            stream.write('b', (err) => seen.push(`callback b ${err?.message}`));
+            stream.end();
+            await new Promise<void>((resolve) => setTimeout(resolve, 30));
+            return seen;
+        };
+        const kinds = {
+            Writable: (seen: string[], autoDestroy: boolean) => new Writable({ autoDestroy, write: failing(seen) }),
+            Duplex: (seen: string[], autoDestroy: boolean) =>
+                new Duplex({ autoDestroy, read() {}, write: failing(seen) }),
+            Transform: (seen: string[], autoDestroy: boolean) =>
+                new Transform({ autoDestroy, transform: failing(seen) }),
+        };
+        const failing = (seen: string[]) => (chunk: unknown, _encoding: string, callback: (err: Error) => void) => {
+            seen.push(`write ${String(chunk)}`);
+            setTimeout(() => callback(new Error('gone')), 1);
+        };
+        for (const [name, make] of Object.entries(kinds)) {
+            await it(`destroys a ${name}, and fails the writes still waiting`, async () => {
+                const seen: string[] = [];
+                const stream = make(seen, true);
+                expect(await events(stream, seen)).toStrictEqual([
+                    'write a',
+                    'callback a gone',
+                    'callback b gone',
+                    'error gone',
+                    'close',
+                ]);
+                expect(stream.destroyed).toBe(true);
+            });
+            await it(`leaves a ${name} without autoDestroy to its owner`, async () => {
+                const seen: string[] = [];
+                const stream = make(seen, false);
+                expect(await events(stream, seen)).toStrictEqual([
+                    'write a',
+                    'callback a gone',
+                    'callback b gone',
+                    'error gone',
+                ]);
+                expect(stream.destroyed).toBe(false);
+            });
+        }
+        await it('fails a corked batch, and the write waiting behind it', async () => {
+            for (const sync of [true, false]) {
+                const seen: string[] = [];
+                const stream = new Writable({
+                    writev(chunks, callback) {
+                        seen.push(`writev ${chunks.map(({ chunk }) => String(chunk)).join('')}`);
+                        if (sync) callback(new Error('gone'));
+                        else setTimeout(() => callback(new Error('gone')), 1);
+                    },
+                });
+                for (const event of ['error', 'finish', 'close'])
+                    stream.on(event, (err?: Error) => seen.push(err ? `${event} ${err.message}` : event));
+                stream.cork();
+                for (const chunk of ['a', 'b'])
+                    stream.write(chunk, (err) => seen.push(`callback ${chunk} ${err?.message}`));
+                stream.uncork();
+                stream.write('c', (err) => seen.push(`callback c ${err?.message}`));
+                stream.end();
+                await new Promise<void>((resolve) => setTimeout(resolve, 30));
+                expect(seen).toStrictEqual([
+                    'writev ab',
+                    'callback a gone',
+                    'callback b gone',
+                    'callback c gone',
+                    'error gone',
+                    'close',
+                ]);
+            }
+        });
+    });
+
     // Ported from refs/node-test/parallel/test-stream-destroy-event-order.js
     // Original: MIT license, Node.js contributors
 

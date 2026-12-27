@@ -15,6 +15,8 @@ export interface SafIntentSpec {
     readonly type: string;
     /** `Intent.EXTRA_MIME_TYPES`, set only when more than one MIME type narrows the open. */
     readonly extraMimeTypes: readonly string[] | null;
+    /** `Intent.EXTRA_ALLOW_MULTIPLE`: the user may pick several. */
+    readonly multiple: boolean;
     /** `Intent.EXTRA_TITLE`: the suggested name of a new document; open has none. */
     readonly title: string | null;
 }
@@ -22,17 +24,18 @@ export interface SafIntentSpec {
 /** The type a new document is created with when no filter names one: it claims nothing about the content. */
 export const SAF_UNTYPED = 'application/octet-stream';
 
-export function safIntentSpec(kind: 'open' | 'save', request: FileChooserRequest): SafIntentSpec {
+export function safIntentSpec(kind: 'open' | 'open-multiple' | 'save', request: FileChooserRequest): SafIntentSpec {
     if (kind === 'save') {
         const filter = request.defaultFilter ?? request.filters.find((spec) => spec.mimeTypes.length > 0) ?? null;
         return {
             action: 'ACTION_CREATE_DOCUMENT',
             type: filter?.mimeTypes[0] ?? SAF_UNTYPED,
             extraMimeTypes: null,
+            multiple: false,
             title: request.initialName,
         };
     }
-    const open = { action: 'ACTION_OPEN_DOCUMENT', title: null } as const;
+    const open = { action: 'ACTION_OPEN_DOCUMENT', title: null, multiple: kind === 'open-multiple' } as const;
     const hintOnly = request.filters.some(
         (spec) => spec.acceptAll || spec.mimeTypes.length === 0 || spec.mimeTypes.includes('*/*'),
     );

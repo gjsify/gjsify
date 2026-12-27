@@ -34,7 +34,16 @@ import {
 import { builderSlotsOf, resolveBuilderSlot } from './builder-slots.js';
 import { resolveHostInsets } from './host-insets.js';
 import { observeWindowInsets } from './window-insets-source.js';
-import { NO_INSETS, type WindowInsets, insetsOwedBy, toolbarViewInsetPadding, withKeyboard } from './window-insets.js';
+import {
+    NO_HOST_PAYMENT,
+    NO_INSETS,
+    type InsetBearer,
+    type WindowInsets,
+    insetBearerOf,
+    insetsOwedBy,
+    toolbarViewInsetPadding,
+    withKeyboard,
+} from './window-insets.js';
 import { observeSystemBars } from './system-bars-source.js';
 import { type SystemBarEdges, insetsForEdges, resolveEdges, systemBarsConfig } from './system-bars.js';
 import { xmlBoolean } from './xml-values.js';
@@ -76,6 +85,9 @@ export class AdwToolbarView extends withSignals(GridLayout) {
     private _bottomBarCount = 0;
     /** Whether a bottom bar is on screen, as of the last inset application. */
     private _bottomBarShown = false;
+    /** The dialog card this view sits in, or `null` right under the window. */
+    private _bearer: InsetBearer | null = null;
+    private _detachBearer: (() => void) | null = null;
     private _detachInsets: (() => void) | null = null;
     private _detachBars: (() => void) | null = null;
     private _detachConfig: (() => void) | null = null;
@@ -124,11 +136,16 @@ export class AdwToolbarView extends withSignals(GridLayout) {
         // dialog stopped short of the status bar because nothing anywhere applied an
         // inset. Bound on `loaded` so a torn-down pane stops holding the listener.
         this.addEventListener('loaded', () => {
+            this._bearer = insetBearerOf(this);
+            this._detachBearer ??= this._bearer?.onInsetsPaidChange(() => this._applyInsets(this._insets)) ?? null;
             this._detachInsets ??= observeWindowInsets((insets) => this._applyInsets(insets));
             this._detachBars ??= observeSystemBars();
             this._detachConfig ??= systemBarsConfig.subscribe(() => this._applyInsets(this._insets));
         });
         this.addEventListener('unloaded', () => {
+            this._detachBearer?.();
+            this._detachBearer = null;
+            this._bearer = null;
             this._detachInsets?.();
             this._detachInsets = null;
             this._detachBars?.();
@@ -337,14 +354,13 @@ export class AdwToolbarView extends withSignals(GridLayout) {
         this._insets = insets;
         const edges = resolveEdges(this._systemInsets, systemBarsConfig.bars.insets);
         const shown = this._hasShownBottomBar();
-        const padding = toolbarViewInsetPadding(
-            insetsForEdges(insetsOwedBy(withKeyboard(insets), resolveHostInsets(this, insets)), edges),
-            {
-                hasTopBar: this._topBarCount > 0,
-                hasBottomBar: this._bottomBarCount > 0,
-                bottomBarShown: shown,
-            },
-        );
+        const owed = insetsOwedBy(withKeyboard(insets), resolveHostInsets(this, insets));
+        const paidByCard = this._bearer?.insetsPaidFor(insets) ?? NO_HOST_PAYMENT;
+        const padding = toolbarViewInsetPadding(insetsForEdges(insetsOwedBy(owed, paidByCard), edges), {
+            hasTopBar: this._topBarCount > 0,
+            hasBottomBar: this._bottomBarCount > 0,
+            bottomBarShown: shown,
+        });
         // The SAME value the padding was computed from, because the only thing that can undo
         // a stale payment is the guard that compares this against the bar's state later. It
         // used to re-read half the inputs (the keyboard clause was left out of the record),

@@ -35,15 +35,12 @@
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web; the range state
 //   composed from @gjsify/adwaita-core.
 
-import {
-    SpinState,
-    glibClamp,
-    normalizeAdjustment,
-    normalizeBoxOrientation,
-    parseAdjustment,
-} from '@gjsify/adwaita-core';
+import { GTK_ORIENTATIONS, enumNick } from '@gjsify/adwaita-core';
+import { SpinState, glibClamp, normalizeBoxOrientation, parseAdjustment } from '@gjsify/adwaita-core';
 import type { AdwAdjustment, AdwAdjustmentInput, BoxOrientation } from '@gjsify/adwaita-core';
+import { authorAdjustment, authorValue, authoredRange } from '../authored-range.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** `Gtk.PositionType` nicks, as `GtkScale:value-pos` spells them. */
 const VALUE_POSITIONS = ['left', 'right', 'top', 'bottom'] as const;
@@ -59,21 +56,6 @@ const SCALE_DEFAULT_DIGITS = 1;
 
 /** `round-digits` — `gtk_scale_init` sets `-1`, which `gtk_range_set_round_digits` reads as "do not round". */
 const NO_ROUNDING = -1;
-
-/**
- * The authored range with its authored value folded IN, which is what the C's constructor
- * does with the two properties together and what a separate setter would not: configuring
- * `value` after `adjustment` clamps it against the range it was authored beside, but it
- * also notifies, and nothing has been built to notify yet.
- */
-function seededRange(adjustment: string | null, value: string | null): AdwAdjustment {
-    const range = normalizeAdjustment(parseAdjustment(adjustment));
-    if (value === null) return range;
-    const authored = Number.parseFloat(value);
-    // A non-numeric `value` is not a placement, exactly as `SpinState.configure` says of its
-    // own: the value stays where the range put it.
-    return Number.isFinite(authored) ? { ...range, value: authored } : range;
-}
 
 /**
  * `gtk_scale_format_value`'s default arm plus `weed_out_neg_zero` (gtkscale.c:1230-1245).
@@ -92,6 +74,10 @@ export function formatScaleValue(value: number, digits: number): string {
 }
 
 export class GtkScale extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     /** The headless `Gtk.Adjustment`: the range, the clamp and the two signals (ADR 0004, ADR 0047). */
     private readonly _range = new SpinState();
     private _trough!: HTMLElement;
@@ -125,26 +111,34 @@ export class GtkScale extends WidgetElement {
         return normalizeBoxOrientation(this.getAttribute('orientation'));
     }
 
-    set orientation(value: BoxOrientation) {
-        this.setAttribute('orientation', value);
+    set orientation(value: BoxOrientation | number) {
+        this.setAttribute('orientation', enumNick(value, GTK_ORIENTATIONS));
     }
 
     /** The numeric range — `Gtk.Range:adjustment`, as the portable value. Writes MERGE. */
     get adjustment(): AdwAdjustment {
-        return this._range.adjustment;
+        return this._initialized ? this._range.adjustment : authoredRange(this);
     }
 
     set adjustment(value: AdwAdjustmentInput | string) {
+        if (!this._initialized) {
+            authorAdjustment(this, value);
+            return;
+        }
         this._range.configure(typeof value === 'string' ? parseAdjustment(value) : value);
         this._render();
     }
 
     /** `Gtk.Range:value` — always inside `adjustmentRange`. */
     get value(): number {
-        return this._range.value;
+        return this._initialized ? this._range.value : authoredRange(this).value;
     }
 
     set value(v: number) {
+        if (!this._initialized) {
+            authorValue(this, v);
+            return;
+        }
         this._setValue(v, false);
     }
 
@@ -236,7 +230,7 @@ export class GtkScale extends WidgetElement {
         // driven by a change notification. The authored `value` goes IN with the range and
         // not through a setter after it: in C this is `priv->value` being initialised, and a
         // setter would emit `value-changed` for a state the widget never had.
-        this._range.configure(seededRange(this.getAttribute('adjustment'), this.getAttribute('value')));
+        this._range.configure(authoredRange(this));
 
         this._trough = document.createElement('span');
         this._trough.className = 'adw-scale-trough';

@@ -37,7 +37,10 @@ import {
 
 import { bindBreakpointSetter } from '../breakpoints.js';
 import { bindSlottedChildren } from '../slotted-children.js';
+import { BACK_BUTTON_FALLBACK_TOOLTIP } from '@gjsify/adwaita-core';
+import { HeaderBackButtons } from '../header-back-button.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** Detail of the `navigation-push` / `navigation-pop` delegation event. */
 export interface NavigationDelegateDetail {
@@ -48,6 +51,10 @@ export interface NavigationDelegateDetail {
 }
 
 export class AdwNavigationSplitView extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _sidebarEl!: HTMLDivElement;
     private _contentEl!: HTMLDivElement;
     private _initialized = false;
@@ -60,6 +67,8 @@ export class AdwNavigationSplitView extends WidgetElement {
     private _breakpointApplied = false;
     /** The ordering table, the tag guard and the action routing (ADR 0004). */
     private _state = new NavigationSplitViewState();
+    /** Collapsed, the pane on top has a way back to the one below. */
+    private readonly _backButtons = new HeaderBackButtons();
     /** Re-entrancy guard for the `show-content` reflection. */
     private _reflecting = false;
 
@@ -321,6 +330,30 @@ export class AdwNavigationSplitView extends WidgetElement {
         const visible = stack[stack.length - 1] ?? null;
         if (this._sidebarEl) this._sidebarEl.dataset.paneVisible = String(!state.collapsed || visible === 'sidebar');
         if (this._contentEl) this._contentEl.dataset.paneVisible = String(!state.collapsed || visible === 'content');
+        this._syncBackButtons(state.collapsed ? stack : []);
+    }
+
+    /**
+     * Collapsed, libadwaita puts both pages into an `AdwNavigationView`, and the header bar of the
+     * page on top grows its back button there. Docked, or with one page alone, there is none.
+     */
+    private _syncBackButtons(stack: readonly ('sidebar' | 'content')[]) {
+        const below = stack[stack.length - 2];
+        const top = below === undefined ? null : stack[stack.length - 1];
+        for (const [pane, box] of [
+            ['sidebar', this._sidebarEl],
+            ['content', this._contentEl],
+        ] as const) {
+            const page = box?.firstElementChild;
+            if (!page) continue;
+            if (pane !== top || page.getAttribute('can-pop') === 'false' || page.hasAttribute('no-back-button')) {
+                this._backButtons.hide(page);
+                continue;
+            }
+            const target = below === 'sidebar' ? this._sidebarEl : this._contentEl;
+            const title = target.firstElementChild?.getAttribute('title');
+            this._backButtons.show(page, title || BACK_BUTTON_FALLBACK_TOOLTIP, () => this.pop());
+        }
     }
 
     private _syncBreakpoint() {

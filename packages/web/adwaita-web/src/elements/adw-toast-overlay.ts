@@ -26,6 +26,7 @@ import { bindSlottedChildren } from '../slotted-children.js';
 import { createGtkImage } from './gtk-image.js';
 import type { Toast, ToastScheduler, ToastTimerHandle } from '@gjsify/adwaita-core';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 // The timing seam is re-exported so a consumer can type a custom scheduler for
 // {@link AdwToastOverlay.scheduler} without depending on the core package.
@@ -54,7 +55,7 @@ export class AdwToastOverlay extends WidgetElement {
     /** The strip currently mounted for {@link ToastOverlayQueue.current}, if any. */
     private _currentEl: HTMLDivElement | null = null;
 
-    constructor() {
+    constructor(properties?: ConstructProperties) {
         super();
         this._queue = new ToastOverlayQueue({
             // Indirect through `this._scheduler` so the timing source stays
@@ -70,6 +71,7 @@ export class AdwToastOverlay extends WidgetElement {
             // toast fades out instead.
             onHide: () => this._unmountToast(this._queue.pending > 0),
         });
+        construct(this, properties);
     }
 
     connectedCallback() {

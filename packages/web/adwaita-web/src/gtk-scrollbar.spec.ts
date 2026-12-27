@@ -199,6 +199,12 @@ export const GtkScrollbarTest = async () => {
     });
 
     await describe('<gtk-scrollbar> the keys its own doc names', async () => {
+        await it('is no stop for the Tab key, as in GTK', () => {
+            const { el, host } = mount();
+            expect(el.tabIndex).toBe(-1);
+            host.remove();
+        });
+
         await it('steps with the arrows, pages with Page Up/Down and jumps with Home/End', async () => {
             const { el, host } = mount();
             el.adjustment = { lower: 0, upper: 100, stepIncrement: 5, pageIncrement: 25, pageSize: 0, value: 0 };

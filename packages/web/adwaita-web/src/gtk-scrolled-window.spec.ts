@@ -100,6 +100,21 @@ export const GtkScrolledWindowTest = async () => {
             host.remove();
         });
 
+        await it('takes 11px of the edge from the content while the bar is narrow', async () => {
+            const { el, host } = mount(200, 100);
+            await fill(el, 20);
+            const bar = bars(el).vertical;
+            // Outside the window of the browser there is nothing to hit.
+            el.scrollIntoView();
+            const box = el.getBoundingClientRect();
+            expect(Math.round(bar.getBoundingClientRect().width)).toBe(11);
+            // Near the top, where the slider lies: its transparent border must not reach further.
+            const atEdge = (inset: number) => document.elementFromPoint(box.right - inset, box.top + 20);
+            expect(bar.contains(atEdge(5))).toBe(true);
+            expect(bar.contains(atEdge(14))).toBe(false);
+            host.remove();
+        });
+
         await it('takes a permanent bar beside the content only on overlay-scrolling="false"', async () => {
             const { el, host } = mount();
             el.setAttribute('overlay-scrolling', 'false');

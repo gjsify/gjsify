@@ -35,6 +35,7 @@
 // Copyright (c) GNOME contributors (libadwaita). LGPLv2.1+.
 
 import { WindowTitleState } from './action-row.js';
+import type { AdwPackType } from './split-view.js';
 
 /**
  * What a header bar can inherit a title from, nearest first.
@@ -93,6 +94,69 @@ export function resolveHeaderBarTitle(sources: HeaderBarTitleSources): string {
         if (value !== null && value !== undefined) return value;
     }
     return '';
+}
+
+/** One split view a header bar sits in, as `update_start_title_buttons` reads it. */
+export interface HeaderBarSplitView {
+    /** `Adw.NavigationSplitView` or `Adw.OverlaySplitView`; their rules differ. */
+    readonly kind: 'navigation' | 'overlay';
+    /** Whether the bar is in the sidebar pane (else in the content). */
+    readonly inSidebar: boolean;
+    readonly collapsed: boolean;
+    readonly sidebarPosition: AdwPackType;
+    /** `Adw.OverlaySplitView:show-sidebar`; a navigation split view does not ask. */
+    readonly showSidebar?: boolean;
+}
+
+/**
+ * Whether the bar shows the title buttons of `side`: `update_start_title_buttons` and
+ * `update_end_title_buttons` (adw-header-bar.c:364, :412).
+ *
+ * `show` is `show-start-title-buttons` / `show-end-title-buttons`. Panes that lie side by side
+ * share one row of chrome, so only the bar at that edge of the window has the buttons; in a
+ * collapsed navigation split view every page is alone and has its own. An OVERLAY sidebar never
+ * gives them up to the content by collapsing: it lies on top of it, at its own edge.
+ */
+export function headerBarShowsTitleButtons(
+    side: AdwPackType,
+    show: boolean,
+    splitViews: readonly HeaderBarSplitView[],
+): boolean {
+    return (
+        show &&
+        splitViews.every((view) => {
+            const sidebarHere = view.sidebarPosition === side;
+            if (view.kind === 'navigation') return view.collapsed || view.inSidebar === sidebarHere;
+            if (view.inSidebar) return sidebarHere;
+            return view.collapsed || view.showSidebar === false || !sidebarHere;
+        })
+    );
+}
+
+/** One navigation container a header bar sits in, with the bar's own page in it. */
+export interface HeaderBarNavigation<T> {
+    readonly container: T;
+    /** `adw_navigation_view_get_previous_page`'s title, or `null` for the root page. */
+    readonly previousTitle: string | null;
+    /** `Adw.NavigationPage:can-pop` of the bar's page. */
+    readonly canPop: boolean;
+}
+
+/**
+ * Which container the back button pops, innermost first, or `null` for no button: `update_page`
+ * (adw-back-button.c:86).
+ *
+ * A page with `can-pop` false ends the walk, also for the views around it; a root page hands the
+ * question outward, which is how the first page of an inner view still leads back.
+ */
+export function headerBarBackTarget<T>(
+    navigations: readonly HeaderBarNavigation<T>[],
+): { container: T; title: string } | null {
+    for (const { container, previousTitle, canPop } of navigations) {
+        if (!canPop) return null;
+        if (previousTitle !== null) return { container, title: previousTitle };
+    }
+    return null;
 }
 
 /** What a renderer draws. `derivedTitle` is null exactly while a title widget holds the centre. */

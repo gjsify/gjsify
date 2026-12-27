@@ -31,8 +31,13 @@ export interface NavigationPageOwner {
     setPageCanPop(view: View, canPop: boolean): boolean;
 }
 
+/** The properties of a page whose change something else shows: a header bar follows all but the tag. */
+const PAGE_NOTIFIES = ['notify::tag', 'notify::title', 'notify::can-pop'] as const;
+
 export class AdwNavigationPage extends withSignals(GridLayout) {
     static readonly GTypeName: string = 'AdwNavigationPage';
+
+    static readonly emittedSignals: readonly string[] = PAGE_NOTIFIES;
 
     /**
      * `Adw.NavigationPage:child` is the one destination, so it is also the fallback: an
@@ -70,6 +75,10 @@ export class AdwNavigationPage extends withSignals(GridLayout) {
         return this._child;
     }
 
+    set child(view: View | null) {
+        this.set_child(view);
+    }
+
     /** XML inflation — every child is THE child, as the C's `add_child` makes it. */
     _addChildFromBuilder(_name: string, view: View): void {
         this.set_child(view);
@@ -81,8 +90,10 @@ export class AdwNavigationPage extends withSignals(GridLayout) {
     }
 
     set tag(value: string | null) {
+        if (this._tag === value) return;
         this._tag = value;
         this._owner?.setPageTag(this, value);
+        this._notifyProperty('notify::tag', value);
     }
 
     /** `Adw.NavigationPage:title` — also the next page's back-button tooltip. */
@@ -91,8 +102,11 @@ export class AdwNavigationPage extends withSignals(GridLayout) {
     }
 
     set title(value: string) {
-        this._title = value ?? '';
-        this._owner?.setPageTitle(this, this._title);
+        const title = value ?? '';
+        if (this._title === title) return;
+        this._title = title;
+        this._owner?.setPageTitle(this, title);
+        this._notifyProperty('notify::title', title);
     }
 
     /** `Adw.NavigationPage:can-pop` — gates the back button and the shortcuts, not `pop()`. */
@@ -101,8 +115,15 @@ export class AdwNavigationPage extends withSignals(GridLayout) {
     }
 
     set canPop(raw: boolean | string) {
-        this._canPop = xmlBoolean(raw, this._canPop);
-        this._owner?.setPageCanPop(this, this._canPop);
+        const canPop = xmlBoolean(raw, this._canPop);
+        if (this._canPop === canPop) return;
+        this._canPop = canPop;
+        this._owner?.setPageCanPop(this, canPop);
+        this._notifyProperty('notify::can-pop', canPop);
+    }
+
+    private _notifyProperty(eventName: (typeof PAGE_NOTIFIES)[number], value: unknown): void {
+        this.notify({ eventName, object: this, value });
     }
 
     /** Called by the view that registered this page, so later writes reach its stack. */

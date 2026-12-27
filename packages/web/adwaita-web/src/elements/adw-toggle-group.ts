@@ -84,9 +84,14 @@ import { booleanAttribute } from '../attributes.js';
 import { createGtkImage } from './gtk-image.js';
 import { attachRovingFocus } from './roving-focus.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** A single toggle. Children of <adw-toggle-group>; consumed at connect time. */
 export class AdwToggle extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     // `tooltip` joins because `AdwToggle:tooltip` exists upstream (:467) and an
     // icon-only toggle has no other text — `tooltip` is what NAMES it, so it is not a
     // decoration. It produces no disabled or hidden button, which is the invariant
@@ -113,6 +118,10 @@ export class AdwToggle extends WidgetElement {
 }
 
 export class AdwToggleGroup extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _innerEl!: HTMLDivElement;
     private _buttons: HTMLButtonElement[] = [];
     /** The headless segment list + guarded selection state machine (ADR 0004). */

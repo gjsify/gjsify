@@ -64,11 +64,13 @@
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web.
 
 import { BreakpointBinState } from '@gjsify/adwaita-core';
-import type { BreakpointSetter } from '@gjsify/adwaita-core';
+import type { AdwBreakpoint, BreakpointSetter } from '@gjsify/adwaita-core';
 
 import { observeAdaptiveSize } from '../breakpoints.js';
+import type { DispatchedSignals } from '../signals.js';
 import { bindSlottedChildren } from '../slotted-children.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** One authored setter, as it reads in the `breakpoints` attribute. */
 interface AuthoredSetter {
@@ -106,6 +108,16 @@ function parseBreakpoints(raw: string | null): AuthoredBreakpoint[] {
 }
 
 export class AdwBreakpointBin extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
+    static override readonly signals: DispatchedSignals = {
+        'notify::current-breakpoint': 'notify::current-breakpoint',
+    };
+
+    /** The breakpoint of the template this bin is built from that is in force. */
+    private _templateBreakpoint: AdwBreakpoint | null = null;
     /** The C's own structure: a list of breakpoints, and at most one picked. */
     private _state = new BreakpointBinState<Element>();
     private _dispose: (() => void) | undefined;
@@ -153,6 +165,20 @@ export class AdwBreakpointBin extends WidgetElement {
         return current === null ? null : String(current);
     }
 
+    /** `adw_breakpoint_bin_get_current_breakpoint`: the object for a template's breakpoint, else the index. */
+    get_current_breakpoint(): AdwBreakpoint | number | null {
+        return this._templateBreakpoint ?? this.currentBreakpoint;
+    }
+
+    /** @internal The shared-tree builder reports which breakpoint of the template is in force. */
+    _applyTemplateBreakpoint(breakpoint: AdwBreakpoint | null): void {
+        if (breakpoint === this._templateBreakpoint) return;
+        this._templateBreakpoint = breakpoint;
+        this.dispatchEvent(
+            new CustomEvent('notify::current-breakpoint', { bubbles: true, detail: { currentBreakpoint: breakpoint } }),
+        );
+    }
+
     /** `Adw.BreakpointBin:child` — the bin has one child, the one every breakpoint writes. */
     get child(): Element | null {
         return this.firstElementChild;
@@ -162,11 +188,6 @@ export class AdwBreakpointBin extends WidgetElement {
         // The NAME only, for the reason `adw-bin.ts` gives: the child already IS the content.
         bindSlottedChildren(this, [{ name: 'child', into: this }]);
         this.setAttribute('role', 'group');
-        // A GTK widget is a box and an unknown custom element is `inline`, which measures
-        // zero — and a bin measuring zero matches every condition forever. libadwaita
-        // ships no rule for this widget, so the box model is set here rather than
-        // invented in a partial.
-        this.style.display = 'block';
         this._syncSizing();
         // Registration waits for the first allocation: `connectedCallback` of a bin fires
         // while its OWN markup is still being parsed, so `#caption` below it does not

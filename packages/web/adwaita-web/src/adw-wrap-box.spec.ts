@@ -326,5 +326,20 @@ export const AdwWrapBoxTest = async () => {
             expect(box.isConnected).toBe(true);
             unmountAll();
         });
+
+        await it('wraps at the end of a row in the width the row has', () => {
+            const host = document.createElement('div');
+            host.style.width = '300px';
+            host.innerHTML =
+                '<adw-action-row title="Text"><adw-wrap-box slot="suffix">' +
+                '<div style="width: 120px; height: 20px"></div>'.repeat(4) +
+                '</adw-wrap-box></adw-action-row>';
+            document.body.appendChild(host);
+            const row = host.firstElementChild as HTMLElement;
+            const box = row.querySelector('adw-wrap-box') as HTMLElement;
+            expect(box.getBoundingClientRect().right).toBeLessThan(row.getBoundingClientRect().right + 1);
+            expect(box.getBoundingClientRect().height).toBeGreaterThan(39);
+            host.remove();
+        });
     });
 };

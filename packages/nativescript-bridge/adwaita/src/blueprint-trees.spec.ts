@@ -259,7 +259,7 @@ export const AdwBlueprintTreesNsTest = async () => {
             expect(inline.halign).toBe('center');
         });
 
-        await it('a record is read at adoption, so a later title write is refused by name', () => {
+        await it('a page stays live in its stack: a later title write reaches the switcher, another child is refused', () => {
             const stack = byId(built(stackTree), 'stack');
             // Constructed directly: a page record is a value object, and a tree may not root at
             // one (`build` refuses it), so the record the stack adopts comes from its own class.
@@ -271,9 +271,12 @@ export const AdwBlueprintTreesNsTest = async () => {
                 record,
             );
 
+            record.title = 'Renamed';
+            const pages = stack.pages as ReadonlyArray<{ title: string }>;
+            expect(pages.at(-1)?.title).toBe('Renamed');
             expect(() => {
-                record.title = 'Renamed';
-            }).toThrow('was read when its stack adopted it');
+                record.child = new Label();
+            }).toThrow('its child is fixed');
         });
 
         // `add_page` refuses a record with no child (`g_return_val_if_fail`), so no page comes

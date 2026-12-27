@@ -30,7 +30,7 @@ import { GridLayout, ItemSpec, type View } from '@nativescript/core';
 
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
 import { GtkStackPage } from './stack-page.js';
-import { StyleClassList, type AdwStyleClassesInput } from './style-classes.js';
+import { type AdwStyleClassesInput, classNameOf, StyleClassList } from './style-classes.js';
 import { pushDeclared, readDeclaredValue, withSignals, type GObjectNotify } from './signals.js';
 import {
     DEFAULT_STACK_TRANSITION_DURATION,
@@ -332,7 +332,7 @@ export class GtkStack extends withSignals(GridLayout, {
     }
 
     private _restyle(): void {
-        this.className = this._classList.className;
+        this.className = classNameOf(this, this._classList.className, []);
     }
 
     private _add(child: View, name: string, title?: string): AdwViewStackPageInfo {

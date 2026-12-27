@@ -54,6 +54,17 @@ export const Canvas2DBridgeNsTest = async () => {
             expect(JSON.stringify(order)).toBe(JSON.stringify(['dom 48', 'signal 48x16', 'callback 48x16']));
         });
 
+        await it('tells the size again for the new canvas of a view that came back', () => {
+            const bridge = new Canvas2DBridge();
+            const sizes: string[] = [];
+            bridge.onReady(() => sizes.push('ready'));
+            bridge.onResize((w, h) => sizes.push(`${w}x${h}`));
+            allocate(bridge, 32, 32);
+            (bridge as unknown as { _canvas: null })._canvas = null;
+            allocate(bridge, 32, 32);
+            expect(sizes.join()).toBe('ready,32x32');
+        });
+
         await it('disconnects a handler by id and refuses an unknown signal or id', () => {
             const bridge = new Canvas2DBridge();
             const id = bridge.connect('resize', () => {});
@@ -74,6 +85,17 @@ export const Canvas2DBridgeNsTest = async () => {
             // Declared there, not re-exported: the library build would resolve a re-export past it.
             expect(typeof createNativeCanvasDriver).toBe('function');
             expect(createNativeCanvasDriver.length).toBe(0);
+        });
+
+        await it('has the get_ and set_ verbs of its properties', () => {
+            const bridge = new Canvas2DBridge() as Canvas2DBridge & Record<string, (value?: unknown) => unknown>;
+            bridge.set_content_height(40);
+            bridge.set_halign('center');
+            expect([bridge.contentHeight, bridge.get_content_height(), bridge.get_halign()]).toStrictEqual([
+                40,
+                40,
+                'center',
+            ]);
         });
 
         await it('has the GtkWidget focus members', () => {

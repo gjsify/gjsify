@@ -133,6 +133,12 @@ export class AdwAlertResponses {
         }
     }
 
+    /** Take a response out again. An unknown `id` changes nothing. */
+    removeResponse(id: string): void {
+        const at = this._responses.findIndex((r) => r.id === id);
+        if (at !== -1) this._responses.splice(at, 1);
+    }
+
     /** Whether a response with `id` is registered. */
     hasResponse(id: string): boolean {
         return this._responses.some((r) => r.id === id);

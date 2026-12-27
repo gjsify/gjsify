@@ -177,8 +177,9 @@ gtk-label {
   }
 }
 
-// _labels.scss:13-15
-.dimmed {
+// _labels.scss:13-15. `.dim-label` is the name the class had before 1.7, still honoured upstream.
+.dimmed,
+.dim-label {
   opacity: var(--dim-opacity);
 }
 

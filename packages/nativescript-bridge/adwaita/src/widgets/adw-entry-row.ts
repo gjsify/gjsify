@@ -61,14 +61,17 @@ import {
     type EntryRowRenderState,
 } from '@gjsify/adwaita-core';
 
-import { AdwActionRow } from './adw-action-row.js';
+import { AdwActionRow, TITLE_ALONE } from './adw-action-row.js';
 import { GtkImage } from './gtk-image.js';
 import { applyTemplateXalign } from './gtk-label.js';
 import { AdwImageButton } from './adw-image-button.js';
 import { NS_EDIT_ICON_CLASS, NS_ENTRY_ROW_CLASS, applyEntryRowState, applyEntryRowTitles } from './entry-row-view.js';
+import { activateDefaultOf } from './default-response.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
 import { applyInputMethod, INPUT_HINTS_PROPERTY, INPUT_PURPOSE_PROPERTY } from './input-method.js';
 import { readDeclaredValue, withProperties } from './signals.js';
+import { moveCursorTo, selectionStartOf } from './text-cursor.js';
+import { wearPlaceClass } from './style-classes.js';
 
 // Re-exported so consumers reach the vector-driven painter's vocabulary from
 // `@gjsify/adwaita-nativescript` without a second import path.
@@ -92,16 +95,15 @@ export const NOTIFY_SHOW_APPLY_BUTTON = 'notify::show-apply-button';
 /** Event name emitted when {@link AdwEntryRow.activatesDefault} changes. */
 export const NOTIFY_ACTIVATES_DEFAULT = 'notify::activates-default';
 
+/** `Gtk.Editable::changed` — every change of the text, typed or set. */
+export const SIGNAL_CHANGED = 'changed';
+
 /** `AdwEntryRow::apply` — the apply button, or the return key while it shows. */
 export const SIGNAL_APPLY = 'apply';
 
 /**
- * `AdwEntryRow::entry-activated` — the return key when there is nothing to apply.
- *
- * No parameters, as upstream declares it. The C activates the default widget itself before
- * emitting and NativeScript has no default-widget concept, so that ordering is the host's
- * here — and what it needs to know is the row's own `activates-default`, which a handler
- * reads off the emitter: `(self) => self.activatesDefault`.
+ * `AdwEntryRow::entry-activated` — the return key when there is nothing to apply. No parameters, as
+ * upstream declares it. With `activates-default` the default runs first (`default-response.ts`).
  */
 export const SIGNAL_ENTRY_ACTIVATED = 'entry-activated';
 
@@ -158,6 +160,7 @@ export class AdwEntryRow extends withProperties(AdwActionRow, {
         },
     },
     Signals: {
+        changed: {},
         apply: {},
         'entry-activated': {},
     },
@@ -207,6 +210,9 @@ export class AdwEntryRow extends withProperties(AdwActionRow, {
     private _editing = false;
     /** The private `adw_entry_row_set_show_indicator` hook's state — see {@link setShowIndicator}. */
     private _showIndicator = false;
+    /** Set while the text comes from the field, which decides where `changed` goes. */
+    private _typing = false;
+
     /** `priv->text_changed` — the pending-apply latch. Private upstream too. */
     private _textChanged = false;
     /** The TextField stacked below the title in column 0. */
@@ -220,7 +226,7 @@ export class AdwEntryRow extends withProperties(AdwActionRow, {
     /** The caps-lock warning slot (`indicator`). */
     protected readonly _indicator: GtkImage;
     protected readonly _applyButton: AdwImageButton;
-    /** The suffix installed through the inherited single-slot {@link add_suffix}. */
+    /** The suffix installed through the {@link add_suffix}. */
     private _slotSuffix: View | null = null;
 
     constructor(props?: ConstructProps<AdwEntryRow>) {
@@ -240,6 +246,8 @@ export class AdwEntryRow extends withProperties(AdwActionRow, {
         // the two titles shows is the empty↔filled cross-fade's answer, owned by
         // `applyEntryRowState`.
         this._managesTitleVisibility = false;
+        // The field stands under it, so it never has the line to itself.
+        this._titleLabel.deletePseudoClass(TITLE_ALONE);
         const emptyTitle = new Label();
         emptyTitle.className = 'adw-row-title adw-entry-empty-title';
         emptyTitle.textWrap = true;
@@ -305,7 +313,14 @@ export class AdwEntryRow extends withProperties(AdwActionRow, {
             // truncation count CHARACTERS, and its equal-write rule is what stops the loop
             // back out of the render below (the same single-funnel shape `adw-switch-row.ts`
             // uses for `checkedChange`).
-            this.text = this._field.text ?? '';
+            const before = this.text;
+            this._typing = true;
+            try {
+                this.text = this._field.text ?? '';
+            } finally {
+                this._typing = false;
+            }
+            if (this.text !== before) this.emit(SIGNAL_CHANGED);
         });
         // The focus input the whole derivation hangs off. The NS CSS subset cannot
         // express `:focus-within`, so this flag is the ONLY route to focus
@@ -313,6 +328,11 @@ export class AdwEntryRow extends withProperties(AdwActionRow, {
         this._field.addEventListener('focus', () => this._setEditing(true));
         this._field.addEventListener('blur', () => this._setEditing(false));
         this._field.addEventListener('returnPress', () => this._activate());
+        // `pressed_cb`: the whole row leads into the field, which is one line of it. A button in the row
+        // takes its own tap.
+        this.addEventListener('tap', () => {
+            if (this.editable) this.grab_focus();
+        });
 
         // The four declared inputs of `update_empty`, each on its own notify — the property is
         // the gate, so an equal write re-derives nothing and no setter needs its own guard.
@@ -342,21 +362,43 @@ export class AdwEntryRow extends withProperties(AdwActionRow, {
         return this._editing;
     }
 
+    /** `adw_entry_row_grab_focus`: the field takes the keyboard, not the row. */
+    override grab_focus(): boolean {
+        return this._field.focus();
+    }
+
+    /** `gtk_editable_get_position`: the cursor, in characters; the end while the platform does not say. */
+    get_position(): number {
+        const at = selectionStartOf(this._field);
+        return at === null ? entryTextLength(this.text) : entryTextLength(this.text.slice(0, at));
+    }
+
+    /** `gtk_editable_set_position`: `-1` is the end. */
+    set_position(position: number): void {
+        const characters = Array.from(this.text);
+        const at = position < 0 ? this.text.length : characters.slice(0, position).join('').length;
+        moveCursorTo(this._field, at);
+    }
+
+    /** `gtk_editable_insert_text`: `length` counts bytes in C and is ignored here; answers the new position. */
+    insert_text(text: string, _length: number, position: number): number {
+        const characters = Array.from(this.text);
+        const at = position < 0 ? characters.length : Math.min(position, characters.length);
+        this.text = [...characters.slice(0, at), text, ...characters.slice(at)].join('');
+        return at + Array.from(text).length;
+    }
+
     /** The pending-apply latch — `true` exactly while the apply button shows. */
     get textChanged(): boolean {
         return this._textChanged;
     }
 
     /**
-     * Append a suffix — `adw_entry_row_add_suffix` appends into a BOX, so suffixes
-     * COEXIST here as upstream, unlike the one-slot rule `AdwActionRow.add_suffix` states.
-     *
-     * The override matters for the password row: the base's one-slot `add_suffix` would
-     * detach the row's own peek toggle to make room, leaving `_peekButton` pointing at a
-     * detached view so the row could never be revealed again.
+     * Append a suffix — `adw_entry_row_add_suffix` appends into a BOX, here
+     * the one that already holds the pencil and the apply button.
      */
     override add_suffix(view: View): void {
-        view.className = `${view.className ?? ''} adw-row-suffix`.trim();
+        wearPlaceClass(view, 'adw-row-suffix');
         this._suffixes.addChild(view);
         this._slotSuffix = view;
     }
@@ -409,8 +451,8 @@ export class AdwEntryRow extends withProperties(AdwActionRow, {
             this.apply();
             return;
         }
-        // `activateDefault` is NOT a signal argument: upstream's `entry-activated` has none, and
-        // the host reads `activates-default` off the emitter (see the constant's doc).
+        // The default first, then the signal, as the C does; the signal has no argument for it.
+        if (this.activatesDefault) activateDefaultOf(this);
         this.emit(SIGNAL_ENTRY_ACTIVATED);
     }
 
@@ -479,6 +521,8 @@ export class AdwEntryRow extends withProperties(AdwActionRow, {
      * the old payload-carrying events had the opposite order and no emitter to read.
      */
     private _onTextChanged(): void {
+        // Before `notify::text` when written and after it when typed, as `Gtk.Entry` (measured).
+        if (!this._typing) this.emit(SIGNAL_CHANGED);
         if (entryRowLatches(this.showApplyButton, this._editing)) this._textChanged = true;
         this._update();
         // The written value is ignored — the normalizer derives it. Spelled out anyway, so the

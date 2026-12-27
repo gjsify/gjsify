@@ -1,6 +1,6 @@
 {
     "name": "@gjsify/adwaita-web",
-    "version": "0.66.0",
+    "version": "0.66.3",
     "description": "Adwaita/Libadwaita web components for browser targets",
     "type": "module",
     "main": "./src/index.ts",
@@ -17,6 +17,10 @@
         "./canvas2d": {
             "types": "./lib/types/canvas2d/index.d.ts",
             "default": "./src/canvas2d/index.ts"
+        },
+        "./gettext": {
+            "types": "./lib/types/gettext.d.ts",
+            "default": "./src/gettext.ts"
         },
         "./fonts": {
             "types": "./lib/types/fonts.d.ts",

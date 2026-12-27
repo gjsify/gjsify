@@ -49,6 +49,10 @@
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web; the selection rules
 // composed from @gjsify/adwaita-core.
 
+import { GTK_SELECTION_MODES, enumNick } from '@gjsify/adwaita-core';
+
+import { dispatchElement } from '../gobject-elements.js';
+import type { DispatchedSignals } from '../signals.js';
 import {
     listBoxSelect,
     listBoxSelectAll,
@@ -59,15 +63,15 @@ import {
     type AdwBoxSelectionMode,
 } from '@gjsify/adwaita-core';
 
-import type { GtkListBoxRow } from './gtk-list-box-row.js';
+import { rowSelectable, syncRowClasses, type ListRow } from '../list-row.js';
 import { attachRovingFocus } from './roving-focus.js';
+import { clickActivates } from './row-activation.js';
 
-// SIDE-EFFECT import, deliberately separate from the type import above: it guarantees
-// `gtk-list-box-row` is defined before this module's `customElements.define` can upgrade a
-// server-rendered box and collect its rows. See `adw-expander-row.ts` for why a combined
-// `import { GtkListBoxRow }` would not do it.
-import './gtk-list-box-row.js';
+// Also what guarantees that `gtk-list-box-row` is defined before this module's
+// `customElements.define` can upgrade a server-rendered box and collect its rows.
+import { GtkListBoxRow } from './gtk-list-box-row.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** `GtkListTabBehavior`'s nicks — `cell` behaves as `item` outside a cell-based box. */
 export type GtkListTabBehavior = 'all' | 'item' | 'cell';
@@ -80,7 +84,18 @@ export function normalizeListTabBehavior(raw: string | null | undefined): GtkLis
 }
 
 export class GtkListBox extends WidgetElement {
-    private _rows: GtkListBoxRow[] = [];
+    /** The GTK signals this element dispatches, each with the DOM event it arrives as (ADR 0093). */
+    static readonly signals: DispatchedSignals = {
+        'row-activated': 'row-activated',
+        'row-selected': 'row-selected',
+        'selected-rows-changed': 'selected-rows-changed',
+    };
+
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
+    private _rows: ListRow[] = [];
     private _selection: number[] = [];
     /** `box->selected_row`, `-1` for the C's NULL. */
     private _anchor = -1;
@@ -101,8 +116,8 @@ export class GtkListBox extends WidgetElement {
         return normalizeBoxSelectionMode(this.getAttribute('selection-mode'));
     }
 
-    set selectionMode(value: AdwBoxSelectionMode) {
-        this.setAttribute('selection-mode', value);
+    set selectionMode(value: AdwBoxSelectionMode | number) {
+        this.setAttribute('selection-mode', enumNick(value, GTK_SELECTION_MODES));
     }
 
     /** Default TRUE (gtklistbox.c:543), so the attribute is the OFF switch. */
@@ -149,7 +164,7 @@ export class GtkListBox extends WidgetElement {
     }
 
     /** The rows, in order. */
-    get rows(): readonly GtkListBoxRow[] {
+    get rows(): readonly ListRow[] {
         return this._rows;
     }
 
@@ -172,8 +187,22 @@ export class GtkListBox extends WidgetElement {
     }
 
     /** `gtk_list_box_selected_foreach`, as the rows themselves. */
-    get selectedRowElements(): GtkListBoxRow[] {
+    get selectedRowElements(): ListRow[] {
         return this._selection.map((position) => this._rows[position]).filter((row) => row !== undefined);
+    }
+
+    // Methods in GTK and not the accessors of a property, so they answer rows and not positions.
+    get_selected_row(): ListRow | null {
+        return this.selectedRowElements[0] ?? null;
+    }
+
+    get_selected_rows(): ListRow[] {
+        return this.selectedRowElements;
+    }
+
+    get_row_at_index(index: number): ListRow | null {
+        this._collectRows();
+        return this._rows[index] ?? null;
     }
 
     connectedCallback() {
@@ -191,7 +220,7 @@ export class GtkListBox extends WidgetElement {
             // `<gtk-list-view>` needs for a property that can change after connect.
             orientation: 'vertical',
             items: () => this._rows,
-            select: (row) => this._updateSelection(row as GtkListBoxRow, {}),
+            select: (row) => this._updateSelection(row as ListRow, {}),
         });
 
         // A row appended AFTER connect has to join the selection from its first frame. The
@@ -212,7 +241,9 @@ export class GtkListBox extends WidgetElement {
     }
 
     /** `gtk_list_box_select_row` (gtklistbox.c:915-933). `null` is the C's unselect-all (:926). */
-    selectRow(row: GtkListBoxRow | null): void {
+    selectRow(row: ListRow | null): void {
+        // The observer reports a row appended in this same turn only after it.
+        this._collectRows();
         const position = row === null ? null : this._rows.indexOf(row);
         const result = listBoxSelectRow(
             this._selection,
@@ -220,7 +251,7 @@ export class GtkListBox extends WidgetElement {
             position,
             this._rows.length,
             this.selectionMode,
-            row === null || row.selectable,
+            row === null || rowSelectable(row),
         );
         if (same(result.selection, this._selection) && result.anchor === this._anchor) return;
         this._selection = result.selection;
@@ -229,7 +260,8 @@ export class GtkListBox extends WidgetElement {
     }
 
     /** `gtk_list_box_unselect_row` (gtklistbox.c:943-950). */
-    unselectRow(row: GtkListBoxRow): void {
+    unselectRow(row: ListRow): void {
+        this._collectRows();
         const result = listBoxUnselectRow(
             this._selection,
             this._anchor,
@@ -270,12 +302,12 @@ export class GtkListBox extends WidgetElement {
 
     /** Re-read the children and re-derive everything that follows from them. */
     private _collectRows(): void {
-        const next = [...this.querySelectorAll(':scope > gtk-list-box-row')] as GtkListBoxRow[];
+        const next = [...this.children].filter((child): child is ListRow => child instanceof GtkListBoxRow);
         if (next.length === this._rows.length && next.every((row, position) => row === this._rows[position])) return;
         // The box owns each row's `.activatable` class and tab stop while it manages it, and
         // a row's own `connectedCallback` runs AFTER this one — see `GtkListBoxRow.claim`.
-        for (const row of this._rows) if (!next.includes(row)) row.release();
-        for (const row of next) row.claim();
+        for (const row of this._rows) if (!next.includes(row)) row.release?.();
+        for (const row of next) row.claim?.();
         this._rows = next;
         this._selection = this._selection.filter((position) => position < this._rows.length);
         if (this._anchor >= this._rows.length) this._anchor = -1;
@@ -292,11 +324,12 @@ export class GtkListBox extends WidgetElement {
         const canSelect = this.selectionMode !== 'none';
         const selection = new Set(this._selection);
         this._rows.forEach((row, position) => {
-            row.syncClasses(canSelect);
+            syncRowClasses(row, canSelect);
+            row.classList.toggle('selected', canSelect && selection.has(position));
             // `gtk_list_box_update_row` :3617-3623 — the accessible state is published only
             // while the row is selectable AND the box can select, and RESET otherwise, so a
             // row in a `none` box must not announce itself as merely unselected.
-            if (row.selectable && canSelect) row.setAttribute('aria-selected', String(selection.has(position)));
+            if (rowSelectable(row) && canSelect) row.setAttribute('aria-selected', String(selection.has(position)));
             else row.removeAttribute('aria-selected');
         });
         this._syncTabIndexes();
@@ -311,6 +344,9 @@ export class GtkListBox extends WidgetElement {
         // are what `item`/`cell` mean — `all` walks rows in between (gtklistbox.c:2037, :2067).
         const cursor = this._selection.length > 0 ? this._selection[0]! : 0;
         this._rows.forEach((row, position) => {
+            // A row that does not hand its tab stop over (`claim`) keeps the one it has: an entry
+            // row's is its input.
+            if (!row.claim) return;
             row.tabIndex = roving ? (position === cursor ? 0 : -1) : row.classList.contains('activatable') ? 0 : -1;
         });
     }
@@ -332,7 +368,7 @@ export class GtkListBox extends WidgetElement {
         // (gtklistbox.c:543) — and a SECOND one when it is off (gtklistbox.c:1917-1918). A
         // browser reports the press count as `detail`, so the threshold is the property and not
         // a constant.
-        if (event.detail < (this.activateOnSingleClick ? 1 : 2)) return;
+        if (!clickActivates(event, this.activateOnSingleClick)) return;
         if (row !== null) this._activate(row);
     }
 
@@ -358,14 +394,13 @@ export class GtkListBox extends WidgetElement {
     }
 
     /** The row a click or key landed in, or null. */
-    private _rowAt(target: EventTarget | null): GtkListBoxRow | null {
+    private _rowAt(target: EventTarget | null): ListRow | null {
         if (!(target instanceof Element)) return null;
-        const row = target.closest('gtk-list-box-row');
-        return this.contains(row) ? (row as GtkListBoxRow) : null;
+        return this._rows.find((row) => row.contains(target)) ?? null;
     }
 
     /** One click or `Ctrl`+Space — `gtk_list_box_update_selection_full` (:1799-1871). */
-    private _updateSelection(row: GtkListBoxRow, step: { modify?: boolean; extend?: boolean }): void {
+    private _updateSelection(row: ListRow, step: { modify?: boolean; extend?: boolean }): void {
         const result = listBoxSelect(
             this._selection,
             this._anchor,
@@ -373,7 +408,7 @@ export class GtkListBox extends WidgetElement {
             this._rows.length,
             this.selectionMode,
             step,
-            row.selectable,
+            rowSelectable(row),
         );
         if (same(result.selection, this._selection)) return;
         this._selection = result.selection;
@@ -385,9 +420,10 @@ export class GtkListBox extends WidgetElement {
     }
 
     /** `gtk_list_box_activate` (:1873-1884) — an unactivatable row emits nothing. */
-    private _activate(row: GtkListBoxRow): void {
+    private _activate(row: ListRow): void {
         if (!row.activatable) return;
-        this.dispatchEvent(new CustomEvent('row-activated', { bubbles: true, detail: { row } }));
+        // The row is the signal's argument, and `detail.row` for a DOM listener.
+        dispatchElement(this, 'row-activated', Object.assign([row], { row }), true);
         row.dispatchEvent(new CustomEvent('activate', { bubbles: true }));
     }
 
@@ -396,10 +432,10 @@ export class GtkListBox extends WidgetElement {
      * declarative port owes. `selected-rows-changed` is `RUN_FIRST` upstream and carries
      * nothing, so its `detail` stays empty.
      */
-    private _emitSelection(row: GtkListBoxRow | null): void {
+    private _emitSelection(row: ListRow | null): void {
         this._syncRows();
         this.dispatchEvent(new CustomEvent('selected-rows-changed', { bubbles: true }));
-        this.dispatchEvent(new CustomEvent('row-selected', { bubbles: true, detail: { row } }));
+        dispatchElement(this, 'row-selected', Object.assign([row], { row }), true);
         this.dispatchEvent(
             new CustomEvent('notify::selected-rows', { bubbles: true, detail: { selectedRows: [...this._selection] } }),
         );

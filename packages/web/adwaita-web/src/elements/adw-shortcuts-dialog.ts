@@ -7,7 +7,7 @@
 // (the scrim, the flat header with its close button, the focus trap, the bottom-sheet
 // switch), and the only thing it adds is the sections.
 //
-// A browser document cannot call `add()`, so the sections are CHILDREN: one
+// Markup cannot call `add()`, so the sections are CHILDREN: one
 // `<adw-shortcuts-section>` per group, each holding `<adw-shortcuts-item>` rows. That
 // is `AdwShortcutsDialog`'s GtkBuildable form — the GIR documents "add it as a child
 // when using UI files" — and it is the same mark-up-only-objection `GtkBuildable`
@@ -25,8 +25,13 @@
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web.
 
 import { AdwDialog } from './adw-dialog.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 export class AdwShortcutsDialog extends AdwDialog {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     /**
      * The sections in this dialog, in document order (AdwShortcutsDialog:add, in markup).
      *
@@ -37,6 +42,11 @@ export class AdwShortcutsDialog extends AdwDialog {
      */
     get sections(): readonly HTMLElement[] {
         return [...this.contentArea.children].filter((el) => el.localName === 'adw-shortcuts-section') as HTMLElement[];
+    }
+
+    /** `adw_shortcuts_dialog_add`. */
+    add(section: HTMLElement): void {
+        this.append(section);
     }
 
     connectedCallback() {

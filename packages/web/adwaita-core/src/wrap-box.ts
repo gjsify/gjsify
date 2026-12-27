@@ -27,6 +27,7 @@
 // Reference: refs/libadwaita/src/adw-wrap-layout.c
 // Copyright (c) GNOME contributors (libadwaita). LGPLv2.1+.
 
+import { distributeNaturalAllocation, type RequestedSize } from './box.js';
 import { type AdwLengthUnit, adwLengthToPx, DEFAULT_DPI, normalizeLengthUnit } from './length-unit.js';
 
 /** `AdwJustifyMode` — the three values of `Adw.WrapBox:justify`. */
@@ -184,6 +185,72 @@ export function resolveWrapBoxLine(input: {
     if (effective === 'none') return { justify: 'none', growChildren: false, growGaps: false, align: input.align };
     const spreadsGaps = effective === 'spread' && input.childrenInLine > 1;
     return { justify: effective, growChildren: !spreadsGaps, growGaps: spreadsGaps, align: 0 };
+}
+
+/** One child of a wrap box, measured along the line. */
+export interface WrapBoxChildSize extends RequestedSize {
+    /** `gtk_widget_compute_expand` along the line. */
+    readonly expand: boolean;
+}
+
+/** How many of `children` stand in the next line; one that does not fit has a line to itself. */
+function countLineChildren(
+    children: readonly WrapBoxChildSize[],
+    room: number,
+    spacing: number,
+    policy: AdwWrapPolicy,
+) {
+    let left = room + spacing;
+    let count = 0;
+    for (const child of children) {
+        left -= (policy === 'minimum' ? child.minimum : child.natural) + spacing;
+        if (left < 0) break;
+        count++;
+    }
+    return Math.max(1, count);
+}
+
+/**
+ * The lines of a wrap box `room` wide, each as the widths of its children — for a renderer that can
+ * place children itself. Flexbox cannot say this: when a line holds a child that expands, only that
+ * one grows, and `justify` decides about a line without one (`box_allocate`).
+ */
+export function wrapBoxLines(
+    children: readonly WrapBoxChildSize[],
+    room: number,
+    spacing: number,
+    rules: { justify: AdwWrapBoxJustify; justifyLastLine: boolean; wrapPolicy: AdwWrapPolicy },
+): number[][] {
+    const lines: number[][] = [];
+    for (let start = 0; start < children.length;) {
+        const line = children.slice(
+            start,
+            start + countLineChildren(children.slice(start), room, spacing, rules.wrapPolicy),
+        );
+        start += line.length;
+        const space = room - (line.length - 1) * spacing;
+        const minimums = line.reduce((sum, child) => sum + child.minimum, 0);
+        const widths = distributeNaturalAllocation(space - minimums, line);
+        const expanding = line.filter((child) => child.expand).length;
+        const { growChildren } = resolveWrapBoxLine({
+            justify: rules.justify,
+            justifyLastLine: rules.justifyLastLine,
+            align: 0,
+            lastLine: start === children.length,
+            childrenInLine: line.length,
+        });
+        const takers = expanding > 0 ? expanding : growChildren ? line.length : 0;
+        let left = Math.max(0, space - widths.reduce((sum, width) => sum + width, 0));
+        const share = takers === 0 ? 0 : Math.floor(left / takers);
+        left -= share * takers;
+        lines.push(
+            widths.map((width, index) => {
+                if (takers === 0 || (expanding > 0 && !line[index].expand)) return width;
+                return width + share + (left-- > 0 ? 1 : 0);
+            }),
+        );
+    }
+    return lines;
 }
 
 /**

@@ -11,9 +11,9 @@
 //
 // WHAT IS EXACT AND WHAT IS NOT. The gap is exact: N children have N−1 gaps and the box's own
 // bounds are untouched. The spare space is shared in equal weights, which is what GTK does
-// for expanding children of equal weight; GTK also lets an expanding DESCENDANT make its
-// ancestor expand (`compute_expand`), and this does not — only a child's own flag counts, so
-// a `Gtk.Box` that holds the expanding widget must itself say `vexpand`. `homogeneous` is
+// for expanding children of equal weight. A child box expands as well when something in it does
+// (`compute_expand`, `computesExpand` in `widget-layout.ts`); other containers keep an expanding
+// child to themselves. `homogeneous` is
 // `*` tracks for everyone, which is equal but not minimal: GTK gives every child the size of
 // the largest, and `*` gives every child an equal share of what the box was given.
 //
@@ -50,7 +50,8 @@ export interface BoxTrack {
 }
 
 /**
- * The tracks along a box's main axis, for children whose expand flags are `expands`.
+ * The tracks along a box's main axis, for children whose expand flags are `expands`; `null` is a
+ * hidden child, which keeps its track so that the others keep theirs, but takes no room and no gap.
  *
  * Child `i` lives in track `2 * i` ({@link boxChildTrack}) and a `pixel` gap track sits
  * between every two children, so N children have N−1 gaps and the box's own bounds are
@@ -63,12 +64,15 @@ export interface BoxTrack {
  * four edges, so a `margin-top: 12` authored on a child of a box vanished the moment the box
  * adopted it. A track leaves the child's margins alone.
  */
-export function boxTrackPlan(expands: readonly boolean[], spacing: unknown, homogeneous: boolean): BoxTrack[] {
+export function boxTrackPlan(expands: readonly (boolean | null)[], spacing: unknown, homogeneous: boolean): BoxTrack[] {
     const gap = normalizeBoxSpacing(spacing);
     const tracks: BoxTrack[] = [];
+    let shown = false;
     for (const [index, expand] of expands.entries()) {
-        if (index > 0) tracks.push({ unit: 'pixel', value: gap });
-        tracks.push({ unit: homogeneous || expand ? 'star' : 'auto', value: 1 });
+        const hidden = expand === null;
+        if (index > 0) tracks.push({ unit: 'pixel', value: hidden || !shown ? 0 : gap });
+        tracks.push({ unit: !hidden && (homogeneous || expand) ? 'star' : 'auto', value: 1 });
+        shown ||= !hidden;
     }
     return tracks;
 }

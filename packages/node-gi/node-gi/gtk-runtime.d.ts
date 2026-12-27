@@ -9,6 +9,8 @@ export interface GtkRuntimeBundle {
 export function resolveGtkRuntimeBundle(): GtkRuntimeBundle | null;
 /** macOS: re-exec once with DYLD_FALLBACK_LIBRARY_PATH set to the bundle (no-op off darwin). */
 export function maybeReexecForGtkRuntime(): void;
+/** End this process the way a re-exec'd child ended: its status, or its signal, named on stderr. */
+export function endLikeChild(child: { status: number | null; signal: NodeJS.Signals | null }): never;
 /** Windows: prepend the bundle's gtk/bin DLL dir to process.env.PATH (no-op off win32). */
 export function maybePrependGtkRuntimeDllPath(): void;
 /** Windows: wire the env for a full-windowing bundle's runtime data — GSettings schemas, gdk-pixbuf loaders, icon themes, fontconfig (no-op off win32 / for a display-free bundle). */

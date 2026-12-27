@@ -59,11 +59,16 @@ import { LIST_ITEM_LABEL_CLASS } from '../list-view-dom.js';
 
 import { createGtkImage } from './gtk-image.js';
 import { GtkListView } from './gtk-list-view.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** A per-column renderer — `Gtk.ColumnViewColumn:factory`, keyed by the column's id. */
 export type GtkColumnViewFactories = Readonly<Record<string, AdwListItemFactory<Node>>>;
 
 export class GtkColumnView extends GtkListView {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _headerEl!: HTMLDivElement;
     private _columns: AdwColumnViewColumn[] = [];
     private _factories: GtkColumnViewFactories = {};

@@ -53,6 +53,7 @@ import { searchPreferencesDom } from '../preferences-search.js';
 import { bindSlottedChildren } from '../slotted-children.js';
 import { AdwModalSurface } from './modal-surface.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 const DEFAULT_CONTENT_WIDTH = 640;
 
@@ -65,6 +66,10 @@ const DEFAULT_CONTENT_WIDTH = 640;
  * `create_search_row_subtitle` needs the title back the moment a second page is visible.
  */
 export class AdwPreferencesPage extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     static get observedAttributes() {
         return ['title', 'icon-name', 'name', 'use-underline', 'open'];
     }
@@ -102,6 +107,10 @@ export class AdwPreferencesPage extends WidgetElement {
 }
 
 export class AdwPreferencesDialog extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _initialized = false;
     private _scrimEl!: HTMLDivElement;
     private _dialogEl!: HTMLDivElement;

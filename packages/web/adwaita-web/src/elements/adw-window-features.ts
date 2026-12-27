@@ -37,6 +37,7 @@ export class AdwWindowFeatures {
     private _breakpoints: AdwBreakpoint[] = [];
     private _disposeBreakpoints: (() => void) | null = null;
     private _openDialogs: HTMLElement[] = [];
+    private _applied: AdwBreakpoint | null = null;
 
     constructor(private readonly _host: HTMLElement) {}
 
@@ -45,13 +46,23 @@ export class AdwWindowFeatures {
         return this._contentEl;
     }
 
-    /** The content widget — the first child of the content area. */
+    /**
+     * The content widget: the one in the content area beside the menubar, or, before the window
+     * is first connected, the host child waiting for that area.
+     */
     get content(): HTMLElement | null {
-        return (this._contentEl?.firstElementChild as HTMLElement | null) ?? null;
+        return this._contentEl === null
+            ? this._host.querySelector<HTMLElement>(':scope > [slot="content"]')
+            : this._contentEl.querySelector<HTMLElement>(':scope > :not(.adw-application-window-menubar)');
     }
 
     set content(value: HTMLElement | null) {
-        if (value) this._contentEl?.appendChild(value);
+        const previous = this.content;
+        if (previous === value) return;
+        if (previous) HTMLElement.prototype.remove.call(previous);
+        if (!value) return;
+        value.setAttribute('slot', 'content');
+        (this._contentEl ?? this._host).append(value);
     }
 
     get breakpoints(): readonly AdwBreakpoint[] {
@@ -59,7 +70,19 @@ export class AdwWindowFeatures {
     }
 
     get currentBreakpoint(): AdwBreakpoint | null {
-        return this._breakpoints.find((bp) => bp.applied) ?? null;
+        return this._applied ?? this._breakpoints.find((bp) => bp.applied) ?? null;
+    }
+
+    /** A template's breakpoint came into force: its setters are written by the builder's own driver. */
+    applyTemplateBreakpoint(breakpoint: AdwBreakpoint | null): void {
+        if (breakpoint === this._applied) return;
+        this._applied = breakpoint;
+        this._host.dispatchEvent(
+            new CustomEvent('notify::current-breakpoint', {
+                bubbles: true,
+                detail: { currentBreakpoint: this.currentBreakpoint },
+            }),
+        );
     }
 
     get dialogs(): readonly HTMLElement[] {

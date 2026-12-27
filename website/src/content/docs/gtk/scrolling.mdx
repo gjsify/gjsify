@@ -276,10 +276,12 @@ the window scrolls sideways instead of being squeezed into it.
 
     const column = new Gtk.Box({ orientation: Gtk.Orientation.VERTICAL, spacing: 6 });
     for (let row = 1; row <= 6; row++) column.append(new Gtk.Label({ label: `Row ${row}` }));
-    column.append(new Gtk.Button({ label: 'Focus me' }));
+    const button = new Gtk.Button({ label: 'Focus me' });
+    column.append(button);
 
-    const viewport = new Gtk.Viewport({ child: column });
-    viewport.set_scroll_to_focus(true);
+    // The window puts the viewport around a child that does not scroll itself, as in GTK.
+    const scrolled = new Gtk.ScrolledWindow({ child: column });
+    scrolled.get_child().scroll_to(button, null);
     ```
   </Fragment>
 </AdwWidget>

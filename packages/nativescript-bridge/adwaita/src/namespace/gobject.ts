@@ -42,7 +42,7 @@ import {
 } from '@gjsify/adwaita-core';
 import type { SharedTreeNode } from '@gjsify/adwaita-core/conformance';
 
-import type { View } from '@nativescript/core';
+import type { Observable, View } from '@nativescript/core';
 
 import { buildInto } from '../builder/index.js';
 import { ENGINE_TARGET } from '../engine-target.js';
@@ -50,8 +50,8 @@ import { gdk } from './gdk.js';
 import { nativePlatformHost } from '../platform-host.js';
 import { registerTemplateClass, type TemplateClass } from '../builder/template-classes.js';
 import { applyConstructProps } from '../widgets/construct-props.js';
-import { emittedSignalsOf } from '../widgets/signals.js';
-import { watchMapping, WIDGET_SIGNALS } from '../widgets/widget-mapping.js';
+import { connectDeclared, disconnectDeclared, emitDeclaredSignal, emittedSignalsOf } from '../widgets/signals.js';
+import { watchWidgetSignal } from '../widgets/widget-signals.js';
 
 type Constructor = new (...args: never[]) => object;
 type Payload = { eventName: string; object: object; [key: string]: unknown };
@@ -139,10 +139,15 @@ const door: GObjectDoor = {
     name: 'adwaita-nativescript',
 
     dispatch(target, event, args) {
+        if (emitDeclaredSignal(target as Observable, event, args)) return;
         (target as EventTarget_).notify({ eventName: event, object: target, args });
     },
 
     listen(target, event, handler) {
+        // What the port widget below declares is its GObject's, and no NativeScript listener hears it.
+        const widget = target as Observable;
+        const id = connectDeclared(widget, event, (_self, data) => handler(target, data));
+        if (id !== null) return () => void disconnectDeclared(widget, id);
         // A payload carrying an `accumulator` is a signal with a handled-accumulator (`close-request`):
         // each return value is folded in, and handlers after the one that took it over do not run.
         const listener = (data: Payload): void => {
@@ -154,8 +159,8 @@ const door: GObjectDoor = {
             if (accumulator.stopped) return;
             accumulator.collect(handler(target, data));
         };
-        // A registered class's `connect` reaches `map` / `unmap` here, not through `withSignals`.
-        const unwatch = WIDGET_SIGNALS.includes(event) ? watchMapping(target) : undefined;
+        // A registered class's `connect` reaches what every widget emits here, not through `withSignals`.
+        const unwatch = watchWidgetSignal(target, event);
         (target as EventTarget_).addEventListener(event, listener);
         return () => {
             (target as EventTarget_).removeEventListener(event, listener);
@@ -233,6 +238,8 @@ const {
 // rather than only in `@gjsify/adwaita-core` so an app that imports this namespace and nothing
 // else can still answer "what backs my subset" — `GObject.engineName === 'real-gio'` after a
 // successful opt-in, `'pure-js'` without one.
+export { BindingFlags } from '@gjsify/adwaita-core';
+
 export {
     engineName,
     GObjectBase as Object,

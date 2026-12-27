@@ -21,7 +21,7 @@
 // Reference: refs/libadwaita/src/adw-application-window.c (AdwApplicationWindow)
 // Copyright (c) GNOME contributors (libadwaita). LGPLv2.1+.
 
-import { adwaitaColorScheme, onAdwaitaColorSchemeChanged } from '@gjsify/adwaita-core';
+import { type AdwBreakpoint, adwaitaColorScheme, onAdwaitaColorSchemeChanged } from '@gjsify/adwaita-core';
 import { Application, GridLayout, type View } from '@nativescript/core';
 
 import { builderSlotsOf } from './builder-slots.js';
@@ -55,6 +55,7 @@ export abstract class AdwWindowBase extends GtkWindow implements DialogHost {
     /** `content` is the one destination, so it is also the fallback. */
     static readonly builderSlots: readonly string[] = builderSlotsOf(['content'], 'content');
 
+    private _currentBreakpoint: AdwBreakpoint | null = null;
     private readonly _dialogs: View[] = [];
 
     constructor() {
@@ -86,6 +87,28 @@ export abstract class AdwWindowBase extends GtkWindow implements DialogHost {
     /** `adw_window_get_content`. */
     get_content(): View | null {
         return this.child;
+    }
+
+    // --- breakpoints ---
+
+    /**
+     * `Adw.Window:current-breakpoint` — the applied breakpoint, `null` for none; read-only. The
+     * tree builder wires the `breakpoints` of the template and reports here (`_applyBreakpoint`).
+     */
+    get currentBreakpoint(): AdwBreakpoint | null {
+        return this._currentBreakpoint;
+    }
+
+    /** `adw_window_get_current_breakpoint`. */
+    get_current_breakpoint(): AdwBreakpoint | null {
+        return this._currentBreakpoint;
+    }
+
+    /** Called by the tree builder after every evaluation. Emits only on a change. */
+    _applyBreakpoint(next: AdwBreakpoint | null): void {
+        if (next === this._currentBreakpoint) return;
+        this._currentBreakpoint = next;
+        this.notify({ eventName: 'notify::current-breakpoint', object: this, value: next });
     }
 
     // --- dialogs ---

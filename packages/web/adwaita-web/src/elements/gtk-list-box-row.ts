@@ -45,8 +45,13 @@
 import { bindSlottedChildren } from '../slotted-children.js';
 import { type AdwRowActivation, attachRowActivation } from './row-activation.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 export class GtkListBoxRow extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _contentsEl!: HTMLDivElement;
     private _activation?: AdwRowActivation;
     private _initialized = false;
@@ -94,7 +99,7 @@ export class GtkListBoxRow extends WidgetElement {
 
     /** `GtkListBoxRow:child`, as the light-DOM child it already is. */
     get child(): Element | null {
-        return this._contentsEl.firstElementChild;
+        return this._contentsEl?.firstElementChild ?? null;
     }
 
     connectedCallback() {
@@ -188,7 +193,12 @@ export class GtkListBoxRow extends WidgetElement {
         this._activation ??= attachRowActivation({
             row: this,
             activatable: () => this.classList.contains('activatable'),
-            activate: () => this.dispatchEvent(new CustomEvent('activate', { bubbles: true })),
+            // In a box the key selects the row and activates it, as a press does: `gtk_list_box_row_activate`
+            // calls `gtk_list_box_select_and_activate`. The box then emits `activate` on this row.
+            activate: () => {
+                if (this._claimed) this.click();
+                else this.dispatchEvent(new CustomEvent('activate', { bubbles: true }));
+            },
         });
         // The KEYS are installed either way; only the tab stop belongs to a claimed row.
         if (!this._claimed) this._activation.sync();

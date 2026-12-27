@@ -5,12 +5,10 @@
 /**
  * Gio.IOErrorEnum numeric value → Node error code.
  *
- * The trailing name on each row is the member that number ACTUALLY has, checked
- * against `Gio.IOErrorEnum` on gjs 1.88.1; GLib's numbering is append-only, so it
- * does not drift with the GIR version. Several rows pair a member with an errno that
- * does not follow from it (12 is NO_SPACE yet maps to ELOOP, 24 is TIMED_OUT yet maps
- * to EROFS, 31 is TOO_MANY_OPEN_FILES yet maps to ENETUNREACH): those are wrong
- * mappings to repair, not aliases — do not "correct" the name back.
+ * The trailing name is the member that number has. GLib's numbering is append-only, so it does
+ * not drift with the GIR version. Where GIO makes the member from an `errno`
+ * (`g_io_error_from_errno()`), the row is that `errno`; `gio-errors.spec.ts` holds each of them.
+ * A member that says nothing Node has a code for stays out and comes out as EIO.
  */
 export const GIO_ERROR_TO_NODE: Record<number, string> = {
     0: 'EIO', // FAILED
@@ -20,34 +18,33 @@ export const GIO_ERROR_TO_NODE: Record<number, string> = {
     4: 'ENOTDIR', // NOT_DIRECTORY
     5: 'ENOTEMPTY', // NOT_EMPTY
     6: 'ENOENT', // NOT_REGULAR_FILE
-    7: 'ENFILE', // NOT_SYMBOLIC_LINK
-    9: 'EACCES', // FILENAME_TOO_LONG
-    10: 'ENFILE', // INVALID_FILENAME
-    11: 'EINVAL', // TOO_MANY_LINKS
-    12: 'ELOOP', // NO_SPACE
-    13: 'ENOSPC', // INVALID_ARGUMENT
+    7: 'EINVAL', // NOT_SYMBOLIC_LINK
+    9: 'ENAMETOOLONG', // FILENAME_TOO_LONG
+    10: 'EINVAL', // INVALID_FILENAME
+    11: 'ELOOP', // TOO_MANY_LINKS
+    12: 'ENOSPC', // NO_SPACE
+    13: 'EINVAL', // INVALID_ARGUMENT
     14: 'EACCES', // PERMISSION_DENIED
-    17: 'ELOOP', // ALREADY_MOUNTED
-    19: 'ENOSPC', // CANCELLED
-    20: 'ENOTSUP', // PENDING
-    22: 'EMFILE', // CANT_CREATE_BACKUP
-    24: 'EROFS', // TIMED_OUT
-    25: 'ECANCELED', // WOULD_RECURSE
+    15: 'ENOTSUP', // NOT_SUPPORTED
+    19: 'ECANCELED', // CANCELLED
+    21: 'EROFS', // READ_ONLY
+    24: 'ETIMEDOUT', // TIMED_OUT
     26: 'EBUSY', // BUSY
-    27: 'ETIMEDOUT', // WOULD_BLOCK
+    27: 'EAGAIN', // WOULD_BLOCK
     28: 'EHOSTUNREACH', // HOST_NOT_FOUND
-    30: 'EHOSTUNREACH', // FAILED_HANDLED
-    31: 'ENETUNREACH', // TOO_MANY_OPEN_FILES
-    32: 'ECONNREFUSED', // NOT_INITIALIZED
+    31: 'EMFILE', // TOO_MANY_OPEN_FILES
     33: 'EADDRINUSE', // ADDRESS_IN_USE
     34: 'ECONNRESET', // PARTIAL_INPUT
     36: 'EPIPE', // DBUS_ERROR
+    37: 'EHOSTUNREACH', // HOST_UNREACHABLE
     38: 'ENETUNREACH', // NETWORK_UNREACHABLE
     39: 'ECONNREFUSED', // CONNECTION_REFUSED
     40: 'ECONNREFUSED', // PROXY_FAILED
     41: 'EACCES', // PROXY_AUTH_FAILED
     44: 'ECONNRESET', // CONNECTION_CLOSED (and BROKEN_PIPE — same value)
+    45: 'ENOTCONN', // NOT_CONNECTED
     46: 'EMSGSIZE', // MESSAGE_TOO_LARGE
+    47: 'ENODEV', // NO_SUCH_DEVICE
 };
 
 export interface NodeErrorDetails {

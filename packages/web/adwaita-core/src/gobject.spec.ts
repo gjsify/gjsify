@@ -138,6 +138,25 @@ export default async () => {
             expect(events.join()).toBe('create,attach:1:object');
         });
 
+        await it('refuses a child whose member would replace a method of the widget', () => {
+            // `sync` becomes `_sync`, which in GJS is a free name and on a port may be its own method.
+            const Built = G.registerClass(
+                { GTypeName: 'DoorOwnMethod' },
+                class extends G.Object {
+                    _sw(): void {}
+                },
+            );
+            const Clash = G.registerClass(
+                {
+                    GTypeName: 'DoorClash',
+                    Template: { tag: 'GtkBox', children: [{ tag: 'GtkSwitch', id: 'sw' }] },
+                    InternalChildren: ['sw'],
+                },
+                class extends Built {},
+            );
+            expect(() => new Clash()).toThrow('would replace the method _sw()');
+        });
+
         await it('hands the construct bag only what is not a declared property', () => {
             const Plain = G.registerClass(
                 {

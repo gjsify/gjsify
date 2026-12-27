@@ -94,6 +94,29 @@ export const AdwViewSwitcherStackNsTest = async () => {
             expect(switcher.selectedName).toBe('starred');
         });
 
+        await it('follows pages that come, go and change after it was bound', () => {
+            const stack = new Adw.ViewStack();
+            const switcher = new Adw.InlineViewSwitcher({ stack });
+            const first = stack.add_titled(new Gtk.Box(), 'inbox', 'Inbox');
+            const second = stack.add_titled(new Gtk.Box(), 'open', 'Open');
+            const shown = () => switcher.views.filter((page) => page.visible).map((page) => page.title);
+            expect(shown()).toStrictEqual(['Inbox', 'Open']);
+
+            stack.visibleChildName = 'open';
+            second.visible = false;
+            expect(shown()).toStrictEqual(['Inbox']);
+            expect([switcher.selectedName, stack.visibleChildName]).toStrictEqual(['inbox', 'inbox']);
+            second.visible = true;
+            first.title = 'New';
+            first.badgeNumber = 3;
+            expect(shown()).toStrictEqual(['New', 'Open']);
+            expect(switcher.views[0]?.badgeNumber).toBe(3);
+
+            stack.remove(second.child as never);
+            expect(shown()).toStrictEqual(['New']);
+            expect(stack.get_page(first.child as never)).toBe(first);
+        });
+
         await it('starts on whatever the stack already shows', () => {
             const stack = threePageStack();
             stack.visibleChildName = 'archive';

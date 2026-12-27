@@ -87,7 +87,7 @@ export { registerTemplateClass } from './template-classes.js';
 // The stylesheet compiles a chosen SUBSET of `@gjsify/adwaita-icons` (the whole set is
 // ~1.07 MB of data-URI). An app's own icons, symbolic and full-colour, come from its
 // GResource through `Gtk.IconTheme`'s resource paths (ADR 0116); see `icon-theme.ts`.
-export { isIconAvailable } from './icon-theme.js';
+export { addSymbolicIcons, isIconAvailable } from './icon-theme.js';
 
 // THE WIDGET CLASSES ARE REACHABLE ONLY AS `Adw.<Name>` / `Gtk.<Name>` (ADR 0034
 // clause 2 + § Amendment 6). The namespace used to be the LAST line in the file, under a
@@ -112,6 +112,8 @@ export { isIconAvailable } from './icon-theme.js';
 // in `namespace/adw.ts`.
 export * as Adw from './namespace/adw.js';
 export * as Gtk from './namespace/gtk.js';
+// Widgets built in code take their properties and children through members (`./code/`).
+import './code/install.js';
 
 // The THIRD namespace, and the one that defines no element: the GObject types an author
 // CONSTRUCTS while building a tree. `Gio.Menu` is a real `Gio.MenuModel` (ADR 0128), which
@@ -133,6 +135,9 @@ export * as GObject from './namespace/gobject.js';
 
 // GtkSource (ADR 0094 amendment): `GtkSource.View` over `@gjsify/gtksource-core`, `./namespace/gtksource.ts`.
 export * as GtkSource from './namespace/gtksource.js';
+
+// Priel (`gi://Priel`, ADR 0155): the two of its widgets the web re-creates, `./namespace/priel.ts`.
+export * as Priel from './namespace/priel.js';
 
 // WHAT DID NOT MOVE INTO THE NAMESPACE, and the rule that decides it. A member exists
 // for an element whose GIR tag names a real widget; `WEB_ELEMENT_ALIGNMENT` declares the
@@ -171,13 +176,6 @@ export { AdwTabPage } from './elements/adw-tab-view.js';
 export { AdwViewSwitcherPage } from './elements/adw-view-switcher.js';
 export { AdwViewStackPage } from './elements/adw-inline-view-switcher.js';
 export { AdwSidebarItem, AdwSidebarSection } from './elements/adw-sidebar.js';
-
-// The two halves of a shortcuts dialog, and the same objection the four above state:
-// `AdwShortcutsSection` and `AdwShortcutsItem` descend from `GObject.Object` (they are
-// `add()`ed to a dialog, not packed into one), so there is no GIR name to export them
-// under. `AdwShortcutsDialog` itself IS a widget and has its namespace member.
-export { AdwShortcutsSection } from './elements/adw-shortcuts-section.js';
-export { AdwShortcutsItem } from './elements/adw-shortcuts-item.js';
 
 // Slot wrappers and a declarative response: on GTK these are `set_content()`,
 // `set_sheet()` and `add_response()` — calls, not widgets.

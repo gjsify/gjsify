@@ -417,6 +417,7 @@ const { createGtkStackRouteDNodeGiTest } = await import('./gtk-stack-route-d.nod
 const { createAdwViewStackRouteDNodeGiTest } = await import('./adw-view-stack-route-d.node-gi.spec.js');
 const { createAdwTabViewRouteDNodeGiTest } = await import('./adw-tab-view-route-d.node-gi.spec.js');
 const { createAdwCarouselRouteDNodeGiTest } = await import('./adw-carousel-route-d.node-gi.spec.js');
+const { registeredOverDeclared } = await import('./registered-over-declared.spec.js');
 
 run({
     MenuModelRouteDNodeGiTest,
@@ -425,5 +426,6 @@ run({
     GtkStackRouteDNodeGiTest: createGtkStackRouteDNodeGiTest(measureRealStack),
     AdwViewStackRouteDNodeGiTest: createAdwViewStackRouteDNodeGiTest(measureRealAdwViewStack),
     AdwTabViewRouteDNodeGiTest: createAdwTabViewRouteDNodeGiTest(measureRealAdwTabView),
+    RegisteredOverDeclaredNodeGiTest: () => registeredOverDeclared('real GObject', 'GoNsReal'),
     AdwCarouselRouteDNodeGiTest: createAdwCarouselRouteDNodeGiTest(measureRealAdwCarousel),
 });

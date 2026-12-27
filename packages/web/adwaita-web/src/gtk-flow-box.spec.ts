@@ -227,6 +227,17 @@ export const GtkFlowBoxTest = async () => {
             host.remove();
         });
 
+        await it('activates for a click that has no count, as a screen reader sends it', () => {
+            const { el, host } = mount({ 'activate-on-single-click': 'false' });
+            let activated = 0;
+            childrenOf(el)[1]!.addEventListener('activate', () => {
+                activated++;
+            });
+            childrenOf(el)[1]!.click();
+            expect(activated).toBe(1);
+            host.remove();
+        });
+
         await it('emits selected-children-changed on every change', () => {
             const { el, host } = mount();
             let changes = 0;

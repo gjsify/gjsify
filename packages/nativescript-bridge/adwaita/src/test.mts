@@ -67,9 +67,15 @@ import gridStateTestSuite from './grid-state.spec.js';
 import listBoxStateTestSuite from './list-box-state.spec.js';
 import nsLengthTestSuite from './ns-length.spec.js';
 import imageStyleClassesTestSuite from './image-style-classes.spec.js';
+import linkedTestSuite from './linked.spec.js';
+import boxMinimumTestSuite from './box-minimum.spec.js';
+import statusColorsTestSuite from './status-colors.spec.js';
 
 run({
     imageStyleClassesTestSuite,
+    linkedTestSuite,
+    boxMinimumTestSuite,
+    statusColorsTestSuite,
     bottomSheetDragTestSuite,
     bottomSheetInsetsTestSuite,
     headerBarBalanceTestSuite,

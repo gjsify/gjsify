@@ -34,7 +34,7 @@ import type { AdwAdjustmentInput } from '@gjsify/adwaita-core';
 import { GTK_ALIGN, gtkAlignRefusal, NS_HORIZONTAL_ALIGNMENT, NS_VERTICAL_ALIGNMENT } from './gtk-align.js';
 import { iconSizeNickOf } from './gtk-icon-size.js';
 import { gtkBuilderInteger } from './xml-values.js';
-import { camelProperty, gtkPropertyDoor, type ShadowedName } from './shadowed-properties.js';
+import { camelProperty, gtkPropertyDoor, type ShadowedName, writeGtkProperty } from './shadowed-properties.js';
 
 /**
  * The keys a widget's construct-props bag accepts, derived from the widget itself.
@@ -70,9 +70,18 @@ export type ConstructProps<T, Shadowed extends object = object> = Partial<
                   : K extends StyleClassesProp
                     ? T[K] | string
                     : T[K];
-        } & Shadowed
+        } & Shadowed &
+            CssClassesProp
     >
 >;
+
+/**
+ * `GtkWidget:css-classes`, which every widget takes. NativeScript owns the member of that name, so it
+ * is no key of `T` and comes back here.
+ */
+export interface CssClassesProp {
+    cssClasses: readonly string[] | string;
+}
 
 /** `closeResponse` → `close_response`, the spelling {@link camelProperty} undoes. */
 export type SnakeCase<S extends string> = S extends `${infer Head}${infer Rest}`
@@ -278,7 +287,7 @@ export function applyConstructProps(target: object, props?: Readonly<Record<stri
         const shadowed = gtkPropertyDoor(target, key);
         if (shadowed.kind === 'refused') throw new TypeError(`${target.constructor.name}: ${shadowed.why}`);
         if (shadowed.kind === 'verbs') {
-            if (value !== undefined) (target as Record<string, (value: unknown) => void>)[shadowed.set](value);
+            if (value !== undefined) writeGtkProperty(target, key, value);
             continue;
         }
         if (settableDoor(target, key) === null) {

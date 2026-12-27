@@ -44,7 +44,6 @@ const subject: WidgetMapSubject = {
 class GoWebMapDialog extends Adw.PreferencesDialog {
     log: string[] = [];
     constructor(params?: Record<string, unknown>) {
-        // @ts-expect-error the element's own constructor takes none; the registered class's takes the params
         super(params);
         const self = this as unknown as Connectable & { get_mapped(): boolean };
         self.connect('map', () => this.log.push(`map:${self.get_mapped()}`));

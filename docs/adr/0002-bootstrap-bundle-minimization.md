@@ -308,6 +308,10 @@ CI bootstraps from `releases/latest` and there is no pin and no fallback. Until
 this change the committed bundle was the fallback; it is going away, and the
 decision is to **not** replace it.
 
+(2026-12-26: there is still no pin, but there is a second SOURCE. When GitHub's CDN refuses the
+release file, `install.mjs` takes the same bundle from the npm package, checked against the
+registry's SHA-512 integrity. The refusals that led to it are recorded at `fetchBytes`.)
+
 Pinning insures against exactly one failure — a broken release blocking every PR
 at once — and that failure already has a one-line escape hatch: `--bootstrap-url`
 / `GJSIFY_INSTALL_BOOTSTRAP_URL` (`install.mjs`). Carrying a pin file plus the

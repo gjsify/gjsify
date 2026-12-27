@@ -239,6 +239,15 @@ class IosNativeCanvas implements NativeCanvasDriver {
         CGContextStrokePath(ctx);
     }
 
+    /** Text needs the context's flipped text matrix, which no device here has shown yet (ADR 0107). */
+    fillText(): never {
+        throw new Error('CanvasRenderingContext2D.fillText is implemented for Android only on NativeScript');
+    }
+
+    textWidth(): never {
+        throw new Error('CanvasRenderingContext2D.measureText is implemented for Android only on NativeScript');
+    }
+
     /** No bitmap drawing in this subset (ADR 0107) — Android's rect anti-alias is likewise fixed; nothing to toggle. */
     setImageSmoothing(): void {}
 

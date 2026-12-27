@@ -40,7 +40,7 @@ import { popoverPlacement, type PopoverSide } from './popover-placement.js';
 import { withProperties } from './signals.js';
 import { AdwSingleChildBase } from './single-child-base.js';
 import { findDialogHost, type DialogHost } from './window-state.js';
-import { gtkBuilderInteger } from './xml-values.js';
+import { gtkBuilderInteger, xmlBoolean } from './xml-values.js';
 
 /** `GtkPopover::closed`. */
 export const GTK_POPOVER_CLOSED = 'closed';
@@ -110,6 +110,7 @@ export class GtkPopover extends withProperties(AdwSingleChildBase, {
     protected readonly _card: GridLayout;
     private readonly _dismiss: GridLayout;
     private _anchor: View | null = null;
+    private _hasArrow = true;
     private _host: DialogHost | null = null;
     /** The card's margins as last written, so a layout pass that changes nothing writes nothing. */
     private _placed: { left: number; top: number } | null = null;
@@ -185,6 +186,15 @@ export class GtkPopover extends withProperties(AdwSingleChildBase, {
     }
 
     // --- showing ---
+
+    /** `Gtk.Popover:has-arrow` — held; the card here is drawn without one. */
+    get hasArrow(): boolean {
+        return this._hasArrow;
+    }
+
+    set hasArrow(value: boolean | string) {
+        this._hasArrow = xmlBoolean(value, this._hasArrow);
+    }
 
     /** Whether the popover is on screen. */
     get open(): boolean {

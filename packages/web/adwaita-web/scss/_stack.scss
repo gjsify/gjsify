@@ -58,26 +58,11 @@ gtk-stack {
         }
     }
 
-    // `hhomogeneous` is TRUE by default (gtkstack.c:981-987), and the measure pass then
-    // looks at the VISIBLE child alone on that axis (gtkstack.c:2899-2905) — the stack is
-    // as big as the current page. Turned off, the stack is as big as the LARGEST page,
-    // which is `max-content` on the cross axis and `flex: 1 1 auto` along the main one.
-    //
-    // The element reflects the flag as an ABSENT attribute or `=""` for TRUE and
-    // `="false"` for FALSE (`_flag`: `raw !== 'false'`, absent → the default TRUE), so
-    // only the literal `'false'` is the non-homogeneous state. `:not([hhomogeneous])`
-    // read a missing attribute as false and gave every default stack's page
-    // `width: max-content`, a zero-width page for a child with no intrinsic width.
-    &[hhomogeneous='false'] > .adw-stack-page {
-        flex: 0 1 auto;
-        width: max-content;
-        max-width: 100%;
-    }
-
-    &[vhomogeneous='false'] > .adw-stack-page {
-        height: max-content;
-        max-height: 100%;
-    }
+    // `hhomogeneous` / `vhomogeneous` need no rule: with either turned off the stack ASKS for the
+    // visible page's size alone (gtkstack.c:2899-2905), which is what a flex container with one
+    // displayed child asks for, and the page is allocated the whole stack either way. A page
+    // held at `max-content` here made the stack's MINIMUM its natural width, so on a phone the
+    // window around it became wider than the screen.
 
     // `interpolate-size` (gtkstack.c:2148-2172) smooths the SIZE change too, by
     // interpolating the measured min/natural between the two pages (gtkstack.c:2847-2859,

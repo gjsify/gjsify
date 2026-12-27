@@ -28,7 +28,8 @@ adw-toolbar-view {
     overflow: auto;
     display: flex;
     flex-direction: column;
-    background-color: var(--window-bg-color);
+    // NO background: `toolbarview` paints none, so the surface it lies on shows — the sidebar's
+    // colour in a docked sidebar, the window's elsewhere.
   }
 
   // THE CONTENT WIDGET FILLS THE CONTENT RECT. `adw_toolbar_view_size_allocate`

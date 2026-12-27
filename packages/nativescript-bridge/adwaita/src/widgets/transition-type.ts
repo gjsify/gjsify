@@ -18,6 +18,9 @@
 // Copyright (c) The GTK Team. LGPLv2.1+.
 
 import { gtkBuilderInteger } from './xml-values.js';
+import { GTK_STACK_TRANSITIONS } from '@gjsify/adwaita-core';
+
+export { GTK_STACK_TRANSITIONS };
 
 export const GTK_REVEALER_TRANSITIONS = [
     'none',
@@ -34,32 +37,6 @@ export const GTK_REVEALER_TRANSITIONS = [
     'fade-slide-left',
     'fade-slide-up',
     'fade-slide-down',
-] as const;
-
-export const GTK_STACK_TRANSITIONS = [
-    'none',
-    'crossfade',
-    'slide-right',
-    'slide-left',
-    'slide-up',
-    'slide-down',
-    'slide-left-right',
-    'slide-up-down',
-    'over-up',
-    'over-down',
-    'over-left',
-    'over-right',
-    'under-up',
-    'under-down',
-    'under-left',
-    'under-right',
-    'over-up-down',
-    'over-down-up',
-    'over-left-right',
-    'over-right-left',
-    'rotate-left',
-    'rotate-right',
-    'rotate-left-right',
 ] as const;
 
 export type GtkRevealerTransitionNick = (typeof GTK_REVEALER_TRANSITIONS)[number];

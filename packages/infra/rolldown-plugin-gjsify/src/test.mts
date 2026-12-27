@@ -1,6 +1,7 @@
 import { run } from '@gjsify/unit';
 
 import addonResolveSuite from './shims/addon-resolve.spec.js';
+import browserGettextSuite from './app/browser.spec.js';
 import nativescriptExternalSuite from './app/nativescript-external.spec.js';
 import rnRouteManifestSuite from './plugins/rn-route-manifest.spec.js';
 import cssAsStringSuite from './plugins/css-as-string.spec.js';
@@ -25,6 +26,7 @@ import urlAssetsSuite from './utils/url-assets.spec.js';
 run({
     addonResolveSuite,
     autoGlobalsSuite,
+    browserGettextSuite,
     cssAsStringSuite,
     cssTypesSuite,
     entryWrapperSuite,

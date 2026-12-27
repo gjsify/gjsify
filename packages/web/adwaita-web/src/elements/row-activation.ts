@@ -76,6 +76,8 @@ export function attachRowActivation(init: AdwRowActivationInit): AdwRowActivatio
         if (event.target !== row) return;
         if (!activatable()) return;
         if (event.key !== 'Enter' && event.key !== ' ') return;
+        // With a modifier the key belongs to the box: `Ctrl`+Space is its `toggle-cursor-row`.
+        if (event.ctrlKey || event.altKey || event.metaKey) return;
         event.preventDefault();
         activate();
     });
@@ -89,4 +91,13 @@ export function attachRowActivation(init: AdwRowActivationInit): AdwRowActivatio
     };
     sync();
     return { sync };
+}
+
+/**
+ * Whether a click activates the row it selected. A pointer tells the count of its presses as `detail`. A click
+ * with the count 0 came from a screen reader, from a script or from {@link attachRowActivation}: each of them
+ * means "activate", and none could ever press twice.
+ */
+export function clickActivates(event: MouseEvent, onSingleClick: boolean): boolean {
+    return event.detail === 0 || event.detail >= (onSingleClick ? 1 : 2);
 }

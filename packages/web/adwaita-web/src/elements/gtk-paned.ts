@@ -66,10 +66,12 @@
 // Copyright (c) The GTK Team. LGPLv2.1+.
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web.
 
+import { GTK_ORIENTATIONS, enumNick } from '@gjsify/adwaita-core';
 import { glibClamp, normalizeBoxOrientation, type BoxOrientation } from '@gjsify/adwaita-core';
 
 import { bindSlottedChildren } from '../slotted-children.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** `gtkpaned.c:131` — `HANDLE_EXTRA_SIZE`, how far the hit area reaches past the node. */
 const HANDLE_EXTRA_SIZE = 6;
@@ -164,6 +166,10 @@ export function computePanedPosition(input: PanedPositionInput): PanedPosition {
 }
 
 export class GtkPaned extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _startEl!: HTMLDivElement;
     private _handleEl!: HTMLDivElement;
     private _endEl!: HTMLDivElement;
@@ -201,8 +207,8 @@ export class GtkPaned extends WidgetElement {
         return normalizeBoxOrientation(this.getAttribute('orientation'));
     }
 
-    set orientation(value: BoxOrientation) {
-        this.setAttribute('orientation', value);
+    set orientation(value: BoxOrientation | number) {
+        this.setAttribute('orientation', enumNick(value, GTK_ORIENTATIONS));
     }
 
     /** `Gtk.Paned:position` — the divider in pixels; `-1` puts it back to derived. */

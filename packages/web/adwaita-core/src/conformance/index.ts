@@ -841,6 +841,8 @@ export { GIO_APP_INFO_ROWS, GIO_APP_INFO_VECTORS, driveGioAppInfoVectors } from 
 export type { GioAppInfoNamespaces, GioAppInfoRow, GioAppInfoSubject, GioAppInfoVector } from './gio-app-info.js';
 export { CAROUSEL_DOOR_VECTORS, driveCarouselDoorVectors } from './carousel-doors.js';
 export type { CarouselDoorLike, CarouselDoorSubject, CarouselDoorVector } from './carousel-doors.js';
+export { PRIEL_DOOR_VECTORS, drivePrielDoorVectors } from './priel.js';
+export type { PrielContextBinLike, PrielDoorVector, PrielRefreshViewLike, PrielSubject } from './priel.js';
 export {
     ABOUT_DIALOG_DOOR_VECTORS,
     RELEASE_NOTES_VECTORS,
@@ -952,3 +954,5 @@ export type {
     GLibLanguageTagVector,
     GLibLanguageVector,
 } from './glib-language.js';
+export { POLISH_MO, POLISH_MO_BIG_ENDIAN } from './mo-catalogue.js';
+export * from './translate-tree.js';

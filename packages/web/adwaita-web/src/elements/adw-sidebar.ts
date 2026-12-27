@@ -66,6 +66,7 @@ import { createGtkImage } from './gtk-image.js';
 import { attachRovingFocus } from './roving-focus.js';
 import { booleanAttribute } from '../attributes.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 // The sidebar consumes its declared children and drops them from the tree, so a later
 // `setAttribute` on one cannot find its sidebar with `closest()`. These keep the link —
@@ -160,6 +161,10 @@ export class AdwSidebarSection extends WidgetElement {
 }
 
 export class AdwSidebar extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private readonly _state = new SidebarState();
     private _listEl!: HTMLDivElement;
     private _rows: { el: HTMLButtonElement; index: number }[] = [];

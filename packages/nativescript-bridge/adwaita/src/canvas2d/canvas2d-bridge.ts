@@ -11,10 +11,11 @@
 // It imports `@nativescript/core` at module-eval, so specs must not import this file except
 // through the `test.trees.mts` entry.
 
-import { View as NsView } from '@nativescript/core';
+import { type EventData, View as NsView } from '@nativescript/core';
 
 import { registerTemplateClass } from '../builder/template-classes.js';
-import { withGtkWidgetLayout } from '../widgets/widget-layout.js';
+import { withSignals } from '../widgets/signals.js';
+import { WIDGET_SIGNALS } from '../widgets/widget-signals.js';
 import { xmlNumber } from '../widgets/xml-values.js';
 import { NsCanvas, type NsCanvasRenderingContext2D } from './canvas-subset.js';
 import { createNativeCanvasDriver, type NativeCanvasDriver } from './native-canvas.js';
@@ -24,9 +25,8 @@ export type FrameCallback = (time: number) => void;
 
 type ReadyCallback = (canvas: NsCanvas, ctx: NsCanvasRenderingContext2D) => void;
 type ResizeCallback = (width: number, height: number) => void;
-type SignalHandler = (self: Canvas2DBridge, width: number, height: number) => unknown;
 
-export class Canvas2DBridge extends withGtkWidgetLayout(NsView) {
+export class Canvas2DBridge extends withSignals(NsView) {
     static readonly GTypeName: string = 'GjsifyCanvas2DBridge';
 
     private readonly driver: NativeCanvasDriver = createNativeCanvasDriver();
@@ -34,12 +34,11 @@ export class Canvas2DBridge extends withGtkWidgetLayout(NsView) {
     private _ctx: NsCanvasRenderingContext2D | null = null;
     private _readyCallbacks: ReadyCallback[] = [];
     private _resizeCallbacks: ResizeCallback[] = [];
-    private readonly _handlers = new Map<number, SignalHandler>();
-    private _nextHandler = 0;
     private _width = -1;
     private _height = -1;
     private _contentWidth = 0;
     private _contentHeight = 0;
+    private _drawn = false;
 
     createNativeView(): object {
         return this.driver.createNativeView(this._context);
@@ -133,21 +132,25 @@ export class Canvas2DBridge extends withGtkWidgetLayout(NsView) {
         this.driver.invalidate();
     }
 
-    connect(signal: string, handler: SignalHandler): number {
-        if (signal !== 'resize') {
+    /** `resize` hands over `(self, width, height)`; every other signal is GtkWidget's. */
+    override connect(signal: string, handler: (self: this, data: EventData) => unknown): number;
+    override connect(signal: 'resize', handler: (self: this, width: number, height: number) => unknown): number;
+    override connect(signal: string, handler: (self: this, ...args: never[]) => unknown): number {
+        if (signal !== 'resize' && !signal.startsWith('notify::') && !WIDGET_SIGNALS.includes(signal)) {
             throw new Error(`Canvas2DBridge declares no signal '${signal}'. It emits: resize.`);
         }
-        const id = ++this._nextHandler;
-        this._handlers.set(id, handler);
-        return id;
-    }
-
-    disconnect(id: number): void {
-        if (!this._handlers.delete(id)) throw new TypeError(`Canvas2DBridge has no handler with id ${id}.`);
+        return super.connect(signal, (self, data) => {
+            const args = signal === 'resize' ? (data as unknown as { size: readonly number[] }).size : [data];
+            return (handler as (self: this, ...args: unknown[]) => unknown)(self, ...args);
+        });
     }
 
     private allocated(width: number, height: number): void {
         if (!this._canvas) {
+            // A view that left the window and came back has a new, empty canvas: whoever draws hears of it
+            // as of a resize, for `onReady` runs once.
+            const again = this._drawn;
+            this._drawn = true;
             this._width = width;
             this._height = height;
             this._canvas = new NsCanvas(width, height, this.driver);
@@ -155,6 +158,7 @@ export class Canvas2DBridge extends withGtkWidgetLayout(NsView) {
             const ready = this._readyCallbacks;
             this._readyCallbacks = [];
             if (this._ctx) for (const cb of ready) cb(this._canvas, this._ctx);
+            if (again) this._tellSize(width, height);
             return;
         }
         // Compared with the last ALLOCATION, not with the canvas: a ready callback may have sized
@@ -165,7 +169,11 @@ export class Canvas2DBridge extends withGtkWidgetLayout(NsView) {
         this._canvas.width = width;
         this._canvas.height = height;
         this._canvas.dispatchEvent({ type: 'resize' });
-        for (const handler of Array.from(this._handlers.values())) handler(this, width, height);
+        this._tellSize(width, height);
+    }
+
+    private _tellSize(width: number, height: number): void {
+        this.notify({ eventName: 'resize', object: this, size: [width, height] } as EventData);
         for (const cb of this._resizeCallbacks) cb(width, height);
     }
 }

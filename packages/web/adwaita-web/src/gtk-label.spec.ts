@@ -100,7 +100,7 @@ interface DrawnRun {
  * `<span>` carrying the one CSS property `TAG_STYLES` gives them, so those three are
  * recognised by that property and everything else that is a `<span>` came from a pango
  * `<span>` element. Its ATTRIBUTES are not asserted here: `applySpanAttributes` drops
- * every attribute outside its whitelist (`foreground` among them), so the mapping is
+ * every attribute outside its whitelist (`rise` among them), so the mapping is
  * `pango-markup.spec.ts`'s subject and what matters at this level is that each `<span>` in
  * the run's stack became one element in the chain, in order.
  */
@@ -1056,8 +1056,7 @@ export const GtkLabelTest = async () => {
         });
 
         await it('dims under .dimmed', () => {
-            // `.dim-label` is deliberately NOT here: `style-classes.spec.ts` ledgers it as
-            // deprecated in favour of this one.
+            // `.dim-label` is the same rule under its old name (`style-classes.spec.ts`).
             const { el, host } = mount('Quiet');
             expect(getComputedStyle(el).opacity).toBe('1');
             el.classList.add('dimmed');

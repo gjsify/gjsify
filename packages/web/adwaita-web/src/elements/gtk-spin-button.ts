@@ -28,13 +28,15 @@
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web; the range state
 //   composed from @gjsify/adwaita-core.
 
-import { SpinState, glibClamp, normalizeAdjustment, parseAdjustment, snapAdjustmentValue } from '@gjsify/adwaita-core';
+import { SpinState, glibClamp, parseAdjustment, snapAdjustmentValue } from '@gjsify/adwaita-core';
 import type { AdwAdjustment, AdwAdjustmentInput } from '@gjsify/adwaita-core';
 
 import { createGtkImage } from './gtk-image.js';
 
 import { formatScaleValue } from './gtk-scale.js';
+import { authorAdjustment, authorValue, authoredRange } from '../authored-range.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** `EPSILON` in gtkspinbutton.c:64 — the "is the value already at the bound" test. */
 const EPSILON = 1e-10;
@@ -48,6 +50,10 @@ const MAX_TIMER_CALLS = 5;
 const UPDATE_POLICIES = ['always', 'if-valid'] as const;
 
 export class GtkSpinButton extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private readonly _range = new SpinState();
     private _input!: HTMLInputElement;
     private _down!: HTMLButtonElement;
@@ -78,20 +84,28 @@ export class GtkSpinButton extends WidgetElement {
 
     /** The numeric range — `Gtk.SpinButton:adjustment`, as the portable value. Writes MERGE. */
     get adjustment(): AdwAdjustment {
-        return this._range.adjustment;
+        return this._initialized ? this._range.adjustment : authoredRange(this);
     }
 
     set adjustment(value: AdwAdjustmentInput | string) {
+        if (!this._initialized) {
+            authorAdjustment(this, value);
+            return;
+        }
         this._range.configure(typeof value === 'string' ? parseAdjustment(value) : value);
         this._render();
     }
 
     /** `Gtk.SpinButton:value` — always inside `adjustmentRange`. */
     get value(): number {
-        return this._range.value;
+        return this._initialized ? this._range.value : authoredRange(this).value;
     }
 
     set value(v: number) {
+        if (!this._initialized) {
+            authorValue(this, v);
+            return;
+        }
         this._range.setValue(v);
         this._render();
     }
@@ -168,10 +182,7 @@ export class GtkSpinButton extends WidgetElement {
         // both: a `value` written through a setter after the range would notify a value the
         // widget never had, and `SpinState.configure` treats an authored value as a
         // placement either way.
-        const range = normalizeAdjustment(parseAdjustment(this.getAttribute('adjustment')));
-        const authored = this.getAttribute('value');
-        const authoredValue = authored === null ? Number.NaN : Number.parseFloat(authored);
-        this._range.configure(Number.isFinite(authoredValue) ? { ...range, value: authoredValue } : range);
+        this._range.configure(authoredRange(this));
 
         this._input = document.createElement('input');
         this._input.className = 'adw-spin-button-text';

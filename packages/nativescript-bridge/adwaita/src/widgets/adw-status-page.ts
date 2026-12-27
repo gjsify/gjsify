@@ -26,7 +26,7 @@ import { builderSlotsOf } from './builder-slots.js';
 import { GtkImage } from './gtk-image.js';
 import { statusPageIconVisibility, statusPageLabelVisibility } from './status-page-content.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
-import { classNameWith, normalizeStyleClasses, withCssClass, withoutCssClass } from './style-classes.js';
+import { classNameOf, normalizeStyleClasses, wearPlaceClass, withCssClass, withoutCssClass } from './style-classes.js';
 import { withSignals } from './signals.js';
 import { onAdwaitaColorSchemeChanged, themeIconColor } from './color-scheme.js';
 import { dimmedIconColor, onWindowFgChanged, publishedWindowFg } from './status-icon-color.js';
@@ -106,6 +106,7 @@ export class AdwStatusPage extends withSignals(GridLayout) {
         const titleLabel = new Label();
         titleLabel.className = 'adw-status-page-title';
         titleLabel.horizontalAlignment = 'center';
+        titleLabel.textAlignment = 'center';
         titleLabel.textWrap = true;
         titleLabel.visibility = statusPageLabelVisibility(titleLabel.text);
         this._titleLabel = titleLabel;
@@ -113,6 +114,7 @@ export class AdwStatusPage extends withSignals(GridLayout) {
         const descriptionLabel = new Label();
         descriptionLabel.className = 'adw-status-page-description';
         descriptionLabel.horizontalAlignment = 'center';
+        descriptionLabel.textAlignment = 'center';
         descriptionLabel.textWrap = true;
         descriptionLabel.visibility = statusPageLabelVisibility(descriptionLabel.text);
         this._descriptionLabel = descriptionLabel;
@@ -220,8 +222,10 @@ export class AdwStatusPage extends withSignals(GridLayout) {
             this._child = null;
         }
         if (view) {
-            view.className = `${view.className ?? ''} adw-status-page-child`.trim();
+            wearPlaceClass(view, 'adw-status-page-child');
             view.horizontalAlignment = 'center';
+            // The stack offers its last child the rest of the page; GTK's box gives it what it wants.
+            if ((view.verticalAlignment ?? 'stretch') === 'stretch') view.verticalAlignment = 'top';
             this._stack.addChild(view);
             this._child = view;
         }
@@ -293,6 +297,6 @@ export class AdwStatusPage extends withSignals(GridLayout) {
 
     private _setClasses(classes: string[]): void {
         this._styleClasses = classes;
-        this.className = classNameWith(STATUS_PAGE_BASE_CLASS_NAME, classes);
+        this.className = classNameOf(this, STATUS_PAGE_BASE_CLASS_NAME, classes);
     }
 }

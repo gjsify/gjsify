@@ -55,6 +55,7 @@
 
 import { bindSlottedChildren } from '../slotted-children.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** The `rgba()` string a `GdkRGBA` value paints, as the colour swatch shows it. */
 interface Rgba {
@@ -68,6 +69,10 @@ interface Rgba {
 const ICON_BY_DRAG = new WeakMap<DataTransfer, GtkDragIcon>();
 
 export class GtkDragIcon extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _pointerX = 0;
     private _pointerY = 0;
     private _dragging = false;
