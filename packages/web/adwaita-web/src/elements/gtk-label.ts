@@ -206,6 +206,12 @@ export class GtkLabel extends WidgetElement {
         this.toggleAttribute('use-markup', !!value);
     }
 
+    /** `gtk_label_set_markup`: the text and that it is markup. */
+    set_markup(markup: string): void {
+        this.label = markup;
+        this.useMarkup = true;
+    }
+
     /** `Gtk.Label:use-underline` — whether an `_` marks a mnemonic (stripped, not bound). */
     get useUnderline(): boolean {
         return this.hasAttribute('use-underline');

@@ -212,6 +212,24 @@ export const AdwSplitViewsTest = async () => {
             host.remove();
         });
 
+        await it('gives the focus to nothing inside the hidden pane', () => {
+            const { view, host } = mount();
+            const sidebar = view.querySelector('.adw-osv-sidebar') as HTMLElement;
+            const button = document.createElement('button');
+            sidebar.append(button);
+            button.focus();
+            expect(document.activeElement === button).toBe(true);
+            view.collapsed = true;
+            // The browser takes the focus away with the next frame.
+            button.blur();
+            button.focus();
+            expect(document.activeElement === button).toBe(false);
+            view.showSidebar = true;
+            button.focus();
+            expect(document.activeElement === button).toBe(true);
+            host.remove();
+        });
+
         await it('constructing collapsed keeps the sidebar shown, unlike collapsing later', () => {
             const { view, host } = mount('collapsed');
             expect(view.showSidebar).toBe(true);

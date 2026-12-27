@@ -37,6 +37,7 @@ export class AdwWindowFeatures {
     private _breakpoints: AdwBreakpoint[] = [];
     private _disposeBreakpoints: (() => void) | null = null;
     private _openDialogs: HTMLElement[] = [];
+    private _applied: AdwBreakpoint | null = null;
 
     constructor(private readonly _host: HTMLElement) {}
 
@@ -69,7 +70,19 @@ export class AdwWindowFeatures {
     }
 
     get currentBreakpoint(): AdwBreakpoint | null {
-        return this._breakpoints.find((bp) => bp.applied) ?? null;
+        return this._applied ?? this._breakpoints.find((bp) => bp.applied) ?? null;
+    }
+
+    /** A template's breakpoint came into force: its setters are written by the builder's own driver. */
+    applyTemplateBreakpoint(breakpoint: AdwBreakpoint | null): void {
+        if (breakpoint === this._applied) return;
+        this._applied = breakpoint;
+        this._host.dispatchEvent(
+            new CustomEvent('notify::current-breakpoint', {
+                bubbles: true,
+                detail: { currentBreakpoint: this.currentBreakpoint },
+            }),
+        );
     }
 
     get dialogs(): readonly HTMLElement[] {

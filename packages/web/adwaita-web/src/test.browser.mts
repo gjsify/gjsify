@@ -33,6 +33,9 @@ import { AdwWindowTest } from './adw-window.spec.js';
 import { AdwShortcutsTest } from './adw-shortcuts.spec.js';
 import { CodeWidgetsTest } from './code-widgets.spec.js';
 import { DesktopMembersTest } from './desktop-members.spec.js';
+import { ListRowTest } from './list-row.spec.js';
+import { RegisteredWidgetsTest } from './registered-widgets.spec.js';
+import { WindowPartsTest } from './window-parts.spec.js';
 import { AdwApplicationWindowTest } from './adw-application-window.spec.js';
 import { AdwAlertDialogTest } from './adw-alert-dialog.spec.js';
 import { GtkDropDownTest } from './gtk-drop-down.spec.js';
@@ -313,6 +316,9 @@ run({
     AdwShortcutsTest,
     DesktopMembersTest,
     CodeWidgetsTest,
+    ListRowTest,
+    RegisteredWidgetsTest,
+    WindowPartsTest,
     AdwApplicationWindowTest,
     GtkDropDownTest,
     AdwRowStateTest,

@@ -64,6 +64,8 @@
 //   title/subtitle text column added to match Adw.ComboRow; the selection state
 //   machine composed from @gjsify/adwaita-core.
 
+import { rowDerivesFrom } from '../list-row.js';
+import { AdwActionRow } from './adw-action-row.js';
 import type { DispatchedSignals } from '../signals.js';
 import { ComboState, deriveRowLabels, GjsifyOptionList, parseListModel, readModelWrite } from '@gjsify/adwaita-core';
 import type { AdwComboOption, AdwListItemsChanged, ComboWatchableModel } from '@gjsify/adwaita-core';
@@ -410,4 +412,5 @@ export class AdwComboRow extends TooltipElement {
     }
 }
 
+rowDerivesFrom(AdwComboRow, AdwActionRow);
 customElements.define('adw-combo-row', AdwComboRow);

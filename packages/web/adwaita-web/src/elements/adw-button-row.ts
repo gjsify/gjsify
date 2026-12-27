@@ -22,6 +22,8 @@
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web; the
 // label/icon state composed from @gjsify/adwaita-core.
 
+import { rowDerivesFrom } from '../list-row.js';
+import { AdwPreferencesRow } from './adw-preferences-row.js';
 import type { DispatchedSignals } from '../signals.js';
 import { BUTTON_ROW_ACTIVATABLE, ButtonRowState } from '@gjsify/adwaita-core';
 
@@ -111,4 +113,5 @@ export class AdwButtonRow extends TooltipElement {
     }
 }
 
+rowDerivesFrom(AdwButtonRow, AdwPreferencesRow);
 customElements.define('adw-button-row', AdwButtonRow);

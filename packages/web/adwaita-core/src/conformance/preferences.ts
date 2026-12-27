@@ -37,10 +37,9 @@ export interface PreferencesGroupHeaderVector {
     state: PreferencesGroupHeaderState;
     /**
      * Set when the expectation only holds for a renderer that INTERPRETS Pango
-     * markup in its labels. Both current renderers paint the string verbatim
-     * and pass `useMarkup: false`, so their suites skip these rows rather than
-     * assert a rule they deliberately do not implement. Closing the
-     * markup-rendering gap is what retires the flag.
+     * markup in its labels. adwaita-web does; the NativeScript renderer paints the
+     * string verbatim and passes `useMarkup: false`, so its suite skips these rows
+     * rather than assert a rule it does not implement.
      */
     dependsOnMarkup?: boolean;
     rule: string;

@@ -81,6 +81,8 @@ const SPAN_STYLES: Readonly<Record<string, string>> = {
     strikethrough: 'text-decoration-line',
     font_family: 'font-family',
     size: 'font-size',
+    foreground: 'color',
+    background: 'background-color',
 };
 
 /**
@@ -95,6 +97,9 @@ const SPAN_ALIASES: Readonly<Record<string, string>> = {
     font_style: 'style',
     face: 'font_family',
     font_size: 'size',
+    fgcolor: 'foreground',
+    color: 'foreground',
+    bgcolor: 'background',
 };
 
 /**
@@ -179,6 +184,11 @@ export function applySpanAttributes(el: HTMLElement, attributes: Readonly<Record
             continue;
         }
 
+        if (attribute === 'foreground' || attribute === 'background') {
+            if (PANGO_COLOR.test(value)) el.style.setProperty(property, value);
+            continue;
+        }
+
         // pango also takes a numeric weight; CSS reads the same integers from 1 to 1000.
         if (attribute === 'weight' && /^[0-9]{1,4}$/.test(value) && +value >= 1 && +value <= 1000) {
             el.style.setProperty(property, value);
@@ -193,6 +203,13 @@ export function applySpanAttributes(el: HTMLElement, attributes: Readonly<Record
     }
     if (decorations.length > 0) el.style.setProperty('text-decoration-line', decorations.join(' '));
 }
+
+/**
+ * The colours `pango_color_parse` takes that CSS reads the same way: a name, or `#` with one or
+ * two digits per channel, alpha included. Its forms of three and four digits per channel have no
+ * CSS spelling and are dropped, and so is everything CSS alone knows, `var()` and `url()` first.
+ */
+const PANGO_COLOR = /^(?:[a-z]+|#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8}))$/i;
 
 /** The generic families CSS parses unquoted; everything else must be a plain name. */
 const CSS_GENERIC_FAMILIES: ReadonlySet<string> = new Set([

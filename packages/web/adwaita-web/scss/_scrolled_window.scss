@@ -71,6 +71,17 @@ gtk-scrolled-window {
     max-height: 100%;
   }
 
+  // An axis that never scrolls asks for the child's size, minimum and natural alike
+  // (gtkscrolledwindow.c:1846-1895), so there the child is back in the request.
+  &[vscrollbar-policy='never'] > gtk-viewport {
+    height: auto;
+    max-height: none;
+  }
+
+  &[hscrollbar-policy='never'] > gtk-viewport {
+    width: auto;
+  }
+
   // The vertical bar spans BOTH rows, which is `gtk_widget_size_allocate` giving it the
   // whole content height (gtkscrolledwindow.c:3295-3305) minus whatever the horizontal bar
   // takes when that one is a layout neighbour rather than an overlay.
@@ -143,4 +154,10 @@ gtk-scrolled-window {
       bottom: 0;
     }
   }
+}
+
+// In a column, a window that never scrolls down has the height of its child and no more of the box
+// than that, unless it expands.
+gtk-box[orientation='vertical'] > gtk-scrolled-window[vscrollbar-policy='never']:not([vexpand]) {
+  flex: 0 0 auto;
 }

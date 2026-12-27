@@ -12,6 +12,7 @@
 import { stringIsNotEmpty } from '@gjsify/adwaita-core';
 
 import { bindEmptySections } from '../empty-sections.js';
+import { renderRowText } from '../row-markup.js';
 import { bindSlottedChildren } from '../slotted-children.js';
 import { type GtkImage, createGtkImage } from './gtk-image.js';
 import { WidgetElement } from '../widget-element.js';
@@ -97,7 +98,8 @@ export class AdwStatusPage extends WidgetElement {
         this._titleEl.hidden = !stringIsNotEmpty(title);
 
         const description = this.getAttribute('description') ?? '';
-        this._descEl.textContent = description;
+        // The description is markup and the title is not (adw-status-page.ui).
+        renderRowText(this._descEl, description, true);
         this._descEl.hidden = !stringIsNotEmpty(description);
     }
 }

@@ -31,6 +31,7 @@
 
 $_slider_min_length: 40px;
 $_slider_width: 8px;
+$_indicator_width: 3px;
 $_scrollbar_transition: all 200ms linear;
 
 gtk-scrollbar {
@@ -181,9 +182,24 @@ gtk-scrollbar {
       }
     }
 
+    // Narrow, the bar is 11px across (3px and 4px on each side) and answers a pointer nowhere else. The
+    // slider's transparent border reaches further, and over a low scroller it took every press on the
+    // content. Measured on GTK with `gtk_widget_pick`.
+    &:not(.hovering) {
+      overflow: clip;
+
+      &.horizontal {
+        height: $_indicator_width + 8px;
+      }
+
+      &.vertical {
+        width: $_indicator_width + 8px;
+      }
+    }
+
     &:not(.hovering) > .adw-scrollbar-trough > .adw-scrollbar-slider {
-      min-width: 3px;
-      min-height: 3px;
+      min-width: $_indicator_width;
+      min-height: $_indicator_width;
       outline-color: color-mix(in srgb, var(--scrollbar-outline-color, var(--window-fg-color)) 35%, transparent);
 
       @media (prefers-contrast: more) {
@@ -209,11 +225,12 @@ gtk-scrollbar {
       }
 
       &:not(.hovering) > .adw-scrollbar-trough {
-        margin-top: 4px;
-        margin-bottom: 4px;
+        top: 4px;
+        bottom: 4px;
+        margin-block: 0;
 
         > .adw-scrollbar-slider {
-          height: 3px;
+          height: $_indicator_width;
         }
       }
     }
@@ -228,11 +245,12 @@ gtk-scrollbar {
       }
 
       &:not(.hovering) > .adw-scrollbar-trough {
-        margin-left: 4px;
-        margin-right: 4px;
+        right: 4px;
+        left: 4px;
+        margin-inline: 0;
 
         > .adw-scrollbar-slider {
-          width: 3px;
+          width: $_indicator_width;
         }
       }
     }

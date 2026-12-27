@@ -6,10 +6,15 @@
 // inserted between the class and its widget base, because the base is an element that knows
 // nothing of GObject and `super(params)` is the only place a subclass hands control down.
 //
-// CHILDREN ARE ATTACHED AT THE FIRST `connectedCallback`, never in the constructor: the custom
-// element rules forbid a constructor to give the element children or attributes when
-// `createElement` or the parser creates it. They are created, and wired to their handlers and
-// binds, from the constructor on, so `this._x.connect(…)` in a subclass constructor works.
+// CHILDREN ARE ATTACHED AT THE FIRST `connectedCallback`, so a widget built and thrown away moves
+// nothing. They are created, and wired to their handlers and binds, from the constructor on, so
+// `this._x.connect(…)` in a subclass constructor works.
+//
+// THE TEMPLATE'S OWN PROPERTIES ARE WRITTEN IN THE CONSTRUCTOR. Written at the first connect they
+// overruled what the code had set in between: `visible: false` in the `.blp` hid a row again whose
+// caller had just shown it. The custom element rules allow a constructor to write attributes when
+// it is called with `new`, which is how GObject code and the tree builder make an instance;
+// `document.createElement` of a registered class with such a template throws, and says so.
 
 import {
     constructRegistered,
@@ -27,7 +32,7 @@ import { propertyOf } from '@gjsify/adwaita-core/tags';
 
 import { gdk } from './namespace/gdk.js';
 import { webPlatformHost } from './platform-host.js';
-import { inheritStyles } from './registered-styles.js';
+import { inheritStyles, registerStyleBase } from './registered-styles.js';
 import { dispatchElement, listenElement } from './gobject-elements.js';
 import { buildTemplateTree, type BuiltTemplateTree } from './shared-tree-builder.js';
 import { REGISTERED_CLASSES } from './code/construct.js';
@@ -63,14 +68,34 @@ function declareSignals(klass: ClassLike, info: RegisteredClass): void {
     Object.defineProperty(klass, 'signals', { value: signals, configurable: true, writable: true });
 }
 
+/**
+ * A widget is an element here, and the port moves its children with the element's own methods. A
+ * class with a method of the same name, `append()` say, is fine on GTK and would answer those calls
+ * itself, which shows as a widget that stays empty. So it is refused where its name is known.
+ */
+function refuseElementMethods(proto: object, typeName: string): void {
+    for (const name of Object.getOwnPropertyNames(proto)) {
+        if (name === 'constructor' || typeof Object.getOwnPropertyDescriptor(proto, name)?.value !== 'function')
+            continue;
+        for (
+            let at: object | null = HTMLElement.prototype;
+            at && at !== Object.prototype;
+            at = Object.getPrototypeOf(at)
+        ) {
+            if (typeof Object.getOwnPropertyDescriptor(at, name)?.value !== 'function') continue;
+            throw new Error(
+                `GObject.registerClass: ${typeName}.${name}() would replace the ${name}() its element is built with. ` +
+                    'Give the method another name.',
+            );
+        }
+    }
+}
+
 function attachPending(host: HTMLElement): void {
     const pending = PENDING.get(host);
     if (pending === undefined) return;
     PENDING.delete(host);
-    for (const built of pending) {
-        built.finish();
-        host.append(...built.children);
-    }
+    for (const built of pending) host.append(...built.children);
 }
 
 export const webDoor: GObjectDoor = {
@@ -93,6 +118,7 @@ export const webDoor: GObjectDoor = {
     attach(host, built) {
         const pending = PENDING.get(host as HTMLElement) ?? [];
         pending.push(built as BuiltTemplateTree);
+        (built as BuiltTemplateTree).finish();
         PENDING.set(host as HTMLElement, pending);
     },
 
@@ -108,9 +134,12 @@ export const webDoor: GObjectDoor = {
             );
         }
 
+        refuseElementMethods((klass as { prototype: object }).prototype, info.typeName);
+
         const Parent = Object.getPrototypeOf(klass) as Ctor;
         // `getName` is missing from some non-browser evaluators; without it a registered class just inherits no styles.
         const baseTag = typeof customElements.getName === 'function' ? customElements.getName(Parent) : null;
+        registerStyleBase(tag, baseTag);
         class Constructing extends Parent {
             constructor(...args: unknown[]) {
                 // Forwarded: a registered parent's own constructor may take arguments of any shape.
@@ -146,7 +175,7 @@ export const webDoor: GObjectDoor = {
             value(this: HTMLElement) {
                 attachPending(this);
                 syncDirection(this);
-                inheritStyles(tag, baseTag);
+                inheritStyles(this);
                 inherited?.call(this);
             },
         });

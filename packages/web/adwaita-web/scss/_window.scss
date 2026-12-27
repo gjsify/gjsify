@@ -43,7 +43,8 @@ adw-application-window {
   // is in-page, so there is nothing outside it to cast a shadow on.
   &.maximized,
   &.fullscreen {
-    --window-radius: 0px;
+    // The corners alone, not `--window-radius`: a dialog over the window reads that too.
+    border-radius: 0;
     outline: none;
     box-shadow: none;
   }
@@ -119,7 +120,8 @@ gtk-application-window {
   // corners to round and no frame to cast a shadow from.
   &.maximized,
   &.fullscreen {
-    --window-radius: 0px;
+    // The corners alone, not `--window-radius`: a dialog over the window reads that too.
+    border-radius: 0;
     outline: none;
     box-shadow: none;
   }

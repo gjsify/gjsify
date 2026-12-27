@@ -7,7 +7,7 @@
 // References: gtk gtk/, libadwaita src/ (the class named in each row)
 // Copyright (c) GNOME contributors (libadwaita, GTK). LGPLv2.1+.
 
-import { defineVerb, derivePropertyVerbs } from '@gjsify/adwaita-core';
+import { defineVerb, deriveMethodVerbs, derivePropertyVerbs } from '@gjsify/adwaita-core';
 import { attributeOf } from '@gjsify/adwaita-core/tags';
 
 import * as Adw from '../namespace/adw.js';
@@ -32,6 +32,7 @@ const BOOLEANS: Readonly<Record<string, boolean>> = {
     open: false,
     revealed: false,
     showContent: false,
+    showEndTitleButtons: true,
     showInitials: false,
     showText: false,
     useUnderline: false,
@@ -192,10 +193,10 @@ function otherProperties(): void {
     style(Gtk.Label, 'singleLineMode', 'whiteSpace', (value) => (value ? 'nowrap' : ''));
     // A measuring hint with no CSS counterpart: the browser picks the wrap width itself.
     held(Gtk.Label, 'naturalWrapMode', 0);
-    // The port draws neither an arrow on a popover nor window buttons in a header bar.
+    // The port draws neither an arrow on a popover nor the buttons of a window; the close button of a
+    // dialog is on the end side alone.
     held(Gtk.Popover, 'hasArrow', false);
     held(Adw.HeaderBar, 'showStartTitleButtons', false);
-    held(Adw.HeaderBar, 'showEndTitleButtons', false);
     defineProperty(Gtk.Image.prototype, 'pixelSize', {
         get(this: HTMLElement) {
             return Number(this.getAttribute('size') ?? -1);
@@ -274,6 +275,15 @@ function menuButtonPopover(): void {
     });
 }
 
+/** `gtk_list_box_remove_all`, `gtk_flow_box_remove_all`. */
+function removeAll(): void {
+    for (const klass of [Gtk.ListBox, Gtk.FlowBox]) {
+        defineVerb(klass.prototype, 'remove_all', function (this: HTMLElement) {
+            this.replaceChildren();
+        });
+    }
+}
+
 function gridAttach(): void {
     defineVerb(
         Gtk.Grid.prototype,
@@ -295,6 +305,7 @@ export function installContainers(): void {
     for (const [klass, name, slot] of CHILDREN) childProperty(klass, name, slot);
     for (const [klass, name, slot] of ADDERS) adder(klass, name, slot);
     gridAttach();
+    removeAll();
     menuButtonPopover();
     defineVerb(Adw.NavigationView.prototype, 'add', function (this: Adw.NavigationView, page: Adw.NavigationPage) {
         this.addPage(page);
@@ -308,6 +319,7 @@ export function installContainers(): void {
         let prototype: object = klass.prototype;
         while (prototype !== HTMLElement.prototype) {
             derivePropertyVerbs(prototype);
+            deriveMethodVerbs(prototype);
             prototype = Object.getPrototypeOf(prototype);
         }
     }

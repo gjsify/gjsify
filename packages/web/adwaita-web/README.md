@@ -269,6 +269,15 @@ A glyph the subset does not compile — a symbolic of your own, or a full-colour
 icon — comes from the app's GResource, the way GNOME ships it (next section).
 `isIconAvailable(name)` answers whether the compiled subset or a resource path draws a name.
 
+An icon of the Adwaita theme that the subset leaves out is added by its name, as SVG text:
+
+```typescript
+import { addSymbolicIcons } from '@gjsify/adwaita-web';
+import { alarmSymbolic } from '@gjsify/adwaita-icons/status';
+
+addSymbolicIcons({ 'alarm-symbolic': alarmSymbolic });
+```
+
 ```html
 <gtk-image icon-name="dialog-error"></gtk-image>
 <!-- …or any widget attribute that takes an icon name -->

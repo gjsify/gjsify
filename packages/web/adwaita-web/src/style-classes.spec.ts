@@ -137,7 +137,9 @@ export const DOCUMENTED_STYLE_CLASSES: Record<string, { shipped: boolean; reason
     'app-notification': deprecated('<adw-toast-overlay>'),
     'large-title': deprecated('.title-1'),
     opaque: deprecated('.suggested-action with the accent tokens overridden'),
-    'dim-label': deprecated('.dimmed'),
+    // The old name of `.dimmed`, and the one deprecated class that ships: upstream still styles both in
+    // one rule, and most applications still write this one.
+    'dim-label': SHIPPED,
 };
 
 /**

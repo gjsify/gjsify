@@ -40,6 +40,7 @@
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web.
 
 import type { AdwBreakpoint } from '@gjsify/adwaita-core';
+import type { DispatchedSignals } from '../signals.js';
 import type { AdwSlot } from '../slotted-children.js';
 import { AdwWindowFeatures } from './adw-window-features.js';
 import { GtkWindow } from './gtk-window.js';
@@ -50,6 +51,10 @@ export class AdwWindow extends GtkWindow {
         super();
         construct(this, properties);
     }
+    static override readonly signals: DispatchedSignals = {
+        'notify::current-breakpoint': 'notify::current-breakpoint',
+    };
+
     private readonly _features = new AdwWindowFeatures(this);
 
     static get observedAttributes() {
@@ -78,6 +83,11 @@ export class AdwWindow extends GtkWindow {
     /** The currently applied breakpoint, or null when none is. */
     get currentBreakpoint(): AdwBreakpoint | null {
         return this._features.currentBreakpoint;
+    }
+
+    /** @internal The shared-tree builder reports which breakpoint of the template is in force. */
+    _applyTemplateBreakpoint(breakpoint: AdwBreakpoint | null): void {
+        this._features.applyTemplateBreakpoint(breakpoint);
     }
 
     /** The open dialogs presented inside this window (Adw.Window:dialogs). */

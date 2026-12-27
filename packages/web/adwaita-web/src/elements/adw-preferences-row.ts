@@ -35,6 +35,8 @@
 // Copyright (c) 2019 Purism SPC / GNOME contributors (libadwaita). LGPLv2.1+.
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web.
 
+import { rowDerivesFrom } from '../list-row.js';
+import { GtkListBoxRow } from './gtk-list-box-row.js';
 import { labelDisplayText, stringIsNotEmpty } from '@gjsify/adwaita-core';
 
 import { applyRowTooltip } from '../row-tooltip.js';
@@ -151,4 +153,5 @@ export class AdwPreferencesRow extends TooltipElement {
     }
 }
 
+rowDerivesFrom(AdwPreferencesRow, GtkListBoxRow);
 customElements.define('adw-preferences-row', AdwPreferencesRow);

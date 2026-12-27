@@ -24,6 +24,8 @@
 //   title/subtitle text column added to match Adw.SwitchRow; the active state
 //   composed from @gjsify/adwaita-core; the toggle markup from <gtk-switch>.
 
+import { rowDerivesFrom } from '../list-row.js';
+import { AdwActionRow } from './adw-action-row.js';
 import { SwitchRowState, deriveRowLabels } from '@gjsify/adwaita-core';
 
 import { bindEmptySections } from '../empty-sections.js';
@@ -209,4 +211,5 @@ export class AdwSwitchRow extends TooltipElement {
     }
 }
 
+rowDerivesFrom(AdwSwitchRow, AdwActionRow);
 customElements.define('adw-switch-row', AdwSwitchRow);

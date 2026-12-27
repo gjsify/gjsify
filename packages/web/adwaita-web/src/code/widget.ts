@@ -8,10 +8,24 @@
 // Reference: gtk gtk/gtkwidget.c
 // Copyright (c) GNOME contributors (GTK). LGPLv2.1+.
 
-import { defineVerb, findActionGroup, gtypeOf, widgetDisplayMembers, type GType } from '@gjsify/adwaita-core';
+import {
+    bindingFlagsOf,
+    bindProperties,
+    defineVerb,
+    findActionGroup,
+    GTK_ALIGN,
+    gtypeOf,
+    RGBA,
+    widgetDisplayMembers,
+    type GObjectInstance,
+    type GType,
+} from '@gjsify/adwaita-core';
+
+import { endpointOf, installElementApi } from '../gobject-elements.js';
 
 import { gdk } from '../namespace/gdk.js';
 import { WidgetElement } from '../widget-element.js';
+import { rootOf } from '../widget-root.js';
 import { writeAttribute } from '../write-prop.js';
 
 type Members = Record<string, unknown>;
@@ -45,6 +59,22 @@ const ATTRIBUTE_PROPERTIES: Readonly<
     focusOnClick: ['focus-on-click', true],
     canTarget: ['can-target', true],
 };
+
+/** `Gtk.Align` as code writes it, a number, by the nick the stylesheet and a `.blp` use. */
+const ALIGN_NICKS: ReadonlyMap<unknown, string> = new Map(
+    // The first name of a value wins: `baseline` is an alias of `baseline-fill`.
+    Object.entries(GTK_ALIGN)
+        .reverse()
+        .map(([nick, value]) => [value, nick]),
+);
+
+/** A computed colour, which a browser answers as `rgb(…)`, `rgba(…)` or `color(srgb …)`. */
+function computedColor(css: string): RGBA {
+    const numbers = (css.match(/-?[\d.]+(?:e-?\d+)?/g) ?? []).map(Number);
+    const [red = 0, green = 0, blue = 0, alpha = 1] = numbers;
+    const most = css.startsWith('rgb') ? 255 : 1;
+    return new RGBA({ red: red / most, green: green / most, blue: blue / most, alpha });
+}
 
 const USER_CLASSES = /^(?!adw-|gtk-)/;
 
@@ -84,13 +114,29 @@ const METHODS: Readonly<Record<string, (this: WidgetElement, ...args: never[]) =
         return this.matches(':focus-within');
     },
     get_root() {
-        return this.closest('gtk-window, gtk-application-window, adw-window, adw-application-window');
+        return rootOf(this);
     },
     get_ancestor(type: new () => unknown) {
         for (let at: Element | null = this.parentElement; at; at = at.parentElement) {
             if (at instanceof type) return at;
         }
         return null;
+    },
+    /** `gtk_widget_get_color`: the colour text is drawn in. */
+    get_color() {
+        return computedColor(getComputedStyle(this).color);
+    },
+    /** `g_object_bind_property` for the flags the port's binding engine has. */
+    bind_property(property: string, target: HTMLElement, targetProperty: string, flags: number = 0) {
+        installElementApi(this);
+        installElementApi(target);
+        return bindProperties(
+            endpointOf(this) as unknown as GObjectInstance,
+            property,
+            endpointOf(target) as unknown as GObjectInstance,
+            targetProperty,
+            bindingFlagsOf(flags),
+        );
     },
     unparent() {
         HTMLElement.prototype.remove.call(this);
@@ -126,7 +172,8 @@ export function installWidgetMembers(): void {
             },
             set(this: WidgetElement, value: string | number | boolean) {
                 // A property that is TRUE while unset needs its `false` spelled out.
-                writeAttribute(this, attribute, fallback === true ? String(value) : value);
+                const written = fallback === 'fill' ? (ALIGN_NICKS.get(value) ?? value) : value;
+                writeAttribute(this, attribute, fallback === true ? String(written) : written);
             },
         });
     }

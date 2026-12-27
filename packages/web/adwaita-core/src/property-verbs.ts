@@ -37,3 +37,19 @@ export function derivePropertyVerbs(prototype: object): void {
         }
     }
 }
+
+/**
+ * Installs `select_row()` for a `selectRow()` that `prototype` itself declares. A port names its
+ * methods in camel case, ported code calls them by their C name; the arguments are the same.
+ */
+export function deriveMethodVerbs(prototype: object): void {
+    for (const [name, { value }] of Object.entries(Object.getOwnPropertyDescriptors(prototype))) {
+        if (typeof value !== 'function' || !PROPERTY_NAME.test(name) || name.endsWith('Callback')) continue;
+        const verb = snake(name);
+        if (verb === name || verb in prototype) continue;
+        // Through the member, so that a subclass which overrides the method is asked.
+        defineVerb(prototype, verb, function (this: Members, ...args: unknown[]) {
+            return (this[name] as (...args: unknown[]) => unknown).apply(this, args);
+        } as (this: never, ...args: never[]) => unknown);
+    }
+}

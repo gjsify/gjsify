@@ -4,8 +4,8 @@
 // `WidgetElement` is `HTMLElement` plus `gtk_widget_get_visible` / `gtk_widget_set_visible` over
 // the DOM's `hidden` attribute, TRUE until hidden as GtkWidget's default is, and the `map` /
 // `unmap` signals with `gtk_widget_get_mapped` (`widget-mapping.ts`); `installVisible`
-// (`gobject-elements.ts`) gives the same to a class that does not extend it. It notifies only
-// where the element declares `notify::visible`. A subclass with its own `visible`
+// (`gobject-elements.ts`) gives the same to a class that does not extend it, and notifies only
+// where that class declares `notify::visible`. A subclass with its own `visible`
 // (`<gtk-stack-page>`, `<adw-sidebar>`) keeps its own.
 //
 // `TooltipElement` adds `Gtk.Widget:tooltip-text` for the elements that render the
@@ -27,7 +27,7 @@ import {
     notifyElement,
     writeSensitive,
 } from './gobject-elements.js';
-import { dispatchedSignalsOf, type DispatchedSignals } from './signals.js';
+import type { DispatchedSignals } from './signals.js';
 import { isMapped } from './widget-mapping.js';
 
 /** Element links, walked until one lands on a widget: `isWidgetNode` says which those are. */
@@ -48,7 +48,9 @@ export class WidgetElement extends HTMLElement {
     static readonly signals: DispatchedSignals = {
         map: 'map',
         unmap: 'unmap',
+        'notify::root': 'notify::root',
         'notify::sensitive': 'notify::sensitive',
+        'notify::visible': 'notify::visible',
     };
 
     /** `Gtk.Widget:visible`. */
@@ -58,7 +60,7 @@ export class WidgetElement extends HTMLElement {
     set visible(value: boolean) {
         const before = !this.hidden;
         this.toggleAttribute('hidden', !value);
-        if (!this.hidden !== before && 'notify::visible' in dispatchedSignalsOf(this)) notifyElement(this, 'visible');
+        if (!this.hidden !== before) notifyElement(this, 'visible');
     }
     /** `gtk_widget_get_visible`. */
     get_visible(): boolean {

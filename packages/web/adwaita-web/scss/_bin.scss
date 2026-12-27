@@ -13,7 +13,8 @@
 // Copyright (c) GNOME contributors (GTK, libadwaita). LGPLv2.1+.
 // Modifications: Adapted for @gjsify/adwaita-web Web Components.
 
-adw-bin {
+adw-bin,
+adw-breakpoint-bin {
   display: flex;
   flex-direction: column;
 

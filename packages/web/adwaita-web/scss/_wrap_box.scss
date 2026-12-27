@@ -44,6 +44,16 @@ adw-wrap-box[data-line-justify='fill'] > *:not(:only-child) {
   flex-grow: 1;
 }
 
+// An expanding child takes a line's spare space in every mode, and under FILL the others grow only
+// on a line without one (adw-wrap-layout.c, `box_allocate`). CSS cannot ask a line that, but a
+// factor this much larger leaves nothing visible for the rest.
+adw-wrap-box:not([orientation='vertical']) > [hexpand]:not([hexpand='false']),
+adw-wrap-box:not([orientation='vertical']) > [data-computed-hexpand],
+adw-wrap-box[orientation='vertical'] > [vexpand]:not([vexpand='false']),
+adw-wrap-box[orientation='vertical'] > [data-computed-vexpand] {
+  flex-grow: 100000;
+}
+
 // `:only-child` is the one line-membership fact CSS knows without a layout pass,
 // and libadwaita treats that line as the LAST one. Both justified modes stretch
 // it: FILL by definition, SPREAD because its "keep the children at their minimum

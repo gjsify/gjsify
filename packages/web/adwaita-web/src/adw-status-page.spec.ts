@@ -41,6 +41,15 @@ const titleOf = (el: AdwStatusPage): HTMLElement => el.querySelector('.adw-statu
 const childOf = (el: AdwStatusPage): HTMLElement => el.querySelector('.adw-status-page-child') as HTMLElement;
 
 export const AdwStatusPageTest = async () => {
+    await describe('adw-status-page text (adw-status-page.ui)', async () => {
+        await it('reads the description as markup and the title as text', () => {
+            const { el, host } = mount({ title: 'A &amp; B', description: 'A &amp; B' });
+            expect(titleOf(el).textContent).toBe('A &amp; B');
+            expect(el.querySelector('.adw-status-page-description')?.textContent).toBe('A & B');
+            host.remove();
+        });
+    });
+
     await describe('adw-status-page compact (style-classes.md "Compact Status Page")', async () => {
         await it('the compact attribute puts the documented style class on the host', async () => {
             const { el, host } = mount({ compact: '' });

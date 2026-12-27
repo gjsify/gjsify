@@ -1366,4 +1366,4 @@ export type { SizeGroupHost, SizeGroupModeNick } from './size-group.js';
 export { GtkTextBuffer, TextIter } from './text-buffer.js';
 export type { TextSurface } from './text-buffer.js';
 export { takeBuiltObject } from './built-objects.js';
-export { defineVerb, derivePropertyVerbs } from './property-verbs.js';
+export { defineVerb, deriveMethodVerbs, derivePropertyVerbs } from './property-verbs.js';

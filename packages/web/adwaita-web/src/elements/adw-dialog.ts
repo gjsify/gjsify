@@ -33,6 +33,7 @@
 import type { DispatchedSignals } from '../signals.js';
 import { bindSlottedChildren } from '../slotted-children.js';
 import { AdwModalSurface } from './modal-surface.js';
+import { rootOf } from '../widget-root.js';
 import { WidgetElement } from '../widget-element.js';
 import { construct, type ConstructProperties } from '../code/construct.js';
 
@@ -132,7 +133,8 @@ export class AdwDialog extends WidgetElement {
 
     /** Reveal the dialog (mirrors Adw.Dialog.present). Auto-attaches if disconnected. */
     present(parent?: Element): void {
-        if (!this.isConnected) (parent ?? document.body).appendChild(this);
+        // The dialog lies over the window its parent is in, not inside the parent.
+        if (!this.isConnected) ((parent && rootOf(parent)) ?? parent ?? document.body).appendChild(this);
         this.open = true;
     }
 
@@ -205,9 +207,9 @@ export class AdwDialog extends WidgetElement {
         // Everything the author places inside is the dialog content — LIVE, because
         // `Adw.Dialog:child` is a property and a dialog whose body is filled in after it
         // was created is the ordinary case. `src/slotted-children.ts` has the incident.
-        bindSlottedChildren(this, [{ name: 'child', into: this._contentEl }, { into: this._contentEl }]).install(
-            this._scrimEl,
-        );
+        bindSlottedChildren(this, [{ name: 'child', into: this._contentEl }, { into: this._contentEl }], () =>
+            this._render(),
+        ).install(this._scrimEl);
 
         this._render();
     }
@@ -257,7 +259,11 @@ export class AdwDialog extends WidgetElement {
         const title = this.title;
         this._titleEl.textContent = title;
 
-        const hasHeader = title.length > 0 || this.hasAttribute('show-header');
+        // `Adw.Dialog` draws no bar of its own: the child brings an `Adw.HeaderBar`, which shows the
+        // dialog's title and close button. The bar here is for content without one.
+        const ownBar = this._contentEl.querySelector('adw-header-bar, gtk-header-bar') !== null;
+        this.classList.toggle('with-header-bar', ownBar);
+        const hasHeader = !ownBar && (title.length > 0 || this.hasAttribute('show-header'));
         this._headerEl.hidden = !hasHeader;
 
         // The CSS reads both of these: the dataset picks floating vs bottom sheet, the

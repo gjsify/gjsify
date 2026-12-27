@@ -50,6 +50,53 @@
   margin-block: auto;
 }
 
+// WHERE THE CONTAINER IS A FLEX BOX THE ALIGNMENT IS ALSO SAID AS ONE, across its axis. The auto
+// margins above lose to a margin of the widget's own, which is an inline style, so a box with
+// `can-target: false` takes the widget and everything in it out of `gtk_widget_do_pick`, so a click
+// goes to what lies below. The descendants are named because an overlay switches its children on again.
+[can-target='false'],
+[can-target='false'] * {
+  pointer-events: none !important;
+}
+
+// `halign: end` and a `margin-start` stayed on the left; GTK takes the margin off the space first
+// and aligns in the rest.
+:is(
+    gtk-box[orientation='vertical'],
+    adw-bin,
+    .adw-bin,
+    gtk-viewport,
+    .adw-toolbar-view-top,
+    .adw-toolbar-view-bottom
+  )
+  > {
+  [halign='start'] {
+    align-self: flex-start;
+  }
+
+  [halign='end'] {
+    align-self: flex-end;
+  }
+
+  [halign='center'] {
+    align-self: center;
+  }
+}
+
+gtk-box:not([orientation='vertical']) > {
+  [valign='start'] {
+    align-self: flex-start;
+  }
+
+  [valign='end'] {
+    align-self: flex-end;
+  }
+
+  [valign='center'] {
+    align-self: center;
+  }
+}
+
 // `data-computed-*` is `gtk_widget_compute_expand` for a child that authored no value: a bin
 // whose descendant expands grows too (gtkboxlayout.c:793). `gtk-box.ts` writes it.
 gtk-box:not([orientation='vertical']) > [hexpand]:not([hexpand='false']),

@@ -18,6 +18,7 @@ import { attributeOf, propertyOf } from '@gjsify/adwaita-core/tags';
 
 import { dispatchedSignalsOf } from './signals.js';
 import { watchMapping } from './widget-mapping.js';
+import { watchRoot } from './widget-root.js';
 
 type Handler = (emitter: HTMLElement, ...args: unknown[]) => unknown;
 
@@ -136,8 +137,10 @@ export function listenElement(el: HTMLElement, signal: string, handler: Handler)
         }
     };
     el.addEventListener(event, listener);
-    // `map` / `unmap` have no DOM event behind them: the element is watched while one is connected.
-    const unwatch = signal === 'map' || signal === 'unmap' ? watchMapping(el) : undefined;
+    // `map`, `unmap` and `notify::root` have no DOM event behind them: the element is watched while one is
+    // connected.
+    const watch = { map: watchMapping, unmap: watchMapping, 'notify::root': watchRoot }[signal];
+    const unwatch = watch?.(el);
     return () => {
         el.removeEventListener(event, listener);
         unwatch?.();
