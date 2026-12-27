@@ -100,6 +100,21 @@ export const GtkScrolledWindowTest = async () => {
             host.remove();
         });
 
+        await it('takes 11px of the edge from the content while the bar is narrow', async () => {
+            const { el, host } = mount(200, 100);
+            await fill(el, 20);
+            const bar = bars(el).vertical;
+            const box = el.getBoundingClientRect();
+            let taken = 0;
+            for (let x = 0; x < box.width; x++) {
+                // The middle of the pixel, near the top: there lies the slider.
+                const hit = document.elementFromPoint(box.left + x + 0.5, box.top + 20);
+                if (hit !== null && bar.contains(hit)) taken++;
+            }
+            expect(taken).toBe(11);
+            host.remove();
+        });
+
         await it('takes a permanent bar beside the content only on overlay-scrolling="false"', async () => {
             const { el, host } = mount();
             el.setAttribute('overlay-scrolling', 'false');
