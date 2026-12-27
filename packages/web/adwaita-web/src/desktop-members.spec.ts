@@ -221,6 +221,16 @@ export const DesktopMembersTest = async () => {
             el.sensitive = true;
             expect(seen.join()).toBe('false,true');
         });
+
+        await it('notifies `visible`', () => {
+            const el = new Gtk.Box();
+            const seen: boolean[] = [];
+            el.connect('notify::visible', () => seen.push(el.visible));
+            el.set_visible(false);
+            el.set_visible(false);
+            el.visible = true;
+            expect(seen.join()).toBe('false,true');
+        });
     });
 
     await describe('adwaita-web: objects a .blp writes inside a widget', async () => {
