@@ -111,6 +111,8 @@ export class Socket extends Duplex {
      */
     private _pendingIo = 0;
     private _afterIo: (() => void) | null = null;
+    /** A write was cut off, so TLS may still hold the rest of a record it wants to send before anything else. */
+    private _isWriteCut = false;
     private _timeout = 0;
     private _timeoutId: ReturnType<typeof setTimeout> | null = null;
 
@@ -561,6 +563,7 @@ export class Socket extends Duplex {
                         this.bytesWritten += written;
                         this._resetTimeout();
                     } catch (err: unknown) {
+                        this._isWriteCut = true;
                         error = this._cancellable.is_cancelled()
                             ? destroyedError()
                             : createNodeError(err, 'write', { address: this.remoteAddress });
@@ -635,6 +638,7 @@ export class Socket extends Duplex {
 
     private _release(err: Error | null, callback: (error?: Error | null) => void): void {
         if (this._connection) {
+            this._dropUnsendable(this._connection);
             try {
                 this._connection.close(null);
             } catch {
@@ -656,6 +660,22 @@ export class Socket extends Duplex {
         this.destroyed = true;
 
         callback(err);
+    }
+
+    /**
+     * Closing a `Gio.TlsConnection` sends a last alert and waits, with the whole main loop, until there is
+     * room for it: for ever when the other side no longer reads. Without that room close what is under it
+     * first. Then the alert fails at once, and `destroy()` drops the connection as Node's does.
+     */
+    private _dropUnsendable(connection: Gio.IOStream): void {
+        if (!(connection instanceof Gio.TlsConnection)) return;
+        const hasRoom = this._gioSocket()?.condition_check(GLib.IOCondition.OUT);
+        if (hasRoom && !this._isWriteCut) return;
+        try {
+            connection.base_io_stream.close(null);
+        } catch {
+            /* ignore */
+        }
     }
 
     /** Set the socket timeout in milliseconds. 0 disables. */
