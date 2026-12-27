@@ -428,11 +428,14 @@ export default async () => {
                 [[], [true, true, false]],
             ] as const)
                 await withRelay({ limits, trustedProxies }, async ({ server, port }) => {
+                    let warnings = 0;
+                    server.on('untrusted-proxy', () => warnings++);
                     const devices: RawDevice[] = [];
                     for (const next of open(port)) devices.push(await next());
                     await until(() => devices[1].isClosed);
                     expect(devices.map((device) => device.isClosed)).toStrictEqual(closed);
                     expect(server.stats.untrustedForwards).toBe(trustedProxies.length === 0 ? 3 : 0);
+                    expect(warnings).toBe(trustedProxies.length === 0 ? 1 : 0);
                 });
         });
 

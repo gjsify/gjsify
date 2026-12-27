@@ -7,12 +7,13 @@
 FROM --platform=$BUILDPLATFORM docker.io/library/alpine:3.23 AS system
 ARG TARGETARCH
 # Installed into an empty root, so nothing of the build image comes along. The apk database stays:
-# with it, scanners can tell which versions are inside. ca-certificates brings a shell nobody needs.
+# with it, scanners can tell which versions are inside. ca-certificates brings a shell nobody needs, and
+# without its scripts no list of authorities: that is the -bundle, for `gjsify-relay check wss://…`.
 RUN case "$TARGETARCH" in amd64) arch=x86_64 ;; arm64) arch=aarch64 ;; *) echo "no image for $TARGETARCH"; exit 1 ;; esac \
     && mkdir -p /image/etc/apk/keys \
     && cp /usr/share/apk/keys/"$arch"/* /image/etc/apk/keys/ \
     && cp /etc/apk/repositories /image/etc/apk/ \
-    && apk add --root /image --arch "$arch" --initdb --no-cache --no-scripts nodejs \
+    && apk add --root /image --arch "$arch" --initdb --no-cache --no-scripts nodejs ca-certificates-bundle \
     && rm -rf /image/var/cache /image/etc/apk/keys /image/dev /image/proc \
     && rm -f /image/bin/sh /image/bin/busybox /image/usr/bin/ssl_client \
     && install -d -m 0700 -o 65532 -g 65532 /image/var/lib/gjsify-relay
