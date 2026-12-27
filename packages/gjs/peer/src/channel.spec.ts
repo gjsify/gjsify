@@ -273,6 +273,29 @@ export default async () => {
             await b.endpoint.close();
         });
 
+        await it('a later dial replaces a channel this side still believes in, whoever dialled', async () => {
+            const [a, b] = [await node('A'), await node('B')];
+            await pairUp(a, b);
+            const [low, high] = a.identity.deviceId < b.identity.deviceId ? [a, b] : [b, a];
+            const old = await low.endpoint.connect('127.0.0.1', high.port);
+            await until(() => high.endpoint.channelFor(low.identity.deviceId) !== undefined);
+            const realNow = Date.now;
+            Date.now = () => realNow() + 10_000;
+            try {
+                const redialled = await high.endpoint.connect('127.0.0.1', low.port);
+                await until(() => !old.isOpen);
+                await tick(100);
+                expect(old.isOpen).toBe(false);
+                expect(redialled.isOpen).toBe(true);
+                expect(low.endpoint.channelFor(high.identity.deviceId)?.dialledByUs).toBe(false);
+                expect(await redialled.request('x').catch((e: RpcError) => e.code)).toBe('no-handler');
+            } finally {
+                Date.now = realNow;
+                await a.endpoint.close();
+                await b.endpoint.close();
+            }
+        });
+
         await it('heartbeat measures a round trip', async () => {
             const a = await node('A', { heartbeatMs: 30, deadAfterMs: 5000 });
             const b = await node('B', { heartbeatMs: 30, deadAfterMs: 5000 });

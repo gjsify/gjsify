@@ -122,7 +122,9 @@ any open channel. The app persists the list (one JSON file, `0600`); the package
   closes with `overloaded`, and one pong waits at most. Pausing the reading instead would stop both
   devices for good once each waits for the other.
 - **One channel per device pair.** When both dial at once, the connection dialled by the
-  **lower device id** survives, the other closes. A direct channel beats a relayed one first (§ 7).
+  **lower device id** survives, the other closes. A channel dialled more than 5 s after the old one
+  opened replaces it, whoever dialled: that device has lost the old one, even if this side still reads
+  what was on its way. A direct channel beats a relayed one first (§ 7).
 
 ### 6. Path choice
 

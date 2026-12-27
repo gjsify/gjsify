@@ -93,6 +93,8 @@ export class Channel extends EventEmitter {
     readonly #pongs = new NewestOnly<number>((n, onSent) => this.#send({ t: 'pong', n }, onSent));
     /** Whether this channel goes through the relay. */
     readonly path: ChannelPath;
+    /** Epoch ms. */
+    readonly openedAt = Date.now();
     handler: RequestHandler | undefined;
 
     constructor(
