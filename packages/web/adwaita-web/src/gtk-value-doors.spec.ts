@@ -41,6 +41,8 @@ import type { GtkScale } from './elements/gtk-scale.js';
 import type { GtkSpinButton } from './elements/gtk-spin-button.js';
 
 const COLOURS = ['Blue', 'Teal', 'Green'];
+/** The child a template leaves for `adjustment: Adjustment {}`: data for its host, no registered element. */
+const ADJUSTMENT = 'gtk-adjustment';
 const FONT_SIZE = { lower: 0, upper: 100, value: 16, stepIncrement: 1 };
 
 function mount<T extends HTMLElement>(tag: string): T {
@@ -162,12 +164,11 @@ export const GtkValueDoorsTest = async () => {
                     | GtkSpinButton
                     | GtkScale;
             };
-            const child =
-                '><gtk-adjustment slot="adjustment" lower="0" upper="1000" step-increment="5"></gtk-adjustment>';
+            const child = `><${ADJUSTMENT} slot="adjustment" lower="0" upper="1000" step-increment="5"></${ADJUSTMENT}>`;
             const json = `adjustment='{"lower":0,"upper":1000,"stepIncrement":5}'>`;
 
             for (const [spelling, html] of [
-                ['a <gtk-adjustment> child', child],
+                ['a child of the template', child],
                 ['the adjustment attribute', json],
             ] as const) {
                 await it(`keeps a value above 100 against ${spelling}`, () => {
