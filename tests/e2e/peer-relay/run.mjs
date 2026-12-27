@@ -306,6 +306,12 @@ describe('two devices through the relay behind nginx', { skip, timeout: 600_000 
         assert.match(stdout, /relay for devices/);
     });
 
+    it('knows the public authorities, so that it can check a wss:// address', async () => {
+        const read = "require('node:fs').readFileSync('/etc/ssl/cert.pem', 'utf8').split('BEGIN CERTIFICATE').length";
+        const count = await podman('exec', `${NAME}-relay`, '/usr/bin/node', '-p', read);
+        assert.ok(Number(count) > 50, count);
+    });
+
     it('takes each code once and lets no stranger in', async () => {
         const code = await enrol(home, 'home');
         await assert.rejects(phone.do('enrol', JSON.stringify({ url: urls.proxy, ca, code })), /denied/);

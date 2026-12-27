@@ -100,7 +100,7 @@ export function mostCrowded<C extends { network: string }>(connections: C[]): C 
  *
  * Speaks WebSocket over plain HTTP; a reverse proxy adds TLS. Events: `error` (the store could not be
  * read again, so a revocation may be missed, or a connection could not be accepted; thrown without a
- * listener).
+ * listener), `untrusted-proxy` (once, at the first request a proxy forwarded that is not trusted).
  */
 export class RelayServer extends EventEmitter {
     readonly #options: RelayServerOptions;
@@ -213,7 +213,7 @@ export class RelayServer extends EventEmitter {
             const forwardedFor = headers.get('x-forwarded-for');
             const client = clientAddress(peer, forwardedFor, this.#isTrusted);
             if (client === peer) {
-                if (forwardedFor !== undefined) this.#counts.untrustedForwards++;
+                if (forwardedFor !== undefined && this.#counts.untrustedForwards++ === 0) this.emit('untrusted-proxy');
                 return;
             }
             connection.address = addressGroup(client);

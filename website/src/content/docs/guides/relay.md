@@ -99,8 +99,9 @@ Environment=RELAY_URL=wss://relay.example.org
 ReadOnly=true
 DropCapability=all
 NoNewPrivileges=true
-HealthCmd=/usr/bin/gjsify-relay check
+HealthCmd=["/usr/bin/gjsify-relay","check"]
 HealthInterval=5m
+HealthStartPeriod=30s
 
 [Service]
 Restart=always
@@ -261,7 +262,8 @@ Traefik setup:
 The relay limits how many unknown connections one address may open. Behind a web server they all seem
 to come from that server, unless it names the real address in `X-Forwarded-For`. Anybody can send that
 header, so the relay believes it only from the addresses in `RELAY_TRUSTED_PROXIES`. If the log says
-`forwarded by an untrusted proxy`, the setting is missing or wrong. The relay works anyway, but one
+`forwarded by an untrusted proxy` after the first device or `check` came through the web server, the
+setting is missing or wrong. The relay works anyway, but one
 flood then uses up the places of everybody.
 
 ## Without a domain
