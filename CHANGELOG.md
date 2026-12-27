@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.66.2](https://github.com/gjsify/gjsify/compare/v0.66.1...v0.66.2) (2026-12-27)
+
+### Features
+
+* **adwaita-web:** priel widgets and stories ([#2909](https://github.com/gjsify/gjsify/issues/2909)) ([b69ea19](https://github.com/gjsify/gjsify/commit/b69ea1908099dd593c6d4318734c5e62403561ec)), closes [#2907](https://github.com/gjsify/gjsify/issues/2907) [#2903](https://github.com/gjsify/gjsify/issues/2903)
+
+### Bug Fixes
+
+* **adwaita-nativescript:** run a real app's templates ([#2925](https://github.com/gjsify/gjsify/issues/2925)) ([5e27f41](https://github.com/gjsify/gjsify/commit/5e27f41ac25426f4a82fc185ad116f70c043d3e0)), closes [#2889](https://github.com/gjsify/gjsify/issues/2889) [#2902](https://github.com/gjsify/gjsify/issues/2902) [#2908](https://github.com/gjsify/gjsify/issues/2908) [#2910](https://github.com/gjsify/gjsify/issues/2910)
+* **cli:** gjsify credits runs again ([#2918](https://github.com/gjsify/gjsify/issues/2918)) ([f6f5a8e](https://github.com/gjsify/gjsify/commit/f6f5a8e7ee61765d983181fdce828d2cdd5df691))
+* **net:** destroy a TLS socket without waiting ([#2933](https://github.com/gjsify/gjsify/issues/2933)) ([d50fb95](https://github.com/gjsify/gjsify/commit/d50fb9585afca5e908ddc50baf592887f1686e52))
+* **node-gi:** report a re-exec'd child killed by a signal ([#2914](https://github.com/gjsify/gjsify/issues/2914)) ([92615fe](https://github.com/gjsify/gjsify/commit/92615fe438f74a10b1704a928588a00aaccdf378))
+* **sqlite:** let go of bound texts after a run ([#2928](https://github.com/gjsify/gjsify/issues/2928)) ([2a2bf23](https://github.com/gjsify/gjsify/commit/2a2bf23a2808375e96358e6cb23093c9f5cbaf9c)), closes [#2431](https://github.com/gjsify/gjsify/issues/2431)
+* **stream:** convert pushed chunks as Node does ([#2923](https://github.com/gjsify/gjsify/issues/2923)) ([40b20d2](https://github.com/gjsify/gjsify/commit/40b20d245b71461368db7f7044847d870627bfbd))
+* **webaudio:** let go of a sound that is over ([#2920](https://github.com/gjsify/gjsify/issues/2920)) ([3ee8f44](https://github.com/gjsify/gjsify/commit/3ee8f440f731bb6bbb10e4b5748679b152f2ee27))
+* **webaudio:** loop, playbackRate and detune are heard ([#2932](https://github.com/gjsify/gjsify/issues/2932)) ([829ea3b](https://github.com/gjsify/gjsify/commit/829ea3b7eb12b834f4431b0cade28f5476dda717))
+
+### Maintenance
+
+* update native prebuilds [skip ci] ([cb88bc9](https://github.com/gjsify/gjsify/commit/cb88bc920a3e8283c7872921f52a7013d637fb1d))
+
 ## [0.66.1](https://github.com/gjsify/gjsify/compare/v0.66.0...v0.66.1) (2026-12-26)
 
 ### Features
