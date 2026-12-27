@@ -48,6 +48,7 @@ export class WidgetElement extends HTMLElement {
     static readonly signals: DispatchedSignals = {
         map: 'map',
         unmap: 'unmap',
+        'notify::root': 'notify::root',
         'notify::sensitive': 'notify::sensitive',
     };
 

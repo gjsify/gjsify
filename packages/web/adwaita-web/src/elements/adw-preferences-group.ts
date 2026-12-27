@@ -24,6 +24,7 @@
 
 import { derivePreferencesGroupHeader } from '@gjsify/adwaita-core';
 
+import { AdwPreferencesRow } from './adw-preferences-row.js';
 import { bindSlottedChildren } from '../slotted-children.js';
 import { WidgetElement } from '../widget-element.js';
 import { construct, type ConstructProperties } from '../code/construct.js';
@@ -31,6 +32,15 @@ import { construct, type ConstructProperties } from '../code/construct.js';
 /** A child that asked to sit in the header rather than in the boxed list. */
 function isHeaderSuffix(node: Node): boolean {
     return node instanceof Element && node.getAttribute('slot') === 'header-suffix';
+}
+
+/**
+ * A child that is no row. `adw_preferences_group_add` (adw-preferences-group.c) puts an
+ * `AdwPreferencesRow` into the boxed list and appends every other widget below it, without a card.
+ * A row whose element is not defined yet is known by its name.
+ */
+function isPlainChild(node: Node): boolean {
+    return node instanceof Element && !(node instanceof AdwPreferencesRow) && !node.localName.endsWith('-row');
 }
 
 export class AdwPreferencesGroup extends WidgetElement {
@@ -43,6 +53,8 @@ export class AdwPreferencesGroup extends WidgetElement {
     private _descriptionEl!: HTMLSpanElement;
     private _suffixEl!: HTMLDivElement;
     private _listboxEl!: HTMLDivElement;
+    /** What was added and is no row, below the list. */
+    private _childrenEl!: HTMLDivElement;
     private _initialized = false;
     /**
      * Watches the two BOXES, not the host: the routing of a host child is
@@ -77,6 +89,7 @@ export class AdwPreferencesGroup extends WidgetElement {
      */
     addRow(child: Node): void {
         if (isHeaderSuffix(child)) this._suffixEl.appendChild(child);
+        else if (isPlainChild(child)) this._childrenEl.appendChild(child);
         else this._listboxEl.appendChild(child);
         this._renderHeader();
     }
@@ -88,7 +101,7 @@ export class AdwPreferencesGroup extends WidgetElement {
      */
     removeRow(child: Node): boolean {
         const parent = child.parentNode;
-        if (parent !== this._listboxEl && parent !== this._suffixEl) return false;
+        if (parent !== this._listboxEl && parent !== this._suffixEl && parent !== this._childrenEl) return false;
         parent.removeChild(child);
         this._renderHeader();
         return true;
@@ -123,15 +136,22 @@ export class AdwPreferencesGroup extends WidgetElement {
         this._listboxEl = document.createElement('div');
         this._listboxEl.className = 'adw-preferences-group-listbox';
 
+        this._childrenEl = document.createElement('div');
+        this._childrenEl.className = 'adw-preferences-group-children';
+
         bindSlottedChildren(
             this,
-            [{ name: 'header-suffix', into: this._suffixEl }, { into: this._listboxEl }],
+            [
+                { name: 'header-suffix', into: this._suffixEl },
+                { claims: isPlainChild, into: this._childrenEl },
+                { into: this._listboxEl },
+            ],
             // Redundant while this group is connected — the listbox record covers it — and
             // the only thing that covers it while it is DETACHED, where `_observeBoxes` is
             // deliberately off. A row appended to a parked group must be right when it
             // comes back, not one derivation behind.
             () => this._renderHeader(),
-        ).install(this._headerEl, this._listboxEl);
+        ).install(this._headerEl, this._listboxEl, this._childrenEl);
         // adw-preferences-group.c:319 — GTK_ACCESSIBLE_ROLE_GROUP. A GROUP, not a list:
         // that is why the rows inside carry no `listitem` role, which outside a list
         // would be worse than none.

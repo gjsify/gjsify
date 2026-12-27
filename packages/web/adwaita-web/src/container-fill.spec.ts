@@ -45,11 +45,12 @@ export const ContainerFillTest = async () => {
             host.remove();
         });
 
-        await it('hhomogeneous="false" sizes a page to max-content', () => {
+        await it('hhomogeneous="false" changes what the stack asks for, not what its page gets', () => {
             const { host, box } = mount(
-                '<gtk-stack hhomogeneous="false" style="flex:1"><div id="p" name="a" style="width:max-content"><span>hi</span></div></gtk-stack>',
+                '<gtk-stack hhomogeneous="false" style="flex:1"><div id="p" name="a"><span>hi</span></div></gtk-stack>',
             );
-            expect(box('#p').width < 400).toBe(true);
+            // gtk_stack_size_allocate gives the visible child the stack's own size in either mode.
+            expect(box('#p').width).toBe(400);
             host.remove();
         });
 

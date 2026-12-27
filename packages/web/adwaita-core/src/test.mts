@@ -69,6 +69,7 @@ import markupTestSuite from './markup.spec.js';
 import tagsTestSuite from './tags.spec.js';
 import sourceTestSuite from './source.spec.js';
 import gobjectTestSuite from './gobject.spec.js';
+import propertyVerbsTestSuite from './property-verbs.spec.js';
 import engineSlotTestSuite from './engine-slot.spec.js';
 import gobjectOracleTestSuite from './gobject.gjs.spec.js';
 import applicationTestSuite from './application.spec.js';
@@ -189,6 +190,7 @@ run({
     tagsTestSuite,
     sourceTestSuite,
     gobjectTestSuite,
+    propertyVerbsTestSuite,
     engineSlotTestSuite,
     gobjectOracleTestSuite,
     applicationTestSuite,

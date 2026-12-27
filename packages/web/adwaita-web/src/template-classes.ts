@@ -49,3 +49,11 @@ export function templateTagFor(name: string): string {
     }
     return tag;
 }
+
+/** A new instance of the class registered under `name`. */
+export function newTemplateElement(name: string): HTMLElement {
+    const tag = templateTagFor(name);
+    const klass = customElements.get(tag);
+    if (klass === undefined) return document.createElement(tag);
+    return new klass() as HTMLElement;
+}

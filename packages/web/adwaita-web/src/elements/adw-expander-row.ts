@@ -25,10 +25,13 @@
 // disclosure state machine composed from @gjsify/adwaita-core, the enable
 // switch from <gtk-switch> and the chevron from <gtk-image>.
 
+import { rowDerivesFrom } from '../list-row.js';
+import { AdwPreferencesRow } from './adw-preferences-row.js';
 import { ExpanderState, deriveRowLabels } from '@gjsify/adwaita-core';
 
 import { bindEmptySections } from '../empty-sections.js';
 import { applyRowTooltip } from '../row-tooltip.js';
+import type { DispatchedSignals } from '../signals.js';
 import { bindSlottedChildren } from '../slotted-children.js';
 import { applyRowLineClamp, parseRowLinesAttribute } from '../row-line-clamp.js';
 
@@ -47,6 +50,11 @@ import { construct, type ConstructProperties } from '../code/construct.js';
 import { renderRowText, rowUsesMarkup } from '../row-markup.js';
 
 export class AdwExpanderRow extends TooltipElement {
+    static override readonly signals: DispatchedSignals = {
+        'notify::expanded': 'notify::expanded',
+        'notify::enable-expansion': 'notify::enable-expansion',
+    };
+
     private _headerEl!: HTMLDivElement;
     private _titleEl!: HTMLSpanElement;
     private _subtitleEl!: HTMLSpanElement;
@@ -295,4 +303,5 @@ export class AdwExpanderRow extends TooltipElement {
     }
 }
 
+rowDerivesFrom(AdwExpanderRow, AdwPreferencesRow);
 customElements.define('adw-expander-row', AdwExpanderRow);

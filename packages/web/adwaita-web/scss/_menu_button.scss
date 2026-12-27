@@ -38,6 +38,21 @@
             flex: none;
         }
 
+        // The button is the whole widget (gtkmenubutton.c: one child, `button.toggle`), so a menu
+        // button that fills its box is a button of that size.
+        flex: 1 1 auto;
+        gap: 6px;
+        font: inherit;
+
+        .adw-menu-button-label {
+            font-weight: bold;
+        }
+
+        > :not(.adw-menu-button-icon, .adw-menu-button-arrow, .adw-menu-button-label) {
+            flex: 1 1 auto;
+            min-width: 0;
+        }
+
         &:hover {
             background-color: var(--button-hover-color);
         }
@@ -53,6 +68,11 @@
     }
 
     // Flat — no resting fill (the header app-menu idiom).
+    &.with-child .adw-menu-button-button,
+    &.text-button .adw-menu-button-button {
+        padding: 5px 10px;
+    }
+
     &.flat .adw-menu-button-button {
         background-color: transparent;
     }

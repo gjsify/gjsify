@@ -602,6 +602,8 @@ export class GtkStack extends WidgetElement {
         if (child.hasAttribute('hidden')) content.setAttribute('hidden', '');
         content.removeAttribute('slot');
         this.replaceChild(content, child);
+        // Chosen before the stack was in a document, when the page object still stood for its child.
+        if (this._visible === child) this._visible = content;
         return content;
     }
 

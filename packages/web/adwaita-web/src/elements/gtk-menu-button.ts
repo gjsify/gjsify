@@ -107,6 +107,28 @@ export class GtkMenuButton extends WidgetElement {
         this.active = active;
     }
 
+    private _child: HTMLElement | null = null;
+
+    /** `Gtk.MenuButton:child`, in place of the icon and the label. */
+    get child(): HTMLElement | null {
+        return this._child;
+    }
+
+    set child(child: HTMLElement | null) {
+        this._child = child;
+        if (this._initialized) this._render();
+    }
+
+    /** `Gtk.MenuButton:label`. */
+    get label(): string | null {
+        return this.getAttribute('label');
+    }
+
+    set label(value: string | null) {
+        if (value === null) this.removeAttribute('label');
+        else this.setAttribute('label', value);
+    }
+
     private _adopt(popover: GtkPopover): void {
         this.append(popover);
         popover.anchor = this._buttonEl;
@@ -114,7 +136,17 @@ export class GtkMenuButton extends WidgetElement {
     }
 
     static get observedAttributes() {
-        return ['icon-name', 'label', 'menu-title', 'menu-model', 'disabled', 'flat', 'circular', 'direction'];
+        return [
+            'icon-name',
+            'label',
+            'always-show-arrow',
+            'menu-title',
+            'menu-model',
+            'disabled',
+            'flat',
+            'circular',
+            'direction',
+        ];
     }
 
     /** Whether the popover menu is currently open. */
@@ -183,16 +215,6 @@ export class GtkMenuButton extends WidgetElement {
         if (this._initialized) this._renderMenu();
     }
 
-    /** `Gtk.MenuButton:label` — text on the button instead of the icon. */
-    get label(): string | null {
-        return this.getAttribute('label');
-    }
-
-    set label(value: string | null) {
-        if (value === null) this.removeAttribute('label');
-        else this.setAttribute('label', value);
-    }
-
     /** The optional popover heading. */
     get menuTitle(): string {
         return this.getAttribute('menu-title') ?? this._menuTitle;
@@ -233,6 +255,12 @@ export class GtkMenuButton extends WidgetElement {
         this._popoverEl.setAttribute('menu', '');
         this._popoverEl.setAttribute('align', 'end'); // the header-end app menu idiom
 
+        // `child:` and `popover:` of a template, which `replaceChildren` would throw away.
+        for (const authored of Array.from(this.children) as HTMLElement[]) {
+            const slot = authored.getAttribute('slot');
+            if (slot === 'popover') this._custom ??= authored as GtkPopover;
+            else if (slot === 'child') this._child ??= authored;
+        }
         this.replaceChildren(this._buttonEl, this._popoverEl);
         this._popoverEl.anchor = this._buttonEl;
         this._popoverEl.subscribe((open) => this._onPopoverToggled(open));
@@ -302,14 +330,36 @@ export class GtkMenuButton extends WidgetElement {
         this.classList.toggle('circular', this.hasAttribute('circular'));
         this._popoverEl.position = POPOVER_POSITIONS[menuButtonPopupDirection(this.direction)];
 
-        // `Gtk.MenuButton:label` takes the icon's place, as the menubar of a window needs.
-        const label = this.getAttribute('label');
-        this._buttonEl.replaceChildren(
-            label ?? createGtkImage(this.getAttribute('icon-name') ?? 'open-menu', 'adw-menu-button-icon'),
-        );
-        this._buttonEl.setAttribute('aria-label', label || this.getAttribute('menu-title') || 'Menu');
+        this._renderContent();
 
         this._renderMenu();
+    }
+
+    /**
+     * One of child, label and icon (gtkmenubutton.c:1000-1120). A label has its arrow, an icon and a
+     * child have one with `always-show-arrow`; with none of the three GTK shows the arrow alone, which
+     * is drawn here as the menu icon the attribute-less element always had.
+     */
+    private _renderContent(): void {
+        const label = this.label;
+        const icon = this.getAttribute('icon-name');
+        const arrow = (label !== null && this._child === null) || this.hasAttribute('always-show-arrow');
+        this.classList.toggle('text-button', label !== null && this._child === null);
+        this.classList.toggle('with-child', this._child !== null);
+        this._buttonEl.replaceChildren();
+        if (this._child) this._buttonEl.append(this._child);
+        else if (label !== null) {
+            const text = document.createElement('span');
+            text.className = 'adw-menu-button-label';
+            text.textContent = label;
+            this._buttonEl.append(text);
+        } else this._buttonEl.append(createGtkImage(icon ?? 'open-menu', 'adw-menu-button-icon'));
+        if (arrow) this._buttonEl.append(createGtkImage('pan-down', 'adw-menu-button-arrow'));
+
+        const name = this.getAttribute('menu-title') || this.getAttribute('tooltip-text');
+        if (name) this._buttonEl.setAttribute('aria-label', name);
+        else if (label === null && this._child === null) this._buttonEl.setAttribute('aria-label', 'Menu');
+        else this._buttonEl.removeAttribute('aria-label');
     }
 
     /** The registry's answer, unless the application wrote `actions` itself (ADR 0097 § 2). */

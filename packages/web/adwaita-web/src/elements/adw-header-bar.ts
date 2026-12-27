@@ -33,8 +33,12 @@ import { bindSlottedChildren } from '../slotted-children.js';
 // Registers <adw-window-title>: the derived centre is one, so importing the bar
 // alone must still define it.
 import './adw-window-title.js';
+import { rootOf } from '../widget-root.js';
 import { WidgetElement } from '../widget-element.js';
 import { construct, type ConstructProperties } from '../code/construct.js';
+
+/** What the bar needs of an `<adw-dialog>`; the class itself would close an import circle. */
+type ClosableDialog = HTMLElement & { close(): void };
 
 export class AdwHeaderBar extends WidgetElement {
     constructor(properties?: ConstructProperties) {
@@ -65,10 +69,17 @@ export class AdwHeaderBar extends WidgetElement {
      * page, shows the window's.
      */
     private _window: Element | null = null;
+    /**
+     * The dialog the bar sits in: `update_title` asks it between the page and the window, and its
+     * `show-end-title-buttons` side then holds the button that closes the dialog
+     * (adw-header-bar.c, `create_window_controls` / `AdwDialog`).
+     */
+    private _dialog: ClosableDialog | null = null;
+    private _closeEl: HTMLElement | null = null;
     private _pageObserver: MutationObserver | null = null;
 
     static get observedAttributes() {
-        return ['title', 'subtitle'];
+        return ['title', 'subtitle', 'show-end-title-buttons'];
     }
 
     /** The start (left) section container — append buttons/widgets here. */
@@ -154,7 +165,27 @@ export class AdwHeaderBar extends WidgetElement {
         this._pageObserver?.disconnect();
         this._pageObserver = null;
         this._page = null;
+        this._dialog = null;
         this._window = null;
+    }
+
+    /** `Adw.HeaderBar:show-end-title-buttons`, TRUE upstream, so `="false"` turns it off. */
+    private _syncCloseButton() {
+        const wanted = this._dialog !== null && this.getAttribute('show-end-title-buttons') !== 'false';
+        if (!wanted) {
+            this._closeEl?.remove();
+            this._closeEl = null;
+            return;
+        }
+        if (this._closeEl) return;
+        const close = document.createElement('gtk-button');
+        close.className = 'adw-header-bar-close circular';
+        close.setAttribute('icon-name', 'window-close-symbolic');
+        close.setAttribute('tooltip-text', 'Close');
+        close.addEventListener('click', () => this._dialog?.close());
+        this._closeEl = close;
+        // The outermost of the end buttons, whatever is packed later (`order` in the stylesheet).
+        this._endEl?.append(close);
     }
 
     /**
@@ -164,10 +195,14 @@ export class AdwHeaderBar extends WidgetElement {
      * new ancestor, which is why C does it in `root` and drops it in `unroot`.
      */
     private _followPage() {
-        this._page = this.closest('adw-navigation-page');
-        this._window = this.closest('adw-window, adw-application-window');
+        this._dialog = this.closest<ClosableDialog>('.adw-dialog');
+        const page = this.closest('adw-navigation-page');
+        // A page the whole dialog lies in is behind the dialog, not around the bar.
+        this._page = this._dialog?.contains(page) === false ? null : page;
+        this._window = rootOf(this);
+        this._syncCloseButton();
         this._pageObserver ??= new MutationObserver(() => this._renderTitle());
-        for (const ancestor of [this._page, this._window]) {
+        for (const ancestor of [this._page, this._dialog, this._window]) {
             if (ancestor !== null)
                 this._pageObserver.observe(ancestor, { attributes: true, attributeFilter: ['title'] });
         }
@@ -181,7 +216,9 @@ export class AdwHeaderBar extends WidgetElement {
      * (adw-header-bar.c:475) on every ancestor change that could move the answer.
      */
     attributeChangedCallback() {
-        if (this._initialized) this._renderTitle();
+        if (!this._initialized) return;
+        this._syncCloseButton();
+        this._renderTitle();
     }
 
     /**
@@ -215,7 +252,9 @@ export class AdwHeaderBar extends WidgetElement {
             const value =
                 this.getAttribute(name) ??
                 (name === 'title'
-                    ? (this._page?.getAttribute('title') ?? this._window?.getAttribute('title') ?? null)
+                    ? (this._page?.getAttribute('title') ??
+                      (this._dialog ?? this._window)?.getAttribute('title') ??
+                      null)
                     : null);
             if (value === null) this._titleEl.removeAttribute(name);
             else this._titleEl.setAttribute(name, value);

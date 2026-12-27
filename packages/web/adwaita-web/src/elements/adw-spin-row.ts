@@ -35,6 +35,8 @@
 //   title/subtitle text column added to match Adw.SpinRow; the adjustment state
 //   machine composed from @gjsify/adwaita-core.
 
+import { rowDerivesFrom } from '../list-row.js';
+import { AdwActionRow } from './adw-action-row.js';
 import type { DispatchedSignals } from '../signals.js';
 import { SpinState, deriveRowLabels, normalizeAdjustment, parseAdjustment } from '@gjsify/adwaita-core';
 import type { AdwAdjustment, AdwAdjustmentInput } from '@gjsify/adwaita-core';
@@ -302,4 +304,5 @@ export class AdwSpinRow extends TooltipElement {
     }
 }
 
+rowDerivesFrom(AdwSpinRow, AdwActionRow);
 customElements.define('adw-spin-row', AdwSpinRow);

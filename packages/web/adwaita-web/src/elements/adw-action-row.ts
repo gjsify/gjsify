@@ -27,8 +27,10 @@ import { ActionRowState } from '@gjsify/adwaita-core';
 import { bindEmptySections } from '../empty-sections.js';
 import { applyRowTooltip } from '../row-tooltip.js';
 import { bindSlottedChildren } from '../slotted-children.js';
+import { AdwPreferencesRow } from './adw-preferences-row.js';
 import { installElementApi } from '../gobject-elements.js';
 import type { DispatchedSignals } from '../signals.js';
+import { rowDerivesFrom, rowSelectable } from '../list-row.js';
 import { type AdwRowActivation, attachRowActivation } from './row-activation.js';
 import { applyRowLineClamp, parseRowLinesAttribute } from '../row-line-clamp.js';
 import { TooltipElement } from '../widget-element.js';
@@ -155,7 +157,33 @@ export class AdwActionRow extends TooltipElement {
         this.addEventListener('click', (event) => this._onClick(event));
         // Only while `activatable` — a plain action row is a label, and a label that
         // takes Tab makes every static row in a group a stop.
-        this._activation = attachRowActivation({ row: this, activatable: () => this._state.activatable });
+        this._activation = attachRowActivation({ row: this, activatable: () => this._reacts() });
+    }
+
+    /** What the `<gtk-list-box>` last said: whether it can select this row. */
+    private _selectable = false;
+    /** While a box holds the row, the box hands out the tab stop. */
+    private _claimed = false;
+
+    /** Whether a click or a key does something here: activating the row, or selecting it. */
+    private _reacts(): boolean {
+        return this._state.activatable || this._selectable;
+    }
+
+    claim(): void {
+        this._claimed = true;
+    }
+
+    release(): void {
+        this._claimed = false;
+        this.syncClasses(false);
+    }
+
+    /** `gtk_list_box_update_row` (gtklistbox.c:3611-3615). */
+    syncClasses(canSelect: boolean): void {
+        this._selectable = canSelect && rowSelectable(this);
+        if (this._initialized) this._render();
+        else this.classList.toggle('activatable', this._reacts() || this.hasAttribute('activatable'));
     }
 
     /** Copy the declarative attributes into the headless state. */
@@ -224,9 +252,9 @@ export class AdwActionRow extends TooltipElement {
         this._titleEl.hidden = !titleVisible;
         renderRowText(this._subtitleEl, subtitle, rowUsesMarkup(this));
         this._subtitleEl.hidden = !subtitleVisible;
-        this.classList.toggle('activatable', this._state.activatable);
+        this.classList.toggle('activatable', this._reacts());
         applyRowTooltip(this, [this._prefixEl, this._textEl, this._suffixEl]);
-        this._activation?.sync();
+        if (!this._claimed) this._activation?.sync();
     }
 
     /** Apply CSS line-clamping based on title-lines/subtitle-lines attributes. */
@@ -241,4 +269,5 @@ export class AdwActionRow extends TooltipElement {
     }
 }
 
+rowDerivesFrom(AdwActionRow, AdwPreferencesRow);
 customElements.define('adw-action-row', AdwActionRow);

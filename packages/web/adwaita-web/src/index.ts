@@ -87,7 +87,7 @@ export { registerTemplateClass } from './template-classes.js';
 // The stylesheet compiles a chosen SUBSET of `@gjsify/adwaita-icons` (the whole set is
 // ~1.07 MB of data-URI). An app's own icons, symbolic and full-colour, come from its
 // GResource through `Gtk.IconTheme`'s resource paths (ADR 0116); see `icon-theme.ts`.
-export { isIconAvailable } from './icon-theme.js';
+export { addSymbolicIcons, isIconAvailable } from './icon-theme.js';
 
 // THE WIDGET CLASSES ARE REACHABLE ONLY AS `Adw.<Name>` / `Gtk.<Name>` (ADR 0034
 // clause 2 + § Amendment 6). The namespace used to be the LAST line in the file, under a

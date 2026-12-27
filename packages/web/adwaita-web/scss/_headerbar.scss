@@ -83,6 +83,24 @@ adw-header-bar {
     gap: 4px;
   }
 
+  // The button that closes the dialog the bar sits in: a 24px disc, `windowcontrols > button`.
+  .adw-header-bar-close {
+    order: 1;
+    margin: 0 5px;
+
+    .adw-button.icon-only {
+      flex: none;
+      width: 24px;
+      min-width: 24px;
+      min-height: 24px;
+      background-color: var(--button-bg-color);
+
+      &:hover {
+        background-color: var(--button-hover-color);
+      }
+    }
+  }
+
   .adw-header-btn {
     position: relative;
     width: 34px;

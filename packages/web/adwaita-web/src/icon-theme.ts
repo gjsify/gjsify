@@ -36,6 +36,8 @@ import {
     type IconDirection,
 } from '@gjsify/adwaita-core';
 
+import { toDataUri } from '@gjsify/adwaita-icons/utils';
+
 import { IconTheme } from './namespace/gtk-platform.js';
 
 /** What one icon name resolves to, in the order GTK's theme would try it. */
@@ -63,6 +65,31 @@ export function onIconThemeChanged(listener: () => void): () => void {
     return () => {
         listeners.delete(listener);
     };
+}
+
+let added: CSSStyleSheet | null = null;
+
+/**
+ * Adds symbolic glyphs to the theme, by icon name, as SVG text. The stylesheet carries the part of
+ * Adwaita the widgets themselves draw, so an application brings the rest of what it names:
+ *
+ *     import { alarmSymbolic } from '@gjsify/adwaita-icons/status';
+ *     addSymbolicIcons({ 'alarm-symbolic': alarmSymbolic });
+ */
+export function addSymbolicIcons(icons: Readonly<Record<string, string>>): void {
+    if (added === null) {
+        added = new CSSStyleSheet();
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, added];
+    }
+    for (const [name, svg] of Object.entries(icons)) {
+        const glyph = normalizeIconName(name);
+        if (glyph === '') throw new Error(`addSymbolicIcons: '${name}' is no icon name.`);
+        added.insertRule(`:root { --icon-${glyph}: ${toDataUri(svg)}; }`);
+        added.insertRule(
+            `.adw-icon--${glyph} { mask-image: var(--icon-${glyph}); -webkit-mask-image: var(--icon-${glyph}); }`,
+        );
+    }
+    for (const listener of listeners) listener();
 }
 
 /** Whether a symbolic glyph for an already-normalized name is in the cascade. */

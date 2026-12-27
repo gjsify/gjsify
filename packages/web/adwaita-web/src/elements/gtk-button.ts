@@ -148,6 +148,7 @@ export class GtkButton extends TooltipElement {
         // GTK's `.text-button`: what `gtk_button_set_label` stamps on a label-only button.
         if (label && !icon) btn.classList.add('text-button');
 
+        btn.classList.toggle('with-child', child !== null);
         if (child) btn.replaceChildren(child);
         else btn.replaceChildren();
         if (icon) btn.appendChild(createGtkImage(icon));

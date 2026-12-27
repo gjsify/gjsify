@@ -175,6 +175,9 @@ export class GtkEntry extends WidgetElement {
         else input.removeAttribute('inputmode');
         if (this.widthChars > 0) input.size = this.widthChars;
         else input.removeAttribute('size');
+        const natural = Math.max(this.widthChars, Number(this.getAttribute('max-width-chars') ?? -1));
+        if (natural > 0) this.style.setProperty('--gtk-entry-text-width', `${natural}ch`);
+        else this.style.removeProperty('--gtk-entry-text-width');
         input.style.textAlign = this.xalign >= 1 ? 'end' : this.xalign > 0 ? 'center' : '';
     }
 

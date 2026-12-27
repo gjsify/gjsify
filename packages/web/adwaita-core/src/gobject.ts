@@ -1050,13 +1050,25 @@ export function constructRegistered(
         }
     }
 
+    const children = new Set<string>();
     for (const [info, template] of built) {
         for (const id of info.internalChildren) {
             const child = template.objects[id];
             if (child === undefined) {
                 throw new Error(`Template of ${info.typeName} has no child object '${id}' for InternalChildren`);
             }
-            (instance as Record<string, unknown>)[`_${id.replace(/-/g, '_')}`] = child;
+            // A widget of a port is a JavaScript object with members of its own. In GJS none of them is
+            // on the instance, so a child `sync` over the port's `_sync()` works there and breaks here.
+            const member = `_${id.replace(/-/g, '_')}`;
+            const taken = children.has(member) ? undefined : (instance as Record<string, unknown>)[member];
+            if (typeof taken === 'function') {
+                throw new Error(
+                    `The child '${id}' of ${info.typeName} would replace the method ${member}() its widget is built with. ` +
+                        'Give the child another id.',
+                );
+            }
+            children.add(member);
+            (instance as Record<string, unknown>)[member] = child;
         }
         info.door.attach(instance, template);
     }

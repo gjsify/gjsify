@@ -1056,8 +1056,7 @@ export const GtkLabelTest = async () => {
         });
 
         await it('dims under .dimmed', () => {
-            // `.dim-label` is deliberately NOT here: `style-classes.spec.ts` ledgers it as
-            // deprecated in favour of this one.
+            // `.dim-label` is the same rule under its old name (`style-classes.spec.ts`).
             const { el, host } = mount('Quiet');
             expect(getComputedStyle(el).opacity).toBe('1');
             el.classList.add('dimmed');

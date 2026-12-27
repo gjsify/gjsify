@@ -8,16 +8,9 @@
 // here therefore includes the same mixin rather than restating four colours, because a drifted
 // copy is four wrong ones and the hover-over-selected pair is the pair nobody checks by eye.
 //
-// `flex-flow: row wrap` IS the allocation. GTK hands each child a slot on a running line in
-// the given orientation and starts a new one when the next would not fit
-// (gtkflowbox.c:1640-1900), and a wrapping flex line with a per-child size share is that rule
-// expressed in the browser's own layout language: `max-width: 100% / max-children-per-line`
-// caps how many can share a line, and `min-width: 100% / min-children-per-line` is
-// `min-children-per-line`, whose own documented job is that "a reasonably small height will be
-// requested for the overall minimum width of the box" (gtkflowbox.c:3747-3755).
-//
-// `homogeneous` is `flex: 1 1 0` — GTK's "all children should be allocated the same size"
-// (:3736-3739), which in a wrapping line is exactly equal growth from a zero basis.
+// THE LINES ARE A GRID. GTK hands each child a slot on a running line and starts a new one when the
+// next would not fit (gtkflowbox.c:1640-1900); the slots of all lines share their width, and a line is
+// filled. `gtk-flow-box.ts` measures how many fit and writes the number of columns.
 //
 // Reference: refs/libadwaita/src/stylesheet/widgets/_views.scss:1-16 (.view), :52-91
 //   (flowbox > flowboxchild), :88-91 (flowbox, gridview disabled)
@@ -30,15 +23,25 @@ gtk-flow-box {
   display: block;
   box-sizing: border-box;
   color: var(--view-fg-color);
-  background-color: var(--view-bg-color);
 
   // The line container. `--adw-flow-box-*` are written by `gtk-flow-box.ts` from the
   // properties, so the stylesheet stays declarative and a `homogeneous` write is one class.
-  display: flex;
-  flex-flow: row wrap;
+  display: grid;
+  grid-template-columns: repeat(var(--adw-flow-box-columns, 1), minmax(0, auto));
   gap: var(--adw-flow-box-row-spacing, 0px) var(--adw-flow-box-column-spacing, 0px);
 
+  &.homogeneous {
+    grid-template-columns: repeat(var(--adw-flow-box-columns, 1), minmax(0, 1fr));
+  }
+
+  // Every child at its natural width, for the measurement alone.
+  &.measuring {
+    grid-template-columns: max-content;
+    justify-items: start;
+  }
+
   &.vertical {
+    display: flex;
     flex-flow: column wrap;
   }
 
@@ -50,27 +53,28 @@ gtk-flow-box {
 gtk-flow-box-child {
   @include list_view.adw-list-selectable;
 
-  display: block;
+  display: flex;
+  flex-direction: column;
   box-sizing: border-box;
   // `flowbox > flowboxchild { padding: 3px; border-radius: $button_radius }`
   // (_views.scss:52-56).
   padding: 3px;
   border-radius: var(--button-radius);
-  // The line share. A browser lays the children out, so this is where GTK's
-  // `min`/`max-children-per-line` and `homogeneous` are honoured. A cell at least
-  // `1/max` of the line wide keeps a line from holding more than `max`; a cell at most
-  // `1/min` wide keeps it from holding fewer than `min`. The share has to LEAVE ROOM FOR
-  // THE SPACING: N children need N shares PLUS the (N-1) gaps between them, so the share
-  // is (100% - (N-1) x spacing) / N, or the row breaks one child early.
-  min-width: calc(
-    (100% - (var(--adw-flow-box-max-children-per-line, 7) - 1) *
-      var(--adw-flow-box-column-spacing, 0px)) / var(--adw-flow-box-max-children-per-line, 7)
-  );
-  max-width: calc(
-    (100% - (var(--adw-flow-box-min-children-per-line, 1) - 1) *
-      var(--adw-flow-box-column-spacing, 0px)) / var(--adw-flow-box-min-children-per-line, 1)
-  );
-  cursor: pointer;
+
+  &.activatable {
+    cursor: pointer;
+  }
+
+  > .adw-flow-box-child-contents {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-width: 0;
+
+    > * {
+      flex: 1 1 auto;
+    }
+  }
 }
 
 gtk-flow-box.vertical > gtk-flow-box-child {
@@ -87,6 +91,6 @@ gtk-flow-box.vertical > gtk-flow-box-child {
   min-width: 0;
 }
 
-gtk-flow-box.homogeneous > gtk-flow-box-child {
+gtk-flow-box.vertical.homogeneous > gtk-flow-box-child {
   flex: 1 1 0;
 }

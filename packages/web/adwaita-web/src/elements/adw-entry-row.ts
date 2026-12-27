@@ -29,6 +29,8 @@
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web; the
 // edit icon node is <gtk-image>.
 
+import { rowDerivesFrom } from '../list-row.js';
+import { AdwPreferencesRow } from './adw-preferences-row.js';
 import type { DispatchedSignals } from '../signals.js';
 import {
     ENTRY_ROW_APPLY_ICON_NAME,
@@ -461,4 +463,5 @@ export class AdwEntryRow extends TooltipElement {
     }
 }
 
+rowDerivesFrom(AdwEntryRow, AdwPreferencesRow);
 customElements.define('adw-entry-row', AdwEntryRow);

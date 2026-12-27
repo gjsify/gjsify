@@ -40,6 +40,7 @@ import {
     buildInlineToggles,
     isInlineViewSwitcherDisplayMode,
     toggleIndexForPage,
+    viewSwitcherPagesFromStack,
 } from '@gjsify/adwaita-core';
 import type { ViewSwitcherScheduler } from '@gjsify/adwaita-core';
 import type {
@@ -57,6 +58,7 @@ import {
 } from './view-switcher-dom.js';
 import { bindSlottedChildren } from '../slotted-children.js';
 import { attachRovingFocus } from './roving-focus.js';
+import type { AdwViewStack } from './adw-view-stack.js';
 import { WidgetElement } from '../widget-element.js';
 import { construct, type ConstructProperties } from '../code/construct.js';
 
@@ -106,7 +108,42 @@ export class AdwInlineViewSwitcher extends WidgetElement {
     private _pageObserver: MutationObserver | undefined;
 
     static get observedAttributes() {
-        return ['active', 'display-mode', 'flat', 'round', 'osd'];
+        return ['active', 'display-mode', 'flat', 'round', 'osd', 'stack'];
+    }
+
+    /** The `Adw.ViewStack` whose pages the toggles are, instead of pages of its own. */
+    private _stack: AdwViewStack | null = null;
+    private readonly _onStackNotify = (): void => this._readStack();
+
+    /** `AdwInlineViewSwitcher:stack`. A string is the id of the element. */
+    get stack(): AdwViewStack | null {
+        return this._stack;
+    }
+
+    set stack(value: AdwViewStack | string | null) {
+        const stack = typeof value === 'string' ? (document.getElementById(value) as AdwViewStack | null) : value;
+        if (stack === this._stack) return;
+        this._watchStack(false);
+        this._stack = stack;
+        this._watchStack(true);
+        this._readStack();
+        this.dispatchEvent(new CustomEvent('notify::stack', { bubbles: true, detail: { stack } }));
+    }
+
+    private _watchStack(on: boolean): void {
+        for (const event of ['notify::visible-child', 'items-changed']) {
+            // Twice the same listener is one, so a reconnect needs no flag.
+            if (on) this._stack?.addEventListener(event, this._onStackNotify);
+            else this._stack?.removeEventListener(event, this._onStackNotify);
+        }
+    }
+
+    /** The pages and the selection of the stack, `items_changed_cb` and `selection_changed_cb` in the C. */
+    private _readStack(): void {
+        if (!this._stack || !this._initialized) return;
+        this._state.setPages(viewSwitcherPagesFromStack(this._stack.pages));
+        this._state.setSelected(this._stack.visibleChildIndex, false);
+        this._rebuildToggles();
     }
 
     constructor(properties?: ConstructProperties) {
@@ -170,6 +207,8 @@ export class AdwInlineViewSwitcher extends WidgetElement {
             // the page observer is dropped on disconnect, so it has to be
             // rebuilt here or a moved switcher goes deaf permanently.
             this._watchPages();
+            this._watchStack(true);
+            this._readStack();
             return;
         }
 
@@ -219,10 +258,14 @@ export class AdwInlineViewSwitcher extends WidgetElement {
             if (!Number.isNaN(index)) this._state.setSelected(index, false);
         }
         this._rebuildToggles();
+        const ref = this.getAttribute('stack');
+        if (ref && !this._stack) this.stack = ref;
+        this._readStack();
     }
 
     disconnectedCallback() {
         this._state.cancelDrag();
+        this._watchStack(false);
         this._pageObserver?.disconnect();
         this._pageObserver = undefined;
     }
@@ -254,6 +297,10 @@ export class AdwInlineViewSwitcher extends WidgetElement {
 
     attributeChangedCallback(name: string) {
         if (!this._initialized) return;
+        if (name === 'stack') {
+            this.stack = this.getAttribute('stack');
+            return;
+        }
         if (name === 'active') {
             const raw = this.getAttribute('active');
             const index = raw === null ? Number.NaN : Number.parseInt(raw, 10);
@@ -351,6 +398,9 @@ export class AdwInlineViewSwitcher extends WidgetElement {
 
     private _onStateChange(change: ViewSwitcherStateChange): void {
         this._render();
+        if (this._stack && change.interactive && this._stack.visibleChildIndex !== change.selected) {
+            this._stack.selectNthPage(change.selected);
+        }
         this.dispatchEvent(
             new CustomEvent('notify::active', {
                 bubbles: true,
