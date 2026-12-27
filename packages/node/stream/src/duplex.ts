@@ -199,19 +199,7 @@ export class Duplex_ extends Readable_ {
             this._pendingWrites--;
             this.writableLength -= this.writableObjectMode ? 1 : chunkLen(chunk);
             if (err) {
-                nextTick(() => {
-                    cb(err);
-                    this._duplexWriting = false;
-                    // Node's errorOrDestroy(): a write that fails because the stream
-                    // was destroyed under it (a subclass cancelling in-flight I/O in
-                    // `_destroy`) reports to its callback, never as an 'error' event.
-                    if (!this.destroyed) this.emit('error', err);
-                    if (this._duplexWriteQueue.length > 0) {
-                        const next = this._duplexWriteQueue.shift()!;
-                        this._duplexWriting = true;
-                        this._duplexStartWrite(next.chunk, next.encoding, next.callback);
-                    }
-                });
+                nextTick(() => this._duplexFailWrite(err, cb));
             } else {
                 nextTick(() => {
                     cb();
@@ -233,6 +221,33 @@ export class Duplex_ extends Readable_ {
                 });
             }
         });
+    }
+
+    /**
+     * Node's `onwriteError`: the writes still waiting fail with the same error and `end()` never
+     * finishes. Without the destroy a socket whose peer has gone keeps its descriptor, and its
+     * server's `close()` waits for ever.
+     */
+    private _duplexFailWrite(err: Error, cb: ErrCallback): void {
+        const waiting = this._duplexWriteQueue.splice(0);
+        this._duplexWriting = false;
+        this._pendingEndCb = null;
+        cb(err);
+        for (const { chunk, callback } of waiting) {
+            this.writableLength -= this.writableObjectMode ? 1 : chunkLen(chunk);
+            callback(err);
+        }
+        this._errorOrDestroy(err);
+    }
+
+    /**
+     * Node's `errorOrDestroy`. On a stream destroyed already (a subclass cancelling in-flight I/O in
+     * `_destroy`) the error went to the callback and is no 'error' event.
+     */
+    private _errorOrDestroy(err: Error): void {
+        if (this.destroyed) return;
+        if (this._autoDestroy) this.destroy(err);
+        else this.emit('error', err);
     }
 
     end(chunk?: unknown | (() => void), encoding?: string | (() => void), callback?: () => void): this {
@@ -313,7 +328,7 @@ export class Duplex_ extends Readable_ {
                         this.writableLength -= this.writableObjectMode ? 1 : chunkLen(chunk);
                         if (err) {
                             callback(err);
-                            if (!this.destroyed) this.emit('error', err);
+                            this._errorOrDestroy(err);
                         } else {
                             callback();
                         }
