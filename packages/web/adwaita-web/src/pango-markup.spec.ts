@@ -189,6 +189,32 @@ export const PangoMarkupTest = async () => {
             expect(named.target.querySelector('span')!.style.fontSize).toBe('x-small');
         });
 
+        await it('draws a colour, by name and in hex, under every spelling', () => {
+            for (const [attribute, property] of [
+                ['foreground', 'color'],
+                ['fgcolor', 'color'],
+                ['color', 'color'],
+                ['background', 'background-color'],
+                ['bgcolor', 'background-color'],
+            ]) {
+                for (const value of ['#3584e4', '#35e', 'red']) {
+                    const { target } = render(`<span ${attribute}="${value}">x</span>`);
+                    const expected = document.createElement('span');
+                    expected.style.setProperty(property, value);
+                    const drawn = (target.querySelector('span') as HTMLElement).style.getPropertyValue(property);
+                    expect(drawn).toBe(expected.style.getPropertyValue(property));
+                    expect(drawn === '').toBe(false);
+                }
+            }
+        });
+
+        await it('drops a colour only CSS knows', () => {
+            for (const value of ['var(--accent)', 'url(x)', 'rgb(1 2 3)', '#12345', '#33335555aaaa']) {
+                const { target } = render(`<span foreground="${value}">x</span>`);
+                expect((target.querySelector('span') as HTMLElement).style.color).toBe('');
+            }
+        });
+
         await it("reads pango's aliases and a numeric weight", () => {
             const { target } = render('<span font_weight="600" font_style="italic" face="monospace">x</span>');
             const span = target.querySelector('span')!;

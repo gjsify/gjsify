@@ -100,7 +100,7 @@ interface DrawnRun {
  * `<span>` carrying the one CSS property `TAG_STYLES` gives them, so those three are
  * recognised by that property and everything else that is a `<span>` came from a pango
  * `<span>` element. Its ATTRIBUTES are not asserted here: `applySpanAttributes` drops
- * every attribute outside its whitelist (`foreground` among them), so the mapping is
+ * every attribute outside its whitelist (`rise` among them), so the mapping is
  * `pango-markup.spec.ts`'s subject and what matters at this level is that each `<span>` in
  * the run's stack became one element in the chain, in order.
  */
