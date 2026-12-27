@@ -25,6 +25,7 @@
 import { derivePreferencesGroupHeader } from '@gjsify/adwaita-core';
 
 import { AdwPreferencesRow } from './adw-preferences-row.js';
+import { renderRowText } from '../row-markup.js';
 import { bindSlottedChildren } from '../slotted-children.js';
 import { WidgetElement } from '../widget-element.js';
 import { construct, type ConstructProperties } from '../code/construct.js';
@@ -198,8 +199,9 @@ export class AdwPreferencesGroup extends WidgetElement {
         const title = this.getAttribute('title') ?? '';
         const description = this.getAttribute('description') ?? '';
 
-        this._titleEl.textContent = title;
-        this._descriptionEl.textContent = description;
+        // Both labels are `use-markup=True` (adw-preferences-group.ui), and the group has no switch for it.
+        renderRowText(this._titleEl, title, true);
+        renderRowText(this._descriptionEl, description, true);
 
         const state = derivePreferencesGroupHeader({
             title,
@@ -208,11 +210,7 @@ export class AdwPreferencesGroup extends WidgetElement {
             // The RAW child count, matching `gtk_widget_observe_children`: a row with an
             // empty title still keeps the card painted.
             rowCount: this._listboxEl.childElementCount,
-            // The labels are `textContent`, not markup, so visibility must be judged on
-            // the raw string. libadwaita's labels are `use-markup=True`, but rendering
-            // Pango markup in the browser is a separate open gap — half-closing it here
-            // would hide a title this element visibly renders.
-            useMarkup: false,
+            useMarkup: true,
         });
 
         this._titleEl.hidden = !state.titleVisible;

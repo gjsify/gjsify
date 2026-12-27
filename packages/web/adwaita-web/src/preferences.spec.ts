@@ -115,10 +115,8 @@ function mountSearchDialog(pages: readonly PreferencesSearchPage[]): {
 export const AdwPreferencesTest = async () => {
     await describe('adw-preferences-group header (libadwaita conformance vectors)', async () => {
         for (const vector of PREFERENCES_GROUP_HEADER_VECTORS) {
-            // This element paints its labels as text, not as Pango markup, so it
-            // derives with `useMarkup: false`; rows whose expectation depends on
-            // markup being interpreted are not its to satisfy.
-            if (vector.dependsOnMarkup) continue;
+            // For a renderer that paints the text verbatim: this one reads it as markup, as the C does.
+            if (vector.input.useMarkup === false) continue;
 
             await it(`${JSON.stringify(vector.input)} — ${vector.rule}`, () => {
                 const { group, host } = mountGroup(vector.input);
@@ -126,6 +124,20 @@ export const AdwPreferencesTest = async () => {
                 host.remove();
             });
         }
+
+        await it('reads title and description as markup, and keeps text that is none', () => {
+            const { group, host } = mountGroup({
+                title: 'Country &amp; taxes',
+                description: 'See <a href="https://example.org/">the <b>guide</b></a>',
+                rowCount: 1,
+            });
+            const labels = group.querySelector('.adw-preferences-group-labels') as HTMLElement;
+            expect(labels.children[0]!.textContent).toBe('Country & taxes');
+            expect(labels.children[1]!.textContent).toBe('See the guide');
+            group.setAttribute('title', 'Tom & Jerry');
+            expect(labels.children[0]!.textContent).toBe('Tom & Jerry');
+            host.remove();
+        });
 
         await it('hides the listbox card of an empty group', () => {
             // The regression: `.adw-preferences-group-listbox` carries
