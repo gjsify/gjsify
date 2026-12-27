@@ -68,6 +68,7 @@ import {
     type BoxOrientation,
 } from '@gjsify/adwaita-core';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** The two nodes below GTK's `range` level, spelled as GTK spells them. */
 const TROUGH_CLASS = 'adw-scrollbar-trough';
@@ -115,6 +116,10 @@ const ZERO_ADJUSTMENT: AdwAdjustment = Object.freeze({
 });
 
 export class GtkScrollbar extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _trough!: HTMLElement;
     private _slider!: HTMLElement;
     private _observer: ResizeObserver | null = null;

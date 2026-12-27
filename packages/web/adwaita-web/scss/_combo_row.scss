@@ -47,6 +47,13 @@ adw-combo-row {
     }
   }
 
+  // Widgets an application adds sit above the stretched <select>, or they would never be clicked.
+  .adw-action-row-prefix,
+  .adw-action-row-suffix {
+    position: relative;
+    z-index: 1;
+  }
+
   .adw-row-value {
     font-size: var(--font-size-base);
     color: var(--card-fg-color);

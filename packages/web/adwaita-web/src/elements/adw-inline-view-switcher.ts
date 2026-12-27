@@ -58,6 +58,7 @@ import {
 import { bindSlottedChildren } from '../slotted-children.js';
 import { attachRovingFocus } from './roving-focus.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** A single page. Children of <adw-inline-view-switcher>; consumed at connect time. */
 export class AdwViewStackPage extends WidgetElement {
@@ -108,8 +109,9 @@ export class AdwInlineViewSwitcher extends WidgetElement {
         return ['active', 'display-mode', 'flat', 'round', 'osd'];
     }
 
-    constructor() {
+    constructor(properties?: ConstructProperties) {
         super();
+        construct(this, properties);
     }
 
     /** Zero-based index of the visible PAGE, `-1` when nothing is selected. */

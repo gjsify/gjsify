@@ -31,14 +31,25 @@
 // Copyright (c) GNOME contributors (libadwaita, GTK). LGPLv2.1+.
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web.
 
+import type { DispatchedSignals } from '../signals.js';
 import { createGtkImage, type GtkImage } from './gtk-image.js';
 
 import { GtkEntry } from './gtk-entry.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** `GtkSearchEntry:search-delay`'s default, in ms (gtksearchentry.c:539-542). */
 const DEFAULT_SEARCH_DELAY = 150;
 
 export class GtkSearchEntry extends GtkEntry {
+    static override readonly signals: DispatchedSignals = {
+        ...GtkEntry.signals,
+        'search-changed': 'search-changed',
+    };
+
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _searchIcon!: GtkImage;
     private _clear!: HTMLButtonElement;
     private _clearIcon!: GtkImage;

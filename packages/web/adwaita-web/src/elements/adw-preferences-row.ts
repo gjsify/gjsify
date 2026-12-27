@@ -48,8 +48,13 @@ import { applyRowTooltip } from '../row-tooltip.js';
 import { bindEmptySections } from '../empty-sections.js';
 import { bindSlottedChildren } from '../slotted-children.js';
 import { TooltipElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 export class AdwPreferencesRow extends TooltipElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _titleEl!: HTMLSpanElement;
     private _contentEl!: HTMLDivElement;
     private _initialized = false;

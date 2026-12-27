@@ -45,8 +45,13 @@
 import { bindSlottedChildren } from '../slotted-children.js';
 import { type AdwRowActivation, attachRowActivation } from './row-activation.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 export class GtkListBoxRow extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _contentsEl!: HTMLDivElement;
     private _activation?: AdwRowActivation;
     private _initialized = false;
@@ -94,7 +99,7 @@ export class GtkListBoxRow extends WidgetElement {
 
     /** `GtkListBoxRow:child`, as the light-DOM child it already is. */
     get child(): Element | null {
-        return this._contentsEl.firstElementChild;
+        return this._contentsEl?.firstElementChild ?? null;
     }
 
     connectedCallback() {

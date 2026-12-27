@@ -30,6 +30,7 @@ import { webPlatformHost } from './platform-host.js';
 import { inheritStyles } from './registered-styles.js';
 import { dispatchElement, listenElement } from './gobject-elements.js';
 import { buildTemplateTree, type BuiltTemplateTree } from './shared-tree-builder.js';
+import { REGISTERED_CLASSES } from './code/construct.js';
 import { registerTemplateClass } from './template-classes.js';
 
 type Ctor = new (...args: never[]) => HTMLElement;
@@ -153,6 +154,7 @@ export const webDoor: GObjectDoor = {
         declareSignals(klass, info);
         customElements.define(tag, klass as unknown as CustomElementConstructor);
         DEFINED_FOR.set(tag, info.typeName);
+        REGISTERED_CLASSES.add(klass);
         registerTemplateClass(info.typeName, tag);
     },
 };

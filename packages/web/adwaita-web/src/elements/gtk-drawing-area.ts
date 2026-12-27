@@ -54,6 +54,7 @@
 
 import { glibClamp } from '@gjsify/adwaita-core';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /**
  * `GtkDrawingAreaDrawFunc` with the `user_data` / `destroy` pair dropped — see the header.
@@ -80,6 +81,10 @@ function intAttribute(element: HTMLElement, name: string): number {
 }
 
 export class GtkDrawingArea extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _canvas!: HTMLCanvasElement;
     private _context: CanvasRenderingContext2D | null = null;
     private _initialized = false;

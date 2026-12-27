@@ -52,8 +52,42 @@ import type { AdwViewStackPageInfo as CorePageInfo, ViewStackStateChange } from 
 
 import type { DispatchedSignals } from '../signals.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 export type AdwViewStackPageInfo = CorePageInfo<HTMLElement>;
+
+/** The live `Adw.ViewStackPage` of one child: it reads and writes the stack's own record. */
+export class StackPageHandle {
+    constructor(
+        private readonly _stack: AdwViewStack,
+        readonly name: string,
+        readonly child: HTMLElement,
+    ) {}
+
+    private get _record(): AdwViewStackPageInfo | undefined {
+        return this._stack.pages.find((page) => page.content === this.child);
+    }
+
+    get title(): string | null {
+        return this._record?.title ?? null;
+    }
+
+    get visible(): boolean {
+        return this._record?.visible ?? false;
+    }
+
+    set visible(visible: boolean) {
+        this._stack.setPageVisible(this.name, visible);
+    }
+
+    get_visible(): boolean {
+        return this.visible;
+    }
+
+    set_visible(visible: boolean): void {
+        this.visible = visible;
+    }
+}
 
 export class AdwViewStack extends WidgetElement {
     /** The GTK signals this element dispatches, each with the DOM event it arrives as (ADR 0093). */
@@ -69,7 +103,7 @@ export class AdwViewStack extends WidgetElement {
         return ['visible-child-name'];
     }
 
-    constructor() {
+    constructor(properties?: ConstructProperties) {
         super();
         // Subscribing touches no attributes and no children, so it is legal in a
         // custom element constructor — unlike anything DOM-shaped.
@@ -79,6 +113,7 @@ export class AdwViewStack extends WidgetElement {
         // the page, so it must not stay in the model or keep the stack's marks elsewhere.
         // Observing the element itself touches no attribute and no child.
         new MutationObserver((records) => this._onChildrenRemoved(records)).observe(this, { childList: true });
+        construct(this, properties);
     }
 
     get pages(): readonly AdwViewStackPageInfo[] {
@@ -214,18 +249,27 @@ export class AdwViewStack extends WidgetElement {
     }
 
     /** `adw_view_stack_add_titled`. */
-    add_titled(child: HTMLElement, name: string, title: string): AdwViewStackPageInfo {
-        return this.add(child, name, title);
+    add_titled(child: HTMLElement, name: string, title: string): StackPageHandle {
+        this.add(child, name, title);
+        return new StackPageHandle(this, name, child);
     }
 
     /** `adw_view_stack_add_named`. */
-    add_named(child: HTMLElement, name: string | null): AdwViewStackPageInfo {
-        return this.add(child, name ?? '');
+    add_named(child: HTMLElement, name: string | null): StackPageHandle {
+        this.add(child, name ?? '');
+        return new StackPageHandle(this, name ?? '', child);
     }
 
     /** `adw_view_stack_add_titled_with_icon`: the same four values as {@link add}, in the same order. */
-    add_titled_with_icon(child: HTMLElement, name: string, title: string, iconName: string): AdwViewStackPageInfo {
-        return this.add(child, name, title, iconName);
+    add_titled_with_icon(child: HTMLElement, name: string, title: string, iconName: string): StackPageHandle {
+        this.add(child, name, title, iconName);
+        return new StackPageHandle(this, name, child);
+    }
+
+    /** `adw_view_stack_get_page`: `null` for a child that is no page of this stack. */
+    get_page(child: HTMLElement): StackPageHandle | null {
+        const page = this._state.pages.find((held) => held.content === child);
+        return page ? new StackPageHandle(this, page.name, child) : null;
     }
 
     /**

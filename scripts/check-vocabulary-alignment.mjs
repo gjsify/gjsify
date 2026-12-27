@@ -1603,6 +1603,9 @@ function namespaceProblems(surface) {
             // `enum-values.mts` is the oracle, so a member cannot be excused by naming an enum
             // the GIR does not have.
             if (enums?.has(`${name}${member}`)) continue;
+            // The abstract base code names (`instanceof Gtk.Widget`): no widget a port ships
+            // and no value, since the GIR calls it a widget and nothing constructs it.
+            if (`${name}.${member}` === 'Gtk.Widget') continue;
             problems.push(
                 `${source} names \`${name}.${member}\`, which no ${pkg} widget corresponds to — drop it, ` +
                     'ship the widget it promises, or declare it a constructible value in ' +

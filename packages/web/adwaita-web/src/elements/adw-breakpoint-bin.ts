@@ -69,6 +69,7 @@ import type { BreakpointSetter } from '@gjsify/adwaita-core';
 import { observeAdaptiveSize } from '../breakpoints.js';
 import { bindSlottedChildren } from '../slotted-children.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** One authored setter, as it reads in the `breakpoints` attribute. */
 interface AuthoredSetter {
@@ -106,6 +107,10 @@ function parseBreakpoints(raw: string | null): AuthoredBreakpoint[] {
 }
 
 export class AdwBreakpointBin extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     /** The C's own structure: a list of breakpoints, and at most one picked. */
     private _state = new BreakpointBinState<Element>();
     private _dispose: (() => void) | undefined;

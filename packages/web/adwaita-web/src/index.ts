@@ -112,6 +112,8 @@ export { isIconAvailable } from './icon-theme.js';
 // in `namespace/adw.ts`.
 export * as Adw from './namespace/adw.js';
 export * as Gtk from './namespace/gtk.js';
+// Widgets built in code take their properties and children through members (`./code/`).
+import './code/install.js';
 
 // The THIRD namespace, and the one that defines no element: the GObject types an author
 // CONSTRUCTS while building a tree. `Gio.Menu` is a real `Gio.MenuModel` (ADR 0128), which

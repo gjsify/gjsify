@@ -44,11 +44,16 @@ import type { PasswordEntryRowRenderState } from '@gjsify/adwaita-core';
 import { createGtkImage, type GtkImage } from './gtk-image.js';
 
 import { GtkEntry } from './gtk-entry.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** The glyph for the one symbolic `@gjsify/adwaita-icons` cannot compile — see the header. */
 const CAPS_LOCK_GLYPH = '⇪';
 
 export class GtkPasswordEntry extends GtkEntry {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     /** The headless peek + caps-lock derivation, composing the entry's own state. */
     private readonly _entry = new EntryRowState();
     private readonly _password = new PasswordEntryRowState(this._entry);

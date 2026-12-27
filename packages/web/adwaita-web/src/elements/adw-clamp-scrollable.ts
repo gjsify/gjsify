@@ -55,6 +55,7 @@ import {
 
 import { bindSlottedChildren } from '../slotted-children.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** `Gtk.ScrollablePolicy`'s three nicks, in enum order. */
 export type ScrollPolicy = 'automatic' | 'always' | 'never';
@@ -67,6 +68,10 @@ const POLICY_OVERFLOW: Record<ScrollPolicy, string> = {
 };
 
 export class AdwClampScrollable extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     private _resize: ResizeObserver | null = null;
     private _mutations: MutationObserver | null = null;
 

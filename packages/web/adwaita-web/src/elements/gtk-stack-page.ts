@@ -21,11 +21,16 @@
 
 import { bindSlottedChildren } from '../slotted-children.js';
 import { WidgetElement } from '../widget-element.js';
+import { construct, type ConstructProperties } from '../code/construct.js';
 
 /** The attributes a record hands to its child on adoption — `GtkStackPage`'s string/boolean properties. */
 export const STACK_PAGE_ATTRIBUTES = ['name', 'title', 'icon-name', 'needs-attention', 'use-underline'] as const;
 
 export class GtkStackPage extends WidgetElement {
+    constructor(properties?: ConstructProperties) {
+        super();
+        construct(this, properties);
+    }
     static get observedAttributes() {
         return [...STACK_PAGE_ATTRIBUTES];
     }
