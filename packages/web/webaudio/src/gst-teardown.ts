@@ -35,6 +35,10 @@
 // keeps its callback, and through it the player, its samples and the pipeline, until somebody
 // takes it off. Reaching NULL does not do that.
 //
+// Nor does the collector come for the two files that every bus holds. It sees a small object there, so
+// it does not hurry, and a game that plays short sounds was at the limit of 1024 after some 500 of
+// them. A pipeline at NULL therefore gives up its bus: nothing may ask a stopped one for it.
+//
 // None of this may wait for an audio device that does not open. A pipeline opens its device on a
 // streaming thread, between its start and the first ASYNC_DONE, and holds locks meanwhile: a state
 // change, a volume, a query from the main thread then wait as long as the device does. So one that
@@ -225,6 +229,11 @@ function bringToNull(pipeline: Gst1.Element): void {
     LIVE_PIPELINES.delete(pipeline);
     OPENING_PIPELINES.delete(pipeline);
     pipeline.set_state(Gst.State.NULL);
+    // Its threads are gone and its watch is off, so nobody else uses the bus. The dispose closes its
+    // files, which dropping the reference would not do before the collector drops the wrapper.
+    const bus = pipeline.get_bus();
+    pipeline.set_bus(null);
+    bus?.run_dispose();
 }
 
 /**
