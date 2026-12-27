@@ -53,6 +53,8 @@ const DEFAULT_RELAY_DELAY_MS = 3000;
 export const LIVENESS_PROBE_MS = 4000;
 /** A network change comes as a burst of signals. */
 const NETWORK_SETTLE_MS = 1000;
+/** Two channels opened within this time count as both sides dialling at once. */
+const BOTH_DIALLED_MS = 5000;
 const CLOSE_POLICY = 1008;
 
 export class PeerError extends Error {
@@ -605,9 +607,14 @@ export class PeerEndpoint extends EventEmitter {
         return channel;
     }
 
-    /** One channel per device pair: a direct one, and of two alike the one the lower device id dialled. */
+    /**
+     * One channel per device pair: a direct one, and of two alike the newer. Only when both sides
+     * dialled at once may they see the two in a different order; then the lower device id's stays.
+     */
     #isBetter(channel: Channel, existing: Channel): boolean {
         if (channel.path !== existing.path) return channel.path === 'direct';
+        // Who dials later has lost the old channel. This side may still read its backlog for minutes.
+        if (channel.openedAt - existing.openedAt > BOTH_DIALLED_MS) return true;
         const dialler = (c: Channel): string => (c.dialledByUs ? this.deviceId : c.device.id);
         return dialler(channel) <= dialler(existing);
     }

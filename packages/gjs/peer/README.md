@@ -77,7 +77,8 @@ WebSocket path `/gjsify-peer/1/<app>` over mutual TLS. A dialler whose certifica
 not in the device list, or is revoked, is dropped before the first frame (unknown ones are admitted
 only while a pairing is open, and then may send nothing but `pair`). Frames are JSON text, at most
 1 MiB. A ping every 15 s; 45 s of silence closes the channel (`heartbeatMs`, `deadAfterMs`). One
-channel per device pair: when both dial, the connection dialled by the lower device id survives.
+channel per device pair: a newer one replaces the old, and when both dial at once (within 5 s) the
+connection dialled by the lower device id survives.
 Requests are not replayed. A device that asks or is sent more than it reads cannot fill the memory:
 beyond 32 MiB of unanswered requests and unsent messages the channel closes with `overloaded`.
 The package carries its own small RFC 6455 framing because
