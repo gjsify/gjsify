@@ -476,6 +476,11 @@ export class AdwOverlaySplitView extends WidgetElement {
         this._sidebarEl?.setAttribute('aria-hidden', String(!state.sidebarFocusable));
         this._contentEl?.setAttribute('aria-hidden', String(!state.contentFocusable));
 
+        // `aria-hidden` says it to a screen reader only: Tab still went into the hidden pane, and the
+        // browser scrolled the pane into view for it.
+        this._sidebarEl?.toggleAttribute('inert', !state.sidebarFocusable);
+        this._contentEl?.toggleAttribute('inert', !state.contentFocusable);
+
         this._syncGeometry();
     }
 

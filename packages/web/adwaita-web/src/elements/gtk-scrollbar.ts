@@ -281,12 +281,12 @@ export class GtkScrollbar extends WidgetElement {
             this.addEventListener('pointerdown', this._onPointerDown);
             this.addEventListener('keydown', this._onKeyDown);
             this.addEventListener('wheel', this._onWheel, { passive: true });
-            // An ARIA scrollbar is operable, and `GtkRange` answers keys on the widget's
-            // own focus — so it takes a place in the tab order, as GTK's focus chain puts
-            // it there. No `disconnectedCallback`: the drag listeners live on this element
+            // Out of the tab order, as in GTK: neither the scrollbar nor its range is focusable,
+            // and Tab goes from the content to what follows it. Keys still work for a page that
+            // focuses the bar itself. No `disconnectedCallback`: the drag listeners live on this element
             // and die with it, and a pointer capture is released by the platform when the
             // captured node leaves the document.
-            this.tabIndex = 0;
+            this.tabIndex = -1;
             // The slider is a FRACTION of the trough, so it needs the trough's length,
             // which any resize of the trough or of the window changes. An observer on a
             // node this element owns, so it dies with it.
