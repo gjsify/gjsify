@@ -37,6 +37,8 @@ import type { AdwComboRow } from './elements/adw-combo-row.js';
 import type { AdwSwitchRow } from './elements/adw-switch-row.js';
 import type { AdwSpinRow } from './elements/adw-spin-row.js';
 import type { GtkDropDown } from './elements/gtk-drop-down.js';
+import type { GtkScale } from './elements/gtk-scale.js';
+import type { GtkSpinButton } from './elements/gtk-spin-button.js';
 
 const COLOURS = ['Blue', 'Teal', 'Green'];
 const FONT_SIZE = { lower: 0, upper: 100, value: 16, stepIncrement: 1 };
@@ -144,6 +146,91 @@ export const GtkValueDoorsTest = async () => {
 
             expect(row.adjustment.stepIncrement).toBe(4);
             expect(row.value).toBe(16);
+        });
+    });
+
+    // A page is filled BEFORE it is shown, which is the ordinary order in GTK. These elements
+    // read their range out of the markup when they reach the document, so a write that came
+    // first used to be clamped against the default range: 400 on a row up to 1000 became 100.
+    for (const tag of ['adw-spin-row', 'gtk-spin-button', 'gtk-scale']) {
+        await describe(`<${tag}> filled before it is in the document`, async () => {
+            const authored = (html: string) => {
+                const template = document.createElement('template');
+                template.innerHTML = `<${tag} ${html}</${tag}>`;
+                return document.importNode(template.content, true).firstElementChild as
+                    | AdwSpinRow
+                    | GtkSpinButton
+                    | GtkScale;
+            };
+            const child =
+                '><gtk-adjustment slot="adjustment" lower="0" upper="1000" step-increment="5"></gtk-adjustment>';
+            const json = `adjustment='{"lower":0,"upper":1000,"stepIncrement":5}'>`;
+
+            for (const [spelling, html] of [
+                ['a <gtk-adjustment> child', child],
+                ['the adjustment attribute', json],
+            ] as const) {
+                await it(`keeps a value above 100 against ${spelling}`, () => {
+                    const el = authored(html);
+                    el.value = 400;
+                    expect(el.value).toBe(400);
+                    expect(el.adjustment.upper).toBe(1000);
+                    document.body.appendChild(el);
+                    expect(el.value).toBe(400);
+                    expect(el.adjustment.upper).toBe(1000);
+                    expect(el.adjustment.stepIncrement).toBe(5);
+                    el.remove();
+                });
+
+                await it(`clamps to the bound of ${spelling}`, () => {
+                    const el = authored(html);
+                    el.value = 4000;
+                    expect(el.value).toBe(1000);
+                    document.body.appendChild(el);
+                    expect(el.value).toBe(1000);
+                    el.remove();
+                });
+            }
+
+            await it('keeps an adjustment written first, whichever comes first', () => {
+                for (const valueFirst of [true, false]) {
+                    const el = document.createElement(tag) as AdwSpinRow;
+                    if (valueFirst) el.value = 400;
+                    el.adjustment = new GtkAdjustment({ lower: 0, upper: 1000, stepIncrement: 1 });
+                    if (!valueFirst) el.value = 400;
+                    document.body.appendChild(el);
+                    expect(el.adjustment.upper).toBe(1000);
+                    // `new Gtk.Adjustment` carries a value of its own, 0, so the later write wins.
+                    expect(el.value).toBe(valueFirst ? 0 : 400);
+                    el.remove();
+                }
+            });
+
+            await it('merges a partial adjustment into the authored one', () => {
+                const el = authored(child);
+                el.value = 400;
+                el.adjustment = { upper: 500 };
+                expect(el.adjustment.upper).toBe(500);
+                expect(el.adjustment.stepIncrement).toBe(5);
+                document.body.appendChild(el);
+                expect(el.adjustment.upper).toBe(500);
+                expect(el.adjustment.stepIncrement).toBe(5);
+                expect(el.value).toBe(400);
+                el.remove();
+            });
+        });
+    }
+
+    await describe('<gtk-drop-down> chosen before it is in the document', async () => {
+        await it('keeps the choice for the list the markup carries', () => {
+            const dropDown = document.createElement('gtk-drop-down') as GtkDropDown;
+            dropDown.setAttribute('model', JSON.stringify(COLOURS));
+            dropDown.selected = 2;
+            expect(dropDown.selected).toBe(2);
+            document.body.appendChild(dropDown);
+            expect(dropDown.selected).toBe(2);
+            expect(dropDown.selectedValue).toBe('Green');
+            dropDown.remove();
         });
     });
 
