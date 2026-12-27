@@ -142,7 +142,7 @@ export interface SharedTreeNode {
      * to the value, and a marked value is still the same value. Widening `props` to a union
      * would make every reader of a value narrow past something that is not one.
      *
-     * Worth carrying although no renderer here translates: a caption whose marking was dropped
+     * `translatedTree` reads it before a build. A caption whose marking was dropped
      * looks finished and is unreachable by `xgettext`, which is the exact defect ADR 0033 gives
      * as its reason for preferring a declarative template. ADR 0067 measures it and says why
      * the file-level `translation-domain` is not a node fact and stays a loss.

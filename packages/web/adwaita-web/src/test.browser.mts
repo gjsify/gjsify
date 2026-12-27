@@ -8,6 +8,7 @@ import { run } from '@gjsify/unit';
 import '@gjsify/adwaita-web';
 
 import { AdwViewStackTest } from './view-stack.spec.js';
+import { GettextTest } from './gettext.spec.js';
 import { AdwNavigationViewTest } from './navigation-view.spec.js';
 import { AdwSidebarTest } from './adw-sidebar.spec.js';
 import { AdwEntryRowsTest } from './entry-rows.spec.js';
@@ -344,6 +345,7 @@ run({
     GtkAboutDialogTest,
     GtkEmojiChooserTest,
     GtkPrintDialogsTest,
+    GettextTest,
     AdwViewStackTest,
     AdwNavigationViewTest,
     AdwSidebarTest,

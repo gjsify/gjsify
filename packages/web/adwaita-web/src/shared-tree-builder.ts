@@ -48,6 +48,8 @@ import {
     createBreakpointDriver,
     menuAssignments,
     parseBreakpointCondition,
+    registeredDefaultTranslate,
+    translatedTree,
     type BindingFlag,
     type BreakpointSize,
     type GObjectInstance,
@@ -165,7 +167,7 @@ interface PendingBind {
  */
 export function buildSharedTree(node: SharedTreeNode, record: BuildRecord = newRecord()): HTMLElement {
     refuseSiblings(node, 'buildSharedTree');
-    return buildTree(node, record).root;
+    return buildTree(translatedTree(node, registeredDefaultTranslate()), record).root;
 }
 
 /** What {@link buildWithSiblings} hands back: the root element and the objects built beside it. */
@@ -202,7 +204,7 @@ export interface BuildOptions {
  */
 export function buildWithSiblings(node: SharedTreeNode, options: BuildOptions = {}): BuiltTree {
     const record = newRecord(options.scope, options.observeSize);
-    const built = buildTree(node, record);
+    const built = buildTree(translatedTree(node, registeredDefaultTranslate()), record);
     // An element declares its slots when it is connected, so a detached tree cannot be checked
     // as it stands. It is connected for the length of the check and handed back detached, as
     // documented: a placement the renderer could not honour is refused here, like
@@ -576,7 +578,7 @@ const ARIA_OF: Readonly<Record<string, string>> = {
  * `accessibility { label; description; }` as the host's `aria-label` / `aria-description`.
  * Written after the props, so an element that derives a name from its tooltip sees the
  * authored one first; an element whose role lives on an inner control forwards both
- * (`accessible.ts`). A translatable value is written as its source text, as a prop's is.
+ * (`accessible.ts`).
  */
 function writeAccessibility(el: HTMLElement, node: SharedTreeNode): void {
     for (const [name, entry] of Object.entries(node.accessibility ?? {})) {
@@ -711,7 +713,8 @@ export interface BuiltTemplateTree {
  * `gtk_widget_class_bind_template_child` reaches any object id of the template's builder. They are
  * not in `children`: a sibling is an independent object, placed by the class or not at all.
  */
-export function buildTemplateTree(tree: SharedTreeNode, scope: TemplateScope, host: HTMLElement): BuiltTemplateTree {
+export function buildTemplateTree(source: SharedTreeNode, scope: TemplateScope, host: HTMLElement): BuiltTemplateTree {
+    const tree = translatedTree(source, registeredDefaultTranslate());
     assertTreeConstructs('adwaita-web', capabilities, tree, Object.keys(ARIA_OF));
     const record = newRecord(undefined, undefined, scope);
     record.menus = tree.menus;
@@ -802,8 +805,7 @@ function bindSignals(el: HTMLElement, node: SharedTreeNode, record: BuildRecord)
  * property, and JSON is how `model` is written on the two elements that take the list (see
  * `string-list-slot.ts`). `responses` are `<adw-alert-response>` children, the markup
  * spelling of GtkBuilder's `<response>` that `<adw-alert-dialog>` consumes at connect. A
- * translatable string is written as its source text: no renderer here translates, and the
- * marking stays on the tree for whoever extracts it.
+ * translatable string was looked up before the build (`translatedTree`).
  */
 function writeExtensions(el: HTMLElement, node: SharedTreeNode): void {
     const strings = node.extensions?.strings;

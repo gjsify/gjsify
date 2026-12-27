@@ -257,7 +257,10 @@ export const RULE_EXPECTATIONS = [
             props: { 'menu-model': 'mainMenu' },
             menus: {
                 mainMenu: [
-                    { kind: 'section', items: [{ kind: 'item', label: 'Preferences', action: 'app.preferences' }] },
+                    {
+                        kind: 'section',
+                        items: [{ kind: 'item', label: 'Preferences', translatable: {}, action: 'app.preferences' }],
+                    },
                 ],
             },
         },
@@ -442,12 +445,14 @@ export const RULE_EXPECTATIONS = [
                             {
                                 kind: 'submenu',
                                 label: 'More',
+                                translatable: {},
                                 items: [
                                     { kind: 'item', label: 'Deep', action: 'app.deep' },
-                                    { kind: 'item', label: 'Marked', action: 'app.marked' },
+                                    { kind: 'item', label: 'Marked', translatable: {}, action: 'app.marked' },
                                     {
                                         kind: 'item',
                                         label: 'Context',
+                                        translatable: { context: 'verb' },
                                         action: 'app.context',
                                         icon: 'edit-copy-symbolic',
                                     },
@@ -460,7 +465,7 @@ export const RULE_EXPECTATIONS = [
             },
         },
         lost: [],
-        note: 'The first two shorthand items differ only in `_()`, and the golden marks exactly the marked one. So the shorthand IS sugar for the long form, and `translatable="yes"` follows the marking and never the form — a parser that ties the attribute to the form is wrong in both directions. The third argument is the `icon` attribute, and the second is as optional as it: `item ("Alone")` is a label and nothing else.',
+        note: 'The first two shorthand items differ only in `_()`, and the golden marks exactly the marked one, as `translatable` on the item does. So the shorthand IS sugar for the long form, and `translatable="yes"` follows the marking and never the form — a parser that ties the attribute to the form is wrong in both directions. The third argument is the `icon` attribute, and the second is as optional as it: `item ("Alone")` is a label and nothing else.',
     },
     {
         file: '23-widget-reference-list.blp',
