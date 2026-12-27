@@ -104,14 +104,14 @@ export const GtkScrolledWindowTest = async () => {
             const { el, host } = mount(200, 100);
             await fill(el, 20);
             const bar = bars(el).vertical;
+            // Outside the window of the browser there is nothing to hit.
+            el.scrollIntoView();
             const box = el.getBoundingClientRect();
-            let taken = 0;
-            for (let x = 0; x < box.width; x++) {
-                // The middle of the pixel, near the top: there lies the slider.
-                const hit = document.elementFromPoint(box.left + x + 0.5, box.top + 20);
-                if (hit !== null && bar.contains(hit)) taken++;
-            }
-            expect(taken).toBe(11);
+            expect(Math.round(bar.getBoundingClientRect().width)).toBe(11);
+            // Near the top, where the slider lies: its transparent border must not reach further.
+            const atEdge = (inset: number) => document.elementFromPoint(box.right - inset, box.top + 20);
+            expect(bar.contains(atEdge(5))).toBe(true);
+            expect(bar.contains(atEdge(14))).toBe(false);
             host.remove();
         });
 
