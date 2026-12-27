@@ -268,6 +268,27 @@ export const GtkListBoxTest = async () => {
             host.remove();
         });
 
+        await it('selects and activates once for a screen reader and for the Enter key', () => {
+            for (const single of ['true', 'false']) {
+                const { el, host } = mount({ 'activate-on-single-click': single });
+                const seen: string[] = [];
+                el.addEventListener('row-selected', () => seen.push('row-selected'));
+                el.addEventListener('row-activated', () => seen.push('row-activated'));
+                rowsOf(el)[1]!.addEventListener('activate', () => seen.push('activate'));
+                const all = 'row-selected row-activated activate';
+                // Neither has a count of presses. The second time the row is selected already.
+                rowsOf(el)[1]!.click();
+                expect(seen.splice(0).join(' ')).toBe(all);
+                rowsOf(el)[1]!.click();
+                expect(seen.splice(0).join(' ')).toBe('row-activated activate');
+                el.unselectAll();
+                seen.length = 0;
+                key(rowsOf(el)[1]!, { key: 'Enter' });
+                expect(seen.join(' ')).toBe(all);
+                host.remove();
+            }
+        });
+
         await it('emits nothing for a row that is not activatable', () => {
             const { el, host } = mount({}, [{}, { activatable: 'false' }]);
             let activated = 0;

@@ -65,6 +65,7 @@ import {
 
 import { rowSelectable, syncRowClasses, type ListRow } from '../list-row.js';
 import { attachRovingFocus } from './roving-focus.js';
+import { clickActivates } from './row-activation.js';
 
 // Also what guarantees that `gtk-list-box-row` is defined before this module's
 // `customElements.define` can upgrade a server-rendered box and collect its rows.
@@ -367,7 +368,7 @@ export class GtkListBox extends WidgetElement {
         // (gtklistbox.c:543) — and a SECOND one when it is off (gtklistbox.c:1917-1918). A
         // browser reports the press count as `detail`, so the threshold is the property and not
         // a constant.
-        if (event.detail < (this.activateOnSingleClick ? 1 : 2)) return;
+        if (!clickActivates(event, this.activateOnSingleClick)) return;
         if (row !== null) this._activate(row);
     }
 

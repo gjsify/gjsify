@@ -60,6 +60,7 @@ import {
 
 import { GtkFlowBoxChild } from './gtk-flow-box-child.js';
 import { attachRovingFocus } from './roving-focus.js';
+import { clickActivates } from './row-activation.js';
 
 import { WidgetElement } from '../widget-element.js';
 import { construct, type ConstructProperties } from '../code/construct.js';
@@ -438,7 +439,7 @@ export class GtkFlowBox extends WidgetElement {
         // `activate-on-single-click` defaults TRUE (gtkflowbox.c:3723), so a FIRST click
         // activates, and a SECOND one when it is off; `detail` is the only thing that can tell
         // them apart, which is why the threshold is the property and not a constant.
-        if (event.detail < (this.activateOnSingleClick ? 1 : 2)) return;
+        if (!clickActivates(event, this.activateOnSingleClick)) return;
         if (child !== null) this._activate(child);
     }
 
