@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.66.3](https://github.com/gjsify/gjsify/compare/v0.66.2...v0.66.3) (2026-12-27)
+
+### Features
+
+* answer desktop UI members on the web arm ([#2902](https://github.com/gjsify/gjsify/issues/2902)) ([f3929c8](https://github.com/gjsify/gjsify/commit/f3929c89e3b5812bb87120bb657131fe0bc28d88))
+* build widget trees in code on the web arm ([#2904](https://github.com/gjsify/gjsify/issues/2904)) ([2ace4b1](https://github.com/gjsify/gjsify/commit/2ace4b1ab7b19ea183cb94ff7e42e0752d04ceb9)), closes [#2902](https://github.com/gjsify/gjsify/issues/2902) [#2896](https://github.com/gjsify/gjsify/issues/2896) [#2889](https://github.com/gjsify/gjsify/issues/2889) [#2896](https://github.com/gjsify/gjsify/issues/2896) [#2908](https://github.com/gjsify/gjsify/issues/2908)
+
+### Bug Fixes
+
+* **fs:** let GIO name a refusal nothing explains ([#2926](https://github.com/gjsify/gjsify/issues/2926)) ([df1efd7](https://github.com/gjsify/gjsify/commit/df1efd7910205f11ff0711063a625934db2588af)), closes [#2860](https://github.com/gjsify/gjsify/issues/2860)
+* **node-gi:** load GIO on macOS for prebuild bindings ([#2913](https://github.com/gjsify/gjsify/issues/2913)) ([27cf27a](https://github.com/gjsify/gjsify/commit/27cf27afcbcceac44f1c84c9fb06a15d7d7a7ed2))
+* **peer:** let a later dial replace the old channel ([#2938](https://github.com/gjsify/gjsify/issues/2938)) ([7806ddc](https://github.com/gjsify/gjsify/commit/7806ddc0bd5b55e7734fc2bbfe24b316ac6818c9))
+* **utils:** give GIO errors their own Node code ([#2927](https://github.com/gjsify/gjsify/issues/2927)) ([3b79a3f](https://github.com/gjsify/gjsify/commit/3b79a3f3a1d1e01021d0ae1a269b6a2732959f23))
+* **webaudio:** close a sound's files at once ([#2937](https://github.com/gjsify/gjsify/issues/2937)) ([948719a](https://github.com/gjsify/gjsify/commit/948719a778451787e8304f9b1460a956c6e19a85)), closes [#2920](https://github.com/gjsify/gjsify/issues/2920)
+
+### Maintenance
+
+* update native prebuilds [skip ci] ([c919bce](https://github.com/gjsify/gjsify/commit/c919bce5da0e030a1bf8098fb85d25a10a5c8a7d))
+
 ## [0.66.2](https://github.com/gjsify/gjsify/compare/v0.66.1...v0.66.2) (2026-12-27)
 
 ### Features
