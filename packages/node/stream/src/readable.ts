@@ -3,6 +3,8 @@
 // Reference: refs/node/lib/internal/streams/readable.js
 // Reimplemented for GJS using @gjsify/events + microtask scheduling.
 
+import { Buffer } from '@gjsify/buffer';
+import { StringDecoder } from '@gjsify/string_decoder';
 import { nextTick } from '@gjsify/utils/core';
 import type { ReadableOptions } from 'node:stream';
 
@@ -22,6 +24,9 @@ export interface ReadableInternalState {
     highWaterMark: number;
     objectMode: boolean;
     pipes: Writable_[];
+    /** Set by the `encoding` option and `setEncoding`; libraries look here for whether bytes arrive as text. */
+    encoding: string | null;
+    decoder: InstanceType<typeof StringDecoder> | null;
 }
 
 /** A stored buffer chunk: string, Buffer, Uint8Array, or any value in objectMode. */
@@ -53,7 +58,6 @@ export class Readable_ extends Stream_ {
     readableFlowing: boolean | null = null;
     readableLength = 0;
     readableHighWaterMark: number;
-    readableEncoding: string | null;
     readableObjectMode: boolean;
     readableEnded = false;
     readableAborted = false;
@@ -74,6 +78,8 @@ export class Readable_ extends Stream_ {
         highWaterMark: 0,
         objectMode: false,
         pipes: [],
+        encoding: null,
+        decoder: null,
     };
 
     /** @internal The error a `destroy(err)` call stored before the 'error' event fired. */
@@ -86,10 +92,13 @@ export class Readable_ extends Stream_ {
     constructor(opts?: ReadableOptions) {
         super(opts);
         this.readableHighWaterMark = opts?.highWaterMark ?? getDefaultHighWaterMark(opts?.objectMode ?? false);
-        this.readableEncoding = opts?.encoding ?? null;
         this.readableObjectMode = opts?.objectMode ?? false;
         this._readableState.highWaterMark = this.readableHighWaterMark;
         this._readableState.objectMode = this.readableObjectMode;
+        if (opts?.encoding) {
+            this._readableState.decoder = new StringDecoder(opts.encoding);
+            this._readableState.encoding = opts.encoding;
+        }
         if (opts?.read) this._readImpl = opts.read as unknown as (this: Readable_, size: number) => void;
         // An INSTANCE property, as Node's constructor does: `opts.destroy` then
         // shadows a subclass's prototype `_destroy` instead of hiding behind it.
@@ -115,6 +124,10 @@ export class Readable_ extends Stream_ {
                 });
             });
         }
+    }
+
+    get readableEncoding(): string | null {
+        return this._readableState.encoding;
     }
 
     _construct(callback: ErrCallback): void {
@@ -175,12 +188,13 @@ export class Readable_ extends Stream_ {
         if (this._readableState.ended && this._buffer.length === 0 && !this._readableState.endEmitted) {
             this._emitEnd();
         }
-        if (result.length === 1) return result[0];
-        if (result.length === 0) return null;
-        // Concatenate: strings with join, buffers with Buffer.concat
-        if (typeof result[0] === 'string') return (result as string[]).join('');
-        const BufCtor = (globalThis as { Buffer?: { concat?: (parts: unknown[]) => unknown } }).Buffer;
-        return BufCtor?.concat ? BufCtor.concat(result) : result;
+        return this._joinChunks(result);
+    }
+
+    /** @internal With a decoder every buffered chunk is a string, without one a Buffer. */
+    private _joinChunks(chunks: Chunk[]): unknown {
+        if (chunks.length === 1) return chunks[0];
+        return this._readableState.decoder ? chunks.join('') : Buffer.concat(chunks as Uint8Array[]);
     }
 
     /** @internal Extract exactly `size` bytes from the internal buffer. */
@@ -204,13 +218,12 @@ export class Readable_ extends Stream_ {
                 collected += needed;
             }
         }
-        if (parts.length === 1) return parts[0];
-        const BufCtor = (globalThis as { Buffer?: { concat?: (parts: unknown[]) => unknown } }).Buffer;
-        return BufCtor?.concat ? BufCtor.concat(parts) : parts;
+        return this._joinChunks(parts);
     }
 
-    push(chunk: unknown, _encoding?: string): boolean {
+    push(chunk: unknown, encoding?: string): boolean {
         if (chunk === null) {
+            this._flushDecoder();
             this._readableState.ended = true;
             this.readableEnded = true;
             if (this._buffer.length === 0 && !this._readableState.endEmitted) {
@@ -221,19 +234,17 @@ export class Readable_ extends Stream_ {
             return false;
         }
 
-        // Validate chunk type for non-objectMode streams (Node.js ERR_INVALID_ARG_TYPE).
-        // Accept string, Buffer, or any ArrayBufferView — the latter covers Uint8Array
-        // and TypedArrays from any realm (GJS vs host bundle), avoiding cross-realm
-        // `instanceof Uint8Array` mismatches that would otherwise reject real Buffers.
+        const { decoder } = this._readableState;
+        const isText = typeof chunk === 'string';
         if (!this.readableObjectMode) {
-            const isValid = typeof chunk === 'string' || ArrayBuffer.isView(chunk);
-            if (!isValid) {
-                const err = Object.assign(new TypeError(`Invalid non-string/buffer chunk type: ${typeof chunk}`), {
-                    code: 'ERR_INVALID_ARG_TYPE',
-                });
-                nextTick(() => this.emit('error', err));
-                return false;
-            }
+            chunk = this._toStored(chunk, encoding);
+            if (chunk === undefined) return false;
+        }
+        // A string that is still one has the stream's encoding already.
+        if (decoder && !(isText && typeof chunk === 'string')) chunk = decoder.write(chunk as Uint8Array);
+        if (!this.readableObjectMode && chunkLength(chunk) === 0) {
+            this._readOn();
+            return this.readableLength < this.readableHighWaterMark;
         }
 
         this._buffer.push(chunk);
@@ -250,6 +261,43 @@ export class Readable_ extends Stream_ {
         }
 
         return this.readableLength < this.readableHighWaterMark;
+    }
+
+    /**
+     * @internal A chunk as byte mode keeps it: a Buffer, or a string in the stream's own encoding.
+     * Anything else reports ERR_INVALID_ARG_TYPE and yields undefined.
+     */
+    private _toStored(chunk: unknown, encoding = 'utf8'): string | Buffer | undefined {
+        if (typeof chunk === 'string') {
+            const isDecoded = this._readableState.encoding === encoding;
+            return isDecoded ? chunk : Buffer.from(chunk, encoding as BufferEncoding);
+        }
+        if (Buffer.isBuffer(chunk)) return chunk;
+        // `isView` and not `instanceof`: a typed array may come from another realm (GJS vs host bundle).
+        if (ArrayBuffer.isView(chunk)) return Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+        const err = Object.assign(new TypeError(`Invalid non-string/buffer chunk type: ${typeof chunk}`), {
+            code: 'ERR_INVALID_ARG_TYPE',
+        });
+        nextTick(() => this.emit('error', err));
+        return undefined;
+    }
+
+    /** @internal Keep what the decoder still holds when the bytes end inside a character. */
+    private _flushDecoder(): void {
+        const rest = this._readableState.ended ? '' : this._readableState.decoder?.end();
+        if (!rest) return;
+        this._buffer.push(rest);
+        this.readableLength += this.readableObjectMode ? 1 : rest.length;
+        if (this.readableFlowing && !this._flowing) nextTick(() => this._flow());
+    }
+
+    /** @internal A push without data, such as a part of a character, still answered the last `_read`: ask again. */
+    private _readOn(): void {
+        nextTick(() => {
+            if (this.destroyed || this._readableState.ended || this._buffer.length > 0) return;
+            if (this.readableFlowing) this._flow();
+            else if (this.listenerCount('readable') > 0) this.read(0);
+        });
     }
 
     /** Emit 'end' followed by 'close' (matches Node.js autoDestroy behavior). */
@@ -346,13 +394,32 @@ export class Readable_ extends Stream_ {
         }
     }
 
-    unshift(chunk: unknown): void {
-        this._buffer.unshift(chunk);
-        this.readableLength += this.readableObjectMode ? 1 : chunkLength(chunk);
+    unshift(chunk: unknown, encoding?: string): boolean {
+        if (chunk === null) return this.push(null);
+        const { encoding: own } = this._readableState;
+        if (!this.readableObjectMode) {
+            chunk = this._toStored(chunk, encoding);
+            if (chunk === undefined) return false;
+            // Not through the decoder: it may hold the start of a character that comes later.
+            if (own && Buffer.isBuffer(chunk)) chunk = chunk.toString(own as BufferEncoding);
+        }
+        if (this.readableObjectMode || chunkLength(chunk) > 0) {
+            this._buffer.unshift(chunk);
+            this.readableLength += this.readableObjectMode ? 1 : chunkLength(chunk);
+        }
+        return this.readableLength < this.readableHighWaterMark;
     }
 
     setEncoding(encoding: string): this {
-        this.readableEncoding = encoding;
+        const state = this._readableState;
+        const decoder = new StringDecoder(encoding);
+        let content = '';
+        for (const chunk of this._buffer) content += decoder.write(chunk as Uint8Array);
+        if (state.ended) content += decoder.end();
+        state.decoder = decoder;
+        state.encoding = decoder.encoding;
+        this._buffer = content === '' ? [] : [content];
+        this.readableLength = content.length;
         return this;
     }
 
@@ -384,17 +451,8 @@ export class Readable_ extends Stream_ {
         try {
             // Drain buffered data synchronously (like Node.js flow())
             while (this._buffer.length > 0 && this.readableFlowing && !this.destroyed) {
-                let chunk = this._buffer.shift()!;
+                const chunk = this._buffer.shift()!;
                 this.readableLength -= this.readableObjectMode ? 1 : chunkLength(chunk);
-                // Decode to string when setEncoding was called
-                if (this.readableEncoding && typeof chunk !== 'string') {
-                    const BufCtor = (globalThis as { Buffer?: { isBuffer?: (v: unknown) => boolean } }).Buffer;
-                    if (BufCtor?.isBuffer && BufCtor.isBuffer(chunk)) {
-                        chunk = (chunk as { toString: (enc: string) => string }).toString(this.readableEncoding);
-                    } else if (chunk instanceof Uint8Array) {
-                        chunk = new TextDecoder(this.readableEncoding).decode(chunk);
-                    }
-                }
                 this.emit('data', chunk);
             }
 

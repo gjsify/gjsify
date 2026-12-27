@@ -382,6 +382,20 @@ export default async () => {
         });
     });
 
+    await describe('StringDecoder: what write takes', async () => {
+        await it('gives a string back as it is, and refuses anything that is not bytes', async () => {
+            const decoder = new StringDecoder('utf8');
+            expect(decoder.write('é' as unknown as Buffer)).toBe('é');
+            let code: unknown;
+            try {
+                decoder.write({} as Buffer);
+            } catch (error) {
+                code = (error as { code?: unknown }).code;
+            }
+            expect(code).toBe('ERR_INVALID_ARG_TYPE');
+        });
+    });
+
     await describe('StringDecoder: byte-at-a-time consistency', async () => {
         const encodings = ['hex', 'utf8', 'utf16le', 'latin1', 'ascii'];
         const testStrings = ['Hello', 'asdf'];

@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.66.1](https://github.com/gjsify/gjsify/compare/v0.66.0...v0.66.1) (2026-12-26)
+
+### Features
+
+* **adwaita-nativescript:** run a desktop window on a phone ([#2889](https://github.com/gjsify/gjsify/issues/2889)) ([e930b6c](https://github.com/gjsify/gjsify/commit/e930b6c4b0abf9f6a44134cd894c929dc54ccfc4))
+* **storybook:** lead with the showy widgets ([#2907](https://github.com/gjsify/gjsify/issues/2907)) ([39fd4b4](https://github.com/gjsify/gjsify/commit/39fd4b4308e145f8fb1d237f2acdc9e42a49f238))
+
+### Bug Fixes
+
+* **canvas2d:** sharp browser canvas on HiDPI ([#2912](https://github.com/gjsify/gjsify/issues/2912)) ([08d7ea6](https://github.com/gjsify/gjsify/commit/08d7ea6fdd313523ffd1f8b20aa5749b6ecefbbe))
+* **cli:** the config cache sees changed imports ([#2917](https://github.com/gjsify/gjsify/issues/2917)) ([c72f389](https://github.com/gjsify/gjsify/commit/c72f38988ca5d680aec58359f6670d9a48a4dbf9))
+* close three browser build gaps ([#2898](https://github.com/gjsify/gjsify/issues/2898)) ([8627922](https://github.com/gjsify/gjsify/commit/8627922e532e03a60d33f3f4961b9e4fc5489492))
+* **fetch:** blob files go when the program ends ([#2922](https://github.com/gjsify/gjsify/issues/2922)) ([0281d8a](https://github.com/gjsify/gjsify/commit/0281d8a72dd49e63695270cbc778780ae06c43da))
+* **install:** survive a refusing release CDN ([#2919](https://github.com/gjsify/gjsify/issues/2919)) ([ac9c818](https://github.com/gjsify/gjsify/commit/ac9c8188836cc55cde0b6c8765b5523f168e3b76))
+* **peer:** bound what an unread connection holds ([#2921](https://github.com/gjsify/gjsify/issues/2921)) ([96432b3](https://github.com/gjsify/gjsify/commit/96432b388dc970c8325c94a4d73fabbcded3b2df))
+* **peer:** end a channel that holds too much ([#2924](https://github.com/gjsify/gjsify/issues/2924)) ([6cad9a1](https://github.com/gjsify/gjsify/commit/6cad9a133c49a0e294c5c85a8211cf9b091a8dea)), closes [#2921](https://github.com/gjsify/gjsify/issues/2921)
+* **webgl:** call GL in the own context ([#2906](https://github.com/gjsify/gjsify/issues/2906)) ([98c38af](https://github.com/gjsify/gjsify/commit/98c38af0e725f2069a244ece2ab50dbcf9f222b9))
+
+### Documentation
+
+* **secret-store:** a packaged app carries the library ([#2916](https://github.com/gjsify/gjsify/issues/2916)) ([98d3cb6](https://github.com/gjsify/gjsify/commit/98d3cb617777a7e5341cb7c8243aa453857658f6))
+
+### Maintenance
+
+* update native prebuilds [skip ci] ([3f63e1b](https://github.com/gjsify/gjsify/commit/3f63e1b5308aadcf435699cd8947f163e10a3448))
+* update native prebuilds [skip ci] ([4faa5f7](https://github.com/gjsify/gjsify/commit/4faa5f71f540b277c4d6aa499eb844eec9f62ce0))
+
 ## [0.66.0](https://github.com/gjsify/gjsify/compare/v0.65.0...v0.66.0) (2026-12-26)
 
 ### ⚠ BREAKING CHANGES

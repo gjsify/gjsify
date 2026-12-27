@@ -44,13 +44,13 @@ export const creditsCommand: Command<unknown, CreditsOptions> = {
             .option('check', {
                 description: 'Write nothing; exit 1 when the file on disk differs from what the history gives.',
                 type: 'boolean',
-                default: false,
             })
             .option('stdout', {
                 description: 'Print the JSON instead of writing it.',
                 type: 'boolean',
-                default: false,
             })
+            // Neither has a `default`: to yargs a default is a given flag, so with one on
+            // both, every call conflicts.
             .conflicts('check', 'stdout'),
     handler: async (args) => {
         const projectDir = process.cwd();

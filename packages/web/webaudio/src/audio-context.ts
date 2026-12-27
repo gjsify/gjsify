@@ -15,7 +15,7 @@ import { GainNode } from './gain-node.js';
 import { MediaElementAudioSourceNode } from './media-element-audio-source-node.js';
 import type { HTMLAudioElement } from './html-audio-element.js';
 import { decodeAudioDataSync } from './gst-decoder.js';
-import { stopAllPipelines } from './gst-teardown.js';
+import { stopEndedPipelines } from './gst-teardown.js';
 
 export class AudioContext {
     state: AudioContextState = 'suspended';
@@ -25,6 +25,7 @@ export class AudioContext {
 
     private _startTime: number;
     private _mediaSources = new Set<MediaElementAudioSourceNode>();
+    private _sounding = new Set<AudioBufferSourceNode>();
 
     /**
      * CONSTRUCTING A CONTEXT IS NOT PLAYING AUDIO, so a missing audio backend
@@ -74,6 +75,7 @@ export class AudioContext {
 
     createBufferSource(): AudioBufferSourceNode {
         const source = new AudioBufferSourceNode();
+        source._sounding = this._sounding;
         source.playbackRate._clock = () => this.currentTime;
         source.detune._clock = () => this.currentTime;
         return source;
@@ -129,11 +131,12 @@ export class AudioContext {
             node.mediaElement._release();
         }
         this._mediaSources.clear();
-        // W3C: close() releases the context's system audio resources. Here that
-        // is the GStreamer side — bring every pipeline this package still holds
-        // to NULL now rather than leaving it to a deferred idle that a quitting
-        // app may never reach.
-        stopAllPipelines();
+        // W3C: close() releases the audio resources of THIS context. Other contexts, and audio
+        // elements that are in no graph, play on.
+        // oxlint-disable-next-line unicorn/no-useless-spread -- the copy is the point: each one takes itself out of the set
+        for (const source of [...this._sounding]) source._release();
+        // Whosever they were: they are over, and an app that quits now never gets to its next idle.
+        stopEndedPipelines();
     }
 
     // Stub methods for APIs not yet backed by GStreamer (Phase 3).
