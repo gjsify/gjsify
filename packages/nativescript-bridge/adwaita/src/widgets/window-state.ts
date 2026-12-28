@@ -84,13 +84,15 @@ export interface DialogCardLayout {
  * no window size to ask, so `auto` floats. A floating card is `content-width` /
  * `content-height` wide and high, but never more than the window leaves around its margins: an
  * NS `width` is an exact size, and libadwaita shrinks a dialog that does not fit. A sheet reaches
- * the other three edges of the window.
+ * the other three edges of the window, and with the `keyboard` (DIP) up it is that much higher: its
+ * lower part lies under the keys then, and its content keeps the height it was given.
  */
 export function dialogCardLayout(
     available: { readonly width: number; readonly height: number } | null,
     mode: AdwDialogPresentationNick,
     contentWidth: number,
     contentHeight: number,
+    keyboard = 0,
 ): DialogCardLayout {
     const narrow =
         available !== null &&
@@ -102,10 +104,11 @@ export function dialogCardLayout(
         if (extent === undefined) return wanted;
         return Math.min(wanted, Math.max(0, extent - margins));
     };
+    const height = sheet && contentHeight > 0 ? contentHeight + keyboard : contentHeight;
     return {
         sheet,
         width: sheet ? 'auto' : fit(contentWidth, available?.width, 2 * DIALOG_CARD_MARGIN),
-        height: fit(contentHeight, available?.height, sheet ? top : 2 * DIALOG_CARD_MARGIN),
+        height: fit(height, available?.height, sheet ? top : 2 * DIALOG_CARD_MARGIN),
         top,
     };
 }

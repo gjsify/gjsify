@@ -42,7 +42,14 @@ import {
     surfaceSize,
     type DialogHost,
 } from './window-state.js';
-import { dialogInsetsPaid, type HostPaidEdges, type InsetBearer, type WindowInsets } from './window-insets.js';
+import {
+    dialogInsetsPaid,
+    type HostPaidEdges,
+    type InsetBearer,
+    type WindowInsets,
+    withKeyboard,
+} from './window-insets.js';
+import { observeWindowInsets } from './window-insets-source.js';
 import { xmlBoolean, xmlNumber } from './xml-values.js';
 
 /** `AdwDialog::closed`. */
@@ -112,6 +119,9 @@ export class AdwDialog extends AdwSingleChildBase {
     private _host: DialogHost | null = null;
     /** The window size the card was last laid out against, in DIP; `null` before a layout. */
     private _available: { width: number; height: number } | null = null;
+    /** What the keyboard covers beyond the system's own bar, in DIP. */
+    private _keyboard = 0;
+    private _detachInsets: (() => void) | null = null;
 
     constructor(props?: ConstructProps<AdwDialog>) {
         super();
@@ -128,6 +138,13 @@ export class AdwDialog extends AdwSingleChildBase {
         this._card = card;
         this._layoutCard();
         this.addEventListener('layoutChanged', () => this._measureWindow());
+        this.addEventListener('loaded', () => {
+            this._detachInsets ??= observeWindowInsets((insets) => this._makeRoomForKeyboard(insets));
+        });
+        this.addEventListener('unloaded', () => {
+            this._detachInsets?.();
+            this._detachInsets = null;
+        });
 
         applyConstructProps(this, props);
     }
@@ -274,7 +291,14 @@ export class AdwDialog extends AdwSingleChildBase {
         this._layoutCard();
     }
 
-    /** The card's size and place, from `content-*`, `presentation-mode` and the window size. */
+    private _makeRoomForKeyboard(insets: WindowInsets): void {
+        const keyboard = withKeyboard(insets).bottom - insets.bottom;
+        if (keyboard === this._keyboard) return;
+        this._keyboard = keyboard;
+        this._layoutCard();
+    }
+
+    /** The card's size and place, from `content-*`, `presentation-mode`, the window size and the keyboard. */
     private _layoutCard(): void {
         const card = this._card;
         const layout = dialogCardLayout(
@@ -282,6 +306,7 @@ export class AdwDialog extends AdwSingleChildBase {
             this._presentationMode,
             this._contentWidth,
             this._contentHeight,
+            this._keyboard,
         );
         card.width = layout.width;
         card.height = layout.height;
