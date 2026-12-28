@@ -1784,10 +1784,12 @@ gjsify flatpak init --kind cli      # CLI tool: no .desktop, console-application
 | `--sdk-extension <ext>` | none | Extra SDK extension, for example `org.freedesktop.Sdk.Extension.node24`. Repeatable. |
 | `--finish-arg <arg>` | defaults | Extra finish-arg. Repeatable. |
 | `--format` | `true` | Run `oxfmt --write` on generated JS/TS when oxfmt is present. The JSON, XML and `.desktop` files are not reformatted. `--no-format` to skip. |
-| `--force` | `false` | Overwrite existing outputs. By default they are skipped and logged. |
+| `--force` | `false` | Overwrite existing outputs. By default they are skipped and logged. What you added by hand to the `.desktop` file or the MetaInfo stays, see below. |
 | `--verbose` | `false` | Print resolved fields before writing. |
 
 Each output is checked for existence on its own, so a hand-tuned `.desktop` does not block re-running `init` to refresh the others. Missing MetaInfo fields are reported with the exact `gjsify.flatpak.<key>` to set. The manifest still writes, and MetaInfo and `.desktop` wait until you fill the gaps.
+
+`--force` takes everything a `gjsify.flatpak` key can set from the config, and keeps the rest of an existing `.desktop` or MetaInfo file: vendor keys such as `X-…`, translated keys, `[Desktop Action …]` groups, and elements such as `<replaces>` or `<provides><id>`. It prints what it kept. The manifest and `flathub.json` are written from the config alone.
 
 <details>
 <summary>Every gjsify.flatpak metadata key</summary>
