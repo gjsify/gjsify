@@ -1,6 +1,6 @@
 {
     "name": "@gjsify/install",
-    "version": "0.66.4",
+    "version": "0.66.5",
     "description": "Install npm packages into a prefix without npm — resolver, lockfile, caches, platform filter, bin launchers (Node + GJS)",
     "type": "module",
     "module": "lib/esm/index.js",

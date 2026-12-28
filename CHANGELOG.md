@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.66.5](https://github.com/gjsify/gjsify/compare/v0.66.4...v0.66.5) (2026-12-28)
+
+### Bug Fixes
+
+* **adwaita-nativescript:** size groups and shrinking lines measure as GTK does ([#2942](https://github.com/gjsify/gjsify/issues/2942)) ([63096d2](https://github.com/gjsify/gjsify/commit/63096d26224650c46769d26e9f2221d026172991)), closes [#2936](https://github.com/gjsify/gjsify/issues/2936)
+* **peer:** let the relay image check a wss address ([#2940](https://github.com/gjsify/gjsify/issues/2940)) ([1ee9e11](https://github.com/gjsify/gjsify/commit/1ee9e11ece624519fc0762130f7d07b33d4738e7))
+* **stream:** destroy a readable that was read ([#2941](https://github.com/gjsify/gjsify/issues/2941)) ([1107a8d](https://github.com/gjsify/gjsify/commit/1107a8d7a8c2c3007a37e8cc1b724a1148dc0766))
+
+### Maintenance
+
+* update native prebuilds [skip ci] ([efcf32a](https://github.com/gjsify/gjsify/commit/efcf32ae22b92e612c0ff9b6cd24da55f0947f7e))
+
 ## [0.66.4](https://github.com/gjsify/gjsify/compare/v0.66.3...v0.66.4) (2026-12-27)
 
 ### Features

@@ -1,6 +1,6 @@
 {
     "name": "@gjsify/react-native",
-    "version": "0.66.4",
+    "version": "0.66.5",
     "description": "The React Native view vocabulary rendered onto GTK4/Adwaita, over @gjsify/gtk-host",
     "type": "module",
     "module": "lib/esm/index.js",
