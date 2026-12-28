@@ -259,8 +259,8 @@ export class Interface extends EventEmitter {
                 ttyInput.setRawMode(false);
             }
 
-            // Pause stdin so ProcessReadStream releases the GLib main loop via
-            // quitMainLoop(). Mirrors Node.js readline: close() pauses the stream
+            // Pause stdin so ProcessReadStream gives back its hold on the GLib
+            // main loop. Mirrors Node.js readline: close() pauses the stream
             // so the event loop can drain and the process exits when no more prompts follow.
             if (typeof this._input.pause === 'function') {
                 this._input.pause();

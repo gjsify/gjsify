@@ -30,6 +30,21 @@ for await (const chunk of process.stdin) text += chunk;
 console.log('read', JSON.stringify(text));
 `;
 
+// Reading stdin to its end gives back stdin's own hold on the GLib loop, it does not quit the loop:
+// what the program does next still runs. It ended there with exit code 0 and no message.
+const APP_KEEPS_RUNNING = `async function main() {
+    let text = '';
+    process.stdin.setEncoding('utf8');
+    for await (const chunk of process.stdin) text += chunk;
+    console.log('read', JSON.stringify(text));
+    setTimeout(() => {
+        console.log('still running');
+        process.exit(7);
+    }, 300);
+}
+void main();
+`;
+
 function build(projectDir, entry, app, outfile) {
     const res = spawnSync('node', [CLI, 'build', `src/${entry}`, '--app', app, '--outfile', `dist/${outfile}`], {
         cwd: projectDir,
@@ -95,7 +110,24 @@ describe('process.stdin async iteration E2E', { timeout: 10 * 60 * 1000 }, () =>
         );
         writeFileSync(join(projectDir, 'src', 'app.mjs'), APP);
         writeFileSync(join(projectDir, 'src', 'encoding.mjs'), APP_ENCODING);
+        writeFileSync(join(projectDir, 'src', 'keeps-running.mjs'), APP_KEEPS_RUNNING);
     });
+
+    for (const app of ['gjs', 'node']) {
+        it(`${app}: a program that goes on after stdin ended is not stopped`, { skip }, async () => {
+            const built = build(projectDir, 'keeps-running.mjs', app, `keeps-running.${app}.mjs`);
+            assert.equal(built.status, 0, `build failed:\n${built.output}`);
+            const res = await runBundle(
+                app === 'gjs' ? 'gjs' : 'node',
+                app === 'gjs' ? ['-m', built.bundle] : [built.bundle],
+                projectDir,
+                'secret\n',
+            );
+            assert.equal(res.timedOut, false, `parked past the SIGKILL backstop:\n${res.stdout}\n${res.stderr}`);
+            assert.match(res.stdout, /read "secret\\n"\s+still running/, `${res.stdout}\n${res.stderr}`);
+            assert.equal(res.code, 7, `exit code ${res.code}:\n${res.stdout}\n${res.stderr}`);
+        });
+    }
 
     after(() => {
         if (projectDir && !process.env.GJSIFY_E2E_KEEP_TEMP) rmSync(projectDir, { recursive: true, force: true });
