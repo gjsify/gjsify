@@ -10,11 +10,13 @@
 // Env composition is split out as the pure `computeNativeEnvForBundle()` so the e2e tests can
 // assert the env without spawning gjs.
 
-import { accessSync, constants, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { accessSync, appendFileSync, constants, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, posix, resolve } from 'node:path';
 import type { ChildProcess } from 'node:child_process';
+import { isGjs } from '@gjsify/rolldown-plugin-gjsify/runtime';
 import { detectNativePackages, buildNativeEnv, type NativeEnv } from '@gjsify/install/detect-native-packages';
+import { EXEC_FD_ENV, execHandoff } from '@gjsify/install/bin-shim';
 import { type SpawnCompletionContract, describeExit, spawnToCompletion } from './spawn.js';
 import {
     captureNativeBacktrace,
@@ -118,8 +120,9 @@ export interface RunGjsBundleOptions {
      * supervising parent stays resident for the app's whole lifetime — ~120 MB RSS of Node
      * behind a desktop app, measured on an aarch64 phone — and does not forward a `kill` to
      * the child either. After the exec, the exit code, signals and stdio are the bundle's own.
-     * What is given up is the hang watchdog, which only ever armed for unit runs. A host that
-     * cannot exec (see {@link hostExecve}) falls back to supervising.
+     * What is given up is the hang watchdog, which only ever armed for unit runs. Under GJS the
+     * `gjsify` launcher does the exec (`gjsCliExec` in `@gjsify/install/bin-shim`). Where neither
+     * it nor {@link hostExecve} can, the bundle runs supervised and stderr says so.
      */
     exec?: boolean;
 }
@@ -128,7 +131,8 @@ type Execve = (file: string, args: readonly string[], env: NodeJS.ProcessEnv) =>
 
 /**
  * The `execve` this host can replace itself with, or `undefined`. Node ships `process.execve`
- * from 22.15 / 23.11 on POSIX only; GJS has none, because GLib binds no exec. Windows has no
+ * from 22.15 / 23.11 on POSIX only; GJS has none, because GLib binds no exec (its launcher
+ * execs instead, see {@link RunGjsBundleOptions.exec}). Windows has no
  * exec semantics at all (its CRT `_execv` spawns and exits, which loses the exit code).
  */
 export function hostExecve(proc: { execve?: unknown; platform: string } = process): Execve | undefined {
@@ -214,9 +218,11 @@ export async function runGjsBundle(
     // one file. A bundle that spawns a unit run without going through this function still hands
     // it whatever it inherited; the pid in each line keeps the watchdog off that one's deadlines.
     const execve = options.exec ? hostExecve() : undefined;
+    const execFd = options.exec && !execve ? process.env[EXEC_FD_ENV] : undefined;
+    const replaces = execve !== undefined || execFd !== undefined;
     const graceMs = hangGraceMs(process.env);
     // Under exec nothing would be left to poll the heartbeat, and nothing to remove the dir.
-    const heartbeatDir = graceMs > 0 && !execve ? safeMkdtemp() : undefined;
+    const heartbeatDir = graceMs > 0 && !replaces ? safeMkdtemp() : undefined;
     const heartbeatPath = heartbeatDir ? join(heartbeatDir, 'unit.heartbeat') : undefined;
 
     const env = heartbeatEnv({ ...process.env, ...nativeEnv }, heartbeatPath);
@@ -238,14 +244,22 @@ export async function runGjsBundle(
     const gjsCommand = ['gjs', ...gjsArgs.map((a) => (a.includes(' ') ? `"${a}"` : a))].join(' ');
     if (!options.quiet) console.error(`$ ${envPrefix ? `${envPrefix} ` : ''}${gjsCommand}`);
 
-    if (execve) {
+    if (options.exec && !replaces) {
+        console.error(
+            'gjsify run: --exec cannot replace the CLI process on this host, so it stays resident beside the app.' +
+                (isGjs() ? ' Start it through the `gjsify` launcher that `gjsify install` writes.' : ''),
+        );
+    }
+    if (replaces) {
         const gjs = resolveOnPath('gjs', process.env.PATH);
         if (!gjs) {
             console.error('gjsify run: `gjs` not found on PATH.');
             process.exitCode = 1;
             return process.exit(1);
         }
-        return execve(gjs, ['gjs', ...gjsArgs], env);
+        if (execve) return execve(gjs, ['gjs', ...gjsArgs], env);
+        appendFileSync(`/dev/fd/${execFd}`, execHandoff([gjs, ...gjsArgs], nativeEnv, ['GJSIFY_UNIT_HEARTBEAT']));
+        return process.exit(0);
     }
 
     // The CHILD's own exit code is re-raised verbatim; a spawn error (no `gjs` on PATH) has

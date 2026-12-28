@@ -85,6 +85,8 @@ export default async () => {
         await it('ends gjs options for the CLI bin only', async () => {
             const cli = buildBinShim('/ws', 'lib/index.js', 'dist/cli.gjs.mjs', [], 'linux', '/ws', true);
             expect(cli).toContain(`exec gjs -m "${at(`dist/cli.gjs.mjs`)}" -- "$@"`);
+            // …and execs a `run --exec` bundle itself, which gjs cannot.
+            expect(cli).toContain('GJSIFY_EXEC_FD=3 gjs -m');
             expect(cli).toContain(`exec node "${at(`lib/index.js`)}" "$@"`);
             expect(buildBinShim('/ws', undefined, 'dist/app.gjs.mjs', [], 'linux')).toContain(
                 `exec gjs -m "${at(`dist/app.gjs.mjs`)}" "$@"`,
