@@ -16,7 +16,6 @@
 // no-ops on keep-alive (GJS apps run their main loop explicitly).
 
 import type GLibNS from '@girs/glib-2.0';
-import { bindAsyncContext } from '@gjsify/utils/core';
 import { trackTimer, untrackTimer } from '@gjsify/utils/main-loop';
 
 type GjsGlobalThis = typeof globalThis & {
@@ -69,7 +68,7 @@ class GjsifyTimeout {
     readonly _repeat: boolean;
 
     constructor(callback: TimerCallback, delay: number, args: readonly unknown[], repeat: boolean) {
-        this._callback = bindAsyncContext(callback);
+        this._callback = callback;
         this._delay = delay;
         this._args = args;
         this._repeat = repeat;

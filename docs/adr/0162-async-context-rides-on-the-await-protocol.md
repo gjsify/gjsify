@@ -22,10 +22,11 @@ runs directly before the continuation, and no tick is added.
 
 ## Decision
 
-1. **`@gjsify/utils/core` owns the current context**, because timers and `nextTick` capture it and sit
-   below `@gjsify/async_hooks`.
+1. **`@gjsify/utils/core` owns the current context**, because `nextTick` captures it and sits below
+   `@gjsify/async_hooks`.
 2. **The first `AsyncLocalStorage` installs the hooks**: an accessor for `Promise.prototype.constructor`
-   that sets the context in front of each continuation, and wrappers for `then` and `Promise.resolve`.
+   that sets the context in front of each continuation, and wrappers for `then`, `Promise.resolve`
+   and the global timers, which are the host's own in a browser.
    A program without `AsyncLocalStorage` keeps untouched promises.
 3. **The build turns every awaited operand into a native promise** in a chunk that has the polyfill.
    `await 5` and `await thenable` read no `constructor`. `Promise.resolve` returns a native promise

@@ -1,7 +1,7 @@
 // The async context: which `AsyncLocalStorage` stores the running code belongs to.
 //
-// Here and not in `@gjsify/async_hooks`, because the code that schedules callbacks (timers,
-// nextTick) has to capture it and must not depend on that package. Reference: Node.js
+// Here and not in `@gjsify/async_hooks`, because code that schedules callbacks (nextTick) has to
+// capture it and must not depend on that package. Reference: Node.js
 // lib/internal/async_context_frame.js.
 //
 // SpiderMonkey exposes no promise hook to JS, but two spec-mandated reads are one:
@@ -64,7 +64,7 @@ export function bindAsyncContext<A extends unknown[], R>(fn: (...args: A) => R):
 }
 
 /**
- * Carry the context across promises from here on. Called by the first `AsyncLocalStorage`, so a
+ * Carry the context across promises and the host's timers from here on. Called by the first `AsyncLocalStorage`, so a
  * program without one keeps the engine's untouched promise fast paths.
  */
 export function installAsyncContextHooks(): void {
@@ -148,4 +148,13 @@ export function installAsyncContextHooks(): void {
     // oxlint-disable-next-line unicorn/no-thenable -- the prototype of Promise is thenable already
     Object.defineProperty(proto, 'then', { ...method, value: then });
     Object.defineProperty(NativePromise, 'resolve', { ...method, value: resolve });
+
+    // The host's own in a browser and NativeScript, `@gjsify/node-globals`' under GJS.
+    const globals = globalThis as unknown as Record<string, unknown>;
+    for (const name of ['setTimeout', 'setInterval', 'setImmediate', 'queueMicrotask']) {
+        const schedule = globals[name];
+        if (typeof schedule !== 'function') continue;
+        globals[name] = (callback: unknown, ...args: unknown[]): unknown =>
+            schedule.call(globalThis, bind(callback), ...args);
+    }
 }
