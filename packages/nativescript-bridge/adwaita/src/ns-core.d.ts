@@ -758,8 +758,8 @@ declare module '@nativescript/core' {
     }
 
     /**
-     * Show a native confirm dialog. Resolves `true` (OK), `false` (cancel), or
-     * `undefined` (neutral / dismissed). NativeScript free function.
+     * Show a native confirm dialog. Resolves `true` (OK), `false` (cancel, and
+     * on Android a tap beside the dialog or the back key too), or `undefined` (neutral). NativeScript free function.
      */
     export function confirm(options: ConfirmOptions): Promise<boolean | undefined>;
 

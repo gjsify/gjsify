@@ -7,6 +7,7 @@ import { build, buildWithSiblings } from './builder/index.js';
 import * as Adw from './namespace/adw.js';
 import * as GObject from './namespace/gobject.js';
 import * as Gtk from './namespace/gtk.js';
+import { personAnswers } from './testing/ns-core.mjs';
 
 const label = (id: string) => ({ tag: 'GtkLabel', id, props: { label: id } });
 const fire = (view: object, eventName: string): void =>
@@ -192,6 +193,78 @@ export const TemplateChildrenTest = async () => {
             press();
             await new Promise((resolve) => setTimeout(resolve, 0));
             expect(seen.join()).toBe('ok');
+        });
+    });
+
+    await describe('an alert dialog of the platform', async () => {
+        /** What `response` hands over when the person does `answer`. */
+        const answered = async (
+            dialog: Adw.AlertDialog,
+            answer: Parameters<typeof personAnswers>[0],
+        ): Promise<string> => {
+            personAnswers(answer);
+            const response = new Promise<string>((resolve) =>
+                dialog.connect('response', (_dialog, chosen: string) => resolve(chosen)),
+            );
+            dialog.present(null);
+            return response;
+        };
+        const remove = (): Adw.AlertDialog => {
+            const dialog = new Adw.AlertDialog({ heading: 'Remove?' });
+            dialog.add_response('cancel', 'Cancel');
+            dialog.add_response('remove', 'Remove');
+            dialog.set_default_response('cancel');
+            dialog.set_close_response('cancel');
+            return dialog;
+        };
+
+        await it('takes no action when it is dismissed, also with Cancel as the default', async () => {
+            expect(await answered(remove(), 'dismiss')).toBe('cancel');
+            expect(await answered(remove(), { press: 'Cancel' })).toBe('cancel');
+            expect(await answered(remove(), { press: 'Remove' })).toBe('remove');
+        });
+
+        await it('answers `close` when it is dismissed and has no response for that', async () => {
+            const dialog = new Adw.AlertDialog({ heading: 'Which?' });
+            dialog.addResponses('a', 'A', 'b', 'B', 'c', 'C');
+            expect(await answered(dialog, 'dismiss')).toBe('close');
+            const four = remove();
+            four.addResponses('keep', 'Keep', 'move', 'Move');
+            expect(await answered(four, 'dismiss')).toBe('cancel');
+            const again = remove();
+            again.addResponses('keep', 'Keep', 'move', 'Move');
+            expect(await answered(again, { press: 'Move' })).toBe('move');
+        });
+
+        await it('hands the id to a handler on a class registered over it', async () => {
+            class Take extends Adw.AlertDialog {}
+            const Template = {
+                tag: 'AdwAlertDialog',
+                props: { heading: 'Take', 'close-response': 'no' },
+                extensions: {
+                    responses: [
+                        { id: 'no', label: 'No' },
+                        { id: 'take', label: 'Take it' },
+                    ],
+                },
+            };
+            GObject.registerClass({ GTypeName: 'GoNsTakeDialog', Template } as never, Take);
+            expect(await answered(new Take(), { press: 'Take it' })).toBe('take');
+        });
+    });
+
+    await describe('a list registered over Gtk.ListBox', async () => {
+        await it('hands the row to a handler of `row-selected`', () => {
+            class Rows extends Gtk.ListBox {}
+            GObject.registerClass({ GTypeName: 'GoNsRowsList' } as never, Rows);
+            const list = new Rows();
+            const row = new Adw.ActionRow();
+            list.append(row as never);
+            const seen: unknown[] = [];
+            list.connect('row-selected', (_list: unknown, chosen: unknown) => seen.push(chosen));
+            list.select_row(row as never);
+            expect(seen.length).toBe(1);
+            expect(seen[0] === row).toBeTruthy();
         });
     });
 };

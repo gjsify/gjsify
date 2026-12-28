@@ -50,7 +50,13 @@ import { gdk } from './gdk.js';
 import { nativePlatformHost } from '../platform-host.js';
 import { registerTemplateClass, type TemplateClass } from '../builder/template-classes.js';
 import { applyConstructProps } from '../widgets/construct-props.js';
-import { connectDeclared, disconnectDeclared, emitDeclaredSignal, emittedSignalsOf } from '../widgets/signals.js';
+import {
+    connectDeclared,
+    disconnectDeclared,
+    emitDeclaredSignal,
+    emittedSignalsOf,
+    handlerArguments,
+} from '../widgets/signals.js';
 import { watchWidgetSignal } from '../widgets/widget-signals.js';
 
 type Constructor = new (...args: never[]) => object;
@@ -146,14 +152,16 @@ const door: GObjectDoor = {
     listen(target, event, handler) {
         // What the port widget below declares is its GObject's, and no NativeScript listener hears it.
         const widget = target as Observable;
-        const id = connectDeclared(widget, event, (_self, data) => handler(target, data));
+        const id = connectDeclared(widget, event, (_self, data) =>
+            handler(target, ...handlerArguments(target, event, data)),
+        );
         if (id !== null) return () => void disconnectDeclared(widget, id);
         // A payload carrying an `accumulator` is a signal with a handled-accumulator (`close-request`):
         // each return value is folded in, and handlers after the one that took it over do not run.
         const listener = (data: Payload): void => {
             const accumulator = data.accumulator as { stopped: boolean; collect(returned: unknown): void } | undefined;
             if (accumulator === undefined) {
-                handler(target, data);
+                handler(target, ...handlerArguments(target, event, data));
                 return;
             }
             if (accumulator.stopped) return;
