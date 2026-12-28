@@ -3,7 +3,7 @@
 
 import { describe, expect, it, on } from '@gjsify/unit';
 
-import { driveShortcutVectors, type ShortcutSubject } from './conformance/shortcuts.js';
+import { driveShortcutVectors, SHORTCUT_VECTORS, type ShortcutSubject } from './conformance/gtk-shortcuts.js';
 
 type RealGtk = ShortcutSubject['Gtk'] & {
     init_check(): boolean;
@@ -29,6 +29,7 @@ export default async () => {
                 label: () => new Gtk.Label(),
             },
             { describe, it, expect },
+            SHORTCUT_VECTORS,
         );
     });
 };

@@ -102,10 +102,14 @@ export const NOTIFICATION_VECTORS: readonly NotificationVector[] = [
     },
 ];
 
-export async function driveNotificationVectors(subject: NotificationSubject, harness: ConstructHarness): Promise<void> {
+export async function driveNotificationVectors(
+    subject: NotificationSubject,
+    harness: ConstructHarness,
+    vectors: readonly NotificationVector[],
+): Promise<void> {
     const { describe, it, expect } = harness;
     await describe(`${subject.name}: Gio.Notification`, async () => {
-        for (const vector of NOTIFICATION_VECTORS) {
+        for (const vector of vectors) {
             await it(vector.rule, async () => {
                 expect(JSON.stringify(vector.observe(subject))).toBe(JSON.stringify(vector.shows));
             });

@@ -2,7 +2,11 @@
 // each widget draws, when it turns, and the templates that name one.
 
 import { describe, expect, it } from '@gjsify/unit';
-import { driveSpinnerPaintableVectors, type SharedTreeNode } from '@gjsify/adwaita-core/conformance';
+import {
+    driveSpinnerPaintableVectors,
+    SPINNER_PAINTABLE_VECTORS,
+    type SharedTreeNode,
+} from '@gjsify/adwaita-core/conformance';
 
 import { Adw, buildWithSiblings, Gdk, GLib, Gtk, mountSharedTree } from './index.js';
 
@@ -40,6 +44,7 @@ export const SpinnerPaintableTest = async () => {
             hosts: { statusPage: () => new Adw.StatusPage() as never, image: () => new Gtk.Image() as never },
         },
         { describe, it, expect },
+        SPINNER_PAINTABLE_VECTORS,
     );
 
     await describe('adwaita-web: a widget that shows a paintable', async () => {

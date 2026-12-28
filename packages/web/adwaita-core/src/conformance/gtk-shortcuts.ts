@@ -524,7 +524,7 @@ export const SHORTCUT_VECTORS: readonly ShortcutVector[] = [
 export async function driveShortcutVectors(
     subject: ShortcutSubject,
     harness: ConstructHarness,
-    vectors: readonly ShortcutVector[] = SHORTCUT_VECTORS,
+    vectors: readonly ShortcutVector[],
 ): Promise<void> {
     const { describe, it, expect } = harness;
     await describe(`${subject.name}: Gtk.Shortcut`, async () => {

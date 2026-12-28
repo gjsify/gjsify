@@ -5,6 +5,7 @@ import { describe, expect, it, on } from '@gjsify/unit';
 
 import {
     driveSpinnerPaintableVectors,
+    SPINNER_PAINTABLE_VECTORS,
     type PaintableHostLike,
     type SpinnerPaintableSubject,
 } from './conformance/spinner-paintable.js';
@@ -34,6 +35,7 @@ export default async () => {
                 hosts: { statusPage: () => new Adw.StatusPage(), image: () => new Gtk.Image() },
             },
             { describe, it, expect },
+            SPINNER_PAINTABLE_VECTORS,
         );
     });
 };

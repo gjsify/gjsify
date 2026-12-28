@@ -5,7 +5,12 @@
 //
 // Reference: gtk gtk/gtkmain.c (gtk_propagate_event), gtk/gtkshortcutmanager.c
 
-import { driveShortcutVectors, type SharedTreeNode, type ShortcutsGtkLike } from '@gjsify/adwaita-core/conformance';
+import {
+    driveShortcutVectors,
+    SHORTCUT_VECTORS,
+    type SharedTreeNode,
+    type ShortcutsGtkLike,
+} from '@gjsify/adwaita-core/conformance';
 import { describe, expect, it } from '@gjsify/unit';
 
 import { Adw, buildWithSiblings, Gdk, Gio, GLib, Gtk } from './index.js';
@@ -67,6 +72,7 @@ export const GtkShortcutsTest = async () => {
             label: () => show(el('gtk-label')),
         },
         { describe, it, expect },
+        SHORTCUT_VECTORS,
     );
 
     await describe('adwaita-web: where a key goes', async () => {

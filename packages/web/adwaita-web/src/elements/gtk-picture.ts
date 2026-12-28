@@ -222,9 +222,9 @@ export class GtkPicture extends WidgetElement {
     }
 
     connectedCallback() {
-        this._slot.connected();
         if (this._initialized) {
             this._render();
+            this._slot.connected();
             return;
         }
         this._initialized = true;
@@ -234,6 +234,7 @@ export class GtkPicture extends WidgetElement {
         // has a name, and the role is what puts it in the image collection.
         this.setAttribute('role', 'img');
         this._render();
+        this._slot.connected();
     }
 
     attributeChangedCallback(name: string, _old: string | null, value: string | null) {

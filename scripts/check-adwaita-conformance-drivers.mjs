@@ -291,6 +291,9 @@ const MODULE_REASONS = {
     'adw-enums': { gap: NO_TABLE_LEDGER },
     'built-objects': { gap: NO_TABLE_LEDGER },
     'text-buffer': { gap: NO_TABLE_LEDGER },
+    // The keysyms and the match of one key press, which every trigger row goes through; the DOM names
+    // are held by `gtk-platform.spec.ts`.
+    'gdk-keys': { table: 'SHORTCUT_VECTORS' },
     glib: { table: 'GLIB_CLAMP_VECTORS', gap: NO_DRIVER_LEDGER },
     // `GLib.Bytes` and `GLib.Error` (ADR 0100) are reached through the subject's `GLib`
     // namespace, never imported, so the file-chooser table carries their `bytes`/`error` rows.

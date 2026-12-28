@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from '@gjsify/unit';
 
-import { driveShortcutVectors, type ShortcutsGtkLike } from './conformance/shortcuts.js';
+import { driveShortcutVectors, SHORTCUT_VECTORS, type ShortcutsGtkLike } from './conformance/gtk-shortcuts.js';
 import { GDK_KEYS, keyEventMatches, type KeyPress } from './gdk-keys.js';
 import { insertActionGroup, SimpleAction, SimpleActionGroup } from './gio-actions.js';
 import { Variant, VariantType } from './glib-variant.js';
@@ -98,6 +98,7 @@ export default async () => {
             label: () => new FakeWidget(false),
         },
         { describe, it, expect },
+        SHORTCUT_VECTORS,
     );
 
     await describe('adwaita-core: gdk_key_event_matches', async () => {

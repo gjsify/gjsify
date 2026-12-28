@@ -3,7 +3,11 @@
 
 import { describe, expect, it, on } from '@gjsify/unit';
 
-import { driveNotificationVectors, type NotificationSubject } from './conformance/notification.js';
+import {
+    driveNotificationVectors,
+    NOTIFICATION_VECTORS,
+    type NotificationSubject,
+} from './conformance/gio-notification.js';
 
 interface RealGio {
     Application: new (props: { application_id: string }) => ReturnType<NotificationSubject['application']>;
@@ -27,6 +31,7 @@ export default async () => {
                 variant: (text) => GLib.Variant.new_string(text),
             },
             { describe, it, expect },
+            NOTIFICATION_VECTORS,
         );
     });
 };

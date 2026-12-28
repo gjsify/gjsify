@@ -3,7 +3,7 @@
 // `tests/browser/specs/adwaita-notifications.spec.ts`.
 
 import { afterEach, beforeEach, describe, expect, it } from '@gjsify/unit';
-import { driveNotificationVectors } from '@gjsify/adwaita-core/conformance';
+import { driveNotificationVectors, NOTIFICATION_VECTORS } from '@gjsify/adwaita-core/conformance';
 
 import { Gdk, Gio, GLib, Gtk } from './index.js';
 
@@ -50,6 +50,7 @@ export const GioNotificationTest = async () => {
             variant: (text) => GLib.Variant.new_string(text),
         },
         { describe, it, expect },
+        NOTIFICATION_VECTORS,
     );
 
     await describe('adwaita-web: Gio.Application.send_notification', async () => {

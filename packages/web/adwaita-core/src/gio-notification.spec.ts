@@ -3,7 +3,7 @@
 import { describe, expect, it } from '@gjsify/unit';
 
 import { GioApplicationBase, type ApplicationHost } from './application.js';
-import { driveNotificationVectors } from './conformance/notification.js';
+import { driveNotificationVectors, NOTIFICATION_VECTORS } from './conformance/gio-notification.js';
 import { SimpleAction } from './gio-actions.js';
 import {
     GioNotification,
@@ -60,6 +60,7 @@ export default async () => {
             variant: (text) => Variant.new_string(text),
         },
         { describe, it, expect },
+        NOTIFICATION_VECTORS,
     );
 
     await describe('adwaita-core: Gio.Application.send_notification', async () => {

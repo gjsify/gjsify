@@ -142,7 +142,7 @@ export const SPINNER_PAINTABLE_VECTORS: readonly SpinnerPaintableVector[] = [
 export async function driveSpinnerPaintableVectors(
     subject: SpinnerPaintableSubject,
     harness: ConstructHarness,
-    vectors: readonly SpinnerPaintableVector[] = SPINNER_PAINTABLE_VECTORS,
+    vectors: readonly SpinnerPaintableVector[],
 ): Promise<void> {
     const { describe, it, expect } = harness;
     await describe(`${subject.name}: Adw.SpinnerPaintable`, async () => {
