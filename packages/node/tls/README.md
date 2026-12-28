@@ -55,7 +55,9 @@ openssl x509 -in cert.pem -noout -pubkey | openssl pkey -pubin -outform der | op
 - A server (`createServer`, `new TLSSocket(socket, { isServer: true })`, `https.createServer`) pins its
   clients. It needs `requestCert: true`, and a client without a certificate is refused.
 - Another key ends the connection with `ERR_GJSIFY_TLS_PIN_MISMATCH` before any application data; a pin that is
-  not a SHA-256 digest throws at once, and so does a pin for an `http:` request. `session` is ignored, because a resumed connection shows no certificate.
+  not a SHA-256 digest throws at once, and so does a pin for an `http:` request. `ws`
+  reports it as `'error'`, for a `ws:` URL too. `session` is ignored, because a resumed connection shows no
+  certificate.
 - **GJS only.** Node's own `tls` ignores options it does not know. Code that also runs there has to compare the
   key itself, in `checkServerIdentity`.
 

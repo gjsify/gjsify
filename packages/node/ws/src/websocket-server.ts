@@ -4,7 +4,7 @@
 //
 // Supported:
 //   - `new WebSocketServer({ port, host })` → standalone Soup.Server
-//   - `new WebSocketServer({ server: httpServer })` → attach to existing @gjsify/http Server
+//   - `new WebSocketServer({ server: httpServer })` → attach to an http.Server or https.Server
 //   - `new WebSocketServer({ noServer: true })` → caller calls handleUpgrade() manually
 //   - `verifyClient(info)` / `verifyClient(info, cb)` — sync + async access control
 //     Mechanism (Soup path): add_handler registered BEFORE add_websocket_handler.
@@ -32,6 +32,7 @@ import GLib from '@girs/glib-2.0';
 import Gio from '@girs/gio-2.0';
 import { createNodeError, ensureMainLoop } from '@gjsify/utils/core';
 import { CLOSED, CLOSING, CONNECTING, OPEN } from './constants.js';
+import { describeTlsPeer, type TlsPeer } from '@gjsify/tls/verify';
 import { closeReason } from './validation.js';
 
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
@@ -50,8 +51,25 @@ const WS_KEY_REGEX = /^[+/0-9A-Za-z]{22}==$/;
 // `_activeServers`) already guard this the same way.
 const _activeWebSocketServers = new Set<WebSocketServer>();
 
-/** Structural duck-type for @gjsify/http Server — avoids a hard dep on @gjsify/http. */
-interface HttpServer {
+type UpgradeListener = (req: UpgradeRequest, socket: UpgradeSocket, head: Buffer) => void;
+
+/** The http.Server or https.Server of @gjsify/http, spelled out to avoid a hard dependency on it. */
+interface NodeHttpServer {
+    readonly listening: boolean;
+    /** Tells it from an http2 server, which emits no 'upgrade'. */
+    addWebSocketHandler(path: string, callback: (connection: unknown) => void): void;
+    address(): { address: string; family: string; port: number } | null;
+    on(event: 'upgrade', listener: UpgradeListener): unknown;
+    on(event: 'listening' | 'error', listener: (...args: unknown[]) => void): unknown;
+    removeListener(event: string, listener: unknown): unknown;
+}
+
+function isNodeHttpServer(server: NodeHttpServer | SoupHttpServer): server is NodeHttpServer {
+    return 'addWebSocketHandler' in server;
+}
+
+/** Anything else that has a Soup.Server to attach to. */
+interface SoupHttpServer {
     soupServer: Soup.Server | null;
     address(): { address: string; family: string; port: number } | null;
 }
@@ -64,7 +82,7 @@ interface UpgradeRequest {
     method?: string;
     url?: string;
     headers?: Record<string, string | string[] | undefined>;
-    socket?: { remoteAddress?: string; remotePort?: number };
+    socket?: { remoteAddress?: string; remotePort?: number } & Partial<TlsPeer>;
 }
 
 /** Structural duck-type for the upgrade socket (Node `Duplex`/`net.Socket`-shaped).
@@ -76,6 +94,8 @@ interface UpgradeSocket {
     write(chunk: string | Uint8Array, cb?: (err?: Error) => void): boolean;
     destroy?(err?: Error): void;
     _releaseIOStream?(): Gio.IOStream | null;
+    /** Ends the socket's own reading, which a TLSSocket or an accepted net.Socket has begun; answers what it had read. */
+    _detachReader?(): Promise<Buffer | null>;
 }
 
 // ── verifyClient types ──────────────────────────────────────────────────────
@@ -83,14 +103,15 @@ interface UpgradeSocket {
 export interface VerifyClientInfo {
     /** Value of the HTTP Origin request header (empty string if absent). */
     origin: string;
-    /** Whether the connection uses TLS. Always false on Gjs (Soup plain text). */
+    /** Whether the connection uses TLS. */
     secure: boolean;
     /** Minimal HTTP request object populated from Soup.ServerMessage. */
     req: {
         method: string;
         url: string;
         headers: Record<string, string | string[]>;
-        socket: { remoteAddress: string; remotePort: number };
+        /** Over TLS also `authorized`, `authorizationError` and `getPeerCertificate()`. */
+        socket: { remoteAddress: string; remotePort: number } & Partial<TlsPeer>;
     };
 }
 
@@ -106,8 +127,8 @@ export interface ServerOptions {
     host?: string;
     port?: number;
     backlog?: number;
-    /** Attach to an existing @gjsify/http Server instead of creating a new one. */
-    server?: HttpServer;
+    /** Attach to an existing @gjsify/http or @gjsify/https Server instead of creating a new one. */
+    server?: NodeHttpServer | SoupHttpServer;
     /** Pre-upgrade access control hook. Sync: return boolean. Async: call cb(result, code?). */
     verifyClient?: VerifyClientSync | VerifyClientAsync;
     /** Subprotocol selection hook. Receives the Set of client-offered protocols and
@@ -263,6 +284,27 @@ class ServerSideWebSocket extends EventEmitter {
     }
 }
 
+/**
+ * ws takes no TLS options either and listens in plain text with them. Here that throws: a server that was given a
+ * certificate, or told to ask for one, must not come up without TLS.
+ */
+function refuseTlsOptions(options: ServerOptions): void {
+    const names = ['cert', 'key', 'pfx', 'ca', 'requestCert', 'secureContext', 'SNICallback', 'pinnedSpkiSha256'];
+    const given = names.find((name) => (options as Record<string, unknown>)[name] !== undefined);
+    if (given) {
+        throw new TypeError(
+            `ws.WebSocketServer: options.${given} is not supported; pass it to https.createServer() and that server ` +
+                'as options.server',
+        );
+    }
+    if (options.server && !('soupServer' in options.server)) {
+        throw new TypeError(
+            'ws.WebSocketServer: options.server must be an http.Server or https.Server. For the sockets of a ' +
+                'tls.Server use { noServer: true } and handleUpgrade()',
+        );
+    }
+}
+
 // ── WebSocketServer ─────────────────────────────────────────────────────────
 
 /** `ws.WebSocketServer` — listens on a TCP port (or attaches to an existing
@@ -274,10 +316,13 @@ export class WebSocketServer extends EventEmitter {
     readonly path: string;
 
     private _server: Soup.Server | null = null;
+    /** Takes this server's listeners off `options.server`. */
+    private _detach: (() => void) | null = null;
     private _address: { address: string; family: string; port: number } | null = null;
 
     constructor(options: ServerOptions = {}, callback?: () => void) {
         super();
+        refuseTlsOptions(options);
         this.options = options;
         this.path = options.path ?? '/';
 
@@ -317,15 +362,23 @@ export class WebSocketServer extends EventEmitter {
         const url = query ? `${urlPath}?${query}` : urlPath;
         const remoteHost = msg.get_remote_host() ?? '127.0.0.1';
         const remoteAddr = msg.get_remote_address();
+        const peer =
+            uri.get_scheme() === 'https'
+                ? describeTlsPeer(msg.get_tls_peer_certificate(), {
+                      authorized:
+                          msg.get_tls_peer_certificate() !== null &&
+                          msg.get_tls_peer_certificate_errors() === Gio.TlsCertificateFlags.NO_FLAGS,
+                  })
+                : null;
         const remotePort = remoteAddr instanceof Gio.InetSocketAddress ? remoteAddr.get_port() : 0;
         return {
             origin: (headers['origin'] as string) ?? '',
-            secure: false,
+            secure: peer !== null,
             req: {
                 method: msg.get_method(),
                 url,
                 headers,
-                socket: { remoteAddress: remoteHost, remotePort },
+                socket: { remoteAddress: remoteHost, remotePort, ...peer },
             },
         };
     }
@@ -441,9 +494,11 @@ export class WebSocketServer extends EventEmitter {
 
     private _start(options: ServerOptions): void {
         try {
-            if (options.server) {
-                // ── Attach to existing @gjsify/http Server ──────────────────────
-                const httpServer = options.server;
+            const httpServer = options.server;
+            if (httpServer && isNodeHttpServer(httpServer)) {
+                this._attach(httpServer);
+            } else if (httpServer && 'soupServer' in httpServer) {
+                // ── Attach to a Soup.Server ─────────────────────────────────────
                 const soupServer = httpServer.soupServer;
                 if (!soupServer) {
                     throw new Error(
@@ -503,10 +558,32 @@ export class WebSocketServer extends EventEmitter {
         }
     }
 
+    /**
+     * As ws does it: through the server's 'upgrade' event, so that its requests stay with it, before or after
+     * listen(). A handler on its Soup.Server would share the path "/" with the one that feeds 'request', which
+     * takes the upgrade first.
+     */
+    private _attach(server: NodeHttpServer): void {
+        const listeners = {
+            upgrade: (req: UpgradeRequest, socket: UpgradeSocket, head: Buffer) =>
+                this.handleUpgrade(req, socket, head, (ws, request) => this.emit('connection', ws, request)),
+            listening: () => this.emit('listening'),
+            error: (error: unknown) => this.emit('error', error),
+        };
+        server.on('upgrade', listeners.upgrade);
+        server.on('listening', listeners.listening);
+        server.on('error', listeners.error);
+        this._detach = () => {
+            for (const [event, listener] of Object.entries(listeners)) server.removeListener(event, listener);
+        };
+        if (server.listening) queueMicrotask(listeners.listening);
+    }
+
     // ── Public API ──────────────────────────────────────────────────────────
 
     address(): { address: string; family: string; port: number } | null {
-        return this._address;
+        const server = this.options.server;
+        return server && isNodeHttpServer(server) ? server.address() : this._address;
     }
 
     close(callback?: (err?: Error) => void): void {
@@ -519,6 +596,8 @@ export class WebSocketServer extends EventEmitter {
             if (!this.options.server) {
                 this._server?.disconnect();
             }
+            this._detach?.();
+            this._detach = null;
             this._server = null;
             this._address = null;
             this.emit('close');
@@ -542,13 +621,13 @@ export class WebSocketServer extends EventEmitter {
     handleUpgrade(
         req: UpgradeRequest,
         socket: UpgradeSocket,
-        _head: Buffer,
+        head: Buffer,
         cb: (ws: ServerSideWebSocket, req: UpgradeRequest) => void,
     ): void {
         if (!this._validateUpgradeHeaders(req, socket)) return;
         const key = (req.headers?.['sec-websocket-key'] ?? '') as string;
 
-        const doUpgrade = () => this._completeUpgrade(req, socket, key, cb);
+        const doUpgrade = () => void this._completeUpgrade(req, socket, key, head, cb);
 
         if (this.options.verifyClient) {
             const vc = this.options.verifyClient;
@@ -605,12 +684,20 @@ export class WebSocketServer extends EventEmitter {
         return true;
     }
 
-    private _completeUpgrade(
+    private async _completeUpgrade(
         req: UpgradeRequest,
         socket: UpgradeSocket,
         key: string,
+        head: Buffer,
         cb: (ws: ServerSideWebSocket, req: UpgradeRequest) => void,
-    ): void {
+    ): Promise<void> {
+        const early = (await socket._detachReader?.()) ?? head;
+        if (early?.length > 0) {
+            // Frames before the 101, which RFC 6455 § 4.1 forbids and libsoup could not be given.
+            this._abortHandshake(socket, 400);
+            return;
+        }
+
         const digest = createHash('sha1')
             .update(key + WS_GUID)
             .digest('base64');
@@ -663,6 +750,8 @@ export class WebSocketServer extends EventEmitter {
             );
 
             const ws = new ServerSideWebSocket(conn, rawUrl);
+            // The socket gave its connection away; its server waits for its 'close' all the same.
+            ws.on('close', () => socket.destroy?.());
             if (selectedProtocol) ws.protocol = selectedProtocol;
 
             if (this.options.clientTracking !== false) {
@@ -695,15 +784,16 @@ export class WebSocketServer extends EventEmitter {
         const headers = h as Record<string, string | string[]>;
         return {
             origin: (headers['origin'] as string | undefined) ?? '',
-            secure: false,
+            secure: req.socket?.encrypted === true,
             req: {
                 method: req.method ?? 'GET',
                 url: req.url ?? '/',
                 headers,
-                socket: {
-                    remoteAddress: req.socket?.remoteAddress ?? '127.0.0.1',
-                    remotePort: req.socket?.remotePort ?? 0,
-                },
+                // The socket itself: over TLS it answers for the client's certificate.
+                socket: (req.socket ?? {
+                    remoteAddress: '127.0.0.1',
+                    remotePort: 0,
+                }) as VerifyClientInfo['req']['socket'],
             },
         };
     }

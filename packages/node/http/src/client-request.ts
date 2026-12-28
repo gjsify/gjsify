@@ -7,35 +7,13 @@ import Gio from '@girs/gio-2.0';
 import { Buffer } from 'node:buffer';
 import { URL } from 'node:url';
 import { readBytesAsync } from '@gjsify/utils';
-import {
-    createPeerVerifier,
-    negotiationError,
-    refusePinWithoutTls,
-    resolveSecureContext,
-    type PeerCertificate,
-    type PeerVerifier,
-    type SecureContext,
-    type TlsPolicy,
-} from '@gjsify/tls/verify';
+import { prepareTlsClient, refusePinWithoutTls, type ClientTlsOptions } from '@gjsify/tls/verify';
 import { OutgoingMessage } from './server.js';
 import { IncomingMessage } from './incoming-message.js';
 import type { Agent } from 'node:http';
 
 /** The `https:` options of Node's request / `https.Agent` (tls.connect's), honoured here. */
-export interface ClientTlsOptions {
-    ca?: string | Buffer | Uint8Array | Array<string | Buffer | Uint8Array>;
-    cert?: string | Buffer | Uint8Array | Array<string | Buffer | Uint8Array>;
-    key?: string | Buffer | Uint8Array | Array<string | Buffer | Uint8Array>;
-    passphrase?: string;
-    rejectUnauthorized?: boolean;
-    ciphers?: string;
-    minVersion?: string;
-    maxVersion?: string;
-    pinnedSpkiSha256?: string | readonly string[];
-    servername?: string;
-    checkServerIdentity?: (host: string, cert: PeerCertificate) => Error | undefined;
-    secureContext?: SecureContext;
-}
+export type { ClientTlsOptions };
 
 export interface ClientRequestOptions extends ClientTlsOptions {
     protocol?: string;
@@ -192,33 +170,11 @@ export class ClientRequest extends OutgoingMessage {
      * @gjsify/tls judges it after the handshake; its verdict is the error a rejected request emits.
      */
     private _setupTls(tls: ClientTlsOptions): void {
-        const ctx = resolveSecureContext(tls);
-
-        const verifier = createPeerVerifier({
-            caCertificates: ctx.caCertificates,
-            rejectUnauthorized: tls.rejectUnauthorized,
-            pinnedKeys: ctx.pinnedKeys,
-            host: tls.servername || this.hostname,
-            checkServerIdentity: tls.checkServerIdentity,
+        const secure = prepareTlsClient(tls, this.hostname);
+        secure(this._message, (refusal) => {
+            this._tlsRejection = refusal;
+            if (refusal) this._cancellable.cancel();
         });
-        // Both events come before libsoup writes the request, so a refused connection never carries it. Not the
-        // 'accept-certificate' signal: glib-networking can emit it on its handshake thread, where GJS refuses
-        // the call and a valid peer fails, and skips it for a session it resumes, so that every request after
-        // the first went to a peer nobody verified.
-        this._message.connect(
-            'network-event',
-            (_msg: Soup.Message, event: Gio.SocketClientEvent, connection: Gio.IOStream) => {
-                if (event === Gio.SocketClientEvent.TLS_HANDSHAKING) {
-                    const handshake = connection as Gio.TlsClientConnection & { session_resumption_enabled: boolean };
-                    handshake.session_resumption_enabled = false;
-                    handshake.set_validation_flags(Gio.TlsCertificateFlags.NO_FLAGS);
-                } else if (event === Gio.SocketClientEvent.TLS_HANDSHAKED) {
-                    this._tlsRejection = peerRefusal(connection as Gio.TlsConnection, ctx.policy, verifier);
-                    if (this._tlsRejection) this._cancellable.cancel();
-                }
-            },
-        );
-        if (ctx.certificate) this._message.set_tls_client_certificate(ctx.certificate);
     }
 
     private _buildUrl(): string {
@@ -404,16 +360,5 @@ export class ClientRequest extends OutgoingMessage {
             // The session serves this one request; its connection would stay open until the garbage collector ran.
             this._session.abort();
         }
-    }
-}
-
-/** Never throws: GJS only logs what a signal handler throws, and the request would go out. */
-function peerRefusal(connection: Gio.TlsConnection, policy: TlsPolicy, verifier: PeerVerifier): Error | null {
-    try {
-        verifier.accept(connection.get_peer_certificate());
-        return negotiationError(connection, policy) ?? verifier.refusal;
-    } catch (error) {
-        // A `checkServerIdentity` that throws.
-        return error instanceof Error ? error : new Error(String(error));
     }
 }

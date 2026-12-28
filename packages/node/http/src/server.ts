@@ -30,6 +30,7 @@ import { IncomingMessage } from './incoming-message.js';
 import {
     acceptsClientCertificate,
     createTrustDatabase,
+    describeClient,
     listenWithLimits,
     removeFile,
     resolveServerTls,
@@ -600,6 +601,13 @@ export class Server extends EventEmitter {
             socket.remoteFamily ??= socket.remoteAddress?.includes(':') ? 'IPv6' : 'IPv4';
             socket.localAddress ??= this._address?.address;
             socket.localPort ??= this._address?.port;
+            // An https.Server's 'upgrade' socket is a TLSSocket in Node: `encrypted`, `authorized`, the certificate.
+            if (this._tls) {
+                // libsoup hands over a stream of its own around the TLS connection.
+                const secured = (iostream as unknown as { base_iostream: Gio.TlsConnection }).base_iostream;
+                const certificate = secured.get_peer_certificate();
+                Object.assign(socket, describeClient(this._tls, certificate));
+            }
             this.emit('upgrade', req, socket, Buffer.alloc(0));
         }
     }

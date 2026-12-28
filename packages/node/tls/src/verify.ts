@@ -25,6 +25,8 @@ export {
     type SecureContextOptions,
 } from './secure-context.js';
 import type { SecureContext } from './secure-context.js';
+export { describeTlsPeer, type TlsPeer } from './peer.js';
+export { prepareTlsClient, type ClientTlsOptions } from './soup-client.js';
 export { negotiationError } from './internal/negotiated.js';
 export { pinError, refusePinWithoutTls } from './internal/spki.js';
 export type { TlsPolicy } from './internal/policy.js';

@@ -201,7 +201,7 @@ export class Socket extends Duplex {
      *  Nullifies the socket's stream references so they are not closed when the
      *  socket itself is later destroyed. */
     _releaseIOStream(): Gio.IOStream | null {
-        const s = this._ioStream;
+        const s = this._ioStream ?? this._connection;
         this._ioStream = null;
         this._inputStream = null;
         this._outputStream = null;
