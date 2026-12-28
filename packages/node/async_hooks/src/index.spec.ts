@@ -4,6 +4,8 @@
 
 import { describe, it, expect } from '@gjsify/unit';
 import { AsyncLocalStorage, AsyncResource, executionAsyncId, triggerAsyncId, createHook } from 'node:async_hooks';
+import { nextTick } from 'node:process';
+import { setImmediate } from 'node:timers';
 
 export default async () => {
     await describe('async_hooks', async () => {
@@ -776,7 +778,7 @@ export default async () => {
                     (callback) => setTimeout(callback, 0),
                     (callback) => setImmediate(callback),
                     (callback) => queueMicrotask(callback),
-                    (callback) => process.nextTick(callback),
+                    (callback) => nextTick(callback),
                 ];
                 for (const schedule of schedulers) {
                     const seen = await overlap(
