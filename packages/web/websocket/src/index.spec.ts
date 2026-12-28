@@ -8,6 +8,85 @@ import Gio from '@girs/gio-2.0';
 import Soup from '@girs/soup-3.0';
 import { WebSocket, MessageEvent, CloseEvent, kClose } from 'websocket';
 
+// CN=localhost, SAN DNS:localhost + IP:127.0.0.1; the pair of @gjsify/fetch's tls-abort.gjs.spec.ts.
+const SELF_SIGNED_CERT_AND_KEY = `-----BEGIN CERTIFICATE-----
+MIIDJzCCAg+gAwIBAgIUKYxN2Fykn0Sr0YIq7h11xSofpYQwDQYJKoZIhvcNAQEL
+BQAwFDESMBAGA1UEAwwJbG9jYWxob3N0MCAXDTI2MDcxMTA4MzcwN1oYDzIxMjYw
+NjE3MDgzNzA3WjAUMRIwEAYDVQQDDAlsb2NhbGhvc3QwggEiMA0GCSqGSIb3DQEB
+AQUAA4IBDwAwggEKAoIBAQC9S/lXTWdjIpw7dI2v2095KssX99/Kh6xznHZ9Ed3D
+gGGivMXSkPJfFeEj/LecSTJn0YVxGtu/tdon3Gnswk3JfFBuzm0MG5ks4puRkKsu
+JV8+TtpcsBHVglTVnTqiw44yfk+VZdLomZHdcd61sTG7r97+TtVHbjZqQ0rKjhwB
+fv3TysLrvE07rrB1UbagISroYg+G5EysQH0Yu9JbRsvefOKaK9vwq/jbrdSWFrez
+R6xePGZsInr38Zt57O32ok0HMsT+DOeB+2GE0xd4+gEgr3XXHSP2PrWOtDtq74d0
+25H9kFpp7C4kypY/lt6/i6D7CKu685zK68EKyb3EvyubAgMBAAGjbzBtMB0GA1Ud
+DgQWBBTkl+nvQOXFs4mOZRQFIXy9MCCjJjAfBgNVHSMEGDAWgBTkl+nvQOXFs4mO
+ZRQFIXy9MCCjJjAPBgNVHRMBAf8EBTADAQH/MBoGA1UdEQQTMBGCCWxvY2FsaG9z
+dIcEfwAAATANBgkqhkiG9w0BAQsFAAOCAQEAfkpo3YBTfdLAGBcrkDo0WSJYpPAK
+4rIZ3zk8aWeMzockt9NZ3/1+1OwtFDmL2bHHxHJF03DuPbgQR4uq3EBNPWGP72dy
++WsTGe6NJakt3QVYq5+73mtxy7fu/e4IF0vPQ9O/euDZoPQiplT7u/AcBcVZvlRv
+t/TGdolGlGT7lzx6WYXrAmpCyQnQu/CU/OM9DBFVy22i+QbtJpd6HJdr68Nry56V
+exU4w6PAIpKdAY4fayvooSDBCOetDuYJ8sIeiFM4xNwK55h/dedvEZWbsHr5OwJ6
+dW8IEugXvvXvGrs3QJjSOd1B9HFsmZLyzZ5Ym3s6jl96DaTEvqBM5kKMVw==
+-----END CERTIFICATE-----
+-----BEGIN PRIVATE KEY-----
+MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQC9S/lXTWdjIpw7
+dI2v2095KssX99/Kh6xznHZ9Ed3DgGGivMXSkPJfFeEj/LecSTJn0YVxGtu/tdon
+3Gnswk3JfFBuzm0MG5ks4puRkKsuJV8+TtpcsBHVglTVnTqiw44yfk+VZdLomZHd
+cd61sTG7r97+TtVHbjZqQ0rKjhwBfv3TysLrvE07rrB1UbagISroYg+G5EysQH0Y
+u9JbRsvefOKaK9vwq/jbrdSWFrezR6xePGZsInr38Zt57O32ok0HMsT+DOeB+2GE
+0xd4+gEgr3XXHSP2PrWOtDtq74d025H9kFpp7C4kypY/lt6/i6D7CKu685zK68EK
+yb3EvyubAgMBAAECggEABQaKqFFuUYIiKaUafByGSqXIlLmVsdwSMQfqlFX9l7uj
+m/Hhs68YGSG9x0lPOcgBd+aMcMZtcfwUL1u7P9ZF0Fm8d2YLSaDqTB28njywrzZU
+nI2LFGJ2v6/QQvFWo8yXAVulLTAuLy2R+bey0hodSt55l0/wL3FS4pGgubjyTgr+
+ZY4DWjxwdPqZSC29nBN6HtOU0LMt+0UZS4QoSkb4LP/OSG7ZfZk2ssuVJioZnNwS
+Gh6XB7YjzDkMcYtZ9Os8rvFdeECqM53N3DT8RHImbQZpkamodhJR5/Y7MNFAfg0l
+yISz8u47iS2ZJV/3ePbxOotRtAPLbyErfo1PVkOsgQKBgQDz53RUbKTvEzXTVcTW
+MhDc4pNtT7FWNmAhYCaVboJk6jisWOagzUHSZyJd+KFOPCwW0TZAd3DXbAjBCVg7
+/Yuxu0K3tvYsDRAyaKrDrF4I03aS3d7GlbaNBxNmWZXwd6UloLmXQvmWooX7FlfM
+WXV2BgfEc/RaQV4e+CcZgd96GwKBgQDGrz0HsgaiqBknWtDjVJEEnU3DMEEWPF6u
+NQ+YZ3gOJE7yIIs/aJXK1TJE+i+CMI9y+O50eyHIqE6xbF/aM0gTgAzzWPVwan4z
+P+8MZcHrRrLUWCi/hULQXjzKAh33zUc8+npEewIIaIe2SQp/j4NTYKjYqXS6Vkvh
+cR6oQNIsgQKBgQCExsJ4VzCuiZmqs61VIao2ZQ322wRiN3W7lZlLjf5kK3GwuTDL
+5xFnFggKehht+6nQvhG3pI4EZ+aYF5s2BT/wAE5ArtRyhKYFmx8jKImEaoHJUAk/
+uC7JtUllVW2fm7KGumluI+K1k0I2vyIKt8SO/Jdr5efm3mD7oQHADAh5cwKBgHUq
+slrvaWpSp0LGE5l8LWkDOvB4bGmogE1LjT7bBbmRP90ZxARIsM1EnLiAsbOc33t1
+wWl/k5S5bG7E8mHDDCYzxW9cbqE0q+edNGOjPpB4yMzgkGchNx2Z9U9LoFCaBgC3
+1ZK8154NxrqAqGhBQbjRr8DVbbjVWzo/c0zVrRwBAoGBAJ8USM/06E60u0Tq8zU9
+q1z0p3hu++Gude5e9IHp3tnS2/MLIbJDyfvkVkx5gLJXKYdEykP10CLOqu8DC1c5
+9FvsYKlRm0GzDlTtX12jXGWHaQXy9Di69Sd3J6StLf04IEl3W4e9KTg7zDA9cg94
+StMiAiohwWMqIzCc88GovQMF
+-----END PRIVATE KEY-----
+`;
+
+/** An HTTPS server that hands out TLS 1.3 session tickets, which a Soup.Server does not. */
+function startTicketServer(certAndKey: string): { port: Promise<number>; stop(): void } {
+    const [file, stream] = Gio.File.new_tmp('gjsify-ticket-XXXXXX.pem');
+    stream.get_output_stream().write_all(new TextEncoder().encode(certAndKey), null);
+    stream.close(null);
+    const path = file.get_path() as string;
+    const args = ['openssl', 's_server', '-accept', '127.0.0.1:0', '-www', '-cert', path, '-key', path];
+    const child = Gio.Subprocess.new(args, Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
+    const lines = Gio.DataInputStream.new(child.get_stdout_pipe() as Gio.InputStream);
+    const port = new Promise<number>((resolve, reject) => {
+        const next = () =>
+            lines.read_line_async(GLib.PRIORITY_DEFAULT, null, (_source, result) => {
+                const [line] = lines.read_line_finish_utf8(result);
+                if (line === null) return reject(new Error('openssl s_server did not start'));
+                const match = /ACCEPT 127\.0\.0\.1:(\d+)/.exec(line);
+                if (match) resolve(Number(match[1]));
+                else next();
+            });
+        next();
+    });
+    return {
+        port,
+        stop() {
+            child.force_exit();
+            GLib.unlink(path);
+        },
+    };
+}
+
 export default async () => {
     // --- WebSocket class ---
     await describe('WebSocket', async () => {
@@ -577,6 +656,27 @@ export default async () => {
                 expect(event.wasClean).toBe(true);
             } finally {
                 server.disconnect();
+            }
+        });
+    });
+
+    await describe('WebSocket certificate check', async () => {
+        await it('does not resume the TLS session of a connection that accepted anything', async () => {
+            // s_server answers the upgrade with a page. What counts is how far a connection gets: to that page,
+            // or only to the certificate.
+            const failure = (url: string, options?: { rejectUnauthorized: boolean }) =>
+                new Promise<string>((resolve) => {
+                    const ws = new WebSocket(url, [], options);
+                    ws.addEventListener('error', (event) => resolve(String((event as { message?: string }).message)));
+                });
+            const { port, stop } = startTicketServer(SELF_SIGNED_CERT_AND_KEY);
+            try {
+                const url = `wss://127.0.0.1:${await port}/`;
+                const refused = await failure(url);
+                expect(await failure(url, { rejectUnauthorized: false })).not.toBe(refused);
+                expect(await failure(url)).toBe(refused);
+            } finally {
+                stop();
             }
         });
     });
