@@ -16,6 +16,7 @@ import { isGJS } from '@gjsify/runtime';
 import { Buffer } from 'node:buffer';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import http from 'node:http';
 import { Agent, createServer, request, type RequestOptions } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -360,6 +361,13 @@ export default async () => {
 
                 await it('throws for a malformed pin', async () => {
                     expect(() => request({ port: server.port, pinnedSpkiSha256: 'abc' } as RequestOptions)).toThrow();
+                });
+
+                await it('throws for a pin on a request without TLS', async () => {
+                    const options = { port: server.port, pinnedSpkiSha256: SELF_PIN };
+                    expect(() => http.request(options as http.RequestOptions)).toThrow();
+                    const agent = Object.assign(new http.Agent(), { options: { pinnedSpkiSha256: SELF_PIN } });
+                    expect(() => http.request({ port: server.port, agent })).toThrow();
                 });
             } finally {
                 server.close();

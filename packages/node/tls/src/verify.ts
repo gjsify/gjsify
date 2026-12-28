@@ -26,7 +26,7 @@ export {
 } from './secure-context.js';
 import type { SecureContext } from './secure-context.js';
 export { negotiationError } from './internal/negotiated.js';
-export { pinError } from './internal/spki.js';
+export { pinError, refusePinWithoutTls } from './internal/spki.js';
 export type { TlsPolicy } from './internal/policy.js';
 export type { PeerCertificate } from './internal/cert-utils.js';
 

@@ -79,6 +79,11 @@ export function parseSpkiPins(pins: SpkiPins | undefined): ReadonlySet<string> |
     return new Set(list.map(parsePin));
 }
 
+/** For a client that is about to connect in plain text: nobody shows a key there, so a pin has to stop it. */
+export function refusePinWithoutTls(options: { pinnedSpkiSha256?: SpkiPins }): void {
+    if (options.pinnedSpkiSha256 !== undefined) throw invalidPin('the connection does not use TLS');
+}
+
 /** Null when the peer holds a pinned key. A certificate whose key cannot be read is a mismatch. */
 export function pinError(peer: Gio.TlsCertificate, pins: ReadonlySet<string>): Error | null {
     let digest: string | null = null;

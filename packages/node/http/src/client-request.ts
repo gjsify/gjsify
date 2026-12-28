@@ -10,6 +10,7 @@ import { readBytesAsync } from '@gjsify/utils';
 import {
     createPeerVerifier,
     negotiationError,
+    refusePinWithoutTls,
     resolveSecureContext,
     type PeerCertificate,
     type PeerVerifier,
@@ -164,7 +165,9 @@ export class ClientRequest extends OutgoingMessage {
         this._session = new Soup.Session();
         this._message = new Soup.Message({ method: this.method, uri });
         this._cancellable = new Gio.Cancellable();
-        if (this.protocol === 'https:') this._setupTls(opts);
+        const tls = this._tlsOptions(opts);
+        if (this.protocol === 'https:') this._setupTls(tls);
+        else refusePinWithoutTls(tls);
 
         if (this._timeout > 0) {
             this._session.timeout = Math.ceil(this._timeout / 1000);
@@ -176,16 +179,19 @@ export class ClientRequest extends OutgoingMessage {
         }
     }
 
-    /**
-     * Apply the TLS options, merged the way Node's Agent does (`{...request, ...agent.options}` —
-     * the agent's win). Gio accepts every peer and the shared Node-semantics verifier in
-     * @gjsify/tls judges it after the handshake; its verdict is the error a rejected request emits.
-     */
-    private _setupTls(opts: ClientRequestOptions): void {
+    /** Merged the way Node's Agent does: `{...request, ...agent.options}`, the agent's win. */
+    private _tlsOptions(opts: ClientRequestOptions): ClientTlsOptions {
         const agent = opts.agent === undefined ? opts._defaultAgent : opts.agent;
         const agentOptions =
             agent && typeof agent === 'object' ? (agent as { options?: ClientTlsOptions }).options : undefined;
-        const tls: ClientTlsOptions = { ...opts, ...agentOptions };
+        return { ...opts, ...agentOptions };
+    }
+
+    /**
+     * Apply the TLS options. Gio accepts every peer and the shared Node-semantics verifier in
+     * @gjsify/tls judges it after the handshake; its verdict is the error a rejected request emits.
+     */
+    private _setupTls(tls: ClientTlsOptions): void {
         const ctx = resolveSecureContext(tls);
 
         const verifier = createPeerVerifier({
