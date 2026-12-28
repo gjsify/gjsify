@@ -14,6 +14,7 @@ import giRealSuite from './plugins/gi-real.spec.js';
 import giSelectionSuite from './utils/gi-selection.spec.js';
 import nativescriptGiSelectionSuite from './plugins/nativescript-gi-selection.spec.js';
 import implicitGlobalAssignSuite from './plugins/implicit-global-assign.spec.js';
+import asyncContextAwaitSuite from './plugins/async-context-await.spec.js';
 import entryWrapperSuite from './utils/entry-wrapper.spec.js';
 import zipPathSuite from './utils/zip-path.spec.js';
 import autoGlobalsSuite from './utils/auto-globals.spec.js';
@@ -25,6 +26,7 @@ import urlAssetsSuite from './utils/url-assets.spec.js';
 
 run({
     addonResolveSuite,
+    asyncContextAwaitSuite,
     autoGlobalsSuite,
     browserGettextSuite,
     cssAsStringSuite,

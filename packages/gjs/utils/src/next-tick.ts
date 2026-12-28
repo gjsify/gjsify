@@ -1,5 +1,6 @@
 // `process.nextTick` semantics on GJS, with cross-runtime fallbacks.
 
+import { bindAsyncContext } from './async-context.js';
 import { trackRequest, untrackRequest } from './main-loop.js';
 
 declare const queueMicrotask: ((cb: () => void) => void) | undefined;
@@ -102,7 +103,7 @@ function tryGLibTimeout(cb: () => void): boolean {
     const GLib = (globalThis as Record<string, unknown> & { imports?: { gi?: { GLib?: GLibShape } } }).imports?.gi
         ?.GLib;
     if (!GLib?.timeout_add) return false;
-    _queue.push(cb);
+    _queue.push(bindAsyncContext(cb));
     if (!_drainerArmed) {
         setDrainerArmed(true);
         scheduleDrain(GLib);

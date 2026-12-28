@@ -15,6 +15,8 @@
 // `cwd()='/'`, `platform='browser'`, `browser=true`, EventEmitter no-op
 // listeners, and stdin/stdout/stderr stubs that drop writes.
 
+import { bindAsyncContext } from '@gjsify/utils/core';
+
 const NOOP = (): void => {};
 
 interface NextTickItem {
@@ -52,7 +54,8 @@ function _drain(): void {
 }
 
 function nextTick(fun: (...args: unknown[]) => void, ...args: unknown[]): void {
-    _queue.push({ fun, args });
+    // Per callback: the drain runs in the context of whoever queued first.
+    _queue.push({ fun: bindAsyncContext(fun), args });
     if (!_draining && _queue.length === 1) {
         queueMicrotask(_drain);
     }

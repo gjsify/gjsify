@@ -25,6 +25,16 @@ storage.run({ requestId: '123' }, () => {
 });
 ```
 
+Overlapping `run()`s keep their own store across `await`, promises, timers, `setImmediate`,
+`queueMicrotask` and `process.nextTick`.
+
+Two limits differ from Node.js:
+
+- A callback that GLib or a GObject signal calls has no store. Bind it where you register it:
+  `button.connect('clicked', AsyncLocalStorage.bind(() => storage.getStore()))`.
+- Behind an `await` of something that is not a promise, the store needs a bundle made by
+  `gjsify build`.
+
 ## License
 
 MIT

@@ -65,6 +65,7 @@ import { unresolvedWorkspaceImportPlugin } from '../plugins/unresolved-workspace
 import { GSCHEMA_REGISTER, gschemaPlugin } from '../plugins/gschema.js';
 import { gresourcePlugin } from '../plugins/gresource.js';
 import { implicitGlobalAssignPlugin } from '../plugins/implicit-global-assign.js';
+import { asyncContextAwaitPlugin } from '../plugins/async-context-await.js';
 
 export interface NativescriptBuildConfig {
     /** Transforms that must see the ORIGINAL source; composed before the caller's plugins. */
@@ -276,6 +277,8 @@ export const setupForNativescript = async (input: NativescriptFactoryInput): Pro
             ? [nativescriptLocalePlugin(input.pluginOptions.nativescriptLocale)]
             : []),
         implicitGlobalAssignPlugin(),
+        // `AsyncLocalStorage` across `await <not a promise>`.
+        asyncContextAwaitPlugin(),
         // NO cssAsStringPlugin — NS ships its own CSS pipeline via
         // @nativescript/core; .css imports are handled by the consuming
         // @nativescript/webpack or @nativescript/vite build
