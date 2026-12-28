@@ -508,7 +508,8 @@ export default async () => {
                     // An enum nick GtkOrientation does not have. The host refuses it
                     // by name — in a commit no `render()` call is waiting on.
                     setOrientation?.('sideways');
-                    pumpMainLoop(() => reported.length > 0);
+                    // Wait for THIS report: on macOS a GDK frame-clock warning can come first.
+                    pumpMainLoop(() => reported.some((line) => line.includes('GtkOrientation')));
                 } finally {
                     console.error = realError;
                 }
