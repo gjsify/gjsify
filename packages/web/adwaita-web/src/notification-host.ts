@@ -1,7 +1,8 @@
 // `Gio.Notification` over the browser's Notification API.
 //
 // The browser asks the user before a page may show one. The first notification asks, and waits for the
-// answer; a refusal is told on the console, as nobody is left to throw to. Firefox and Safari only ask
+// answer; a refusal is told on the console, as nobody is left to throw to, and so is a notification the
+// browser could not show (a desktop without a notification service). Firefox and Safari only ask
 // after a user gesture, so an application sends its first one from a click.
 //
 // REFUSED, in `send_notification()`: a page the browser gives no notifications (no API, or no HTTPS), and
@@ -63,6 +64,10 @@ function show(id: string): void {
     });
     notification.addEventListener('close', () => {
         if (shown.get(id) === notification) shown.delete(id);
+    });
+    notification.addEventListener('error', () => {
+        if (shown.get(id) === notification) shown.delete(id);
+        console.warn(`Gio.Application.send_notification(): the browser could not show '${id}'.`);
     });
     shown.set(id, notification);
 }

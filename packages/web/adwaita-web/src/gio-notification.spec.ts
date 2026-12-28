@@ -1,6 +1,6 @@
 // `Gio.Notification` on the page: the shared vectors, and what the Notification API is asked for. The API
 // itself is a stand-in here, since a test run has no permission; the real one is driven by
-// `tests/browser/specs/adwaita-notifications.spec.ts`.
+// `tests/browser/specs/adwaita-shortcuts.spec.ts`.
 
 import { afterEach, beforeEach, describe, expect, it } from '@gjsify/unit';
 import { driveNotificationVectors, NOTIFICATION_VECTORS } from '@gjsify/adwaita-core/conformance';
@@ -128,20 +128,33 @@ export const GioNotificationTest = async () => {
             expect(shown.map(({ title }) => title)).toStrictEqual(['New']);
         });
 
-        await it('tells on the console that the user said no', async () => {
-            FakeNotification.permission = 'default';
-            FakeNotification.answer = 'denied';
+        const warnings = async (run: () => void): Promise<string> => {
             const { warn } = console;
             const warned: unknown[] = [];
             console.warn = (message: unknown) => void warned.push(message);
             try {
-                app.send_notification('one', Gio.Notification.new('One'));
+                run();
                 await settled();
             } finally {
                 console.warn = warn;
             }
+            return warned.join('\n');
+        };
+
+        await it('tells on the console that the user said no', async () => {
+            FakeNotification.permission = 'default';
+            FakeNotification.answer = 'denied';
+            const warned = await warnings(() => app.send_notification('one', Gio.Notification.new('One')));
             expect(shown.length).toBe(0);
-            expect(String(warned[0]).includes("'one' is not shown")).toBe(true);
+            expect(warned.includes("'one' is not shown")).toBe(true);
+        });
+
+        await it('tells on the console that the browser could not show one', async () => {
+            const warned = await warnings(() => {
+                app.send_notification('one', Gio.Notification.new('One'));
+                shown[0]!.dispatchEvent(new Event('error'));
+            });
+            expect(warned.includes("could not show 'one'")).toBe(true);
         });
 
         await it('refuses buttons, an icon it cannot draw and a browser without the API', () => {

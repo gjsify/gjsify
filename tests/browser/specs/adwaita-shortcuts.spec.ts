@@ -1,4 +1,4 @@
-import { chromium, test, expect } from '@playwright/test';
+import { chromium, firefox, test, expect } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
 import { discoverBundles } from '../scripts/discover-bundles.mjs';
 
@@ -26,11 +26,15 @@ if (adwaita === undefined) {
 } else {
     const { url } = adwaita;
     test('adwaita-web shortcuts (real key presses)', ({ page }) => driveShortcuts(page, url));
-    test('adwaita-web notifications (real Notification API)', async ({ browser, browserName }) => {
-        // Playwright's default Chromium is the headless shell, which denies every notification.
-        const full = browserName === 'chromium' ? await chromium.launch({ channel: 'chromium' }) : null;
-        await driveNotifications(full ?? browser, url);
-        await full?.close();
+    test('adwaita-web notifications (real Notification API)', async ({ browserName }) => {
+        const browser =
+            browserName === 'chromium'
+                ? // The default is the headless shell, which denies every notification.
+                  await chromium.launch({ channel: 'chromium' })
+                : // Firefox hands a notification to the desktop, and a CI runner has none to take it.
+                  await firefox.launch({ firefoxUserPrefs: { 'alerts.useSystemBackend': false } });
+        await driveNotifications(browser, url);
+        await browser.close();
     });
 }
 
