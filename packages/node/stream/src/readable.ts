@@ -23,6 +23,8 @@ export interface ReadableInternalState {
     constructed: boolean;
     highWaterMark: number;
     objectMode: boolean;
+    /** Node's `autoDestroy`, default `true`. */
+    autoDestroy: boolean;
     pipes: Writable_[];
     /** Set by the `encoding` option and `setEncoding`; libraries look here for whether bytes arrive as text. */
     encoding: string | null;
@@ -77,6 +79,7 @@ export class Readable_ extends Stream_ {
         constructed: true,
         highWaterMark: 0,
         objectMode: false,
+        autoDestroy: true,
         pipes: [],
         encoding: null,
         decoder: null,
@@ -95,6 +98,7 @@ export class Readable_ extends Stream_ {
         this.readableObjectMode = opts?.objectMode ?? false;
         this._readableState.highWaterMark = this.readableHighWaterMark;
         this._readableState.objectMode = this.readableObjectMode;
+        this._readableState.autoDestroy = opts?.autoDestroy !== false;
         if (opts?.encoding) {
             this._readableState.decoder = new StringDecoder(opts.encoding);
             this._readableState.encoding = opts.encoding;
@@ -300,7 +304,7 @@ export class Readable_ extends Stream_ {
         });
     }
 
-    /** Emit 'end' followed by 'close' (matches Node.js autoDestroy behavior). */
+    /** Emit 'end', then let the stream go. */
     private _emitEnd(): void {
         if (this._readableState.endEmitted) return;
         this._readableState.endEmitted = true;
@@ -308,9 +312,12 @@ export class Readable_ extends Stream_ {
         nextTick(() => this._autoClose());
     }
 
-    /** Override in subclasses to suppress automatic 'close' after 'end'. */
+    /**
+     * Node's `autoDestroy`: a stream read to its end is destroyed, so that `_destroy` gives back what it holds and
+     * 'close' follows. A subclass whose 'close' means something else overrides this.
+     */
     protected _autoClose(): void {
-        this.emit('close');
+        if (this._readableState.autoDestroy) this.destroy();
     }
 
     /** Schedule a single 'readable' event per microtask cycle (deduplicates multiple pushes). */

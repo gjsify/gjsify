@@ -20,6 +20,7 @@ import { applyArgv0, detachedPrefix, killProcess, shellArgv, signalName } from '
 class GioInputStreamReadable extends Readable {
     private _stream: Gio.InputStream;
     private _cancellable = new Gio.Cancellable();
+    private _isReading = false;
 
     constructor(stream: Gio.InputStream) {
         super();
@@ -27,13 +28,19 @@ class GioInputStreamReadable extends Readable {
     }
 
     override _read(size: number): void {
+        this._isReading = true;
         this._stream.read_bytes_async(
             Math.max(size, 4096),
             GLib.PRIORITY_DEFAULT,
             this._cancellable,
             trackedCallback((_source: unknown, result: Gio.AsyncResult) => {
+                this._isReading = false;
                 try {
                     const gbytes = this._stream.read_bytes_finish(result);
+                    if (this._cancellable.is_cancelled()) {
+                        this._close();
+                        return;
+                    }
                     const data = gbytes.get_data();
                     if (!data || data.length === 0) {
                         this.push(null);
@@ -41,9 +48,8 @@ class GioInputStreamReadable extends Readable {
                         this.push(Buffer.from(data));
                     }
                 } catch (err) {
-                    if (!this._cancellable.is_cancelled()) {
-                        this.destroy(err as Error);
-                    }
+                    if (this._cancellable.is_cancelled()) this._close();
+                    else this.destroy(err as Error);
                 }
             }),
         );
@@ -51,7 +57,18 @@ class GioInputStreamReadable extends Readable {
 
     override _destroy(error: Error | null, callback: (err?: Error | null) => void): void {
         this._cancellable.cancel();
+        // GIO refuses to close a stream while a read is pending; the cancelled read closes it then.
+        if (!this._isReading) this._close();
         callback(error);
+    }
+
+    /** Give the descriptor back now: left to the garbage collector, many short programs use up all of them. */
+    private _close(): void {
+        try {
+            this._stream.close(null);
+        } catch {
+            /* already closed */
+        }
     }
 }
 
