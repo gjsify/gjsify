@@ -3,8 +3,8 @@
 // Reference: Node.js lib/tls.js, lib/_tls_common.js, lib/_tls_wrap.js
 //
 // Where the Gio mapping is not a rename:
-//   - {minVersion}/{maxVersion}/{ciphers} are INERT — the GnuTLS backend owns
-//     them and Gio exposes no knob; we store them for diagnostics only.
+//   - {minVersion}/{maxVersion}/{ciphers} are checked AFTER the handshake
+//     (internal/policy.ts): Gio cannot restrict what one connection offers.
 //   - {ca} anchors are verified by hand after the handshake (verify.ts);
 //     Gio is told to accept every peer, so no 'accept-certificate' handler
 //     ever runs — glib-networking may invoke it on its handshake thread,
@@ -18,10 +18,11 @@
 // via ocsp.ts but responses never arrive over the handshake; custom DH/ECDH
 // params; ticket keys.
 
-export const DEFAULT_MIN_VERSION = 'TLSv1.2';
-export const DEFAULT_MAX_VERSION = 'TLSv1.3';
-export const DEFAULT_CIPHERS =
-    'TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-AES256-GCM-SHA384';
+import { tlsDefaults } from './internal/policy.js';
+
+export const DEFAULT_MIN_VERSION: string = tlsDefaults.minVersion;
+export const DEFAULT_MAX_VERSION: string = tlsDefaults.maxVersion;
+export const DEFAULT_CIPHERS: string = tlsDefaults.ciphers;
 
 /** Returns a list of supported TLS cipher names (subset; implementation-defined). */
 export function getCiphers(): string[] {
@@ -89,9 +90,25 @@ const tlsExports = {
     checkServerIdentity: _checkServerIdentity,
     getCiphers,
     rootCertificates,
-    DEFAULT_MIN_VERSION,
-    DEFAULT_MAX_VERSION,
-    DEFAULT_CIPHERS,
+    // Node lets a program assign these three, and every later context follows.
+    get DEFAULT_MIN_VERSION(): string {
+        return tlsDefaults.minVersion;
+    },
+    set DEFAULT_MIN_VERSION(version: string) {
+        tlsDefaults.minVersion = version;
+    },
+    get DEFAULT_MAX_VERSION(): string {
+        return tlsDefaults.maxVersion;
+    },
+    set DEFAULT_MAX_VERSION(version: string) {
+        tlsDefaults.maxVersion = version;
+    },
+    get DEFAULT_CIPHERS(): string {
+        return tlsDefaults.ciphers;
+    },
+    set DEFAULT_CIPHERS(ciphers: string) {
+        tlsDefaults.ciphers = ciphers;
+    },
     parseOcspResponse: _parseOcspResponse,
     hasOcspSupport: _hasOcspSupport,
     OcspCertStatus: _OcspCertStatus,

@@ -10,6 +10,7 @@
 // wrapper over `new TLSSocket(options.socket, opts)` plus starting the
 // handshake, which is exactly the shape kept here.
 
+import { resolveSecureContext } from './secure-context.js';
 import { TLSSocket, type TlsConnectOptions } from './tls-socket.js';
 
 /**
@@ -33,6 +34,7 @@ export function connect(options: TlsConnectOptions, callback?: () => void): TLSS
     }
 
     if (!providedSocket) {
+        socket._secureContext = resolveSecureContext(options);
         const port = options.port || 443;
         const host = options.host || 'localhost';
         socket.servername = options.servername || host;

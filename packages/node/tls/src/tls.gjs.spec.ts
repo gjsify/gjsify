@@ -91,36 +91,17 @@ export default async () => {
                     server.close();
                 });
 
-                await it('createServer accepts ca for client-cert validation', async () => {
-                    const server = createServer({
-                        requestCert: true,
-                        rejectUnauthorized: true,
-                        ca: '-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----',
-                    });
-                    expect(server).toBeDefined();
-                    server.close();
+                await it('createServer refuses a ca it cannot read', async () => {
+                    const ca = '-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----';
+                    expect(() => createServer({ requestCert: true, rejectUnauthorized: true, ca })).toThrow();
                 });
             });
 
             // ---------------- SecureContext PEM round-trip ----------------
             await describe('SecureContext (Gio-backed)', async () => {
                 await it('createSecureContext returns an object with caCertificates array', async () => {
-                    const ctx = createSecureContext({
-                        ca:
-                            '-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----\n' +
-                            '-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----',
-                    }) as unknown as { caCertificates?: unknown[] };
-                    // ca is invalid PEM — expect zero entries, no throw.
-                    expect(Array.isArray(ctx.caCertificates)).toBe(true);
-                });
-
-                await it('createSecureContext tolerates invalid PEM gracefully', async () => {
-                    // Invalid PEM should NOT throw; consumers handle the missing cert.
-                    const ctx = createSecureContext({
-                        cert: 'not-pem',
-                        key: 'not-pem',
-                    }) as unknown as { certificate?: unknown };
-                    expect(ctx.certificate === null || ctx.certificate === undefined).toBe(true);
+                    const ctx = createSecureContext() as unknown as { caCertificates?: unknown[] };
+                    expect(ctx.caCertificates).toStrictEqual([]);
                 });
 
                 await it('TEST_CERT_AND_KEY constant is non-empty', async () => {

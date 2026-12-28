@@ -7,7 +7,13 @@ import Gio from '@girs/gio-2.0';
 import { Buffer } from 'node:buffer';
 import { URL } from 'node:url';
 import { readBytesAsync } from '@gjsify/utils';
-import { createPeerVerifier, createSecureContext, type PeerCertificate, type SecureContext } from '@gjsify/tls/verify';
+import {
+    createPeerVerifier,
+    negotiationError,
+    resolveSecureContext,
+    type PeerCertificate,
+    type SecureContext,
+} from '@gjsify/tls/verify';
 import { OutgoingMessage } from './server.js';
 import { IncomingMessage } from './incoming-message.js';
 import type { Agent } from 'node:http';
@@ -19,6 +25,9 @@ export interface ClientTlsOptions {
     key?: string | Buffer | Uint8Array | Array<string | Buffer | Uint8Array>;
     passphrase?: string;
     rejectUnauthorized?: boolean;
+    ciphers?: string;
+    minVersion?: string;
+    maxVersion?: string;
     servername?: string;
     checkServerIdentity?: (host: string, cert: PeerCertificate) => Error | undefined;
     secureContext?: SecureContext;
@@ -75,7 +84,7 @@ export class ClientRequest extends OutgoingMessage {
     private _timeout = 0;
     private _timeoutTimer: ReturnType<typeof setTimeout> | null = null;
     private _responseCallback?: (res: IncomingMessage) => void;
-    /** Set when the peer verifier refused the server certificate: the error Node reports. */
+    /** Why the TLS connection was refused, by the peer verifier or the protocol check: the error Node reports. */
     private _tlsRejection: Error | null = null;
 
     constructor(
@@ -175,7 +184,7 @@ export class ClientRequest extends OutgoingMessage {
         const agentOptions =
             agent && typeof agent === 'object' ? (agent as { options?: ClientTlsOptions }).options : undefined;
         const tls: ClientTlsOptions = { ...opts, ...agentOptions };
-        const ctx = tls.secureContext ?? createSecureContext(tls);
+        const ctx = resolveSecureContext(tls);
 
         const verifier = createPeerVerifier({
             caCertificates: ctx.caCertificates,
@@ -190,6 +199,17 @@ export class ClientRequest extends OutgoingMessage {
                 const accepted = verifier.accept(peer);
                 this._tlsRejection = accepted ? null : verifier.error;
                 return accepted;
+            },
+        );
+        // Emitted before libsoup writes the request, so a refused connection never carries it.
+        this._message.connect(
+            'network-event',
+            (_msg: Soup.Message, event: Gio.SocketClientEvent, connection: Gio.IOStream) => {
+                if (event !== Gio.SocketClientEvent.TLS_HANDSHAKED) return;
+                const refusal = negotiationError(connection as Gio.TlsConnection, ctx.policy);
+                if (!refusal) return;
+                this._tlsRejection = refusal;
+                this._cancellable.cancel();
             },
         );
         if (ctx.certificate) this._message.set_tls_client_certificate(ctx.certificate);

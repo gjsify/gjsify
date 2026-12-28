@@ -30,6 +30,9 @@ export interface RequestOptions {
     key?: string | Buffer | Array<string | Buffer>;
     passphrase?: string;
     rejectUnauthorized?: boolean;
+    ciphers?: string;
+    minVersion?: string;
+    maxVersion?: string;
     servername?: string;
     checkServerIdentity?: (host: string, cert: PeerCertificate) => Error | undefined;
     secureContext?: SecureContext;
@@ -43,6 +46,9 @@ export type AgentOptions = HttpAgentOptions &
         | 'key'
         | 'passphrase'
         | 'rejectUnauthorized'
+        | 'ciphers'
+        | 'minVersion'
+        | 'maxVersion'
         | 'servername'
         | 'checkServerIdentity'
         | 'secureContext'

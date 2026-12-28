@@ -26,7 +26,7 @@ workspace: a TLS server with client certificates and a post-handshake peer certi
 WebSocket over TLS (`@gjsify/ws`), Ed25519, X25519, HKDF, HMAC and AES-GCM (`@gjsify/crypto`), UDP
 broadcast and multicast (`@gjsify/dgram`), `X509Certificate` parsing with `fingerprint256`, and an
 ASN.1 DER encoder for keys (`node/crypto/src/asn1.ts`). Missing: building an X.509 certificate,
-mDNS/DNS-SD, and a working `minVersion`/`ciphers` (GnuTLS decides; inert).
+mDNS/DNS-SD, and a `minVersion`/`ciphers` that has an effect (it has one since #2831).
 
 ## Decision
 
@@ -206,8 +206,8 @@ WebRTC stays possible as one more candidate, if the relay's bandwidth ever becom
 ## Consequences
 
 - Two apps share one pairing protocol and one audit surface.
-- `minVersion`/`ciphers` stay inert: the package relies on GnuTLS defaults (TLS 1.2+) and on the
-  pinned fingerprints, not on cipher choice.
+- The package sets neither `minVersion` nor `ciphers`: it relies on the TLS 1.2 minimum of `@gjsify/tls` and
+  on the pinned fingerprints, not on cipher choice.
 - No CA, no account, and no server except the relay a person may run: losing every device's key file means pairing again.
 - The device id is visible to a peer that already paired, never to the LAN.
 

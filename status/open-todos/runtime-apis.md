@@ -173,19 +173,8 @@ same reason — which is why this is a task and not a find-and-replace.
 Server-side SNI, session resumption and channel binding are resolved (see the `@gjsify/tls`/`tls-native` status entries). Remaining gaps map to GnuTLS/OpenSSL features Gio's GI bindings do not expose:
 
 - **OCSP stapling.** Neither client- nor server-side OCSP is exposed by Gio (`gnutls_ocsp_status_request_*` has no GI binding), so `tls.connect({requestOCSP})` / the `'OCSPResponse'` event cannot be implemented end-to-end without a native bridge wiring `request_ocsp_status` into `Gio.TlsConnection`. Partial unblocker shipped: `@gjsify/tls-native` Phase 1 `parseOcspResponse(bytes)` (RFC 6960 DER parser), surfaced via `@gjsify/tls` with the `hasOcspSupport()` graceful-degradation gate — consumers can fetch OCSP responses themselves (e.g. via the cert's AIA responder URL) and validate status without bypassing Gio's TLS stack. The Gio-side `request_ocsp` wiring (responses arriving automatically over the handshake) stays open.
-- **DH params / explicit ECDH curves / ticket-key rotation.** Gio does not expose `g_tls_server_connection_set_dh_params` or equivalent. Server tuning happens via `GIO_USE_TLS=gnutls` env at process level; not per-connection.
-
-
-### `@gjsify/https`'s Server does not terminate TLS
-
-`https.createServer({ cert, key })` returns an `http.Server` that ignores the certificate and
-listens in plain text (`packages/node/https/src/index.ts`), so on GJS no `https.Server` can
-carry a `wss:` endpoint or serve HTTPS at all. The ws spec for TLS
-(`packages/node/ws/src/wss-lifecycle.spec.ts`) attaches a TLS `Soup.Server` through ws's
-`{ server }` mode on GJS for that reason, while its Node leg uses `https.createServer`. The
-likely shape: hand the PEM pair to the http-soup-bridge's `Soup.Server` as `tls-certificate`
-and listen with `Soup.ServerListenOptions.HTTPS`. Done when that spec uses
-`https.createServer` on both legs.
+- **DH params / explicit ECDH curves / ticket-key rotation.** Gio does not expose `g_tls_server_connection_set_dh_params` or equivalent. `ecdhCurve`, `sigalgs` and `dhparam` therefore throw. Tuning happens for the whole process, via `G_TLS_GNUTLS_PRIORITY`.
+- **Protocol versions and ciphers of one connection.** `minVersion`/`maxVersion`/`ciphers` close a connection after its handshake, they cannot narrow the offer: glib-networking calls `gnutls_priority_set` with its process-wide priority inside the handshake (`gtlsconnection-gnutls.c`, `g_tls_connection_gnutls_handshake_thread_handshake`), so a priority set through `@gjsify/tls-native` before it is overwritten. Needs a Gio property upstream. An `https.Server` with such a limit also loses keep-alive: libsoup keeps a connection given to `soup_server_accept_iostream` only while it has a listener of its own.
 
 
 ### SharedArrayBuffer constructor opt-in (Mozilla pref)
