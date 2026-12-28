@@ -33,9 +33,12 @@
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web; the
 //   name derivation composed from @gjsify/adwaita-core.
 
-import { normalizeIconName } from '@gjsify/adwaita-core';
+import { normalizeIconName, type PaintableLike } from '@gjsify/adwaita-core';
 
 import { lookupIcon, onIconThemeChanged, type IconRequest } from '../icon-theme.js';
+import { PaintableSlot } from '../paintable-view.js';
+import type { DispatchedSignals } from '../signals.js';
+import { notifyElement } from '../gobject-elements.js';
 import { WidgetElement } from '../widget-element.js';
 import { construct, type ConstructProperties } from '../code/construct.js';
 
@@ -68,6 +71,11 @@ export class GtkImage extends WidgetElement {
         super();
         construct(this, properties);
     }
+    static readonly signals: DispatchedSignals = {
+        'notify::icon-name': 'notify::icon-name',
+        'notify::paintable': 'notify::paintable',
+    };
+
     static get observedAttributes() {
         return ['icon-name', 'size'];
     }
@@ -78,8 +86,58 @@ export class GtkImage extends WidgetElement {
     }
 
     set iconName(value: string | null) {
-        if (value === null) this.removeAttribute('icon-name');
-        else this.setAttribute('icon-name', value);
+        if (value !== null) {
+            this.setAttribute('icon-name', value);
+            return;
+        }
+        this.removeAttribute('icon-name');
+        // `gtk_image_set_from_icon_name (NULL)` is `gtk_image_clear`.
+        this._clearPaintable();
+    }
+
+    private readonly _slot = new PaintableSlot(this);
+
+    /**
+     * `GtkImage:paintable`: a `Gdk.Texture` or an `Adw.SpinnerPaintable`. It and the icon name
+     * replace each other, and each says so.
+     */
+    get paintable(): PaintableLike | null {
+        return this._slot.paintable;
+    }
+
+    set paintable(value: PaintableLike | null) {
+        const paintable = value ?? null;
+        if (paintable !== this.paintable) {
+            this._slot.set(paintable);
+            this._render();
+            notifyElement(this, 'paintable');
+        }
+        // `gtk_image_set_from_paintable (NULL)` clears the image, whatever it showed.
+        this.removeAttribute('icon-name');
+    }
+
+    /** `gtk_image_get_paintable`. */
+    get_paintable(): PaintableLike | null {
+        return this.paintable;
+    }
+
+    /** `gtk_image_set_from_paintable`. */
+    set_from_paintable(paintable: PaintableLike | null): void {
+        this.paintable = paintable;
+    }
+
+    /** `gtk_image_new_from_paintable`. */
+    static new_from_paintable(paintable: PaintableLike | null): GtkImage {
+        const image = new GtkImage();
+        image.paintable = paintable;
+        return image;
+    }
+
+    private _clearPaintable(): void {
+        if (this.paintable === null) return;
+        this._slot.clear();
+        this._render();
+        notifyElement(this, 'paintable');
     }
 
     /**
@@ -112,15 +170,20 @@ export class GtkImage extends WidgetElement {
     connectedCallback() {
         this._unsubscribe ??= onIconThemeChanged(() => this._render());
         this._render();
+        this._slot.connected();
     }
 
     disconnectedCallback() {
         this._unsubscribe?.();
         this._unsubscribe = null;
+        this._slot.disconnected();
     }
 
-    attributeChangedCallback() {
+    attributeChangedCallback(name: string, before: string | null, value: string | null) {
         this._render();
+        if (name !== 'icon-name' || before === value) return;
+        notifyElement(this, 'icon-name');
+        if (value !== null) this._clearPaintable();
     }
 
     /**
@@ -158,7 +221,7 @@ export class GtkImage extends WidgetElement {
         const found = looked?.kind === 'resource' && looked.url === null ? ({ kind: 'missing' } as const) : looked;
         const asIs = found?.kind === 'resource' && !found.symbolic ? found.url : null;
         const mask = found?.kind === 'resource' && found.symbolic ? found.url : null;
-        this.classList.toggle(COLOR_ICON_CLASS, asIs !== null);
+        this.classList.toggle(COLOR_ICON_CLASS, asIs !== null || this.paintable !== null);
         if (asIs !== null) {
             // Drawn as-is: `_icon.scss` drops the mask and the `currentColor` fill for this
             // modifier, so only the image paints. `url` is a blob URL; the quote and backslash

@@ -113,3 +113,19 @@
   background-repeat: no-repeat;
   background-size: contain;
 }
+
+// A `Gtk.Image:paintable`: the texture or the spinner ring, in the box an icon has. The ring keeps the
+// widget's text colour and never grows past 64px, so a larger box centres it.
+.adw-icon > img,
+.adw-spinner-paintable {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.adw-spinner-paintable > svg {
+  flex: none;
+}

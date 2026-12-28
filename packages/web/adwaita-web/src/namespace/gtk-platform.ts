@@ -2,9 +2,15 @@
 // `Gtk.EventControllerKey`: the behaviour is `@gjsify/adwaita-core`'s `gtk-platform.ts`, the browser
 // is `../platform-host.ts`.
 
-import { createGtkPlatform, createLaunchers, widgetControllerMembers } from '@gjsify/adwaita-core';
+import {
+    createGtkPlatform,
+    createLaunchers,
+    registerShortcutHost,
+    widgetControllerMembers,
+} from '@gjsify/adwaita-core';
 
 import { webPlatformHost } from '../platform-host.js';
+import { webShortcutHost } from '../widget-activation.js';
 import { WidgetElement } from '../widget-element.js';
 
 declare module '../widget-element.js' {
@@ -13,6 +19,8 @@ declare module '../widget-element.js' {
 
 // Here and not in `widget-element.ts`, for the reason `./graphene.ts` gives.
 Object.assign(WidgetElement.prototype, widgetControllerMembers(webPlatformHost));
+
+registerShortcutHost(webShortcutHost);
 
 const platform = createGtkPlatform(webPlatformHost);
 

@@ -10,7 +10,7 @@ import {
 import { menuTree } from '@gjsify/adwaita-core';
 import { describe, expect, it } from '@gjsify/unit';
 
-import { parentOfElement } from './application.js';
+import { parentOfElement } from './widget-root.js';
 import { buildSharedTree } from './shared-tree-builder.js';
 import type { GtkMenuButton } from './elements/gtk-menu-button.js';
 

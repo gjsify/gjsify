@@ -68,7 +68,8 @@ pins it.
 
 Refused by name, with a vector that holds on the subset only (ADR 0096 § 3): `run`, `register`,
 `hold`, `release`, `mark_busy`, `open` and the `open`/`command-line`/`handle-local-options`/`shutdown`
-signals and their `vfunc_*` (not on the list of § 1a), `set_inactivity_timeout`, `send_notification`, `register_session`,
+signals and their `vfunc_*` (not on the list of § 1a), `set_inactivity_timeout`,
+`send_notification` on NativeScript, `register_session`,
 `set_option_context_*`, `add_main_option*`, `Gio.ApplicationFlags` other than the default,
 `resource_base_path`, `Gio.Application.get_default()` beyond the instance just made, any D-Bus
 property (`is_remote`, `get_dbus_*`), `set_menubar`, `get_menu_by_id`,
@@ -133,7 +134,10 @@ A widget with no window above it finds no `app` group, which is not an empty gro
 4. **`open` with files** (`Gio.ApplicationFlags.HANDLES_OPEN`, `Gio.File` from a URL or an Android intent)
    and `command-line` as the query string; needs `Gio.File`, so it waits for that decision.
 5. **`shutdown`** (web: `pagehide`; NativeScript: activity destroy) and `register`.
-6. **Notifications** (`send_notification`) over the Notification API / Android channels, by capability.
+6. **Notifications (landed on the browser).** `send_notification` and `withdraw_notification` with
+   `Gio.Notification`, through the optional `notifications` of the `ApplicationHost`. The browser uses the
+   Notification API and asks for permission with the first one; buttons need a service worker, so sending
+   a notification with one throws. NativeScript (Android channels) still refuses both by name.
 7. **D-Bus** stays refused for good on both ports; `is_remote` and `get_dbus_*` throw by design.
 
 ## Proof
