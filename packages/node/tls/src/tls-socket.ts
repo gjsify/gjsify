@@ -28,7 +28,7 @@ import { negotiationError, protocolVersionName } from './internal/negotiated.js'
 import { resolveSecureContext, type SecureContext, type SecureContextOptions } from './secure-context.js';
 import { createSessionAccess, hasTlsSessionAccess } from './session-access.js';
 import type { NativeSessionAccess } from './session-access.js';
-import { createPeerVerifier, resolveRejectUnauthorized, type PeerVerifier } from './verify.js';
+import { createPeerVerifier, prepareClientVerification, verifyClient, type PeerVerifier } from './verify.js';
 
 export interface TlsConnectOptions extends SecureContextOptions {
     host?: string;
@@ -365,12 +365,12 @@ export class TLSSocket extends Socket {
         const servername = this.servername || options.servername || options.host || 'localhost';
         this.servername = servername;
         const port = options.port || this.remotePort || 443;
-        const rejectUnauthorized = resolveRejectUnauthorized(options.rejectUnauthorized);
 
         const ctx = (this._secureContext ??= resolveSecureContext(options));
         const verifier = createPeerVerifier({
             caCertificates: ctx.caCertificates,
             rejectUnauthorized: options.rejectUnauthorized,
+            pinnedKeys: ctx.pinnedKeys,
             host: servername,
             checkServerIdentity: options.checkServerIdentity,
         });
@@ -409,13 +409,15 @@ export class TLSSocket extends Socket {
             // BEFORE handshake_async() so GnuTLS can attempt resumption.
             // No-op when the native bridge isn't available; consumers get
             // a full handshake without error.
-            if (options.session && hasTlsSessionAccess()) {
+            // A pin needs the certificate, which a resumed session does not carry.
+            const session = ctx.pinnedKeys ? undefined : options.session;
+            if (session && hasTlsSessionAccess()) {
                 try {
                     // Wire the TLS connection on this socket so
                     // `_getSessionAccess()` resolves a bridge bound to the
                     // same `tlsConn` we're about to handshake on.
                     this._tlsConnection = tlsConn;
-                    this.setSession(options.session);
+                    this.setSession(session);
                 } catch {
                     // Swallow — resumption is best-effort.
                 }
@@ -468,9 +470,16 @@ export class TLSSocket extends Socket {
                     this._handshakeClaim = null;
                     internals._ioSettled();
                     // A verdict on the protocol is no question of trust: `rejectUnauthorized` does not lift it.
-                    const refusal = handshakeError ?? negotiationError(tlsConn, ctx.policy);
-                    const verifyError = refusal ? null : this._verifyPeer(tlsConn, verifier, !!options.session);
-                    const failure = refusal ?? (rejectUnauthorized ? verifyError : null);
+                    let failure = handshakeError ?? negotiationError(tlsConn, ctx.policy);
+                    let authorizationError: string | null = null;
+                    const peer = failure ? null : tlsConn.get_peer_certificate();
+                    // A resumed session carries no certificate, so there is nothing to verify: only an
+                    // explicit `session` option — the caller asked for it — may proceed that way.
+                    if (!failure && (peer || !session)) {
+                        verifier.accept(peer);
+                        failure = verifier.refusal;
+                        authorizationError = verifier.authorizationError ?? null;
+                    }
                     if (failure) {
                         this.authorized = false;
                         this.authorizationError = _authorizationError(failure);
@@ -491,7 +500,7 @@ export class TLSSocket extends Socket {
                         fail(failure);
                         return;
                     }
-                    this._secureEstablished(tlsConn, verifyError ? _authorizationError(verifyError) : null);
+                    this._secureEstablished(tlsConn, authorizationError);
                 },
             );
         } catch (err: unknown) {
@@ -528,24 +537,7 @@ export class TLSSocket extends Socket {
 
         try {
             const tlsConn = Gio.TlsServerConnection.new(rawConnection as unknown as Gio.IOStream, ctx.certificate);
-            const requireClientCert = !!options.requestCert && options.rejectUnauthorized !== false;
-            tlsConn.authenticationMode = options.requestCert
-                ? requireClientCert
-                    ? Gio.TlsAuthenticationMode.REQUIRED
-                    : Gio.TlsAuthenticationMode.REQUESTED
-                : Gio.TlsAuthenticationMode.NONE;
-
-            tlsConn.connect('accept-certificate', (_conn: Gio.TlsConnection, peerCert: Gio.TlsCertificate): boolean => {
-                if (!requireClientCert) return true;
-                for (const ca of ctx.caCertificates) {
-                    try {
-                        if (peerCert.verify(null, ca) === Gio.TlsCertificateFlags.NO_FLAGS) return true;
-                    } catch {
-                        /* try next */
-                    }
-                }
-                return false;
-            });
+            const verifier = prepareClientVerification(tlsConn, options, ctx);
 
             if (options.ALPNProtocols && options.ALPNProtocols.length > 0) {
                 tlsConn.set_advertised_protocols(options.ALPNProtocols);
@@ -568,7 +560,8 @@ export class TLSSocket extends Socket {
                     }
                     this._handshakeClaim = null;
                     internals._ioSettled();
-                    const failure = handshakeError ?? negotiationError(tlsConn, ctx.policy);
+                    const failure =
+                        handshakeError ?? negotiationError(tlsConn, ctx.policy) ?? verifyClient(tlsConn, verifier);
                     if (failure) {
                         this.authorized = false;
                         this.authorizationError = _authorizationError(failure);
@@ -577,7 +570,7 @@ export class TLSSocket extends Socket {
                         fail(failure);
                         return;
                     }
-                    this.authorized = true;
+                    this._setClientVerdict(verifier);
                     this._setupTlsStreams(tlsConn);
                     this.alpnProtocol = this.getAlpnProtocol();
                     internals._reading = false;
@@ -591,19 +584,10 @@ export class TLSSocket extends Socket {
         }
     }
 
-    /**
-     * The error the peer's certificate earns, or null when it is authorized.
-     * A resumed session carries no certificate, so there is nothing to verify:
-     * only an explicit `session` option — the caller asked for it — may
-     * proceed that way.
-     */
-    private _verifyPeer(tlsConn: Gio.TlsConnection, verifier: PeerVerifier, isSessionGiven: boolean): Error | null {
-        const peer = tlsConn.get_peer_certificate();
-        if (peer) {
-            verifier.accept(peer);
-            return verifier.error;
-        }
-        return isSessionGiven ? null : _noPeerCertificateError();
+    /** @internal Server side: without `requestCert` nobody was verified, so `authorized` stays false, as in Node. */
+    _setClientVerdict(verifier: PeerVerifier | null): void {
+        this.authorized = verifier?.authorized ?? false;
+        this.authorizationError = verifier?.authorizationError;
     }
 
     private _secureEstablished(tlsConn: Gio.TlsConnection, authorizationError: string | null): void {
@@ -930,15 +914,6 @@ function _destroyedError(): Error & { code: string } {
 function _authorizationError(err: unknown): string {
     if (!(err instanceof Error)) return String(err);
     return (err as Partial<NodeJS.ErrnoException>).code ?? err.message;
-}
-
-/** The peer sent no certificate (a resumed session), so nothing could be verified. */
-function _noPeerCertificateError(): Error & { code: string } {
-    const err = new Error('the peer presented no certificate (resumed TLS session); nothing to verify') as Error & {
-        code: string;
-    };
-    err.code = 'ERR_GJSIFY_TLS_NO_PEER_CERTIFICATE';
-    return err;
 }
 
 function _upgradeRaceError(): Error & { code: string } {

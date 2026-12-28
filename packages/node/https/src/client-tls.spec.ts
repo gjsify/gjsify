@@ -14,7 +14,11 @@
 import { describe, it, expect, on } from '@gjsify/unit';
 import { isGJS } from '@gjsify/runtime';
 import { Buffer } from 'node:buffer';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { Agent, createServer, request, type RequestOptions } from 'node:https';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { DEFAULT_CIPHERS, type SecureVersion } from 'node:tls';
 
 // ECDSA P-256, valid until 2126. A root CA, a leaf it signed (CN=localhost,
@@ -88,6 +92,10 @@ dd9j6F2ZT6RZtwKnqoQHUQ==
 -----END CERTIFICATE-----
 `;
 
+/** SHA-256 of the SubjectPublicKeyInfo of each. */
+const SELF_PIN = 'cf3a19de776c9bd1cb1e4dd2f8bacd019c3918b5d055e5f0e5bfd15b3b8e4460';
+const LEAF_PIN = '4756686e4e9c50c4cca60e74fb737e4e324d8aa9fbef10f0f17783e4a5d36a52';
+
 interface TestServer {
     port: number;
     /** Subject CN of the client certificate on the last request, '' when none was sent. */
@@ -140,6 +148,29 @@ async function startServer(certChain: string, key: string, requestClientCert = f
             (server as any).closeAllConnections?.();
         },
     };
+}
+
+/** An HTTPS server with SELF_CERT that issues session tickets. */
+async function withTicketServer(body: (port: number) => Promise<void>): Promise<void> {
+    const dir = mkdtempSync(join(tmpdir(), 'gjsify-https-ticket-'));
+    const pem = join(dir, 'pair.pem');
+    writeFileSync(pem, SELF_CERT + SELF_KEY);
+    const child = spawn('openssl', ['s_server', '-accept', '127.0.0.1:0', '-www', '-cert', pem, '-key', pem]);
+    try {
+        const port = await new Promise<number>((resolve, reject) => {
+            let output = '';
+            child.once('error', reject);
+            child.stdout.on('data', (chunk) => {
+                output += String(chunk);
+                const match = /ACCEPT 127\.0\.0\.1:(\d+)/.exec(output);
+                if (match) resolve(Number(match[1]));
+            });
+        });
+        await body(port);
+    } finally {
+        child.kill();
+        rmSync(dir, { recursive: true });
+    }
 }
 
 /** Resolves 'ok' (the body) on success, else the error's `code` (or message when it has none). */
@@ -227,6 +258,16 @@ export default async () => {
                 expect(seen).toBe('127.0.0.1 localhost');
             });
 
+            // Node throws it out of the event loop, where a test cannot see it.
+            await on('Gjs', async () => {
+                await it('refuses the peer when checkServerIdentity throws', async () => {
+                    const checkServerIdentity = () => {
+                        throw new Error('broken check');
+                    };
+                    expect(await get(leaf.port, { ca: CA_CERT, checkServerIdentity })).toBe('broken check');
+                });
+            });
+
             await it('takes ca from an https.Agent', async () => {
                 expect(await get(leaf.port, { agent: new Agent({ ca: CA_CERT } as any) })).toBe('ok');
             });
@@ -278,6 +319,52 @@ export default async () => {
         } finally {
             server.close();
         }
+    });
+
+    await describe('https.request verifies every connection', async () => {
+        // openssl hands out TLS 1.3 tickets, which GJS's own server does not. glib-networking resumed the
+        // next connection with one and never showed the certificate to the request's verifier.
+        await it('asks again after a request that accepted anything', async () => {
+            await withTicketServer(async (port) => {
+                // s_server takes the next connection once this one has closed, so a request that leaks its
+                // connection fails here too.
+                const ask = (options: RequestOptions) => get(port, options);
+                expect(await ask({ rejectUnauthorized: false })).toContain('s_server');
+                expect(await ask({ ca: OTHER_CA_CERT })).toBe('DEPTH_ZERO_SELF_SIGNED_CERT');
+                expect(await ask({ ca: SELF_CERT })).toContain('s_server');
+                expect(await ask({ ca: SELF_CERT, servername: 'other.example' })).toBe('ERR_TLS_CERT_ALTNAME_INVALID');
+            });
+        });
+    });
+
+    await on('Gjs', async () => {
+        await describe('https.request pinnedSpkiSha256', async () => {
+            const server = await startServer(SELF_CERT, SELF_KEY);
+            const pinned = (pinnedSpkiSha256: string | string[], options: RequestOptions = {}) =>
+                get(server.port, { ca: SELF_CERT, ...options, pinnedSpkiSha256 } as RequestOptions);
+            try {
+                await it('accepts the pinned key', async () => {
+                    expect(await pinned(SELF_PIN)).toBe('ok');
+                    expect(await pinned([LEAF_PIN, SELF_PIN])).toBe('ok');
+                    expect(await pinned(SELF_PIN, { ca: undefined, rejectUnauthorized: false })).toBe('ok');
+                });
+
+                await it('sends no request to another key', async () => {
+                    const before = server.requests();
+                    expect(await pinned(LEAF_PIN)).toBe('ERR_GJSIFY_TLS_PIN_MISMATCH');
+                    expect(await pinned(LEAF_PIN, { rejectUnauthorized: false })).toBe('ERR_GJSIFY_TLS_PIN_MISMATCH');
+                    const agent = new Agent({ ca: SELF_CERT, pinnedSpkiSha256: LEAF_PIN } as object);
+                    expect(await get(server.port, { agent })).toBe('ERR_GJSIFY_TLS_PIN_MISMATCH');
+                    expect(server.requests()).toBe(before);
+                });
+
+                await it('throws for a malformed pin', async () => {
+                    expect(() => request({ port: server.port, pinnedSpkiSha256: 'abc' } as RequestOptions)).toThrow();
+                });
+            } finally {
+                server.close();
+            }
+        });
     });
 
     await describe('https.request client certificate', async () => {

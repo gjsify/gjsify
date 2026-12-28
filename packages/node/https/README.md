@@ -44,6 +44,9 @@ handshake. `minVersion`, `maxVersion` and `ciphers` work as in
 its response, because libsoup keeps only connections it accepted itself. Without a certificate
 `listen()` emits `'error'` instead of serving plain text.
 
+`pinnedSpkiSha256` pins the other side's public key, in `request`, `Agent` and `createServer`; GJS only, see
+[`@gjsify/tls`](../tls/README.md#pinning-a-public-key).
+
 ## License
 
 MIT

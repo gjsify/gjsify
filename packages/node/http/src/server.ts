@@ -469,8 +469,8 @@ export class Server extends EventEmitter {
             soup.connect('request-started', (_server: Soup.Server, msg: Soup.ServerMessage) => {
                 msg.connect(
                     'accept-certificate',
-                    (_msg: Soup.ServerMessage, _cert: Gio.TlsCertificate, errors: Gio.TlsCertificateFlags) =>
-                        acceptsClientCertificate(tls, errors),
+                    (_msg: Soup.ServerMessage, peer: Gio.TlsCertificate, errors: Gio.TlsCertificateFlags) =>
+                        acceptsClientCertificate(tls, peer, errors),
                 );
             });
         }

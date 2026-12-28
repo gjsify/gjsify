@@ -12,7 +12,9 @@ import {
     negotiationError,
     resolveSecureContext,
     type PeerCertificate,
+    type PeerVerifier,
     type SecureContext,
+    type TlsPolicy,
 } from '@gjsify/tls/verify';
 import { OutgoingMessage } from './server.js';
 import { IncomingMessage } from './incoming-message.js';
@@ -28,6 +30,7 @@ export interface ClientTlsOptions {
     ciphers?: string;
     minVersion?: string;
     maxVersion?: string;
+    pinnedSpkiSha256?: string | readonly string[];
     servername?: string;
     checkServerIdentity?: (host: string, cert: PeerCertificate) => Error | undefined;
     secureContext?: SecureContext;
@@ -175,9 +178,8 @@ export class ClientRequest extends OutgoingMessage {
 
     /**
      * Apply the TLS options, merged the way Node's Agent does (`{...request, ...agent.options}` —
-     * the agent's win). The session gets NO trust database so every peer reaches the shared
-     * Node-semantics verifier in @gjsify/tls (why: `verify.ts`); its verdict is the error a
-     * rejected request emits.
+     * the agent's win). Gio accepts every peer and the shared Node-semantics verifier in
+     * @gjsify/tls judges it after the handshake; its verdict is the error a rejected request emits.
      */
     private _setupTls(opts: ClientRequestOptions): void {
         const agent = opts.agent === undefined ? opts._defaultAgent : opts.agent;
@@ -189,27 +191,25 @@ export class ClientRequest extends OutgoingMessage {
         const verifier = createPeerVerifier({
             caCertificates: ctx.caCertificates,
             rejectUnauthorized: tls.rejectUnauthorized,
+            pinnedKeys: ctx.pinnedKeys,
             host: tls.servername || this.hostname,
             checkServerIdentity: tls.checkServerIdentity,
         });
-        this._session.set_tls_database(null);
-        this._message.connect(
-            'accept-certificate',
-            (_msg: Soup.Message, peer: Gio.TlsCertificate, _errors: Gio.TlsCertificateFlags): boolean => {
-                const accepted = verifier.accept(peer);
-                this._tlsRejection = accepted ? null : verifier.error;
-                return accepted;
-            },
-        );
-        // Emitted before libsoup writes the request, so a refused connection never carries it.
+        // Both events come before libsoup writes the request, so a refused connection never carries it. Not the
+        // 'accept-certificate' signal: glib-networking can emit it on its handshake thread, where GJS refuses
+        // the call and a valid peer fails, and skips it for a session it resumes, so that every request after
+        // the first went to a peer nobody verified.
         this._message.connect(
             'network-event',
             (_msg: Soup.Message, event: Gio.SocketClientEvent, connection: Gio.IOStream) => {
-                if (event !== Gio.SocketClientEvent.TLS_HANDSHAKED) return;
-                const refusal = negotiationError(connection as Gio.TlsConnection, ctx.policy);
-                if (!refusal) return;
-                this._tlsRejection = refusal;
-                this._cancellable.cancel();
+                if (event === Gio.SocketClientEvent.TLS_HANDSHAKING) {
+                    const handshake = connection as Gio.TlsClientConnection & { session_resumption_enabled: boolean };
+                    handshake.session_resumption_enabled = false;
+                    handshake.set_validation_flags(Gio.TlsCertificateFlags.NO_FLAGS);
+                } else if (event === Gio.SocketClientEvent.TLS_HANDSHAKED) {
+                    this._tlsRejection = peerRefusal(connection as Gio.TlsConnection, ctx.policy, verifier);
+                    if (this._tlsRejection) this._cancellable.cancel();
+                }
             },
         );
         if (ctx.certificate) this._message.set_tls_client_certificate(ctx.certificate);
@@ -337,6 +337,8 @@ export class ClientRequest extends OutgoingMessage {
                 ) {
                     bodyChunks.push(Buffer.from(chunk));
                 }
+                // Until then the connection counts as in use and the abort() below leaves it open.
+                inputStream.close(null);
             } catch (_readErr) {
                 // Reading may fail if the connection was reset — still emit response with what we have
             }
@@ -392,6 +394,20 @@ export class ClientRequest extends OutgoingMessage {
             } else {
                 this.emit('error', error instanceof Error ? error : new Error(String(error)));
             }
+        } finally {
+            // The session serves this one request; its connection would stay open until the garbage collector ran.
+            this._session.abort();
         }
+    }
+}
+
+/** Never throws: GJS only logs what a signal handler throws, and the request would go out. */
+function peerRefusal(connection: Gio.TlsConnection, policy: TlsPolicy, verifier: PeerVerifier): Error | null {
+    try {
+        verifier.accept(connection.get_peer_certificate());
+        return negotiationError(connection, policy) ?? verifier.refusal;
+    } catch (error) {
+        // A `checkServerIdentity` that throws.
+        return error instanceof Error ? error : new Error(String(error));
     }
 }

@@ -7,7 +7,13 @@
 
 import GLib from '@girs/glib-2.0';
 import Gio from '@girs/gio-2.0';
-import { createSecureContext, negotiationError, type TlsPolicy } from '@gjsify/tls/verify';
+import {
+    clientAuthenticationMode,
+    createSecureContext,
+    negotiationError,
+    pinError,
+    type TlsPolicy,
+} from '@gjsify/tls/verify';
 
 type PemInput = string | Uint8Array | Array<string | Uint8Array>;
 
@@ -26,12 +32,17 @@ export interface ServerTlsOptions {
     ciphers?: string;
     minVersion?: string;
     maxVersion?: string;
+    pinnedSpkiSha256?: string | readonly string[];
 }
 
 /** What Soup.Server needs, derived from ServerTlsOptions. */
 export interface ServerTlsSettings {
     certificate: Gio.TlsCertificate;
     authenticationMode: Gio.TlsAuthenticationMode;
+    /** Whether a client certificate has to chain to `clientCa`: `rejectUnauthorized` is not false. */
+    isChainRequired: boolean;
+    /** Keys of which a client has to hold one, null without `pinnedSpkiSha256`. */
+    pinnedKeys: ReadonlySet<string> | null;
     /** Anchors a client certificate must chain to (`ca` with `requestCert`); may be empty. */
     clientCa: Gio.TlsCertificate[];
     policy: TlsPolicy;
@@ -43,18 +54,13 @@ export interface ServerTlsSettings {
  */
 export function resolveServerTls(options: ServerTlsOptions): ServerTlsSettings | null {
     const context = createSecureContext(options);
+    const authenticationMode = clientAuthenticationMode(options, context);
     if (!context.certificate) return null;
-
-    let authenticationMode = Gio.TlsAuthenticationMode.NONE;
-    if (options.requestCert) {
-        authenticationMode =
-            options.rejectUnauthorized === false
-                ? Gio.TlsAuthenticationMode.REQUESTED
-                : Gio.TlsAuthenticationMode.REQUIRED;
-    }
     return {
         certificate: context.certificate,
         authenticationMode,
+        isChainRequired: options.rejectUnauthorized !== false,
+        pinnedKeys: context.pinnedKeys,
         clientCa: options.requestCert ? context.caCertificates : [],
         policy: context.policy,
     };
@@ -88,15 +94,17 @@ export function removeFile(file: Gio.File): void {
 
 /**
  * GIO accepts a client certificate on the server side only when an 'accept-certificate' handler returns true,
- * even one the database verified. `errors` is the database's verdict: REQUIRED (requestCert +
- * rejectUnauthorized) takes only a verified certificate, REQUESTED (rejectUnauthorized: false) takes any, as
- * Node's tls.Server does. A client that sends none never reaches the handler.
+ * even one the database verified. `errors` is the database's verdict, which `rejectUnauthorized: false`
+ * overrides, as in Node's tls.Server, and which says nothing about a pin. A client that sends no certificate
+ * never reaches the handler; REQUIRED has ended its handshake.
  */
-export function acceptsClientCertificate(settings: ServerTlsSettings, errors: Gio.TlsCertificateFlags): boolean {
-    return (
-        settings.authenticationMode !== Gio.TlsAuthenticationMode.REQUIRED ||
-        errors === Gio.TlsCertificateFlags.NO_FLAGS
-    );
+export function acceptsClientCertificate(
+    settings: ServerTlsSettings,
+    peer: Gio.TlsCertificate,
+    errors: Gio.TlsCertificateFlags,
+): boolean {
+    if (settings.isChainRequired && errors !== Gio.TlsCertificateFlags.NO_FLAGS) return false;
+    return !settings.pinnedKeys || pinError(peer, settings.pinnedKeys) === null;
 }
 
 /**
@@ -119,8 +127,8 @@ export function listenWithLimits(
         const tls = Gio.TlsServerConnection.new(connection, settings.certificate);
         tls.authenticationMode = settings.authenticationMode;
         if (trust) tls.set_database(trust);
-        tls.connect('accept-certificate', (_tls: Gio.TlsConnection, _peer: Gio.TlsCertificate, errors: number) =>
-            acceptsClientCertificate(settings, errors),
+        tls.connect('accept-certificate', (_tls: Gio.TlsConnection, peer: Gio.TlsCertificate, errors: number) =>
+            acceptsClientCertificate(settings, peer, errors),
         );
         tls.set_advertised_protocols(['http/1.1']);
         tls.handshake_async(GLib.PRIORITY_DEFAULT, null, (_source, result) => {
