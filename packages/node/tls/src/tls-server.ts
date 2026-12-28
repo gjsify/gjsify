@@ -18,7 +18,8 @@ import Gio from '@girs/gio-2.0';
 import GLib from '@girs/glib-2.0';
 import { Server, type Socket } from 'node:net';
 import type { Server as NetServer } from 'node:net';
-import { createNodeError, deferEmit } from '@gjsify/utils/core';
+import { createNodeError } from '@gjsify/utils/core';
+import { negotiationError } from './internal/negotiated.js';
 import { parseClientHelloSni } from './internal/sni-parser.js';
 import { checkHostMatch, splitHost } from './internal/hostname.js';
 import { createSecureContext, type SecureContext, type SecureContextOptions } from './secure-context.js';
@@ -53,15 +54,6 @@ export class TLSServer extends Server {
 
         if (secureConnectionListener) {
             this.on('secureConnection', secureConnectionListener);
-        }
-
-        if (this._tlsOptions.cert && !this._tlsCertificate) {
-            // PEM provided but failed to parse — emit error asynchronously.
-            deferEmit(
-                this as unknown as NetServer,
-                'error',
-                createNodeError(new Error('Failed to parse TLS certificate'), 'createServer', {}),
-            );
         }
     }
 
@@ -274,6 +266,25 @@ export class TLSServer extends Server {
         );
     }
 
+    /** Turn a client away whose handshake completed: close_notify first, so that it reads a clean end. */
+    private _refuseSecured(
+        tlsConn: Gio.TlsConnection,
+        error: Error,
+        socket: Socket,
+        closeClaimedConnection: () => void,
+    ): void {
+        this.emit('tlsClientError', error, socket);
+        tlsConn.close_async(GLib.PRIORITY_DEFAULT, null, (_source, result) => {
+            try {
+                tlsConn.close_finish(result);
+            } catch {
+                // The client may be gone already.
+            }
+            closeClaimedConnection();
+            socket.destroy();
+        });
+    }
+
     /**
      * Configure mTLS/ALPN/accept-certificate on a `Gio.TlsServerConnection`
      * built over `baseIo`, run the handshake, and emit 'secureConnection'
@@ -335,6 +346,11 @@ export class TLSServer extends Server {
                 (_source: Gio.TlsConnection | null, asyncResult: Gio.AsyncResult) => {
                     try {
                         tlsConn.handshake_finish(asyncResult);
+                        const refusal = negotiationError(tlsConn, ctx.policy);
+                        if (refusal) {
+                            this._refuseSecured(tlsConn, refusal, socket, closeClaimedConnection);
+                            return;
+                        }
 
                         const tlsSocket = new TLSSocket();
                         tlsSocket.encrypted = true;

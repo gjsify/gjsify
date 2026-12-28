@@ -24,7 +24,8 @@ import type { Duplex } from 'node:stream';
 import process from 'node:process';
 import { tlsCertToPeerCert, type PeerCertificate } from './internal/cert-utils.js';
 import { bridgeDuplex, canBridge } from './internal/duplex-bridge.js';
-import { createSecureContext, type SecureContext, type SecureContextOptions } from './secure-context.js';
+import { negotiationError, protocolVersionName } from './internal/negotiated.js';
+import { resolveSecureContext, type SecureContext, type SecureContextOptions } from './secure-context.js';
 import { createSessionAccess, hasTlsSessionAccess } from './session-access.js';
 import type { NativeSessionAccess } from './session-access.js';
 import { createPeerVerifier, resolveRejectUnauthorized, type PeerVerifier } from './verify.js';
@@ -140,7 +141,7 @@ export class TLSSocket extends Socket {
 
     /** @internal */
     _tlsConnection: Gio.TlsConnection | null = null;
-    /** @internal — preserved for diagnostics + future cert-chain verification. */
+    /** @internal Resolved before anything connects, so that a refused option throws at the caller. */
     _secureContext: SecureContext | null = null;
     /**
      * @internal Lazily constructed Phase 2 session-access bridge for
@@ -219,6 +220,7 @@ export class TLSSocket extends Socket {
 
     private _startClient(given: Socket | Duplex, options: TlsConnectOptions): void {
         this.servername = options.servername || options.host || 'localhost';
+        this._secureContext = resolveSecureContext(options);
         const providedSocket = this._socketFor(given);
         if (!providedSocket) return;
         this._adoptedSocket = providedSocket;
@@ -365,8 +367,7 @@ export class TLSSocket extends Socket {
         const port = options.port || this.remotePort || 443;
         const rejectUnauthorized = resolveRejectUnauthorized(options.rejectUnauthorized);
 
-        const ctx = options.secureContext ?? createSecureContext(options);
-        this._secureContext = ctx;
+        const ctx = (this._secureContext ??= resolveSecureContext(options));
         const verifier = createPeerVerifier({
             caCertificates: ctx.caCertificates,
             rejectUnauthorized: options.rejectUnauthorized,
@@ -421,13 +422,7 @@ export class TLSSocket extends Socket {
             }
 
             // Client certificate (mTLS)
-            if (ctx.certificate) {
-                try {
-                    tlsConn.set_certificate(ctx.certificate);
-                } catch (err: unknown) {
-                    console.warn('[tls] failed to set client certificate:', err);
-                }
-            }
+            if (ctx.certificate) tlsConn.set_certificate(ctx.certificate);
 
             // ALPN — set_advertised_protocols is a plain property setter with
             // no throw path in the GIR; an ALPN-less backend just ignores it.
@@ -472,8 +467,10 @@ export class TLSSocket extends Socket {
                     }
                     this._handshakeClaim = null;
                     internals._ioSettled();
-                    const verifyError = handshakeError ? null : this._verifyPeer(tlsConn, verifier, !!options.session);
-                    const failure = handshakeError ?? (rejectUnauthorized ? verifyError : null);
+                    // A verdict on the protocol is no question of trust: `rejectUnauthorized` does not lift it.
+                    const refusal = handshakeError ?? negotiationError(tlsConn, ctx.policy);
+                    const verifyError = refusal ? null : this._verifyPeer(tlsConn, verifier, !!options.session);
+                    const failure = refusal ?? (rejectUnauthorized ? verifyError : null);
                     if (failure) {
                         this.authorized = false;
                         this.authorizationError = _authorizationError(failure);
@@ -510,8 +507,7 @@ export class TLSSocket extends Socket {
      * Emits 'secure' (Node's server-side event) instead of 'secureConnect'.
      */
     private _performServerHandshake(options: TlsConnectOptions): void {
-        const ctx = options.secureContext ?? createSecureContext(options);
-        this._secureContext = ctx;
+        const ctx = (this._secureContext ??= resolveSecureContext(options));
 
         const internals = this as unknown as SocketInternals;
         const claimed = this._claimSocketStreams(internals);
@@ -572,12 +568,13 @@ export class TLSSocket extends Socket {
                     }
                     this._handshakeClaim = null;
                     internals._ioSettled();
-                    if (handshakeError) {
+                    const failure = handshakeError ?? negotiationError(tlsConn, ctx.policy);
+                    if (failure) {
                         this.authorized = false;
-                        this.authorizationError = _authorizationError(handshakeError);
+                        this.authorizationError = _authorizationError(failure);
                         internals._connection = tlsConn as unknown as Gio.SocketConnection;
                         internals._ioStream = tlsConn as unknown as Gio.IOStream;
-                        fail(handshakeError);
+                        fail(failure);
                         return;
                     }
                     this.authorized = true;
@@ -782,19 +779,7 @@ export class TLSSocket extends Socket {
      */
     getProtocol(): string | null {
         if (!this._tlsConnection) return null;
-        const proto = this._tlsConnection.get_protocol_version();
-        switch (proto) {
-            case Gio.TlsProtocolVersion.TLS_1_0:
-                return 'TLSv1';
-            case Gio.TlsProtocolVersion.TLS_1_1:
-                return 'TLSv1.1';
-            case Gio.TlsProtocolVersion.TLS_1_2:
-                return 'TLSv1.2';
-            case Gio.TlsProtocolVersion.TLS_1_3:
-                return 'TLSv1.3';
-            default:
-                return null;
-        }
+        return protocolVersionName(this._tlsConnection.get_protocol_version());
     }
 
     /** Get the negotiated cipher suite name + version. */

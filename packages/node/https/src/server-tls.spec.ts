@@ -8,7 +8,7 @@
 // refs/node/lib/_tls_wrap.js (requestCert / rejectUnauthorized / ca on the server side).
 
 import { describe, it, expect } from '@gjsify/unit';
-import { createServer, type Server } from 'node:https';
+import { createServer, type Server, type ServerOptions } from 'node:https';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { connect, type TLSSocket, type ConnectionOptions } from 'node:tls';
 import http from 'node:http';
@@ -341,10 +341,62 @@ export default async () => {
             expect(() => createServer({ key: 'not a key', cert: 'not a certificate' })).toThrow();
         });
         await noCertificateSpecs();
+
+        await it('serves requests inside minVersion and maxVersion', async () => {
+            const calls = { count: 0 };
+            const limits = { minVersion: 'TLSv1.2', maxVersion: 'TLSv1.3' } as const;
+            const server = createServer({ key: SERVER_KEY, cert: SERVER_CERT, ...limits }, helloHandler(calls));
+            const port = await listen(server);
+            try {
+                for (let i = 0; i < 2; i++) {
+                    const { response } = await exchange(port, { ca: SERVER_CERT });
+                    expect(response).toContain(`${BODY} encrypted=true`);
+                }
+            } finally {
+                await close(server);
+            }
+            const error = await exchange(port, { ca: SERVER_CERT }).catch((err: NodeJS.ErrnoException) => err.code);
+            expect(error).toBe('ECONNREFUSED');
+        });
+
+        await it('keeps requests and upgrades over a forbidden connection from every handler', async () => {
+            const calls = { count: 0 };
+            const options = { key: SERVER_KEY, cert: SERVER_CERT, maxVersion: 'TLSv1.2' } as const;
+            const server = createServer(options, helloHandler(calls));
+            const refusals: (string | undefined)[] = [];
+            server.on('upgrade', () => calls.count++);
+            server.on('tlsClientError', (error: NodeJS.ErrnoException) => refusals.push(error.code));
+            const port = await listen(server);
+            try {
+                for (const headers of ['', 'Upgrade: websocket\r\nConnection: Upgrade\r\n']) {
+                    const answer = await new Promise<string>((resolve) => {
+                        let data = '';
+                        const client = { host: '127.0.0.1', port, rejectUnauthorized: false, minVersion: 'TLSv1.3' };
+                        const socket = connect(client as ConnectionOptions, () =>
+                            socket.write(`GET / HTTP/1.1\r\nHost: localhost\r\n${headers}\r\n`),
+                        );
+                        socket.on('data', (chunk) => (data += String(chunk)));
+                        socket.on('error', () => {});
+                        socket.on('close', () => resolve(data));
+                    });
+                    expect(answer).toBe('');
+                }
+                expect(calls.count).toBe(0);
+                expect(refusals).toStrictEqual(['ERR_SSL_UNSUPPORTED_PROTOCOL', 'ERR_SSL_UNSUPPORTED_PROTOCOL']);
+            } finally {
+                await close(server);
+            }
+        });
     });
 
-    await describe('https.createServer client certificates (requestCert)', async () => {
-        const options = { key: SERVER_KEY, cert: SERVER_CERT, ca: [CLIENT_CERT], requestCert: true };
+    await clientCertificateSpecs('https.createServer client certificates (requestCert)', {});
+    // GJS accepts these connections in a listener of its own.
+    await clientCertificateSpecs('https.createServer client certificates with minVersion', { minVersion: 'TLSv1.2' });
+};
+
+async function clientCertificateSpecs(title: string, limits: ServerOptions): Promise<void> {
+    await describe(title, async () => {
+        const options = { key: SERVER_KEY, cert: SERVER_CERT, ca: [CLIENT_CERT], requestCert: true, ...limits };
 
         await it('serves a client that presents a certificate signed by ca', async () => {
             const calls = { count: 0 };
@@ -413,4 +465,4 @@ export default async () => {
             }
         });
     });
-};
+}

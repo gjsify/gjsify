@@ -11,10 +11,11 @@
 // on GJS a TLS Soup.Server, because @gjsify/https's Server does not terminate TLS yet
 // (status/open-todos/README.md).
 
-import { describe, it, expect } from '@gjsify/unit';
+import { describe, it, expect, on } from '@gjsify/unit';
 import { isGJS } from '@gjsify/runtime';
 import { Buffer } from 'node:buffer';
 import { Agent, createServer, request, type RequestOptions } from 'node:https';
+import { DEFAULT_CIPHERS, type SecureVersion } from 'node:tls';
 
 // ECDSA P-256, valid until 2126. A root CA, a leaf it signed (CN=localhost,
 // SAN DNS:localhost + IP:127.0.0.1), a self-signed leaf with the same names, and an
@@ -91,11 +92,14 @@ interface TestServer {
     port: number;
     /** Subject CN of the client certificate on the last request, '' when none was sent. */
     lastClientCN(): string;
+    /** Requests the handler saw. */
+    requests(): number;
     close(): void;
 }
 
 async function startServer(certChain: string, key: string, requestClientCert = false): Promise<TestServer> {
     let clientCN = '';
+    let requests = 0;
     if (isGJS) {
         const { Soup, Gio } = (globalThis as any).imports.gi;
         const soup = new Soup.Server({});
@@ -107,6 +111,7 @@ async function startServer(certChain: string, key: string, requestClientCert = f
             });
         }
         soup.add_handler(null, (_server: any, msg: any) => {
+            requests++;
             const peer = msg.get_tls_peer_certificate();
             clientCN = peer ? (/CN=([^,]+)/.exec(peer.get_subject_name() ?? '')?.[1] ?? '') : '';
             msg.set_status(200, null);
@@ -114,11 +119,12 @@ async function startServer(certChain: string, key: string, requestClientCert = f
         });
         soup.listen_local(0, Soup.ServerListenOptions.HTTPS | Soup.ServerListenOptions.IPV4_ONLY);
         const port: number = soup.get_uris()[0].get_port();
-        return { port, lastClientCN: () => clientCN, close: () => soup.disconnect() };
+        return { port, lastClientCN: () => clientCN, requests: () => requests, close: () => soup.disconnect() };
     }
     const server = createServer(
         { cert: certChain, key, requestCert: requestClientCert, rejectUnauthorized: false } as any,
         (req: any, res: any) => {
+            requests++;
             const peer = req.socket.getPeerCertificate?.();
             clientCN = peer?.subject?.CN ?? '';
             res.end('ok');
@@ -128,6 +134,7 @@ async function startServer(certChain: string, key: string, requestClientCert = f
     return {
         port: (server as any).address().port,
         lastClientCN: () => clientCN,
+        requests: () => requests,
         close() {
             (server as any).close();
             (server as any).closeAllConnections?.();
@@ -237,6 +244,39 @@ export default async () => {
             leaf.close();
             chain.close();
             self.close();
+        }
+    });
+
+    await describe('https.request protocol limits', async () => {
+        const server = await startServer(SELF_CERT, SELF_KEY);
+        const options = { ca: SELF_CERT };
+        try {
+            await it('passes a connection inside minVersion, maxVersion and ciphers', async () => {
+                const limits = { minVersion: 'TLSv1.3', maxVersion: 'TLSv1.3', ciphers: DEFAULT_CIPHERS } as const;
+                expect(await get(server.port, { ...options, ...limits })).toBe('ok');
+            });
+
+            await it('throws for a value it cannot read', async () => {
+                expect(() => request({ port: server.port, minVersion: 'TLSv9' as SecureVersion })).toThrow();
+            });
+
+            // Node offers only what is allowed, so there these requests succeed.
+            await on('Gjs', async () => {
+                await it('sends no request over a connection its limits forbid', async () => {
+                    const before = server.requests();
+                    const version = { ...options, maxVersion: 'TLSv1.2' as const };
+                    expect(await get(server.port, version)).toBe('ERR_SSL_UNSUPPORTED_PROTOCOL');
+                    expect(await get(server.port, { ...version, rejectUnauthorized: false })).toBe(
+                        'ERR_SSL_UNSUPPORTED_PROTOCOL',
+                    );
+                    expect(await get(server.port, { agent: new Agent(version) })).toBe('ERR_SSL_UNSUPPORTED_PROTOCOL');
+                    const cipher = { ...options, ciphers: 'TLS_AES_128_CCM_SHA256' };
+                    expect(await get(server.port, cipher)).toBe('ERR_SSL_NO_SHARED_CIPHER');
+                    expect(server.requests()).toBe(before);
+                });
+            });
+        } finally {
+            server.close();
         }
     });
 

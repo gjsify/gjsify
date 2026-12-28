@@ -20,7 +20,14 @@ import GLib from '@girs/glib-2.0';
 import { tlsCertToPeerCert, type PeerCertificate } from './internal/cert-utils.js';
 import { checkServerIdentity as defaultCheckServerIdentity } from './internal/hostname.js';
 
-export { createSecureContext, type SecureContext, type SecureContextOptions } from './secure-context.js';
+export {
+    createSecureContext,
+    resolveSecureContext,
+    type SecureContext,
+    type SecureContextOptions,
+} from './secure-context.js';
+export { negotiationError } from './internal/negotiated.js';
+export type { TlsPolicy } from './internal/policy.js';
 export type { PeerCertificate } from './internal/cert-utils.js';
 
 /** Error carrying Node's OpenSSL-derived `code` (e.g. `DEPTH_ZERO_SELF_SIGNED_CERT`). */
