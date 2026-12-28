@@ -6,6 +6,7 @@ import GLib from '@girs/glib-2.0';
 import Soup from '@girs/soup-3.0';
 import Gio from '@girs/gio-2.0';
 import { Event, EventTarget, MessageEvent, CloseEvent } from '@gjsify/dom-events';
+import { disableTlsResumption } from '@gjsify/utils';
 import { ABORT_CODE, abortConnection, isRefusedEcho, isTransportFailure, kClose, soupCloseCode } from './abort.js';
 
 export { MessageEvent, CloseEvent };
@@ -185,6 +186,9 @@ export class WebSocket extends EventTarget {
         // other connections.
         if (uri.get_scheme() === 'wss' && acceptsAnyCertificate(options?.rejectUnauthorized)) {
             msg.connect('accept-certificate', () => true);
+            msg.connect('network-event', (_msg: Soup.Message, event: Gio.SocketClientEvent, connection: Gio.IOStream) =>
+                disableTlsResumption(event, connection),
+            );
         }
 
         // Set up handshake timeout via Gio.Cancellable so we can abort the async

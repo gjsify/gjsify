@@ -24,3 +24,4 @@ export * from './gio.js';
 // import the GJS-only `system` built-in, which NativeScript cannot resolve.
 export * from './path.js';
 export * from './socket-service.js';
+export * from './tls-resumption.js';

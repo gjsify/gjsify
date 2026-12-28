@@ -11,6 +11,7 @@ import { loadSoup } from './utils/soup-lazy.js';
 import { acceptsForServername } from './utils/tls-servername.js';
 
 import { URL } from '@gjsify/url';
+import { disableTlsResumption } from '@gjsify/utils';
 import type { Blob } from './utils/blob-from.js';
 
 import type { Readable } from 'node:stream';
@@ -56,7 +57,7 @@ const INTERNALS = Symbol('Request internals');
  * `Request`/`Response` types on Node, or in a browser bundle) does not
  * instantiate a Soup object.
  */
-let sharedSession: Soup.Session | null = null;
+const sharedSessions = new Map<string, Soup.Session>();
 
 /**
  * Connections libsoup may open per host (and overall) on the shared session.
@@ -97,8 +98,14 @@ function shouldAcceptAnyCert(rejectUnauthorized: boolean | undefined): boolean {
     return GLib.getenv('NODE_TLS_REJECT_UNAUTHORIZED') === '0';
 }
 
-function getSharedSession(soup: typeof Soup): Soup.Session {
-    if (sharedSession === null) {
+/**
+ * One session per way of trusting a peer: libsoup hands a pooled connection to the next request for the host
+ * without asking about its certificate again, so a connection that one request accepted without verification must
+ * not serve one that verifies.
+ */
+function getSharedSession(soup: typeof Soup, trust: string): Soup.Session {
+    let sharedSession = sharedSessions.get(trust);
+    if (!sharedSession) {
         const maxPerHost = envPositiveInt('GJSIFY_FETCH_MAX_CONNS_PER_HOST', DEFAULT_MAX_CONNS_PER_HOST);
         // The global ceiling must be ≥ the per-host cap, else libsoup clamps
         // the per-host value down to it.
@@ -115,6 +122,7 @@ function getSharedSession(soup: typeof Soup): Soup.Session {
         // Remove it once here so our JS-level decompression handles everything.
         // (No throw path: an absent feature is a documented silent no-op.)
         sharedSession.remove_feature_by_type(soup.ContentDecoder.$gtype);
+        sharedSessions.set(trust, sharedSession);
     }
     return sharedSession;
 }
@@ -411,7 +419,10 @@ export class Request extends Body {
         // per-request session that gets GC-finalized while a connection is still
         // registered on its host triggers libsoup's `host->conns == NULL`
         // CRITICAL.
-        const session = getSharedSession(soup);
+        const isSecure = scheme === 'https:';
+        const acceptsAnyCert = isSecure && shouldAcceptAnyCert(this.rejectUnauthorized);
+        const servername = isSecure && !acceptsAnyCert ? this.servername : undefined;
+        const session = getSharedSession(soup, acceptsAnyCert ? 'any' : servername ? `name:${servername}` : 'system');
         const message = new soup.Message({
             method: this[INTERNALS].method,
             // ENCODED, not NONE: `parsedURL.toString()` is already a
@@ -454,7 +465,14 @@ export class Request extends Body {
         // libsoup 3, and `@girs` carries it there — the `const signalName: string` that used to
         // stand here widened to `connect`'s string overload for a gap that was not real, and
         // 5.0.0 (which has no such overload) is what said so.
-        if (parsedURL.protocol === 'https:' && shouldAcceptAnyCert(this.rejectUnauthorized)) {
+        if (acceptsAnyCert || servername) {
+            message.connect(
+                'network-event',
+                (_msg: Soup.Message, event: Gio.SocketClientEvent, connection: Gio.IOStream) =>
+                    disableTlsResumption(event, connection),
+            );
+        }
+        if (acceptsAnyCert) {
             message.connect(
                 'accept-certificate',
                 (_msg: Soup.Message, _cert: Gio.TlsCertificate, _errors: Gio.TlsCertificateFlags): boolean => true,
@@ -463,8 +481,7 @@ export class Request extends Body {
 
         // `servername`: libsoup verifies the chain against the system CA and reports BAD_IDENTITY for
         // the URL host; forgive exactly that when the cert names `servername` (see acceptsForServername).
-        if (parsedURL.protocol === 'https:' && this.servername && !shouldAcceptAnyCert(this.rejectUnauthorized)) {
-            const servername = this.servername;
+        if (servername) {
             const port = Number(parsedURL.port) || 443;
             message.connect(
                 'accept-certificate',
