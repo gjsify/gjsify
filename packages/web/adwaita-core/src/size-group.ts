@@ -63,6 +63,8 @@ export class SizeGroup<Widget extends object> {
         const stop = this.#host.listen(widget, measure);
         this.#members.set(widget, stop);
         measure();
+        // A member smaller than the others changes nothing for them, but it takes their size.
+        this.#share();
     }
 
     /** `gtk_size_group_remove_widget`; the widget keeps the minimum it was last given. */

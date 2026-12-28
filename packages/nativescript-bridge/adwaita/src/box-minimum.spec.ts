@@ -31,6 +31,7 @@ const bin = (child: Node, padding: number): Node => ({
 
 const natural = (node: Node): number => {
     if (typeof node.request === 'number') return node.request;
+    if (typeof node.natural === 'number') return node.natural;
     if (node.text !== undefined) return node.text.length * 10;
     if (node.children === undefined) return node.width ?? 0;
     const widths = node.children.filter((child) => child.visibility !== 'collapse').map(natural);
@@ -79,6 +80,32 @@ export default async () => {
             const cluster = box([fixed(60), fixed(40)], { lineSpacing: 6 });
             expect(minimum(cluster)).toBe(60);
             expect(minimum({ text: 'Gasthof Strandperle', textWrap: true })).toBe(10);
+        });
+
+        await it('a flow box goes down to its least number of children in a line', () => {
+            const buttons = [fixed(60), fixed(40), fixed(50)];
+            const flow = (rest: object) =>
+                box(buttons, { orientation: undefined, maxChildrenPerLine: 3, minChildrenPerLine: 0, ...rest });
+            expect(minimum(flow({}))).toBe(60);
+            expect(minimum(flow({ minChildrenPerLine: 2 }))).toBe(120);
+            expect(minimum(flow({ minChildrenPerLine: 3 }))).toBe(150);
+            const card = box([flow({}), label('a caption', { textWrap: true, wrapMode: 'word' })], {
+                orientation: 'vertical',
+            });
+            expect(minimum(card)).toBe(70);
+        });
+
+        await it('a grid adds up its columns, each as wide as its widest child', () => {
+            const title = label('a long title', { textWrap: true, wrapMode: 'word', col: 1 });
+            const grid = (children: Node[], width: number) =>
+                box(children, { orientation: undefined, getColumns: () => [], request: undefined, natural: width });
+            const row = grid([{ width: 20, col: 0 }, title, { width: 30, col: 2 }], 180);
+            expect(minimum(row)).toBe(180 - 120 + 50);
+            // A list: one column, a row above the other.
+            const other = grid([label('two words', { textWrap: true, wrapMode: 'word' }), { width: 10, col: 1 }], 100);
+            expect(minimum(grid([row, other], 180))).toBe(110);
+            // One that lies over two columns: as wide as it wants to be.
+            expect(minimum(grid([title, { width: 20, col: 0, colSpan: 2 }], 140))).toBe(140);
         });
 
         await it('a view with a width of its own keeps it, whatever is in it', () => {
