@@ -667,27 +667,77 @@ export function buildShLauncher(
          * every OS.
          */
         gjs?: string;
-        /** Pass `--` before the arguments; only for a target that drops it ({@link launcherEndsGjsOptions}). */
+        /**
+         * The target is the CLI itself: pass `--` before the arguments, which only it drops
+         * ({@link launcherEndsGjsOptions}), and start `run --exec` bundles from this shell
+         * ({@link gjsCliExec}).
+         */
         endGjsOptions?: boolean;
     },
 ): string {
     const preamble = opts.isGjsBundle ? (opts.envPreamble ?? '') : '';
     const gjs = opts.gjs === undefined || opts.gjs === 'gjs' ? 'gjs' : shQuote(opts.gjs);
-    const gjsArgs = opts.endGjsOptions ? '-- "$@"' : '"$@"';
+    const gjsExec = opts.endGjsOptions
+        ? gjsCliExec(gjs, shQuote(targetAbs))
+        : `exec ${gjs} -m ${shQuote(targetAbs)} "$@"\n`;
     if (opts.isGjsBundle && opts.nodeFallbackAbs !== undefined) {
         // The preamble only ever configures the GI search path, so it stays
         // inside the gjs branch — exporting it around a Node exec would be
         // inert at best and misleading to anyone reading the shim.
         return (
             `#!/bin/sh\nif command -v ${gjs} >/dev/null 2>&1; then\n${preamble}` +
-            `exec ${gjs} -m ${shQuote(targetAbs)} ${gjsArgs}\nfi\n` +
+            `${gjsExec}fi\n` +
             `exec node ${shQuote(opts.nodeFallbackAbs)} "$@"\n`
         );
     }
-    const exec = opts.isGjsBundle
-        ? `exec ${gjs} -m ${shQuote(targetAbs)} ${gjsArgs}`
-        : `exec ${shQuote(targetAbs)} "$@"`;
-    return `#!/bin/sh\n${preamble}${exec}\n`;
+    return `#!/bin/sh\n${preamble}${opts.isGjsBundle ? gjsExec : `exec ${shQuote(targetAbs)} "$@"\n`}`;
+}
+
+/** The variable naming the descriptor a CLI under gjs writes its {@link execHandoff} to. */
+export const EXEC_FD_ENV = 'GJSIFY_EXEC_FD';
+
+/**
+ * The launcher lines that start the CLI bundle under gjs. `gjs` and `target` are shell words.
+ *
+ * gjs cannot replace its own process (GLib binds no exec), so `gjsify run --exec <bundle>` would
+ * stay behind as the app's parent: measured 199,636 kB RSS on an aarch64 phone. This shell can.
+ * For that one command the CLI runs as a child, writes the final command to descriptor 3
+ * ({@link execHandoff}) and exits, and the shell execs it. The pid is the caller's throughout.
+ *
+ * Its own descriptor and not stdout, so a CLI that never writes there still works as before:
+ * an older release that ignores the variable, or a `run --exec` that is refused.
+ */
+export function gjsCliExec(gjs: string, target: string): string {
+    return (
+        'if [ "$1" = run ]; then\n' +
+        '  for gjsify_arg in "$@"; do\n' +
+        '    case $gjsify_arg in\n' +
+        '    --) break ;;\n' +
+        '    --exec)\n' +
+        `      { gjsify_cmd=$(${EXEC_FD_ENV}=3 ${gjs} -m ${target} -- "$@" 3>&1 >&4 4>&-) || exit $?; } 4>&1\n` +
+        '      eval "$gjsify_cmd"\n' +
+        '      exit ;;\n' +
+        '    esac\n' +
+        '  done\n' +
+        'fi\n' +
+        `exec ${gjs} -m ${target} -- "$@"\n`
+    );
+}
+
+/**
+ * What a CLI under gjs hands {@link gjsCliExec}'s shell: export `env`, drop `unset`, become `argv`.
+ * Only the differences to the environment the shell already has: re-exporting all of it would
+ * stop on a variable the shell holds read-only, such as bash's `UID`.
+ */
+export function execHandoff(
+    argv: readonly string[],
+    env: Readonly<Record<string, string | undefined>>,
+    unset: readonly string[] = [],
+): string {
+    const exports = Object.entries(env).flatMap(([key, value]) =>
+        value === undefined ? [] : [`export ${key}=${shQuote(value)}\n`],
+    );
+    return `${exports.join('')}${unset.map((key) => `unset ${key}\n`).join('')}exec ${argv.map(shQuote).join(' ')}\n`;
 }
 
 /**

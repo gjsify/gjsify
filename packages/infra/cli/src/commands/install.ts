@@ -26,7 +26,7 @@ import { discoverWorkspaces } from '@gjsify/workspace';
 import type { Command } from '../types/index.js';
 import { buildInstallCommand, detectPackageManager, runMinimalChecks } from '../utils/check-system-deps.js';
 import { detectHostLibc, detectNativePackages, muslPrebuildFallbacks } from '@gjsify/install/detect-native-packages';
-import { buildLauncherShims, buildNativeEnvPreamble } from '@gjsify/install/bin-shim';
+import { buildLauncherShims, buildNativeEnvPreamble, gjsCliExec } from '@gjsify/install/bin-shim';
 import { installPackages, makeProgressReporter } from '../utils/install-backend.js';
 import { atomicWriteStrict } from '@gjsify/install/install-cache-fs';
 import { acquireInstallLock } from '@gjsify/install/install-lock';
@@ -1264,12 +1264,12 @@ export function buildBinShim(
     nativePrebuildDirs: string[] = [],
     platform: string = process.platform,
     scanRoot: string = wsLocation,
-    /** The in-tree CLI drops a leading `--`; see `launcherEndsGjsOptions`. */
+    /** The bin is the in-tree CLI; see `buildShLauncher`. */
     endGjsOptions = false,
 ): string {
     const nodeAbs = nodeTarget ? join(wsLocation, nodeTarget) : null;
-    const gjsArgs = endGjsOptions ? '-- "$@"' : '"$@"';
     const gjsAbs = gjsTarget ? join(wsLocation, gjsTarget) : null;
+    const gjsExec = endGjsOptions ? gjsCliExec('gjs', `"${gjsAbs}"`) : `exec gjs -m "${gjsAbs}" "$@"\n`;
     // Scoped to the gjs branch because Node ignores GI_TYPELIB_PATH.
     //
     // `scanRoot` is the INSTALL prefix (the tree holding `node_modules/.bin`), not
@@ -1301,18 +1301,18 @@ export function buildBinShim(
         const nodeFirstPlatform = platform === 'darwin' || platform === 'win32';
         const gjsFirst =
             `if command -v gjs >/dev/null 2>&1 && [ -f "${gjsAbs}" ]; then\n` +
-            `${gjsPreamble}exec gjs -m "${gjsAbs}" ${gjsArgs}\n` +
+            `${gjsPreamble}${gjsExec}` +
             `fi\n` +
             `exec node "${nodeAbs}" "$@"\n`;
         const nodeFirst =
             `if command -v node >/dev/null 2>&1 && [ -f "${nodeAbs}" ]; then\n` +
             `exec node "${nodeAbs}" "$@"\n` +
             `fi\n` +
-            `${gjsPreamble}exec gjs -m "${gjsAbs}" ${gjsArgs}\n`;
+            `${gjsPreamble}${gjsExec}`;
         return `#!/bin/sh\n` + (nodeFirstPlatform ? nodeFirst : gjsFirst);
     }
     if (nodeAbs) return `#!/bin/sh\nexec node "${nodeAbs}" "$@"\n`;
-    if (gjsAbs) return `#!/bin/sh\n${gjsPreamble}exec gjs -m "${gjsAbs}" ${gjsArgs}\n`;
+    if (gjsAbs) return `#!/bin/sh\n${gjsPreamble}${gjsExec}`;
     throw new Error('buildBinShim: either nodeTarget or gjsTarget must be provided');
 }
 

@@ -17,6 +17,7 @@ import {
     buildCmdShim,
     buildLauncherShims,
     buildNativeEnvPreamble,
+    execHandoff,
     buildShLauncher,
     dyldFallbackPreamble,
     isGjsBundlePath,
@@ -542,6 +543,56 @@ export default async () => {
             } finally {
                 rmSync(dir, { recursive: true, force: true });
             }
+        });
+
+        // gjs has no exec, so for `run --exec` the launcher's shell becomes the app (#2849).
+        await describe('run --exec', async () => {
+            if (process.platform === 'win32') return;
+            /** Run the CLI launcher with a `gjs` whose body is `cli` when it is started as the CLI. */
+            const launch = (cli: string, args: string[]) => {
+                const dir = mkdtempSync(join(tmpdir(), 'gjsify-exec-handoff-'));
+                try {
+                    writeFileSync(join(dir, 'gjs'), `#!/bin/sh\n${cli}\n`, { mode: 0o755 });
+                    writeFileSync(join(dir, 'app'), '#!/bin/sh\necho "app $$ $V [$1]"\nexit 7\n', { mode: 0o755 });
+                    writeFileSync(join(dir, 'plan'), execHandoff([join(dir, 'app'), "it's"], { V: 'a  b' }));
+                    const launcher = join(dir, 'gjsify');
+                    writeFileSync(
+                        launcher,
+                        buildShLauncher('/p/cli.gjs.mjs', { isGjsBundle: true, endGjsOptions: true }),
+                    );
+                    return spawnSync('sh', [launcher, ...args], {
+                        encoding: 'utf8',
+                        env: { ...process.env, DIR: dir, PATH: `${dir}:${process.env.PATH ?? ''}` },
+                    });
+                } finally {
+                    rmSync(dir, { recursive: true, force: true });
+                }
+            };
+            const HANDOFF = 'echo from-cli; cat "$DIR/plan" >&"$GJSIFY_EXEC_FD"';
+
+            await it('becomes the command the CLI hands over, with its pid, env and exit code', async () => {
+                const out = launch(HANDOFF, ['run', '--exec', 'app.js']);
+                expect(out.stdout).toBe(`from-cli\napp ${out.pid} a  b [it's]\n`);
+                expect(out.status).toBe(7);
+            });
+
+            await it('ends with the exit code of a CLI that refuses', async () => {
+                const out = launch('echo no >&2; exit 3', ['run', '--exec', 'app.js']);
+                expect(out.stderr).toBe('no\n');
+                expect(out.status).toBe(3);
+            });
+
+            await it('is done when a CLI without the handoff ran the app itself', async () => {
+                const out = launch('echo supervised', ['run', '--exec', 'app.js']);
+                expect(out.stdout).toBe('supervised\n');
+                expect(out.status).toBe(0);
+            });
+
+            await it('leaves an `--exec` alone that is not the CLI’s', async () => {
+                const probe = 'echo "fd=$GJSIFY_EXEC_FD"';
+                expect(launch(probe, ['run', 'app.js', '--', '--exec']).stdout).toBe('fd=\n');
+                expect(launch(probe, ['foreach', '--exec', 'true']).stdout).toBe('fd=\n');
+            });
         });
 
         await it('is only for a CLI release that drops the `--`', async () => {

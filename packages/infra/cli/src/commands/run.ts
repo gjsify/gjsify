@@ -93,7 +93,7 @@ export const runCommand: Command<unknown, RunOptions> = {
                 type: 'boolean',
                 default: false,
                 description:
-                    'Replace this process with gjs instead of supervising it (execve), so no CLI process stays resident beside the app. Needs a gjs bundle FILE; a host without execve (GJS, Windows, Node < 22.15) runs it supervised as usual.',
+                    'Replace this process with gjs instead of supervising it (execve), so no CLI process stays resident beside the app. Needs a gjs bundle FILE. Where the process cannot be replaced (Windows, Node < 22.15, a CLI bundle started with a bare `gjs -m`) it runs supervised and says so.',
             })
             .option('runtime', {
                 // Runtime selector for a BUNDLE FILE. `gjs` (default) launches
