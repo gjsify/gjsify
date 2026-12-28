@@ -46,6 +46,22 @@ spins the default context itself while a module's top-level await is pending, so
 continuation resumed from a timer or a Gio callback runs at depth 1, where
 `ensureMainLoop()` declines and the process exits as soon as the module settles.
 
+`runChunked(steps, done?)` runs long main-loop work, such as filling a list, in turns that end on
+the clock (4 ms) and not after a number of steps. The first turn runs before it returns, input and
+redraw go in between, and the returned function cancels the rest:
+
+```typescript
+import { runChunked, sliced } from '@gjsify/utils/core';
+
+cancel();
+cancel = runChunked(rows.map((row) => () => list.append(createRow(row))));
+
+// The same budget for async code. The work belongs inside the inner loop.
+for await (const slice of sliced(ids)) {
+    for (const id of slice) model.append(readMessage(id));
+}
+```
+
 `acquireMainLoop()` / `releaseMainLoop()` are the drain half, for consumers whose liveness
 follows a handle: one counted hold per live child — `@gjsify/worker_threads` acquires on spawn
 and follows `unref()` / `ref()` — released when that handle's exit or `unref()` lands, and the

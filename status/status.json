@@ -653,7 +653,7 @@
     },
     "@gjsify/utils": {
       "status": "full",
-      "note": "Shared GJS utilities: Gio wrappers, process info, encoding, `ensureMainLoop`/`quitMainLoop`, structuredClone polyfill, `installCriticalLogWriter`. Two entry points per ADR 0014: `@gjsify/utils/core` is the cross-runtime half (makeCallable, deferEmit, gio-errors errno table, registerGlobal, queueMicrotask, nextTick, \u2026) that polyfill/partial-slot packages MUST import; the barrel adds the six GJS-only modules (byte-array, cli, file, fs, gio, path)."
+      "note": "Shared GJS utilities: Gio wrappers, process info, encoding, `ensureMainLoop`/`quitMainLoop`, structuredClone polyfill, `installCriticalLogWriter`. Two entry points per ADR 0014: `@gjsify/utils/core` is the cross-runtime half (makeCallable, deferEmit, gio-errors errno table, registerGlobal, queueMicrotask, nextTick, runChunked/sliced for long main-loop work in time-bound turns, \u2026) that polyfill/partial-slot packages MUST import; the barrel adds the six GJS-only modules (byte-array, cli, file, fs, gio, path)."
     },
     "@gjsify/v8": {
       "status": "partial",
