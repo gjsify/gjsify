@@ -921,16 +921,18 @@ export default async () => {
                 expect(count() - before).toBeLessThan(5);
             });
 
-        await it('ends a program that writes on after its output was destroyed', async () => {
-            const child = spawn('sh', ['-c', 'while echo more; do :; done 2>/dev/null; exit 7']);
-            const ended = new Promise<number | string | null>((resolve) =>
-                child.on('exit', (code, signal) => resolve(code ?? signal)),
-            );
-            await new Promise<void>((resolve) => child.stdout!.once('data', () => resolve()));
-            child.stdout!.destroy();
-            // SIGPIPE, or a failed write where that signal is ignored.
-            expect(['SIGPIPE', 7]).toContain(await ended);
-        });
+        // It takes a shell that loops on its own; the Windows runner has none.
+        if (process.platform !== 'win32')
+            await it('ends a program that writes on after its output was destroyed', async () => {
+                const child = spawn('sh', ['-c', 'while echo more; do :; done 2>/dev/null; exit 7']);
+                const ended = new Promise<number | string | null>((resolve) =>
+                    child.on('exit', (code, signal) => resolve(code ?? signal)),
+                );
+                await new Promise<void>((resolve) => child.stdout!.once('data', () => resolve()));
+                child.stdout!.destroy();
+                // SIGPIPE, or a failed write where that signal is ignored.
+                expect(['SIGPIPE', 7]).toContain(await ended);
+            });
     });
 
     await on('Gjs', async () => {
