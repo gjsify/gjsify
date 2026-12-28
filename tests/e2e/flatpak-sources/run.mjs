@@ -91,11 +91,11 @@ describe('gjsify flatpak sources', () => {
     });
 
     /** Write a fixture lockfile, run the generator, return the parsed sources. */
-    function runOn(filename, content) {
+    function runOn(filename, content, flags = []) {
         const lockPath = join(dir, filename);
         writeFileSync(lockPath, content);
         const out = join(dir, `${filename}.sources.json`);
-        execFileSync('node', [CLI_ENTRY, 'flatpak', 'sources', '--lockfile', lockPath, '--out', out], {
+        execFileSync('node', [CLI_ENTRY, 'flatpak', 'sources', '--lockfile', lockPath, '--out', out, ...flags], {
             cwd: dir,
             stdio: 'pipe',
         });
@@ -162,6 +162,65 @@ describe('gjsify flatpak sources', () => {
         assert.equal(sp.sha512, p.hex);
         const sq = sources.find((s) => s.url.includes('/q/'));
         assert.equal(sq.url, 'https://registry.npmjs.org/q/-/q-2.0.0.tgz');
+    });
+
+    describe('packages gated to another platform', () => {
+        const GATES = {
+            any: {},
+            'linux-x64': { os: ['linux'], cpu: ['x64'], libc: ['glibc'] },
+            'linux-arm64': { os: ['linux'], cpu: ['arm64'] },
+            'linux-musl': { os: ['linux'], cpu: ['x64'], libc: ['musl'] },
+            'not-win32': { os: ['!win32'] },
+            'darwin-arm64': { os: ['darwin'], cpu: ['arm64'] },
+            'win32-x64': { os: ['win32'], cpu: ['x64'] },
+        };
+        const url = (name) => `https://registry.npmjs.org/${name}/-/${name}-1.0.0.tgz`;
+        const npmLike = JSON.stringify({
+            lockfileVersion: 4,
+            packages: Object.fromEntries(
+                Object.entries(GATES).map(([name, gate]) => [
+                    `node_modules/${name}`,
+                    { version: '1.0.0', resolved: url(name), integrity: sri(name).integrity, ...gate },
+                ]),
+            ),
+        });
+        const pnpm = [
+            "lockfileVersion: '9.0'",
+            'packages:',
+            ...Object.entries(GATES).flatMap(([name, gate]) => [
+                `  ${name}@1.0.0:`,
+                `    resolution: {integrity: ${sri(name).integrity}}`,
+                ...Object.entries(gate).map(
+                    ([field, values]) =>
+                        `    ${field}: [${values.map((v) => (v.startsWith('!') ? `'${v}'` : v)).join(', ')}]`,
+                ),
+                '',
+            ]),
+        ].join('\n');
+        const names = (sources) => sources.map((s) => s.url.split('/')[3]).sort();
+        const everyLinux = ['any', 'linux-arm64', 'linux-x64', 'not-win32'];
+
+        for (const [file, content] of [
+            ['gjsify-lock.json', npmLike],
+            ['package-lock.json', npmLike],
+            ['pnpm-lock.yaml', pnpm],
+        ]) {
+            it(`${file}: lists what a Flatpak build can install, on every arch`, () => {
+                assert.deepEqual(names(runOn(file, content)), everyLinux);
+            });
+        }
+
+        it('--arch also drops the packages of the other Linux arch', () => {
+            assert.deepEqual(names(runOn('gjsify-lock.json', npmLike, ['--arch', 'aarch64'])), [
+                'any',
+                'linux-arm64',
+                'not-win32',
+            ]);
+        });
+
+        it('--all-platforms keeps them all', () => {
+            assert.deepEqual(names(runOn('gjsify-lock.json', npmLike, ['--all-platforms'])), Object.keys(GATES).sort());
+        });
     });
 
     it('rejects a Yarn Berry (v2+) lockfile with a clear message', () => {

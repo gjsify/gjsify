@@ -1915,7 +1915,11 @@ gjsify flatpak sources --print-module
 | `--out <path>` | `gjsify-sources.json` | Output sources file. |
 | `--cache-root <dir>` | `flatpak-gjsify-cache` | Directory the tarballs download into. Point `XDG_CACHE_HOME` here in the build. Tarballs land at `<cache-root>/gjsify/tarballs/v1/<algo>/<shard>/<hex>.tgz`. |
 | `--focus <workspace…>` | none | List only the tarballs the named workspaces and their workspace dependencies need, the same closure as `gjsify install --focus`. `gjsify-lock.json` only. |
+| `--arch <x86_64\|aarch64>` | every Linux arch | Also leave out packages whose `cpu` does not match this Flatpak arch. The file then serves that arch only. |
+| `--all-platforms` | `false` | Keep the packages no Flatpak build can install. Cannot be combined with `--arch`. |
 | `--print-module` | `false` | Also print a ready-to-paste manifest module snippet to stderr. |
+
+A Flatpak build is always Linux with glibc, so packages gated to another `os` or `libc` are left out: `gjsify install` skips them inside the build and flatpak-builder would only download them. That needs the platform fields in the lockfile, which a `yarn.lock` does not have.
 
 #### `gjsify flatpak ci`
 

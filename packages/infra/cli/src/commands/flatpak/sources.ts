@@ -24,6 +24,7 @@ import { discoverWorkspaces } from '@gjsify/workspace';
 import type { Command } from '../../types/index.js';
 import { planFocus } from '../../utils/install-focus.js';
 import { readLockfileNodes, reachableInstallPaths } from '@gjsify/install/install-backend-native';
+import { checkPlatform, type PlatformDeclaration } from '@gjsify/install/platform-check';
 import { parseSpecName } from '@gjsify/install/spec-name';
 import { FLATPAK_SOURCES_FILE } from './utils.js';
 
@@ -36,12 +37,30 @@ interface FlatpakSourcesOptions {
     cacheRoot?: string;
     printModule?: boolean;
     focus?: string[];
+    arch?: FlatpakArch;
+    allPlatforms?: boolean;
 }
 
 /** One vendored tarball: its download URL + its SRI integrity (`sha512-…`). */
 interface Tarball {
     url: string;
     integrity: string;
+    /** What the lockfile records of the package's `os`/`cpu`/`libc`; a yarn.lock records none. */
+    platform?: PlatformDeclaration;
+}
+
+/** Flatpak's arch name → the `process.arch` name an npm manifest's `cpu` uses. */
+const FLATPAK_ARCHES = { x86_64: 'x64', aarch64: 'arm64' } as const;
+type FlatpakArch = keyof typeof FLATPAK_ARCHES;
+
+/**
+ * Whether `gjsify install` inside a Flatpak build can ever read this tarball: the build is
+ * Linux, and every Flatpak runtime is glibc. `cpu` counts only against a named arch, because
+ * one sources file normally serves every arch the app is built for.
+ */
+function installsInFlatpak({ os, cpu, libc }: PlatformDeclaration, arch?: FlatpakArch): boolean {
+    const target = { os: 'linux', cpu: arch ? FLATPAK_ARCHES[arch] : '', libc: 'glibc' };
+    return checkPlatform({ os, cpu: arch ? cpu : undefined, libc }, target).ok;
 }
 
 /** Checksum algorithms flatpak-builder accepts on a `file` source. */
@@ -75,7 +94,7 @@ function parseSri(integrity: string | undefined): { algorithm: string; hex: stri
 
 // --- lockfile parsers ------------------------------------------------------
 
-interface LockEntryShape {
+interface LockEntryShape extends PlatformDeclaration {
     resolved?: string;
     integrity?: string;
     dependencies?: Record<string, LockEntryShape>;
@@ -90,7 +109,9 @@ function parseNpmLike(json: unknown): Tarball[] {
     const packages = root.packages;
     if (packages && typeof packages === 'object') {
         for (const entry of Object.values(packages)) {
-            if (entry?.resolved && entry.integrity) out.push({ url: entry.resolved, integrity: entry.integrity });
+            if (!entry?.resolved || !entry.integrity) continue;
+            const { os, cpu, libc } = entry;
+            out.push({ url: entry.resolved, integrity: entry.integrity, platform: { os, cpu, libc } });
         }
         if (out.length > 0) return out;
     }
@@ -147,11 +168,13 @@ function parseYarnClassic(text: string): Tarball[] {
  *  A small targeted scanner instead of a full YAML parser: pnpm always writes
  *  the resolution inline (`resolution: {integrity: …}`), so this needs no extra
  *  dependency and stays bundle-light. It reads ONLY the top-level `packages:`
- *  block (not `snapshots:`/`importers:`), keys at exactly 2-space indent. */
+ *  block (not `snapshots:`/`importers:`), keys at exactly 2-space indent. The
+ *  `os`/`cpu`/`libc` lists are inline too and follow the resolution. */
 function parsePnpm(text: string): Tarball[] {
     const out: Tarball[] = [];
     let inPackages = false;
     let currentKey: string | null = null;
+    let current: Tarball | null = null;
     for (const raw of text.split('\n')) {
         const line = raw.replace(/\r$/, '');
         if (/^packages:\s*$/.test(line)) {
@@ -165,6 +188,13 @@ function parsePnpm(text: string): Tarball[] {
         const keyM = line.match(/^ {2}(?:'([^']+)'|"([^"]+)"|([^\s#][^:]*)):\s*$/);
         if (keyM) {
             currentKey = keyM[1] ?? keyM[2] ?? keyM[3] ?? null;
+            current = null;
+            continue;
+        }
+        const platformM = line.match(/^ {4}(os|cpu|libc):\s*\[([^\]]*)\]/);
+        if (platformM && current) {
+            const values = platformM[2].split(',').map((v) => v.trim().replace(/^(['"])(.*)\1$/, '$2'));
+            current.platform = { ...current.platform, [platformM[1]]: values };
             continue;
         }
         // Inline resolution: `resolution: {integrity: sha…, tarball: …}`.
@@ -174,7 +204,9 @@ function parsePnpm(text: string): Tarball[] {
             if (!intM) continue;
             const tarM = resM[1].match(/tarball:\s*([^\s,}]+)/);
             const url = tarM ? tarM[1] : reconstructNpmTarballUrl(currentKey);
-            if (url) out.push({ url, integrity: intM[1] });
+            if (!url) continue;
+            current = { url, integrity: intM[1] };
+            out.push(current);
         }
     }
     return out;
@@ -237,7 +269,9 @@ export function focusedTarballs(lockfile: string, focus: string[]): Tarball[] {
     const workspaceNames = new Set(workspaces.map((w) => w.name));
     return nodes
         .filter((n) => reachable.has(n.installPath) && !workspaceNames.has(n.name))
-        .flatMap((n) => (n.tarballUrl && n.integrity ? [{ url: n.tarballUrl, integrity: n.integrity }] : []));
+        .flatMap((n) =>
+            n.tarballUrl && n.integrity ? [{ url: n.tarballUrl, integrity: n.integrity, platform: n.platform }] : [],
+        );
 }
 
 function parseLockfile(path: string, type: LockfileType): Tarball[] {
@@ -290,6 +324,18 @@ export const flatpakSourcesCommand: Command<unknown, FlatpakSourcesOptions> = {
                 type: 'string',
                 array: true,
             })
+            .option('arch', {
+                description:
+                    'Only the tarballs this Flatpak arch installs. Default: the packages of every Linux arch, so one sources file serves them all.',
+                choices: Object.keys(FLATPAK_ARCHES) as FlatpakArch[],
+            })
+            .option('all-platforms', {
+                description:
+                    'Also list packages whose `os`/`libc` no Flatpak build matches (macOS, Windows, musl). By default they are left out, as `gjsify install` skips them in the build.',
+                type: 'boolean',
+                // No `default`: yargs counts a defaulted option as given, and `--arch` would always conflict.
+                conflicts: 'arch',
+            })
             .option('print-module', {
                 description: 'Also print a ready-to-paste flatpak manifest module snippet to stderr',
                 type: 'boolean',
@@ -314,7 +360,11 @@ export const flatpakSourcesCommand: Command<unknown, FlatpakSourcesOptions> = {
                     `${type} lockfiles are not supported with it.`,
             );
         }
-        const tarballs = focus && focus.length > 0 ? focusedTarballs(lockfile, focus) : parseLockfile(lockfile, type);
+        const locked = focus && focus.length > 0 ? focusedTarballs(lockfile, focus) : parseLockfile(lockfile, type);
+        const tarballs = args.allPlatforms
+            ? locked
+            : locked.filter((t) => installsInFlatpak(t.platform ?? {}, args.arch));
+        const skippedPlatform = locked.length - tarballs.length;
         const cacheRoot = (args.cacheRoot as string | undefined) ?? 'flatpak-gjsify-cache';
 
         // Dedupe by content hash — the same tarball is locked at many install
@@ -355,7 +405,8 @@ export const flatpakSourcesCommand: Command<unknown, FlatpakSourcesOptions> = {
 
         console.log(
             `[gjsify flatpak sources] wrote ${out} — ${sources.length} tarball source(s) from ${type} lockfile` +
-                ` (${tarballs.length} locked entr${tarballs.length === 1 ? 'y' : 'ies'})` +
+                ` (${locked.length} locked entr${locked.length === 1 ? 'y' : 'ies'})` +
+                (skippedPlatform ? `, ${skippedPlatform} for another platform skipped` : '') +
                 (skippedSri ? `, ${skippedSri} without a usable integrity skipped` : '') +
                 (skippedAlgo ? `, ${skippedAlgo} non-sha256/512 skipped` : ''),
         );
