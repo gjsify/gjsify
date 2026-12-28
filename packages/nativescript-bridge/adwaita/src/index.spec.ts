@@ -830,21 +830,23 @@ export default async () => {
         // The registry/appearance/enabled/ordering/resolution matrix is specced in
         // @gjsify/adwaita-core; this pins the moved surface the NS `AdwAlertDialog`
         // (the confirm()/action() binding) composes.
-        await it('orders default→ok, last→cancel, middle→neutral', () => {
+        await it('orders default→ok, close→cancel, the third→neutral', () => {
             const d = new AdwAlertResponses();
             d.addResponse('save', 'Save');
             d.addResponse('discard', 'Discard');
             d.addResponse('cancel', 'Cancel');
             d.defaultResponse = 'save';
+            d.closeResponse = 'cancel';
             const o = d.orderResponses();
             expect(d.resolveById(o.ok?.id)).toBe('save'); // OK = default
-            expect(d.resolveById(o.cancel?.id)).toBe('cancel'); // cancel = last
-            expect(d.resolveById(o.neutral?.id)).toBe('discard'); // neutral = middle
+            expect(d.resolveById(o.cancel?.id)).toBe('cancel'); // cancel = close
+            expect(d.resolveById(o.neutral?.id)).toBe('discard'); // neutral = the third
         });
 
         await it('switches to an action sheet past three responses', () => {
             const d = new AdwAlertResponses();
             d.addResponses('a', 'A', 'b', 'B', 'c', 'C');
+            d.closeResponse = 'c';
             expect(d.usesActionSheet).toBe(false);
             d.addResponse('d', 'D', { appearance: 'destructive' });
             expect(d.usesActionSheet).toBe(true);

@@ -14,7 +14,7 @@
 import { type EventData, View as NsView } from '@nativescript/core';
 
 import { registerTemplateClass } from '../builder/template-classes.js';
-import { withSignals } from '../widgets/signals.js';
+import { handlerArguments, withSignals, type SignalArguments } from '../widgets/signals.js';
 import { WIDGET_SIGNALS } from '../widgets/widget-signals.js';
 import { xmlNumber } from '../widgets/xml-values.js';
 import { NsCanvas, type NsCanvasRenderingContext2D } from './canvas-subset.js';
@@ -28,6 +28,9 @@ type ResizeCallback = (width: number, height: number) => void;
 
 export class Canvas2DBridge extends withSignals(NsView) {
     static readonly GTypeName: string = 'GjsifyCanvas2DBridge';
+    static readonly signalArguments: SignalArguments = {
+        resize: (data) => (data as unknown as { size: readonly number[] }).size,
+    };
 
     private readonly driver: NativeCanvasDriver = createNativeCanvasDriver();
     private _canvas: NsCanvas | null = null;
@@ -139,10 +142,9 @@ export class Canvas2DBridge extends withSignals(NsView) {
         if (signal !== 'resize' && !signal.startsWith('notify::') && !WIDGET_SIGNALS.includes(signal)) {
             throw new Error(`Canvas2DBridge declares no signal '${signal}'. It emits: resize.`);
         }
-        return super.connect(signal, (self, data) => {
-            const args = signal === 'resize' ? (data as unknown as { size: readonly number[] }).size : [data];
-            return (handler as (self: this, ...args: unknown[]) => unknown)(self, ...args);
-        });
+        return super.connect(signal, (self, data) =>
+            (handler as (self: this, ...args: unknown[]) => unknown)(self, ...handlerArguments(self, signal, data)),
+        );
     }
 
     private allocated(width: number, height: number): void {

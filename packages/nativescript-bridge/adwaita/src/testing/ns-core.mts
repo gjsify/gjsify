@@ -1235,7 +1235,8 @@ export interface ActionOptions {
  * A native dialog is the one thing on this list whose answer belongs to the user and to the
  * platform. Resolving a default would let a suite assert a choice nobody made, so a caller
  * that reaches one off a device is told so instead — the same refusal `applyConstructProps`
- * makes for a key nothing declares, and for the same reason.
+ * makes for a key nothing declares, and for the same reason. A suite that plays the person says
+ * what they do with {@link personAnswers}.
  */
 const noDialog = (name: string): never => {
     throw new Error(
@@ -1244,12 +1245,40 @@ const noDialog = (name: string): never => {
     );
 };
 
-export function confirm(_options: ConfirmOptions): Promise<boolean | undefined> {
-    return noDialog('confirm');
+/** What a person does with a native dialog: press the button with this label, or leave it. */
+type DialogAnswer = { readonly press: string } | 'dismiss';
+
+let nextAnswer: DialogAnswer | null = null;
+
+/** Answer the next native dialog this way. */
+export function personAnswers(answer: DialogAnswer): void {
+    nextAnswer = answer;
 }
 
-export function action(_options: ActionOptions): Promise<string> {
-    return noDialog('action');
+function takeAnswer(name: string): DialogAnswer {
+    const answer = nextAnswer ?? noDialog(name);
+    nextAnswer = null;
+    return answer;
+}
+
+function mustOffer(label: string, offered: readonly (string | undefined)[]): void {
+    if (!offered.includes(label)) throw new Error(`The dialog offers no '${label}', only: ${offered.join(', ')}`);
+}
+
+/** As on Android, where the dismiss listener answers what the cancel button answers. */
+export async function confirm(options: ConfirmOptions): Promise<boolean | undefined> {
+    const answer = takeAnswer('confirm');
+    if (answer === 'dismiss') return false;
+    mustOffer(answer.press, [options.okButtonText, options.cancelButtonText, options.neutralButtonText]);
+    if (answer.press === options.okButtonText) return true;
+    return answer.press === options.cancelButtonText ? false : undefined;
+}
+
+export async function action(options: ActionOptions): Promise<string> {
+    const answer = takeAnswer('action');
+    if (answer === 'dismiss') return options.cancelButtonText ?? '';
+    mustOffer(answer.press, [...options.actions, options.cancelButtonText]);
+    return answer.press;
 }
 
 /** Every stylesheet fragment {@link Application.addCss} was handed, newest last. */

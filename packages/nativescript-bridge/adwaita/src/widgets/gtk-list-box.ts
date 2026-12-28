@@ -39,6 +39,7 @@ import {
     selectionAfterTap,
     selectionMode,
 } from './list-box-state.js';
+import { handlerArguments, type SignalArguments } from './signals.js';
 import { AdwStyledLayoutBase } from './styled-layout-base.js';
 import { xmlBoolean } from './xml-values.js';
 
@@ -83,6 +84,11 @@ export class GtkListBox extends AdwStyledLayoutBase {
         LIST_BOX_ROW_SELECTED,
     ];
 
+    static readonly signalArguments: SignalArguments = {
+        [LIST_BOX_ROW_ACTIVATED]: (data) => [(data as ListBoxRowEventData).row],
+        [LIST_BOX_ROW_SELECTED]: (data) => [(data as ListBoxRowEventData).row],
+    };
+
     private _selectionMode: GtkSelectionModeNick = DEFAULT_LIST_SELECTION_MODE;
     private _activateOnSingleClick = true;
     private _showSeparators = false;
@@ -103,10 +109,8 @@ export class GtkListBox extends AdwStyledLayoutBase {
     ): number;
     override connect(eventName: string, callback: (self: this, data: EventData) => unknown): number;
     override connect(eventName: string, callback: (self: this, data: never) => unknown): number {
-        const carriesRow = eventName === LIST_BOX_ROW_ACTIVATED || eventName === LIST_BOX_ROW_SELECTED;
-        if (!carriesRow) return super.connect(eventName, callback as (self: this, data: EventData) => unknown);
         return super.connect(eventName, (self, data) =>
-            (callback as (self: this, row: View | null) => unknown)(self, (data as ListBoxRowEventData).row),
+            (callback as (self: this, ...args: unknown[]) => unknown)(self, ...handlerArguments(self, eventName, data)),
         );
     }
 

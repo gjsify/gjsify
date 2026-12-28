@@ -36,7 +36,7 @@ import { responseAppearance } from './adw-enums.js';
 import { AlertDialogCard } from './alert-dialog-card.js';
 import { builderSlotsOf } from './builder-slots.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
-import { withSignals } from './signals.js';
+import { handlerArguments, withSignals, type SignalArguments } from './signals.js';
 
 // Re-export the headless response model + its types so existing consumers keep
 // importing them from `@gjsify/adwaita-nativescript` unchanged.
@@ -52,6 +52,10 @@ export class AdwAlertDialog extends withSignals(Observable) {
     static readonly GTypeName: string = 'AdwAlertDialog';
 
     static override readonly emittedSignals: readonly string[] = [...super.emittedSignals, 'response'];
+
+    static readonly signalArguments: SignalArguments = {
+        response: (data) => (data as { args?: unknown[] }).args ?? [],
+    };
 
     static readonly builderSlots: readonly string[] = builderSlotsOf(['extra-child'], 'extra-child');
     static readonly builderReferences: readonly string[] = ['focusWidget'];
@@ -114,10 +118,7 @@ export class AdwAlertDialog extends withSignals(Observable) {
         if (eventName !== 'response')
             return super.connect(eventName, callback as (self: this, data: EventData) => unknown);
         return super.connect(eventName, (self, data) =>
-            (callback as (self: this, response: string) => unknown)(
-                self,
-                (data as { args?: unknown[] }).args?.[0] as string,
-            ),
+            (callback as (self: this, ...args: unknown[]) => unknown)(self, ...handlerArguments(self, eventName, data)),
         );
     }
 
@@ -304,8 +305,8 @@ export class AdwAlertDialog extends withSignals(Observable) {
     }
 
     private async _presentConfirm(): Promise<string> {
-        // Core assigns the slots (default→OK, last→cancel, middle→neutral); this
-        // maps the native `confirm()` tri-state back onto them.
+        // Core assigns the slots (default→OK, close→cancel, the third→neutral); this maps the
+        // native `confirm()` tri-state back onto them.
         const ordered = this._responses.orderResponses();
         const result = await confirm({
             title: this._responses.heading || undefined,
@@ -315,7 +316,7 @@ export class AdwAlertDialog extends withSignals(Observable) {
             neutralButtonText: ordered.neutral?.label,
             cancelable: true,
         });
-        // confirm resolves true (OK) / false (cancel) / undefined (neutral|dismiss).
+        // confirm resolves true (OK) / false (cancel|dismiss) / undefined (neutral).
         if (result === true) return this._responses.resolveById(ordered.ok?.id);
         if (result === false) return this._responses.resolveById(ordered.cancel?.id);
         if (result === undefined) return this._responses.resolveById(ordered.neutral?.id);
@@ -323,12 +324,16 @@ export class AdwAlertDialog extends withSignals(Observable) {
     }
 
     private async _presentAction(): Promise<string> {
+        const { closeResponse } = this;
+        // Dismissing the sheet answers its cancel button, so the close response is that button.
+        const cancelButtonText = this.get_response_label(closeResponse) ?? 'Cancel';
         const chosenLabel = await action({
             title: this._responses.heading || undefined,
             message: this._responses.body || undefined,
-            cancelButtonText: 'Cancel',
-            actions: this._responses.responses.map((r) => r.label),
+            cancelButtonText,
+            actions: this._responses.responses.filter((r) => r.id !== closeResponse).map((r) => r.label),
         });
+        if (chosenLabel === cancelButtonText) return closeResponse;
         return this._responses.resolveLabel(chosenLabel);
     }
 }
