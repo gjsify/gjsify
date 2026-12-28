@@ -117,6 +117,8 @@ export type ShortcutRow = (typeof SHORTCUT_ROWS)[number];
 export interface ShortcutVector {
     readonly row: ShortcutRow;
     readonly rule: string;
+    /** The GTK release that brought this behaviour; an older GTK answers otherwise. */
+    readonly since?: readonly [major: number, minor: number];
     readonly observe: (subject: ShortcutSubject) => unknown;
     readonly shows: unknown;
 }
@@ -204,28 +206,26 @@ export const SHORTCUT_VECTORS: readonly ShortcutVector[] = [
                 mnemonic.keyval,
                 either.first === a,
                 either.second === mnemonic,
-                either.get_n_items!(),
-                either.get_item!(1) === mnemonic,
-                either.get_item!(5),
                 messageOf(() => new Gtk.ShortcutTrigger()),
             ];
         },
-        shows: [
-            '<Shift>a',
-            0x61,
-            1,
-            0x61,
-            true,
-            true,
-            2,
-            true,
-            null,
-            'Cannot instantiate abstract type GtkShortcutTrigger',
-        ],
+        shows: ['<Shift>a', 0x61, 1, 0x61, true, true, 'Cannot instantiate abstract type GtkShortcutTrigger'],
+    },
+    {
+        row: 'trigger',
+        rule: 'an alternative is a list model of its triggers',
+        since: [4, 24],
+        observe: ({ Gtk }) => {
+            const a = new Gtk.KeyvalTrigger({ keyval: 0x61, modifiers: 4 });
+            const mnemonic = new Gtk.MnemonicTrigger({ keyval: 0x41 });
+            const either = new Gtk.AlternativeTrigger({ first: a, second: mnemonic });
+            return [either.get_n_items!(), either.get_item!(1) === mnemonic, either.get_item!(5)];
+        },
+        shows: [2, true, null],
     },
     {
         row: 'compare',
-        rule: 'triggers are ordered never, keyval, mnemonic, alternative; more modifiers and more triggers come first',
+        rule: 'triggers are ordered never, keyval, mnemonic, alternative; more modifiers come first',
         observe: ({ Gtk }) => {
             const parse = (text: string) => Gtk.ShortcutTrigger.parse_string(text)!;
             const sign = (a: string, b: string) => Math.sign(parse(a).compare(parse(b)));
@@ -236,14 +236,23 @@ export const SHORTCUT_VECTORS: readonly ShortcutVector[] = [
                 sign('a|b', '_a'),
                 sign('a', 'b'),
                 sign('a', '<Control>b'),
-                sign('a|b|c', 'a|b'),
                 sign('a|c', 'a|b'),
                 sign('<Control>a', '<Control>a'),
                 parse('<Control>a').equal(parse('<Primary>a')),
                 parse('a').equal(parse('_a')),
             ];
         },
-        shows: [-1, -1, -1, 1, -1, 1, -1, 1, 0, true, false],
+        shows: [-1, -1, -1, 1, -1, 1, 1, 0, true, false],
+    },
+    {
+        row: 'compare',
+        rule: 'an alternative of more triggers comes first',
+        since: [4, 24],
+        observe: ({ Gtk }) => {
+            const parse = (text: string) => Gtk.ShortcutTrigger.parse_string(text)!;
+            return Math.sign(parse('a|b|c').compare(parse('a|b')));
+        },
+        shows: -1,
     },
     {
         row: 'compare',
