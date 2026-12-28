@@ -40,6 +40,7 @@ import { unresolvedWorkspaceImportPlugin } from '../plugins/unresolved-workspace
 import { GSCHEMA_REGISTER, gschemaPlugin } from '../plugins/gschema.js';
 import { gresourcePlugin } from '../plugins/gresource.js';
 import { implicitGlobalAssignPlugin } from '../plugins/implicit-global-assign.js';
+import { asyncContextAwaitPlugin } from '../plugins/async-context-await.js';
 import { workerUrlPlugin } from '../plugins/worker-url.js';
 
 export interface BrowserBuildConfig {
@@ -187,6 +188,8 @@ export const setupForBrowser = async (input: BrowserFactoryInput): Promise<Brows
         gschemaPlugin({ mode: 'emit', register: GSCHEMA_REGISTER.browser }),
         gresourcePlugin({ compressed: 'strip' }),
         implicitGlobalAssignPlugin(),
+        // `AsyncLocalStorage` across `await <not a promise>`.
+        asyncContextAwaitPlugin(),
         // `new Worker(new URL('./x', import.meta.url))` → the file the CLI builds beside the bundle.
         ...(input.pluginOptions.workers ? [workerUrlPlugin(input.pluginOptions.workers)] : []),
         cssAsStringPlugin(),

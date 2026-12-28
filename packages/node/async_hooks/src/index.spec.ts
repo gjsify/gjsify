@@ -651,5 +651,205 @@ export default async () => {
                 expect(storage.getStore()).toBeUndefined();
             });
         });
+
+        // One store per run, whatever else runs at the same time (#2818).
+        await describe('AsyncLocalStorage across async work', async () => {
+            const storage = new AsyncLocalStorage<string>();
+            const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+            /** Runs `body` as A and as B at once, B a step behind, next to code without a store. */
+            const overlap = async (body: () => Promise<unknown>): Promise<unknown[]> => {
+                const outside = async () => {
+                    await tick();
+                    return storage.getStore();
+                };
+                return Promise.all([
+                    storage.run('A', body),
+                    storage.run('B', async () => {
+                        await tick();
+                        return body();
+                    }),
+                    outside(),
+                ]);
+            };
+
+            await it('overlapping runs keep their own store', async () => {
+                const a = storage.run('A', async () => {
+                    await tick();
+                    return storage.getStore();
+                });
+                const b = storage.run('B', async () => {
+                    await tick();
+                    await tick();
+                    return storage.getStore();
+                });
+                expect(await a).toBe('A');
+                expect(await b).toBe('B');
+                expect(storage.getStore()).toBeUndefined();
+            });
+
+            await it('a promise of one run settled by another does not carry its store', async () => {
+                let settle = () => {};
+                const shared = new Promise<void>((resolve) => {
+                    settle = resolve;
+                });
+                const waiting = storage.run('A', async () => {
+                    await shared;
+                    return storage.getStore();
+                });
+                const outside = (async () => {
+                    await shared;
+                    return storage.getStore();
+                })();
+                storage.run('B', () => settle());
+                expect(await waiting).toBe('A');
+                expect(await outside).toBeUndefined();
+            });
+
+            await it('await of a value that is no promise', async () => {
+                const plain: unknown[] = [undefined, 5, 'x'];
+                const seen = await overlap(async () => {
+                    await plain[0];
+                    await plain[1];
+                    await tick();
+                    return `${await plain[2]}${storage.getStore()}`;
+                });
+                expect(seen).toStrictEqual(['xA', 'xB', undefined]);
+            });
+
+            await it('await of a thenable that answers from elsewhere', async () => {
+                const seen = await overlap(async () => {
+                    await {
+                        // oxlint-disable-next-line unicorn/no-thenable -- a thenable is the subject
+                        then: (done: (value: number) => void) =>
+                            void setTimeout(() => storage.run('X', () => done(1)), 0),
+                    };
+                    return storage.getStore();
+                });
+                expect(seen).toStrictEqual(['A', 'B', undefined]);
+            });
+
+            await it('a rejected await', async () => {
+                const seen = await overlap(async () => {
+                    try {
+                        await tick().then(() => {
+                            throw new Error('expected');
+                        });
+                    } catch {
+                        return storage.getStore();
+                    }
+                });
+                expect(seen).toStrictEqual(['A', 'B', undefined]);
+            });
+
+            await it('then, catch, finally and the combinators', async () => {
+                const seen = await overlap(async () => {
+                    const stores: unknown[] = [];
+                    const note = () => void stores.push(storage.getStore());
+                    await tick().then(note).finally(note);
+                    await Promise.reject(new Error('expected')).catch(note);
+                    await Promise.all([tick(), 1]);
+                    note();
+                    await Promise.race([tick(), tick()]);
+                    note();
+                    return stores.join('');
+                });
+                expect(seen).toStrictEqual(['AAAAA', 'BBBBB', undefined]);
+            });
+
+            await it('for await over an async generator', async () => {
+                async function* generate() {
+                    await tick();
+                    yield storage.getStore();
+                    await tick();
+                    yield storage.getStore();
+                }
+                const seen = await overlap(async () => {
+                    let stores = '';
+                    for await (const store of generate()) stores += `${store}${storage.getStore()}`;
+                    return stores;
+                });
+                expect(seen).toStrictEqual(['AAAA', 'BBBB', undefined]);
+            });
+
+            await it('timers, setImmediate, queueMicrotask and nextTick callbacks', async () => {
+                const schedulers: ((callback: () => void) => unknown)[] = [
+                    (callback) => setTimeout(callback, 0),
+                    (callback) => setImmediate(callback),
+                    (callback) => queueMicrotask(callback),
+                    (callback) => process.nextTick(callback),
+                ];
+                for (const schedule of schedulers) {
+                    const seen = await overlap(
+                        () => new Promise((resolve) => schedule(() => resolve(storage.getStore()))),
+                    );
+                    expect(seen).toStrictEqual(['A', 'B', undefined]);
+                }
+            });
+
+            await it('enterWith lasts for the async function and ends with it', async () => {
+                const entered = async (store: string) => {
+                    await tick();
+                    storage.enterWith(store);
+                    await tick();
+                    return storage.getStore();
+                };
+                expect(await Promise.all([entered('A'), entered('B')])).toStrictEqual(['A', 'B']);
+                await tick();
+                expect(storage.getStore()).toBeUndefined();
+            });
+
+            await it('AsyncResource, bind and snapshot return to the context of their creation', async () => {
+                const [resource, bound, snapshot] = storage.run(
+                    'A',
+                    () =>
+                        [
+                            new AsyncResource('TEST'),
+                            AsyncResource.bind(() => storage.getStore()),
+                            AsyncLocalStorage.snapshot(),
+                        ] as const,
+                );
+                storage.run('B', () => {
+                    expect(resource.runInAsyncScope(() => storage.getStore())).toBe('A');
+                    expect(bound()).toBe('A');
+                    expect(snapshot(() => storage.getStore())).toBe('A');
+                    expect(storage.getStore()).toBe('B');
+                });
+            });
+
+            await it('run returns what the callback returned', async () => {
+                const promise = tick();
+                expect(storage.run('A', () => promise) === promise).toBe(true);
+            });
+
+            await it('leaves promises as they are: order, identity, subclasses', async () => {
+                const order: number[] = [];
+                const settled = Promise.resolve();
+                await Promise.all([
+                    (async () => {
+                        await settled;
+                        order.push(1);
+                    })(),
+                    settled.then(() => order.push(2)),
+                    (async () => {
+                        await settled;
+                        order.push(3);
+                    })(),
+                ]);
+                expect(order).toStrictEqual([1, 2, 3]);
+                expect(settled.constructor === Promise).toBe(true);
+                expect(Promise.prototype.constructor === Promise).toBe(true);
+                expect(Promise.resolve(settled) === settled).toBe(true);
+                class Sub<T> extends Promise<T> {}
+                const sub = Sub.resolve(1);
+                expect(sub instanceof Sub).toBe(true);
+                expect(sub.then(() => {}) instanceof Sub).toBe(true);
+                expect(await sub).toBe(1);
+                function Old() {}
+                Old.prototype = Object.create(Promise.prototype);
+                Old.prototype.constructor = Old;
+                expect(Old.prototype.constructor === Old).toBe(true);
+                expect(Promise.prototype.constructor === Promise).toBe(true);
+            });
+        });
     });
 };

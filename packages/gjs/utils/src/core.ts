@@ -21,6 +21,7 @@
 // `gjsify.runtimeSubpaths` in this package's `package.json`.
 
 // ── PURE ────────────────────────────────────────────────────────────────────
+export * from './async-context.js';
 export * from './callable.js';
 export * from './defer.js';
 export * from './error.js';

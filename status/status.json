@@ -54,7 +54,7 @@
     },
     "@gjsify/async_hooks": {
       "status": "full",
-      "note": "AsyncLocalStorage (run, enterWith, snapshot, exit), AsyncResource (bind, runInAsyncScope, triggerAsyncId), createHook."
+      "note": "AsyncLocalStorage (run, enterWith, snapshot, exit), AsyncResource (bind, runInAsyncScope, triggerAsyncId), createHook. Overlapping runs keep their own store across await, promises, timers and nextTick; a GLib or signal callback has no store unless bound (ADR 0162)."
     },
     "@gjsify/blueprint": {
       "status": "full",

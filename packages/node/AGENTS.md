@@ -10,7 +10,7 @@ Status detail + test counts: `status/status.json` (`npm run status:generate` for
 | Pkg | Libs | Status | Notes |
 |-----|------|--------|-------|
 | assert | — | Full | AssertionError, deepEqual, throws, strict |
-| async_hooks | — | Full | AsyncLocalStorage, AsyncResource, createHook |
+| async_hooks | — | Full | AsyncLocalStorage, AsyncResource, createHook (never fires). The store follows promises, `await`, timers and `nextTick`; a GLib/signal callback has none, bind it (ADR 0162). Whatever schedules a callback outside promises captures with `bindAsyncContext` (`@gjsify/utils/core`) |
 | buffer | — | Full | Buffer via Blob/File/atob/btoa |
 | child_process | Gio | Full | exec/execSync, spawn/spawnSync via Gio.Subprocess; `child.stdin` sets its fd `O_NONBLOCK`, else a write larger than the pipe blocks the loop; fork over `NODE_CHANNEL_FD` (`'json'` IPC) |
 | cluster | — | Stub | isPrimary, isWorker |
