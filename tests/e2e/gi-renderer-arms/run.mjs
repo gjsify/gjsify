@@ -482,6 +482,22 @@ describe('gjsify build --gi-renderer: the gi:// arms', { timeout: 15 * 60 * 1000
         assert.deepEqual(report.application, { seen: ['startup', 'about', 'quit', 'dialog'], code: 0 });
     });
 
+    it('--app browser --gi-renderer answers shortcuts, Adw.SpinnerPaintable and Gio.Notification', () => {
+        const built = build('shortcuts-notification.ts', 'browser', { name: 'shortcuts-notification' });
+        assert.equal(built.status, 0, `build failed\n${built.output}`);
+        const report = evaluate(built.outFile, 'browser', 'application');
+        assert.equal(report.error, null, `bundle failed to evaluate: ${report.error}`);
+        assert.equal(report.kind, 'function', 'Gtk.ShortcutController is not a class');
+        assert.equal(report.applicationError, undefined, `the run failed: ${report.applicationError}`);
+        assert.deepEqual(report.application, {
+            trigger: '<Control>s|F2',
+            action: 'action(win.save)',
+            isTrigger: true,
+            spinner: 1,
+            refusesToSend: true,
+        });
+    });
+
     // `--app gjs` resolves with the `browser` condition as well, and must still get GNOME's shell.
     it('--app gjs builds @gjsify/adwaita-app from its root, not its browser entry', () => {
         const built = build('adwaita-app.ts', 'gjs', { arm: false, name: 'adwaita-app' });

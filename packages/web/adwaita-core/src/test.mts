@@ -88,6 +88,12 @@ import gtkDesktopMembersTestSuite from './gtk-desktop-members.spec.js';
 import gdkOracleTestSuite from './gdk.gjs.spec.js';
 import grapheneTestSuite from './graphene.spec.js';
 import gtkPlatformTestSuite from './gtk-platform.spec.js';
+import gioNotificationTestSuite from './gio-notification.spec.js';
+import gioNotificationOracleTestSuite from './gio-notification.gjs.spec.js';
+import spinnerPaintableTestSuite from './spinner-paintable.spec.js';
+import spinnerPaintableOracleTestSuite from './spinner-paintable.gjs.spec.js';
+import gtkShortcutsTestSuite from './gtk-shortcuts.spec.js';
+import gtkShortcutsOracleTestSuite from './gtk-shortcuts.gjs.spec.js';
 import gtkCssOracleTestSuite from './gtk-css.gjs.spec.js';
 import glibDesktopTestSuite from './glib-desktop.spec.js';
 import glibDesktopOracleTestSuite from './glib-desktop.gjs.spec.js';
@@ -211,6 +217,12 @@ run({
     gdkOracleTestSuite,
     grapheneTestSuite,
     gtkPlatformTestSuite,
+    gioNotificationTestSuite,
+    gioNotificationOracleTestSuite,
+    spinnerPaintableTestSuite,
+    spinnerPaintableOracleTestSuite,
+    gtkShortcutsTestSuite,
+    gtkShortcutsOracleTestSuite,
     gtkCssOracleTestSuite,
     glibTestSuite,
     glibDesktopTestSuite,

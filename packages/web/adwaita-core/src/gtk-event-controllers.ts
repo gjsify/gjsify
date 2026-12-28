@@ -10,6 +10,8 @@
 // Reference: gtk gtk/gtkeventcontrollerfocus.c, gtk/gtkgesturedrag.c, gtk/gtkdroptarget.c
 // Copyright (c) GNOME contributors (GTK). LGPLv2.1+.
 
+import type { ShortcutController } from './gtk-shortcuts.js';
+
 /** One step of a drag, in the widget's own coordinates. */
 export interface HostDragEvent {
     readonly phase: 'begin' | 'update' | 'end' | 'cancel';
@@ -28,6 +30,11 @@ export interface ControllerHost {
     listenDrag?(widget: object, handler: (event: HostDragEvent) => { claim: boolean }): () => void;
     /** Files dropped on `widget`. Absent where nothing can be dropped. */
     listenDrop?(widget: object, handler: (value: unknown, x: number, y: number) => boolean): () => void;
+    /**
+     * Runs `controller` for the keys its scope and propagation phase give it, until the returned
+     * function is called. Both may change while it is attached, so the host reads them per key.
+     */
+    listenShortcuts?(widget: object, controller: ShortcutController): () => void;
 }
 
 /** `Gtk.EventSequenceState`. */

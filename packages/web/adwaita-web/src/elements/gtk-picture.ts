@@ -62,7 +62,9 @@
 //   `gtk_picture_set_content_fit` :1092-1131)
 // Copyright (c) The GTK Team. LGPLv2.1+.
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web.
-import { enumNick, GdkTexture, GTK_CONTENT_FITS, textureBytes, type PaintableLike } from '@gjsify/adwaita-core';
+import { enumNick, GTK_CONTENT_FITS, type PaintableLike } from '@gjsify/adwaita-core';
+import { PaintableSlot } from '../paintable-view.js';
+import type { DispatchedSignals } from '../signals.js';
 import { WidgetElement } from '../widget-element.js';
 import { construct, type ConstructProperties } from '../code/construct.js';
 
@@ -85,22 +87,15 @@ export function normalizePictureContentFit(value: unknown): PictureContentFit {
         : DEFAULT_PICTURE_CONTENT_FIT;
 }
 
-// A data URL rather than an object URL: nothing has to revoke it when the picture goes.
-function dataUrl(data: Uint8Array): string {
-    const type = data[0] === 0x89 ? 'png' : data[0] === 0x47 ? 'gif' : 'jpeg';
-    let binary = '';
-    for (let at = 0; at < data.length; at += 0x8000) binary += String.fromCharCode(...data.subarray(at, at + 0x8000));
-    return `data:image/${type};base64,${btoa(binary)}`;
-}
-
 export class GtkPicture extends WidgetElement {
     constructor(properties?: ConstructProperties) {
         super();
         construct(this, properties);
     }
     private _initialized = false;
-    private _paintable: PaintableLike | null = null;
-    private _drawn: HTMLImageElement | null = null;
+    private readonly _slot = new PaintableSlot(this);
+
+    static readonly signals: DispatchedSignals = { 'notify::paintable': 'notify::paintable' };
 
     static get observedAttributes() {
         return ['alternative-text', 'can-shrink', 'content-fit', 'isolate-contents', 'keep-aspect-ratio'];
@@ -120,29 +115,17 @@ export class GtkPicture extends WidgetElement {
     }
 
     /**
-     * `GtkPicture:paintable`: a `Gdk.Texture`, or `null` for an empty picture. It is drawn by an
-     * `<img>` of this element's own, beside whatever the page put there.
+     * `GtkPicture:paintable`: a `Gdk.Texture` or an `Adw.SpinnerPaintable`, or `null` for an empty
+     * picture. It is drawn by a node of this element's own, beside whatever the page put there.
      */
     get paintable(): PaintableLike | null {
-        return this._paintable;
+        return this._slot.paintable;
     }
 
     set paintable(value: PaintableLike | null) {
         const paintable = value ?? null;
-        if (paintable === this._paintable) return;
-        const texture = paintable instanceof GdkTexture ? paintable : null;
-        if (paintable !== null && texture === null) {
-            throw new TypeError('Gtk.Picture.paintable: only a Gdk.Texture can be drawn on this platform.');
-        }
-        this._paintable = paintable;
-        if (texture === null) {
-            this._drawn?.remove();
-            this._drawn = null;
-        } else {
-            this._drawn ??= this.appendChild(document.createElement('img'));
-            this._drawn.alt = '';
-            this._drawn.src = dataUrl(textureBytes(texture));
-        }
+        if (paintable === this.paintable) return;
+        this._slot.set(paintable);
         this.dispatchEvent(new CustomEvent('notify::paintable', { bubbles: true, detail: { paintable } }));
     }
 
@@ -234,7 +217,12 @@ export class GtkPicture extends WidgetElement {
         this._write(name, target);
     }
 
+    disconnectedCallback() {
+        this._slot.disconnected();
+    }
+
     connectedCallback() {
+        this._slot.connected();
         if (this._initialized) {
             this._render();
             return;

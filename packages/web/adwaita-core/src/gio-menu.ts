@@ -123,7 +123,7 @@ const copyEntry = (entry: MenuEntry): MenuEntry => ({
 });
 
 /** `g_action_name_is_valid`: alnum, `.` and `-`, non-empty — and NOT `_` (measured). */
-function actionNameIsValid(name: string): boolean {
+export function actionNameIsValid(name: string): boolean {
     if (name.length === 0) return false;
     for (const char of name) {
         const alnum = (char >= '0' && char <= '9') || (char >= 'a' && char <= 'z') || (char >= 'A' && char <= 'Z');
@@ -140,15 +140,15 @@ const INTEGER_TARGET = /^[+-]?[0-9]+$/;
 const DOUBLE_TARGET = /^[+-]?(?:[0-9]+\.[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/;
 
 /**
- * One `GVariant` text target, in ADR 0118 § 2's subset — `b`, `i`, `d` and `s`.
+ * One `GVariant` text whose type is inferred, in ADR 0118 § 2's subset — `b`, `i`, `d` and `s`.
  *
  * NOT a general `GVariant` parser, and the narrowing is the subset's rather than a
- * shortcut: a target outside it is refused with GIO's own words, so a caller learns at the
+ * shortcut: a target outside it is `null`, which a menu refuses with GIO's own words, so a caller learns at the
  * write instead of getting a target the model cannot carry. The three forms a menu
  * actually uses are measured — `win.zoom(2)` is `i`, `win.flag(true)` is `b`,
  * `app.view('list')` is `s` and the same target as `app.view::list`.
  */
-function targetVariant(text: string, detailed: string): Variant {
+export function variantOfText(text: string): Variant | null {
     const first = text[0];
     if (text.length >= 2 && (first === "'" || first === '"') && text[text.length - 1] === first) {
         return new Variant('s', unescapeVariantString(text.slice(1, -1), first));
@@ -156,7 +156,7 @@ function targetVariant(text: string, detailed: string): Variant {
     if (text === 'true' || text === 'false') return new Variant('b', text === 'true');
     if (INTEGER_TARGET.test(text)) return new Variant('i', Number(text));
     if (DOUBLE_TARGET.test(text)) return new Variant('d', Number(text));
-    return invalidDetailedAction(detailed);
+    return null;
 }
 
 /** The two characters `GVariant` text escapes inside a quoted string, and no others. */
@@ -185,7 +185,7 @@ function unescapeVariantString(inner: string, quote: string): string {
  * menu the GTK leg cannot build, so the divergence would surface as a crash on the one
  * platform that cannot report it. Refusing on EVERY leg is what makes the model portable.
  */
-function parseDetailedName(detailed: string): { name: string; target?: Variant } {
+export function parseDetailedName(detailed: string): { name: string; target?: Variant } {
     const colons = detailed.indexOf('::');
     if (colons > 0) {
         const name = detailed.slice(0, colons);
@@ -196,7 +196,8 @@ function parseDetailedName(detailed: string): { name: string; target?: Variant }
     if (open > 0 && detailed.endsWith(')') && detailed.length > open + 2) {
         const name = detailed.slice(0, open);
         if (!actionNameIsValid(name)) invalidDetailedAction(detailed);
-        return { name, target: targetVariant(detailed.slice(open + 1, -1), detailed) };
+        const target = variantOfText(detailed.slice(open + 1, -1));
+        return { name, target: target ?? invalidDetailedAction(detailed) };
     }
     if (!actionNameIsValid(detailed)) invalidDetailedAction(detailed);
     return { name: detailed };

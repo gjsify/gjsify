@@ -795,6 +795,16 @@ export { GLIB_DESKTOP_VECTORS, driveGLibDesktopVectors } from './glib-desktop.js
 export type { GLibDesktopLike, GLibDesktopSubject, PangoLike } from './glib-desktop.js';
 export { GLIB_TIMER_ROWS, GLIB_TIMER_VECTORS, driveGLibTimerVectors } from './glib-timers.js';
 export type { GLibTimerRow, GLibTimersLike, GLibTimersSubject, GLibTimerVector } from './glib-timers.js';
+export { NOTIFICATION_VECTORS, driveNotificationVectors } from './notification.js';
+export type { NotificationSubject, NotificationVector } from './notification.js';
+export {
+    SPINNER_PAINTABLE_ROWS,
+    SPINNER_PAINTABLE_VECTORS,
+    driveSpinnerPaintableVectors,
+} from './spinner-paintable.js';
+export type { PaintableHostLike, SpinnerPaintableSubject, SpinnerPaintableVector } from './spinner-paintable.js';
+export { SHORTCUT_ROWS, SHORTCUT_VECTORS, driveShortcutVectors } from './shortcuts.js';
+export type { ShortcutSubject, ShortcutVector, ShortcutsGtkLike } from './shortcuts.js';
 export { GTK_PLATFORM_ROWS, GTK_PLATFORM_VECTORS, driveGtkPlatformVectors } from './gtk-platform.js';
 export type { GtkPlatformLike, GtkPlatformRow, GtkPlatformSubject, GtkPlatformVector } from './gtk-platform.js';
 export { GTK_CSS_PIXEL_TOLERANCE, GTK_CSS_ROWS, GTK_CSS_VECTORS, driveGtkCssVectors } from './gtk-css.js';

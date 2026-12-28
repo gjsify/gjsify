@@ -22,9 +22,21 @@ import {
     type SignalHandler,
 } from './gobject.js';
 import { AcceleratorMap } from './accelerators.js';
-import { applicationOfWindow, findActionGroup, installActionMap, linkWindow } from './gio-actions.js';
+import {
+    applicationOfWindow,
+    findActionGroup,
+    installActionMap,
+    linkWindow,
+    type ActionGroupLike,
+} from './gio-actions.js';
+import {
+    GioNotification,
+    notificationContent,
+    type NotificationAction,
+    type NotificationHost,
+} from './gio-notification.js';
 import { resources_get_info } from './gio-resource.js';
-import { keyvalOfKey } from './gtk-platform.js';
+import type { KeyPress } from './gdk-keys.js';
 import { parseDetailedAction } from './menu.js';
 
 /** `Gio.ApplicationFlags`: only the default is accepted (ADR 0098 § 1). */
@@ -78,6 +90,11 @@ export interface ApplicationHost {
      * platform without it answers `inhibit()` with cookie 0 and ignores `uninhibit()`.
      */
     guardUnload?(active: boolean): void;
+    /**
+     * Shows a `Gio.Notification`. A platform without it refuses `send_notification()` and
+     * `withdraw_notification()` by name.
+     */
+    readonly notifications?: NotificationHost;
 }
 
 /** `g_application_id_is_valid`: dotted, two or more non-empty elements, none starting with a digit. */
@@ -102,8 +119,6 @@ const REFUSED_METHODS = [
     'unmark_busy',
     'open',
     'set_inactivity_timeout',
-    'send_notification',
-    'withdraw_notification',
     'register_session',
     'set_option_context_parameter_string',
     'set_option_context_summary',
@@ -187,13 +202,13 @@ function acceleratorsOf(app: object): AcceleratorMap {
  */
 export function dispatchAccelerator(
     window: object,
-    event: { readonly key: string; readonly state: number; readonly pressed: boolean },
+    event: KeyPress,
     parent: (node: object) => object | null | undefined,
 ): boolean {
     if (!event.pressed) return false;
     const app = applicationOfWindow(window);
     if (app === null) return false;
-    for (const detailed of acceleratorsOf(app).matching(keyvalOfKey(event.key), event.state)) {
+    for (const detailed of acceleratorsOf(app).matching(event)) {
         const parsed = parseDetailedAction(detailed);
         const dot = parsed?.name.indexOf('.') ?? -1;
         if (parsed === null || dot <= 0) continue;
@@ -216,7 +231,7 @@ export function dispatchAccelerator(
  */
 export function defineWindowApplicationMembers(
     proto: object,
-    changed: (window: object, application: GtkApplicationMembers | null) => void,
+    changed?: (window: object, application: GtkApplicationMembers | null) => void,
 ): void {
     Object.defineProperty(proto, 'application', {
         configurable: true,
@@ -230,7 +245,7 @@ export function defineWindowApplicationMembers(
             if (current === next) return;
             current?.remove_window(this);
             next?.add_window(this);
-            changed(this, next);
+            changed?.(this, next);
         },
     });
     const methods = {
@@ -256,6 +271,36 @@ function hostOf(app: object): ApplicationHost {
     }
     return host;
 }
+
+/** `activate`: `RUN_LAST`, so the class closure follows the handlers. */
+function activate(app: GioApplicationBase): void {
+    app.emit('activate');
+    app.vfunc_activate();
+}
+
+/** What a click on a notification of `app` does: only `app.` actions are the application's own. */
+function runNotificationAction(app: GioApplicationBase, action: NotificationAction | null): void {
+    if (!stateOf(app).running) return;
+    if (action === null) activate(app);
+    else if (action.name.startsWith('app.')) {
+        const group = app as unknown as ActionGroupLike;
+        group.lookup_action(action.name.slice('app.'.length))?.activate(action.target);
+    }
+}
+
+function notificationsOf(app: object, member: string): NotificationHost {
+    const { notifications } = (app.constructor as { host?: Partial<ApplicationHost> }).host ?? {};
+    if (notifications === undefined) throw refuse(`${member}()`, 'is not implemented');
+    return notifications;
+}
+
+function isRunning(app: object, where: string): boolean {
+    if (stateOf(app).running) return true;
+    console.error(`${where}: assertion 'g_application_get_is_registered (application)' failed`);
+    return false;
+}
+
+let lastNotification = 0;
 
 /** `Gio.Application`: the lifecycle, `application_id`, `Gio.ActionMap` and `Gio.ActionGroup`. */
 export class GioApplicationBase extends GObjectObject {
@@ -379,8 +424,7 @@ export class GioApplicationBase extends GObjectObject {
             try {
                 this.vfunc_startup();
                 this.emit('startup');
-                this.emit('activate');
-                this.vfunc_activate();
+                activate(this);
                 // An application that already ended inside `activate` (the last window left) has
                 // nothing to show, so it owes the platform no window.
                 if (state.running && state.windows.length === 0 && host.requiresWindow) {
@@ -420,6 +464,28 @@ export class GioApplicationBase extends GObjectObject {
             hostOf(this).detach(window);
         }
         this._finish(0);
+    }
+
+    /**
+     * `g_application_send_notification`: an earlier one with the same `id` is replaced. What the
+     * platform cannot show throws. GIO logs a critical for an application that does not run.
+     */
+    send_notification(id: string | null, notification: GioNotification): void {
+        const host = notificationsOf(this, 'send_notification');
+        if (!(notification instanceof GioNotification)) {
+            throw new TypeError('Gio.Application.send_notification(): the notification has to be a Gio.Notification');
+        }
+        if (!isRunning(this, 'g_application_send_notification')) return;
+        host.send(id ?? `gjsify-${++lastNotification}`, notificationContent(notification), (action) =>
+            runNotificationAction(this, action),
+        );
+    }
+
+    /** `g_application_withdraw_notification`: an unknown `id` is ignored. */
+    withdraw_notification(id: string): void {
+        const host = notificationsOf(this, 'withdraw_notification');
+        if (id === null || id === undefined) throw new TypeError('Argument id may not be null');
+        if (isRunning(this, 'g_application_withdraw_notification')) host.withdraw(id);
     }
 
     _finish(code: number): void {

@@ -1,7 +1,7 @@
 // The platform-facing slice of `Gtk` / `Gdk`, renderer-free: `Gtk.CssProvider`, `Gtk.StyleContext`
 // (`add_provider_for_display` / `remove_provider_for_display`), `Gtk.Settings` (`gtk_font_name`),
 // `Gtk.IconTheme` (its resource path and `changed`), `Gtk.show_uri`, `Gtk.EventControllerKey` with
-// `add_controller`, and the `Gdk.KEY_*` keysyms. A TRUE SUBSET of GTK 4: the names and semantics are
+// `add_controller`. The `Gdk.KEY_*` keysyms are in `gdk-keys.ts`. A TRUE SUBSET of GTK 4: the names and semantics are
 // GTK's, and what is not defined here is absent.
 //
 // WHAT THE HOST DOES: everything GTK would hand to the display server. The behaviour (provider
@@ -13,17 +13,10 @@
 // gtk/gtkicontheme.c
 // Copyright (c) GNOME contributors (GTK). LGPLv2.1+.
 
+import { keyvalOfKeyEvent, type HostKeyEvent } from './gdk-keys.js';
 import { WidgetEventController, type ControllerHost } from './gtk-event-controllers.js';
+import { ShortcutController } from './gtk-shortcuts.js';
 import type { LauncherHost } from './gtk-launchers.js';
-
-/** What a key event carries into {@link EventControllerKey}. `key` is a DOM `KeyboardEvent.key`. */
-export interface HostKeyEvent {
-    readonly key: string;
-    readonly keycode: number;
-    /** `Gdk.ModifierType` bits. */
-    readonly state: number;
-    readonly pressed: boolean;
-}
 
 /** How a port reaches the platform. Every member may be absent on a platform that has no such thing. */
 export interface PlatformHost extends ControllerHost, LauncherHost {
@@ -44,49 +37,6 @@ export const STYLE_PROVIDER_PRIORITY_USER = 800;
 
 /** `Gdk.CURRENT_TIME`. */
 export const CURRENT_TIME = 0;
-
-/** The X11 keysyms (`Gdk.KEY_*`) an application writes a key map in; the numbers are GDK's. */
-export const GDK_KEYS = Object.freeze({
-    KEY_space: 0x20,
-    KEY_a: 0x61,
-    KEY_d: 0x64,
-    KEY_e: 0x65,
-    KEY_q: 0x71,
-    KEY_s: 0x73,
-    KEY_w: 0x77,
-    KEY_Return: 0xff0d,
-    KEY_Escape: 0xff1b,
-    KEY_Left: 0xff51,
-    KEY_Up: 0xff52,
-    KEY_Right: 0xff53,
-    KEY_Down: 0xff54,
-    /** XF86Back: the hardware / mouse back key, and what Android's back button is delivered as. */
-    KEY_Back: 0x1008ff26,
-    KEY_KP_Enter: 0xff8d,
-    KEY_F9: 0xffc6,
-} as const);
-
-const NAMED_KEYS: Readonly<Record<string, number>> = {
-    ' ': GDK_KEYS.KEY_space,
-    Enter: GDK_KEYS.KEY_Return,
-    Escape: GDK_KEYS.KEY_Escape,
-    ArrowLeft: GDK_KEYS.KEY_Left,
-    ArrowUp: GDK_KEYS.KEY_Up,
-    ArrowRight: GDK_KEYS.KEY_Right,
-    ArrowDown: GDK_KEYS.KEY_Down,
-    BrowserBack: GDK_KEYS.KEY_Back,
-    F9: GDK_KEYS.KEY_F9,
-};
-
-/** A DOM `key` as the keysym GTK would deliver: a Latin-1 character is its own code point, lowercased. */
-export function keyvalOfKey(key: string): number {
-    const named = NAMED_KEYS[key];
-    if (named !== undefined) return named;
-    const [first] = Array.from(key);
-    if (first === undefined || key.length > 2) return 0;
-    const code = first.toLowerCase().codePointAt(0) ?? 0;
-    return code >= 0x20 && code <= 0xff ? code : 0x1000000 + code;
-}
 
 /** `Gtk.CssProvider`: `load_from_string` is the one loader the subset carries. */
 export class CssProvider {
@@ -279,7 +229,7 @@ export class EventControllerKey {
     /** @internal Runs the handlers of one key event; true when one of them took the key. */
     static dispatch(controller: EventControllerKey, event: HostKeyEvent): boolean {
         const signal = event.pressed ? 'key-pressed' : 'key-released';
-        const keyval = keyvalOfKey(event.key);
+        const keyval = keyvalOfKeyEvent(event);
         let handled = false;
         for (const { signal: wanted, handler } of Array.from(controller.#handlers.values())) {
             if (wanted !== signal) continue;
@@ -345,15 +295,21 @@ export function deliverKeyToControllers(widget: object, event: HostKeyEvent): bo
     return false;
 }
 
+type AnyController = EventControllerKey | ShortcutController | WidgetEventController;
+
 /** `Gtk.Widget.add_controller` / `remove_controller` for the widgets of a port. */
 export function widgetControllerMembers(host: PlatformHost): {
-    add_controller(this: object, controller: EventControllerKey | WidgetEventController): void;
-    remove_controller(this: object, controller: EventControllerKey | WidgetEventController): void;
+    add_controller(this: object, controller: AnyController): void;
+    remove_controller(this: object, controller: AnyController): void;
 } {
     return {
         add_controller(this: object, controller) {
             if (controller instanceof WidgetEventController) {
                 WidgetEventController.attach(controller, host, this);
+                return;
+            }
+            if (controller instanceof ShortcutController) {
+                ShortcutController.attach(controller, host, this);
                 return;
             }
             forget(controller);
@@ -369,6 +325,10 @@ export function widgetControllerMembers(host: PlatformHost): {
         remove_controller(controller) {
             if (controller instanceof WidgetEventController) {
                 WidgetEventController.attach(controller, host, null);
+                return;
+            }
+            if (controller instanceof ShortcutController) {
+                ShortcutController.attach(controller, host, null);
                 return;
             }
             forget(controller);

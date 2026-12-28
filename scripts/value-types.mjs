@@ -295,6 +295,98 @@ export const CONSTRUCTIBLE_VALUES = [
         why: 'A window that takes dropped files attaches one; the port keeps it quiet where nothing can be dropped, so the same window code runs. A GObject, not a widget.',
     },
     {
+        member: 'Gtk.ShortcutController',
+        gir: 'ShortcutController',
+        why: '`widget.add_controller(new Gtk.ShortcutController())` with `add_shortcut`; its scope and phase decide which keys reach it. A GObject, not a widget.',
+    },
+    {
+        member: 'Gtk.Shortcut',
+        gir: 'Shortcut',
+        why: 'One trigger and one action: `new Gtk.Shortcut({ trigger, action })`. A GObject, not a widget.',
+    },
+    {
+        member: 'Gtk.ShortcutTrigger',
+        gir: 'ShortcutTrigger',
+        why: "`Gtk.ShortcutTrigger.parse_string('<Control>s')` builds a trigger. An abstract GObject, not a widget.",
+    },
+    {
+        member: 'Gtk.KeyvalTrigger',
+        gir: 'KeyvalTrigger',
+        why: '`Gtk.KeyvalTrigger.new(Gdk.KEY_s, Gdk.ModifierType.CONTROL_MASK)`, one key with its modifiers. A GObject, not a widget.',
+    },
+    {
+        member: 'Gtk.MnemonicTrigger',
+        gir: 'MnemonicTrigger',
+        why: 'The key of a mnemonic, with the modifiers of the controller. A GObject, not a widget.',
+    },
+    {
+        member: 'Gtk.AlternativeTrigger',
+        gir: 'AlternativeTrigger',
+        why: 'Either of two triggers. A GObject, not a widget.',
+    },
+    {
+        member: 'Gtk.NeverTrigger',
+        gir: 'NeverTrigger',
+        why: '`Gtk.NeverTrigger.get()`, the trigger that never fires. A GObject, not a widget.',
+    },
+    {
+        member: 'Gtk.ShortcutAction',
+        gir: 'ShortcutAction',
+        why: "`Gtk.ShortcutAction.parse_string('action(win.save)')` builds an action. An abstract GObject, not a widget.",
+    },
+    {
+        member: 'Gtk.CallbackAction',
+        gir: 'CallbackAction',
+        why: '`Gtk.CallbackAction.new((widget, args) => true)` runs a function. A GObject, not a widget.',
+    },
+    {
+        member: 'Gtk.NothingAction',
+        gir: 'NothingAction',
+        why: '`Gtk.NothingAction.get()`, which does nothing and lets the key go on. A GObject, not a widget.',
+    },
+    {
+        member: 'Gtk.ActivateAction',
+        gir: 'ActivateAction',
+        why: '`Gtk.ActivateAction.get()` activates the widget. A GObject, not a widget.',
+    },
+    {
+        member: 'Gtk.MnemonicAction',
+        gir: 'MnemonicAction',
+        why: '`Gtk.MnemonicAction.get()` activates the widget as its mnemonic does. A GObject, not a widget.',
+    },
+    {
+        member: 'Gtk.SignalAction',
+        gir: 'SignalAction',
+        why: "`Gtk.SignalAction.new('activate')` emits a signal of the widget. A GObject, not a widget.",
+    },
+    {
+        member: 'Gtk.NamedAction',
+        gir: 'NamedAction',
+        why: "`Gtk.NamedAction.new('win.save')` activates an action found from the widget. A GObject, not a widget.",
+    },
+    {
+        member: 'Gtk.ShortcutActionFlags',
+        gir: 'ShortcutActionFlags',
+        flags: true,
+        why: '`action.activate(Gtk.ShortcutActionFlags.EXCLUSIVE, widget, args)`: whether the shortcut is the only one of its key. A flags type, not a widget.',
+    },
+    {
+        member: 'Gio.NotificationPriority',
+        gir: 'NotificationPriority',
+        enum: true,
+        why: '`notification.set_priority(Gio.NotificationPriority.URGENT)`. An enum, not a widget.',
+    },
+    {
+        member: 'Adw.SpinnerPaintable',
+        gir: 'SpinnerPaintable',
+        why: 'The `paintable` of an `Adw.StatusPage` or a `Gtk.Image` that shows work going on. A GObject, not a widget.',
+    },
+    {
+        member: 'Gio.Notification',
+        gir: 'Notification',
+        why: '`app.send_notification(id, Gio.Notification.new(title))`. A GObject, not a widget.',
+    },
+    {
         member: 'Gtk.UriLauncher',
         gir: 'UriLauncher',
         why: "`Gtk.show_uri` as an async/finish pair, GTK 4.10's replacement for it. A GObject, not a widget.",

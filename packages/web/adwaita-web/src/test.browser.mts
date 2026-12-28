@@ -7,6 +7,10 @@ import { run } from '@gjsify/unit';
 // Registers the custom elements (side-effect) + injects the compiled CSS.
 import '@gjsify/adwaita-web';
 
+// The Playwright specs that drive code-built widgets import the bundle a second time, which answers the
+// module already loaded (`tests/browser/specs/adwaita-shortcuts.spec.ts`).
+export { Gio, Gtk } from '@gjsify/adwaita-web';
+
 import { AdwViewStackTest } from './view-stack.spec.js';
 import { GettextTest } from './gettext.spec.js';
 import { AdwNavigationViewTest } from './navigation-view.spec.js';
@@ -166,6 +170,9 @@ import { FileChooserTest } from './file-chooser.spec.js';
 import { WidgetMembersTest } from './widget-members.spec.js';
 import { GLibTest } from './glib.spec.js';
 import { GtkPlatformTest } from './gtk-platform.spec.js';
+import { SpinnerPaintableTest } from './spinner-paintable.spec.js';
+import { GioNotificationTest } from './gio-notification.spec.js';
+import { GtkShortcutsTest } from './gtk-shortcuts.spec.js';
 import { StyleManagerTest } from './style-manager.spec.js';
 import { GioActionsTest } from './gio.spec.js';
 import { MenuActionsTest } from './menu-actions.spec.js';
@@ -192,6 +199,9 @@ run({
     WidgetMembersTest,
     GLibTest,
     GtkPlatformTest,
+    GtkShortcutsTest,
+    SpinnerPaintableTest,
+    GioNotificationTest,
     StyleManagerTest,
     GioActionsTest,
     MenuActionsTest,
