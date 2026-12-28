@@ -200,6 +200,17 @@ export const AdwWindowRootsNsTest = async () => {
             });
         });
 
+        await it('makes a sheet of a given height higher by the keyboard, and no higher than the window leaves', () => {
+            const phone = { width: 412, height: 870 };
+            const height = (wanted: number, keyboard: number): unknown =>
+                dialogCardLayout(phone, 'auto', 420, wanted, keyboard).height;
+            expect(height(420, 0)).toBe(420);
+            expect(height(420, 300)).toBe(720);
+            expect(height(800, 300)).toBe(870 - sheetTopPadding(870));
+            expect(height(-1, 300)).toBe('auto');
+            expect(dialogCardLayout({ width: 1280, height: 800 }, 'auto', 420, 420, 300).height).toBe(420);
+        });
+
         await it('a sheet reaches three edges and leaves the top free by the height of the window', () => {
             expect(dialogCardLayout({ width: 360, height: 640 }, 'auto', 800, 900)).toStrictEqual({
                 sheet: true,
