@@ -12,6 +12,8 @@ import Gtk from 'gi://Gtk?version=4.0';
 import type Gst from 'gi://Gst?version=1.0';
 import { attachEventControllers, weakElement } from '@gjsify/event-bridge';
 import { Event } from '@gjsify/dom-events';
+// The process's one `performance`; the web pillar owns it (ADR 0012).
+import '@gjsify/web-globals/register/performance';
 import { BridgeEnvironment } from '@gjsify/bridge-types';
 import type { BridgeWindowHost } from '@gjsify/bridge-types';
 
@@ -72,7 +74,6 @@ export const VideoBridge = GObject.registerClass(
         _picture: Gtk.Picture;
         _video: HTMLVideoElement;
         _environment: BridgeEnvironment;
-        _timeOrigin: number = GLib.get_monotonic_time();
         _pipeline: Gst.Pipeline | null = null;
         // Bus associated with _pipeline; stored so `_destroyPipeline` can
         // disconnect the handlers + `remove_signal_watch` before the pipeline
@@ -118,7 +119,7 @@ export const VideoBridge = GObject.registerClass(
             this._video = new HTMLVideoElement();
 
             const host: BridgeWindowHost = {
-                performanceNow: () => (GLib.get_monotonic_time() - this._timeOrigin) / 1000,
+                performanceNow: () => performance.now(),
                 getWidth: () => this.get_allocated_width(),
                 getHeight: () => this.get_allocated_height(),
                 getDevicePixelRatio: () => this.get_native()?.get_surface()?.get_scale_factor() ?? 1,
@@ -196,14 +197,6 @@ export const VideoBridge = GObject.registerClass(
 
         installGlobals(): void {
             (globalThis as { HTMLVideoElement?: unknown }).HTMLVideoElement = HTMLVideoElement;
-
-            if (typeof (globalThis as { performance?: unknown }).performance === 'undefined') {
-                const timeOrigin = this._timeOrigin;
-                (globalThis as { performance?: unknown }).performance = {
-                    now: () => (GLib.get_monotonic_time() - timeOrigin) / 1000,
-                    timeOrigin: Date.now(),
-                };
-            }
         }
 
         /**

@@ -67,7 +67,8 @@
         "@gjsify/dom-elements": "workspace:^",
         "@gjsify/dom-events": "workspace:^",
         "@gjsify/event-bridge": "workspace:^",
-        "@gjsify/utils": "workspace:^"
+        "@gjsify/utils": "workspace:^",
+        "@gjsify/web-globals": "workspace:^"
     },
     "devDependencies": {
         "@gjsify/adwaita-nativescript": "workspace:^",

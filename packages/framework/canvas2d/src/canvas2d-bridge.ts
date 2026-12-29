@@ -11,6 +11,8 @@ import { HTMLCanvasElement as GjsifyHTMLCanvasElement, notifyElementResize } fro
 // — not re-registered locally and not left to `--globals auto` spotting
 // `HTMLCanvasElement` in the consumer's bundle. Tree-shakes with the bridge.
 import '@gjsify/dom-elements/register/canvas';
+// The process's one `performance`, which frame times are on; same rule.
+import '@gjsify/web-globals/register/performance';
 // `@gjsify/canvas2d-core`'s root entry is headless (Cairo + PangoCairo only), so its
 // pixel interop is injected. This package already binds Gtk/Gdk, so it supplies the
 // GDK-backed implementation explicitly. Idempotent side-effect module.
@@ -90,9 +92,6 @@ export const Canvas2DBridge = GObject.registerClass(
         _resizeCallbacks: ((w: number, h: number) => void)[] = [];
         _tickCallbackId: number | null = null;
         _frameCallback: FrameCallback | null = null;
-        // Origin for both rAF timestamps and `performance.now()`, per the browser
-        // DOMHighResTimeStamp spec.
-        _timeOrigin: number = GLib.get_monotonic_time();
 
         constructor(params?: Partial<Gtk.DrawingArea.ConstructorProps>) {
             super(params);
@@ -211,7 +210,9 @@ export const Canvas2DBridge = GObject.registerClass(
             if (this._tickCallbackId === null) {
                 this._tickCallbackId = this.add_tick_callback((_widget: Gtk.Widget, frameClock: Gdk.FrameClock) => {
                     this._tickCallbackId = null;
-                    const time = (frameClock.get_frame_time() - this._timeOrigin) / 1000;
+                    // The frame clock counts from boot, `performance` from the start of the process.
+                    const age = (GLib.get_monotonic_time() - frameClock.get_frame_time()) / 1000;
+                    const time = performance.now() - age;
                     this._frameCallback?.(time);
                     this.queue_draw();
                     return GLib.SOURCE_REMOVE;
@@ -224,24 +225,17 @@ export const Canvas2DBridge = GObject.registerClass(
         }
 
         /**
-         * Sets browser globals (`requestAnimationFrame`, `performance`) so that
-         * browser-targeted code works unchanged on GJS.
+         * Sets the browser global `requestAnimationFrame`, so that browser-targeted code works
+         * unchanged on GJS. `performance` is there from the import and is never replaced: it is
+         * one clock for the whole process.
          */
         installGlobals(): void {
             interface _RafGlobals {
                 requestAnimationFrame?: (cb: FrameCallback) => number;
-                performance?: { now: () => number; timeOrigin: number };
             }
             const g = globalThis as unknown as _RafGlobals;
 
             g.requestAnimationFrame = (cb: FrameCallback) => this.requestAnimationFrame(cb);
-            // Always overridden: GJS's own `performance.now()` may sit on a different time
-            // origin than the frame clock, and rAF timestamps must be comparable to it.
-            const timeOrigin = this._timeOrigin;
-            g.performance = {
-                now: () => (GLib.get_monotonic_time() - timeOrigin) / 1000,
-                timeOrigin: Date.now(),
-            };
         }
     },
 );

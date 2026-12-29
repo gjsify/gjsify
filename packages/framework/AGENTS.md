@@ -54,7 +54,7 @@ Drive/inspect/**screenshot a running GJS/GTK app over DBus** — self-verify a G
 
 Pairings: `HTMLCanvasElement`(2d)→`Canvas2DBridge`→`Gtk.DrawingArea`(Cairo) | (webgl)→`WebGLBridge`→`Gtk.GLArea`(libepoxy) | `HTMLIFrameElement`→`IFrameBridge`→`WebKit.WebView` | `HTMLVideoElement`→`VideoBridge`→`Gtk.Picture`(gtk4paintablesink).
 
-Protocol: (1) bridge creates the DOM element internally (2) app uses standard DOM API (3) bridge translates GTK↔Web lifecycle (signals/draw_func/render ↔ rAF/events/ready). Each bridge owns an isolated `BridgeEnvironment`. Common API: `onReady(cb)`, `installGlobals()`, element getter, `environment`. DOM backing for `Image`: GdkPixbuf.
+Protocol: (1) bridge creates the DOM element internally (2) app uses standard DOM API (3) bridge translates GTK↔Web lifecycle (signals/draw_func/render ↔ rAF/events/ready). Each bridge owns an isolated `BridgeEnvironment`. **One clock per process**: no bridge writes `globalThis.performance` (`@gjsify/web-globals/register/performance` owns it), and every rAF time is on the `performance.now()` base. Common API: `onReady(cb)`, `installGlobals()`, element getter, `environment`. DOM backing for `Image`: GdkPixbuf.
 
 `WebGLBridge` names the GL it got (`bridge.rendererInfo`, `isSoftwareRenderer`) — **DIAGNOSTIC ONLY**, a renderer swap keys on a MEASURED frame budget, never this string.
 

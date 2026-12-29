@@ -203,8 +203,7 @@ GStreamer does the rest. `bridge.videoElement` (also `bridge.element`) gives you
 bridge's own `document` / `window` pair if you want DOM-shaped code scoped to this widget
 instead of to `globalThis`.
 
-`installGlobals()` is rarely needed here: it only publishes `HTMLVideoElement` and a
-`performance` shim.
+`installGlobals()` is rarely needed here: it only publishes `HTMLVideoElement`.
 
 ## Embed a web page
 
@@ -310,6 +309,9 @@ you have two independent animations running side by side.
 If you need both, don't call `installGlobals()` at all. Keep the canvas and the context that
 `onReady` handed you, pass them into your code explicitly, and drive each loop from its own
 `bridge.requestAnimationFrame(...)`.
+
+`performance` is the exception: no bridge replaces it. The process has one clock, and the time a
+frame callback gets is on the same base as `performance.now()`, on every bridge.
 
 ## Keep the bridge alive
 

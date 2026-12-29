@@ -34,7 +34,7 @@ win.present();
 
 `bridge` **is** a `Gtk.DrawingArea`, so `set_size_request`, `add_css_class` and every other widget method work on it. `onReady` fires once the widget has a real surface; touching the canvas before that gives you a zero-sized one.
 
-`installGlobals()` puts `requestAnimationFrame`, `performance.now()` and the DOM globals on `globalThis`. You need it for library code written against the browser (three.js, Excalibur, p5.js); you can skip it for code you wrote yourself.
+`installGlobals()` puts `requestAnimationFrame` and the DOM globals on `globalThis`. You need it for library code written against the browser (three.js, Excalibur, p5.js); you can skip it for code you wrote yourself.
 
 ## Render with WebGL
 
