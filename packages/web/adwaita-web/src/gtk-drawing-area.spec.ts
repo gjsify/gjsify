@@ -67,6 +67,15 @@ export const GtkDrawingAreaTest = async () => {
             host.remove();
         });
 
+        await it('takes the snake_case names GJS has beside the camelCase ones', () => {
+            const { el, host } = mount({});
+            el.content_width = 90;
+            el.content_height = 34;
+            expect([el.contentWidth, el.contentHeight]).toStrictEqual([90, 34]);
+            expect(el.style.getPropertyValue('--adw-drawing-height')).toBe('34px');
+            host.remove();
+        });
+
         await it('is the minimum AND the natural size, so the floor follows the number', () => {
             // gtkdrawingarea.c:210-231 — `*minimum = *natural = priv->content_width`, which
             // `_drawing.scss` spells as one custom property read by `width` AND `min-width`.

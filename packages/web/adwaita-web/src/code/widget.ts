@@ -42,6 +42,21 @@ export function ownedByPort(prototype: object, name: string): boolean {
     return false;
 }
 
+/** `g_type_is_a` for an element: whether its class, or one it extends, has the token `type`. */
+function isOfType(element: Element, type: GType): boolean {
+    for (let at: unknown = element.constructor; typeof at === 'function'; at = Object.getPrototypeOf(at)) {
+        if ((at as { $gtype?: GType }).$gtype === type) return true;
+    }
+    return false;
+}
+
+function nearestOfType(from: Element, type: GType): Element | null {
+    for (let at: Element | null = from; at; at = at.parentElement) {
+        if (isOfType(at, type)) return at;
+    }
+    return null;
+}
+
 /** The properties of `GtkWidget` that are one attribute each, with the value the absent one means. */
 const ATTRIBUTE_PROPERTIES: Readonly<
     Record<string, readonly [attribute: string, fallback: string | number | boolean]>
@@ -116,11 +131,12 @@ const METHODS: Readonly<Record<string, (this: WidgetElement, ...args: never[]) =
     get_root() {
         return rootOf(this);
     },
-    get_ancestor(type: new () => unknown) {
-        for (let at: Element | null = this.parentElement; at; at = at.parentElement) {
-            if (at instanceof type) return at;
-        }
-        return null;
+    /**
+     * `gtk_widget_get_ancestor`: the nearest one of `type`, the widget itself included. GJS takes the
+     * `$gtype` or the class that has it, and so does this.
+     */
+    get_ancestor(type: GType | { readonly $gtype: GType }) {
+        return nearestOfType(this, '$gtype' in type ? type.$gtype : type);
     },
     /** `gtk_widget_get_color`: the colour text is drawn in. */
     get_color() {

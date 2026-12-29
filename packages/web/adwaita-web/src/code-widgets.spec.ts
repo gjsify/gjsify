@@ -90,6 +90,22 @@ export const CodeWidgetsTest = async () => {
             row.remove();
         });
 
+        await it('finds an ancestor by its GType, itself and base classes included', () => {
+            class Entry extends (Gtk.Button as any) {}
+            GObject.registerClass({ GTypeName: 'AncestorEntry' } as never, Entry as never);
+            const box = new Gtk.Box();
+            const entry = new Entry() as any;
+            box.append(entry);
+            const outer = new Gtk.ScrolledWindow({ child: box });
+            document.body.append(outer);
+            expect(entry.get_ancestor(Gtk.ScrolledWindow.$gtype)).toBe(outer);
+            expect(entry.get_ancestor(Gtk.Button.$gtype)).toBe(entry);
+            expect(entry.get_ancestor((Entry as any).$gtype)).toBe(entry);
+            expect(entry.get_ancestor(Gtk.Box)).toBe(box);
+            expect(entry.get_ancestor(Gtk.Popover.$gtype)).toBe(null);
+            outer.remove();
+        });
+
         await it('holds one child per slot and replaces it', async () => {
             const bin = new Adw.StatusPage();
             const first = new Gtk.Label({ label: 'first' });
