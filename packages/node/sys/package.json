@@ -1,6 +1,6 @@
 {
     "name": "@gjsify/sys",
-    "version": "0.66.7",
+    "version": "0.66.8",
     "description": "Node.js sys module for Gjs (alias for util)",
     "type": "module",
     "module": "lib/esm/index.js",

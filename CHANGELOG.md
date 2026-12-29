@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.66.8](https://github.com/gjsify/gjsify/compare/v0.66.7...v0.66.8) (2026-12-29)
+
+### Features
+
+* **adwaita-nativescript:** a label keeps to max-width-chars on Android ([#2970](https://github.com/gjsify/gjsify/issues/2970)) ([627f2cd](https://github.com/gjsify/gjsify/commit/627f2cd6fdae67f2fda7c68865748d7ace71a54e))
+* **adwaita-nativescript:** a request for photos opens the photo picker ([#2968](https://github.com/gjsify/gjsify/issues/2968)) ([c959172](https://github.com/gjsify/gjsify/commit/c9591728c6b2e648bcd7421fb491d0f42932db8d))
+
+### Bug Fixes
+
+* **adwaita-nativescript:** find an ancestor over real GObject types ([#2969](https://github.com/gjsify/gjsify/issues/2969)) ([b99687d](https://github.com/gjsify/gjsify/commit/b99687dbaf11c3070a7ae184d709fd9a63ca3db1))
+
+### Maintenance
+
+* update native prebuilds [skip ci] ([75efcac](https://github.com/gjsify/gjsify/commit/75efcac3e35c39ddd90f2a195ece14db42ff9931))
+
 ## [0.66.7](https://github.com/gjsify/gjsify/compare/v0.66.6...v0.66.7) (2026-12-29)
 
 ### Bug Fixes
