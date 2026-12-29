@@ -113,6 +113,10 @@ opens with `*/*` and any pick is accepted: the filter is a hint. This is the nat
 convention, which is what the Guiding rule asks for, not a deviation. GTK's own filter is a user
 choice as well.
 
+**Photos open the photo picker.** A request whose filters allow `image/*` or `video/*` and nothing else
+opens `MediaStore.ACTION_PICK_IMAGES` from Android 13 on; its menu still leads to the documents. Below
+that, and for one exact type such as `image/png`, the document picker opens.
+
 ### 3. What a `File` is
 
 A `File` is created only by a dialog (or `File.new_for_path`, § 5). It carries a platform handle:
@@ -226,7 +230,7 @@ Every non-browser platform shows its own native picker; nothing is drawn there:
 | platform | native picker |
 |---|---|
 | Linux | xdg-desktop-portal FileChooser, through `Gtk.FileDialog` ([ADR 0101](0101-portals-are-the-platform-seam-below-the-gtk-api.md)) |
-| Android | Storage Access Framework (`ACTION_OPEN_DOCUMENT`, `ACTION_CREATE_DOCUMENT`) |
+| Android | Storage Access Framework (`ACTION_OPEN_DOCUMENT`, `ACTION_CREATE_DOCUMENT`), and the photo picker (`ACTION_PICK_IMAGES`) for photos and videos |
 | Windows | [`IFileDialog`](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nn-shobjidl_core-ifiledialog) |
 | macOS | [`NSOpenPanel`](https://developer.apple.com/documentation/appkit/nsopenpanel) / [`NSSavePanel`](https://developer.apple.com/documentation/appkit/nssavepanel) |
 

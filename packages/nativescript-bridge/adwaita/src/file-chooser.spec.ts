@@ -146,6 +146,20 @@ export default async () => {
             expect(mixed.type).toBe('*/*');
         });
 
+        await it('asks for photos when only images or only videos are wanted, not for one exact type', async () => {
+            const photos = (...mimeTypes: string[]) =>
+                safIntentSpec('open-multiple', request({ filters: [filter({ mimeTypes })] })).photos;
+            expect(photos('image/*')).toBe(true);
+            expect(photos('video/*')).toBe(true);
+            expect(photos('image/png')).toBe(false);
+            expect(photos('image/*', 'application/pdf')).toBe(false);
+            const orAnyFile = safIntentSpec(
+                'open',
+                request({ filters: [filter({ mimeTypes: ['image/*'] }), filter({ acceptAll: true })] }),
+            );
+            expect(orAnyFile.photos).toBe(false);
+        });
+
         await it('creates a document under the initial name, typed by the default filter', async () => {
             const typed = safIntentSpec(
                 'save',
