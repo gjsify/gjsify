@@ -5,7 +5,7 @@
 
 import type Gio from '@girs/gio-2.0';
 import GLib from '@girs/glib-2.0';
-import Stream from 'node:stream';
+import type Stream from 'node:stream';
 
 import { parseDataUri } from './utils/data-uri.js';
 import { resolveRootRelativeUrl } from './utils/root-relative-system.js';
@@ -275,7 +275,7 @@ export default async function fetch(url: RequestInfo | URL | Request, init: Requ
                 }
 
                 // Cannot follow redirect with body being a readable stream
-                if (statusCode !== 303 && request.body && init.body instanceof Stream.Readable) {
+                if (statusCode !== 303 && request._isStreamed) {
                     readable.destroy();
                     finalize();
                     throw new FetchError(

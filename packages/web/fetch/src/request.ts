@@ -439,7 +439,7 @@ export class Request extends Body {
             uri: GLib.Uri.parse(parsedURL.toString(), GLib.UriFlags.ENCODED),
         });
         // libsoup would follow a redirect itself, before the redirect step in index.ts sees it: it
-        // ignores the request's `redirect` mode and sends Authorization and Cookie to ANY host.
+        // ignores the request's `redirect` mode and sends Cookie to ANY host.
         message.add_flags(soup.MessageFlags.NO_REDIRECT);
         this[INTERNALS].session = session;
         this[INTERNALS].message = message;
@@ -450,14 +450,12 @@ export class Request extends Body {
 
         options.headers._appendToSoupMessage(soup, message);
 
-        // Attach the request body to the Soup message (needed for POST/PUT/PATCH).
-        // Use _rawBodyBuffer to read the body without consuming the stream (the
-        // `body` getter may have already put the internal Readable into flowing mode,
-        // draining its buffer before we get here).
-        const rawBuf = this._rawBodyBuffer;
-        if (rawBuf !== null && rawBuf.byteLength > 0) {
+        // Attach the request body (needed for POST/PUT/PATCH). Every kind of body goes out as bytes:
+        // one that is skipped here still announces its Content-Length, and the server gets nothing.
+        const bytes = await this._bytesToSend(signal);
+        if (bytes !== null && bytes.byteLength > 0) {
             const contentType = options.headers.get('content-type') || null;
-            message.set_request_body_from_bytes(contentType, new GLib.Bytes(rawBuf));
+            message.set_request_body_from_bytes(contentType, new GLib.Bytes(bytes));
         }
 
         // Per-connection TLS policy: when this request opts out of verification

@@ -2,7 +2,7 @@
 //
 // Regression: @gjsify/fetch never set `Soup.MessageFlags.NO_REDIRECT`, so libsoup followed every
 // redirect of a GET by itself. `redirect: 'manual'` and `'error'` were ignored, `response.url` and
-// `redirected` described the first request, and `Authorization` / `Cookie` reached whatever host
+// `redirected` described the first request, and `Cookie` reached whatever host
 // the redirect named. Runs on Node too: undici is the reference for each expectation.
 
 import { describe, it, expect } from '@gjsify/unit';

@@ -11,6 +11,7 @@ import soupSessionSuite from './soup-session.gjs.spec.js';
 import partialInputSuite from './partial-input.gjs.spec.js';
 import blobFileSuite from './blob-file.gjs.spec.js';
 import redirectSuite from './redirect.spec.js';
+import requestBodySuite from './request-body.spec.js';
 import tlsAbortSuite from './tls-abort.gjs.spec.js';
 import tlsServernameSuite from './tls-servername.spec.js';
 
@@ -21,6 +22,7 @@ run({
     partialInputSuite,
     blobFileSuite,
     redirectSuite,
+    requestBodySuite,
     tlsAbortSuite,
     tlsServernameSuite,
 });

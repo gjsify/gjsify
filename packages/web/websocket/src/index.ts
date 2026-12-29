@@ -172,6 +172,9 @@ export class WebSocket extends EventTarget {
             );
         }
         const msg = new Soup.Message({ method: 'GET', uri });
+        // A redirect fails the connection, as in the spec. libsoup would follow it and hand the
+        // subprotocols, which often carry a token, and the cookies to whatever host it names.
+        msg.add_flags(Soup.MessageFlags.NO_REDIRECT);
 
         // Apply custom upgrade-request headers (e.g. Cookie, Authorization).
         if (options?.headers) {
@@ -184,6 +187,11 @@ export class WebSocket extends EventTarget {
                 }
             }
         }
+
+        // Every browser and Node name themselves here, and some servers refuse a client that does not
+        // (GoToSocial answers 418).
+        const sent = msg.get_request_headers();
+        if (sent.get_one('User-Agent') === null) sent.append('User-Agent', 'gjsify-websocket');
 
         // Per message, never on the session: an opt-out must not leak to
         // other connections.
