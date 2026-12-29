@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.66.7](https://github.com/gjsify/gjsify/compare/v0.66.6...v0.66.7) (2026-12-29)
+
+### Bug Fixes
+
+* **adwaita-nativescript:** let a sideways scroller give way in a box ([#2964](https://github.com/gjsify/gjsify/issues/2964)) ([9061936](https://github.com/gjsify/gjsify/commit/90619364170ba0bdb19f6a821fcb487155dfedf7))
+* **adwaita-nativescript:** narrow action bars and the first shown row ([#2966](https://github.com/gjsify/gjsify/issues/2966)) ([7550b24](https://github.com/gjsify/gjsify/commit/7550b24967b2f9580c8ff04c3cc857003d21e5a3))
+* **adwaita-web:** find an ancestor by its GType ([#2963](https://github.com/gjsify/gjsify/issues/2963)) ([af0e3ea](https://github.com/gjsify/gjsify/commit/af0e3ea45ac27356eace377a991ffb5bcfab9b19))
+* **os:** list IPv4 addresses without the ip program ([#2965](https://github.com/gjsify/gjsify/issues/2965)) ([2885fe1](https://github.com/gjsify/gjsify/commit/2885fe11001aca9923bbe5259005058e0d192c5c))
+
+### Maintenance
+
+* update native prebuilds [skip ci] ([c77af6d](https://github.com/gjsify/gjsify/commit/c77af6dfa1859d31f557c54f21b5321334cd0504))
+
 ## [0.66.6](https://github.com/gjsify/gjsify/compare/v0.66.5...v0.66.6) (2026-12-29)
 
 ### Features
