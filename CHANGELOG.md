@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.66.6](https://github.com/gjsify/gjsify/compare/v0.66.5...v0.66.6) (2026-12-29)
+
+### Features
+
+* **adwaita-web:** shortcuts and notifications ([#2953](https://github.com/gjsify/gjsify/issues/2953)) ([dbfade4](https://github.com/gjsify/gjsify/commit/dbfade4ee1bc8685aac54b04e8086a818e2d0028)), closes [#2896](https://github.com/gjsify/gjsify/issues/2896) [#2896](https://github.com/gjsify/gjsify/issues/2896)
+* **tls:** pin a peer by its public key ([#2955](https://github.com/gjsify/gjsify/issues/2955)) ([560f0da](https://github.com/gjsify/gjsify/commit/560f0daaa57e237f3786db0db076c73fd14ba8b6))
+* **utils:** run long loop work in timed turns ([#2959](https://github.com/gjsify/gjsify/issues/2959)) ([3d03b57](https://github.com/gjsify/gjsify/commit/3d03b57eacd0ea7b2d7f1bfc018386ef768ca17a)), closes [#2765](https://github.com/gjsify/gjsify/issues/2765)
+* **ws:** `TLS` client and server certificates ([#2958](https://github.com/gjsify/gjsify/issues/2958)) ([18db097](https://github.com/gjsify/gjsify/commit/18db097e90f3d74fbd0223ccd51c9feffb5174ee)), closes [#2956](https://github.com/gjsify/gjsify/issues/2956)
+
+### Bug Fixes
+
+* **adwaita-nativescript:** a sheet makes room for the keyboard ([#2947](https://github.com/gjsify/gjsify/issues/2947)) ([d9dad95](https://github.com/gjsify/gjsify/commit/d9dad95904152fd44c1d1e5d0c917bd2b31fd764))
+* **adwaita-nativescript:** dismissing an alert dialog takes no action ([#2945](https://github.com/gjsify/gjsify/issues/2945)) ([4fcf57b](https://github.com/gjsify/gjsify/commit/4fcf57ba9cfb2ccf8552c5511fd21da863b508fe))
+* **async_hooks:** keep the store per async run ([#2950](https://github.com/gjsify/gjsify/issues/2950)) ([b66d19a](https://github.com/gjsify/gjsify/commit/b66d19a8bbdef607d10035597f5e567f573578bc)), closes [#2818](https://github.com/gjsify/gjsify/issues/2818)
+* **cli:** keep hand-written parts in flatpak init ([#2951](https://github.com/gjsify/gjsify/issues/2951)) ([07af865](https://github.com/gjsify/gjsify/commit/07af865e62345dae161d3095acf3c92f33b53096)), closes [#2852](https://github.com/gjsify/gjsify/issues/2852)
+* **cli:** make run --exec exec on a gjs host ([#2952](https://github.com/gjsify/gjsify/issues/2952)) ([14397d9](https://github.com/gjsify/gjsify/commit/14397d944283e2b77c938ea8e18fe86caa2000ce)), closes [#2849](https://github.com/gjsify/gjsify/issues/2849)
+* **cli:** skip foreign-os tarballs in flatpak ([#2949](https://github.com/gjsify/gjsify/issues/2949)) ([70226bf](https://github.com/gjsify/gjsify/commit/70226bfbfc4e60460d3164b75a6bb992f7cae292)), closes [#2851](https://github.com/gjsify/gjsify/issues/2851)
+* **fetch:** never reuse an unverified connection ([#2954](https://github.com/gjsify/gjsify/issues/2954)) ([794da19](https://github.com/gjsify/gjsify/commit/794da19dae11601dfcf6c9007eafa0edd7ca2834))
+* **fetch:** send every kind of body ([#2962](https://github.com/gjsify/gjsify/issues/2962)) ([a85ca3a](https://github.com/gjsify/gjsify/commit/a85ca3a276046a1ee7593743cca8c90e31d82658)), closes [#2961](https://github.com/gjsify/gjsify/issues/2961)
+* **fetch:** stop libsoup from following redirects ([#2960](https://github.com/gjsify/gjsify/issues/2960)) ([09eced6](https://github.com/gjsify/gjsify/commit/09eced6bf0d5ac2ae54c5f7054051e44161d9f7c))
+* **process:** reading stdin to its end no longer quits the main loop ([#2943](https://github.com/gjsify/gjsify/issues/2943)) ([b43ea59](https://github.com/gjsify/gjsify/commit/b43ea59b20eaa07bd7bce9ba4bef12ced1ef9145))
+* **tls:** enforce minVersion, maxVersion, ciphers ([#2946](https://github.com/gjsify/gjsify/issues/2946)) ([07b71fc](https://github.com/gjsify/gjsify/commit/07b71fcb5a19212fe2511b7de5f6f82b1b2e81af)), closes [#2831](https://github.com/gjsify/gjsify/issues/2831)
+
+### Maintenance
+
+* update native prebuilds [skip ci] ([935a3f3](https://github.com/gjsify/gjsify/commit/935a3f317b7569b0afe7caeda58261634b14a785))
+
 ## [0.66.5](https://github.com/gjsify/gjsify/compare/v0.66.4...v0.66.5) (2026-12-28)
 
 ### Bug Fixes

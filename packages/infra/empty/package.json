@@ -1,6 +1,6 @@
 {
     "name": "@gjsify/empty",
-    "version": "0.66.5",
+    "version": "0.66.6",
     "description": "Empty module for Gjs",
     "type": "module",
     "main": "index.mjs",

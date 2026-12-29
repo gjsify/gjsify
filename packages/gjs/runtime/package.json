@@ -1,6 +1,6 @@
 {
     "name": "@gjsify/runtime",
-    "version": "0.66.5",
+    "version": "0.66.6",
     "description": "Platform-independent runtime detection for GJS, Node.js, Bun and Deno",
     "keywords": [
         "gjs",
