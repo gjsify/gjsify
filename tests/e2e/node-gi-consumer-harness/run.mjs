@@ -168,6 +168,15 @@ describe('node-gi consumer harness: classification scope', () => {
         assert.ok(!samples.some((s) => /tests failed/.test(s)), `summary leaked into samples: ${samples.join(' | ')}`);
         assert.deepEqual(parseSummary(stdout), { total: 53375, failed: 1, passed: 53374 });
     });
+
+    it('does not count a test that was cut off as passed', () => {
+        const line = '❌ [Node.js 24.15.0] 1 of 12 tests failed, and 1 failure outside any test';
+        assert.deepEqual(parseSummary(`${line}  · 30 assertions · 2 cut off · 1 ignored  (30.1s)`), {
+            total: 12,
+            failed: 1,
+            passed: 9,
+        });
+    });
 });
 
 describe('node-gi consumer harness: rule precedence', () => {

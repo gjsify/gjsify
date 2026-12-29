@@ -14,7 +14,9 @@ interface GjsifyTestResults {
     complete: boolean;
     /** Raw flag: a suite body threw. */
     suiteBodyThrew: boolean;
-    /** Tests that ran. Was ASSERTIONS until #1557 renamed the two apart. */
+    /** Tests that began and never ended: neither passed nor failed. */
+    cutOff: Array<{ suite: string; test: string }>;
+    /** Tests that began. Was ASSERTIONS until #1557 renamed the two apart. */
     total: number;
     /** Assertions executed — the floor below is over this one, deliberately. */
     assertions: number;
@@ -60,7 +62,10 @@ for (const bundle of bundles) {
                 'nothing, or every test stood down on an `on(…)` gate',
         ).toBeGreaterThan(0);
 
-        const errorSummary = results.errors.map((e) => `  [${e.suite}] ${e.test}: ${e.message}`).join('\n');
+        const errorSummary = [
+            ...results.errors.map((e) => `  [${e.suite}] ${e.test}: ${e.message}`),
+            ...results.cutOff.map((t) => `  [${t.suite}] ${t.test}: cut off, it never ended`),
+        ].join('\n');
 
         expect(
             results.incomplete,

@@ -153,6 +153,36 @@ run({
 });
 `;
 
+// The CUT-OFF case. A suite runs out of its time around a test that is still in flight, and the run
+// ends before that test does. It began, so it was counted, and "N tests passed" called it passed.
+const CUT_OFF_SUITE = `
+import { run, describe, it, expect } from '@gjsify/unit';
+run({
+    async CutOffSuite() {
+        await describe('a suite out of time', async () => {
+            await it('A ends', async () => { expect(1).toBe(1); });
+            await it('B never ends', async () => { await new Promise(() => {}); });
+        }, 200);
+        await describe('the next suite', async () => {
+            await it('C ends', async () => { expect(1).toBe(1); });
+        });
+    },
+});
+`;
+
+// Nobody awaits these. The first is over in the same turn; the second outlives the run.
+const UNAWAITED_SUITE = `
+import { run, describe, it, expect } from '@gjsify/unit';
+run({
+    async UnawaitedSuite() {
+        await describe('unawaited', async () => {
+            it('A ends at once', () => { expect(1).toBe(1); });
+            it('B outlives the run', async () => { await new Promise((r) => setTimeout(r, 1000)); });
+        });
+    },
+});
+`;
+
 // oxlint-disable-next-line no-control-regex -- ANSI SGR sequences are ESC-prefixed by design
 const ANSI = /\x1B\[[0-9;]*m/g;
 const stripAnsi = (s) => s.replace(ANSI, '');
@@ -364,6 +394,31 @@ describe('@gjsify/unit failure attribution E2E', { timeout: 5 * 60 * 1000 }, () 
         assert.doesNotMatch(plain, /tests failed/, 'no failure summary');
         assert.doesNotMatch(plain, /outside any it\(\)/, 'no stray');
         assert.strictEqual(code, 0, 'clean run exits 0');
+    });
+
+    it('a test cut off by its suite is named, and is neither passed nor failed', (t) => {
+        const runs = [['node', buildEntryFromUnitSrc, runBundle]];
+        if (hasGjs()) runs.push(['gjs', buildGjsEntryFromUnitSrc, runGjsBundle]);
+        else t.diagnostic('no gjs on PATH: the node half only');
+        for (const [host, build, launch] of runs) {
+            const out = join(tmpDir, `cut-off.${host}.mjs`);
+            build(`__e2e_cut_off_${host}.mts`, CUT_OFF_SUITE, out);
+            const { code, out: stdout } = launch(out);
+            const plain = stripAnsi(stdout);
+
+            assert.match(plain, /❌ .*1 failure outside any test, 2 tests passed .*· 1 cut off/, host);
+            assert.match(plain, /⚠ 1 test cut off.*\n\s+↳ a suite out of time › B never ends/, host);
+            assert.strictEqual(code, 1, host);
+        }
+    });
+
+    it('an unawaited test counts as passed only if it ended before the summary', () => {
+        const out = join(tmpDir, 'unawaited.node.mjs');
+        buildEntryFromUnitSrc('__e2e_unawaited.mts', UNAWAITED_SUITE, out);
+        const plain = stripAnsi(runBundle(out).out);
+
+        assert.match(plain, /✔ (?:\[[^\]]+\] )?1 test passed .*· 1 cut off/);
+        assert.match(plain, /↳ unawaited › B outlives the run/);
     });
 
     it('a lost assertion is charged once and keeps its message (host-hook path)', () => {

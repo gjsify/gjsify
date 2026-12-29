@@ -10,7 +10,7 @@
 // The two counters are separated here rather than in a doc comment because the
 // distinction is only worth anything if it holds: a test count that drifted back
 // into counting assertions would read exactly like the line this replaced.
-import { describe, expect, formatFailureVerdict, getTestCounters, it } from '@gjsify/unit';
+import { describe, expect, formatCutOff, formatFailureVerdict, getTestCounters, it } from '@gjsify/unit';
 
 export default async () => {
     await describe('run counters', async () => {
@@ -59,6 +59,17 @@ export default async () => {
             expect(formatFailureVerdict({ failed: 0, outside: 1, tests: 3 })).toBe(
                 '1 failure outside any test, 3 tests passed',
             );
+        });
+
+        await it('does not call a test passed that never ended, and names it', async () => {
+            expect(formatFailureVerdict({ failed: 0, outside: 1, tests: 3, cutOff: 1 })).toBe(
+                '1 failure outside any test, 2 tests passed',
+            );
+            const [head, ...names] = formatCutOff([{ suite: 'net', test: 'closes' }]);
+            expect(head).toContain('1 test cut off');
+            expect(names.length).toBe(1);
+            expect(names[0]).toContain('net › closes');
+            expect(formatCutOff([])).toStrictEqual([]);
         });
     });
 };

@@ -56,7 +56,16 @@ export default async () => {
     });
 
     await describe('browser results — a browser has no exit code', async () => {
-        const clean = { run: 5, failed: 0, outside: 0, assertions: 9, errors: [], bodyThrew: false, bodyMessage: '' };
+        const clean = {
+            run: 5,
+            failed: 0,
+            outside: 0,
+            assertions: 9,
+            errors: [],
+            cutOff: [],
+            bodyThrew: false,
+            bodyMessage: '',
+        };
 
         await it('reports a clean run as complete with nothing failed', async () => {
             const r = browserResultsFor(clean);
@@ -65,6 +74,15 @@ export default async () => {
             expect(r.suiteBodyThrew).toBe(false);
             expect(r.failed).toBe(0);
             expect(r.passed).toBe(5);
+        });
+
+        await it('keeps a test that never ended in the total and out of passed and failed', async () => {
+            const cutOff = [{ suite: 'net', test: 'closes' }];
+            const r = browserResultsFor({ ...clean, outside: 1, cutOff });
+            expect(r.total).toBe(5);
+            expect(r.passed).toBe(4);
+            expect(r.failed).toBe(1);
+            expect(r.cutOff).toStrictEqual(cutOff);
         });
 
         await it('counts an incomplete run as a failure and names the throw', async () => {
