@@ -1,9 +1,10 @@
 // How narrow a view can get before it stops being readable — the minimum width
 // `gtk_widget_measure` answers beside the natural one, which NativeScript has no word for.
 //
-// Only a label gives way: one that ellipsizes down to three characters, one that wraps down to its
-// longest word. A container gives way as far as what is in it, a grid column by column, and everything
-// else keeps the width it wants. The pixels come from the platform through {@link WidthRuler}, so a spec can drive this.
+// A label gives way: one that ellipsizes down to three characters, one that wraps down to its
+// longest word. So does what scrolls sideways, down to nothing (`gtk_scrolled_window_measure`). A
+// container gives way as far as what is in it, a grid column by column, and everything else keeps the
+// width it wants. The pixels come from the platform through {@link WidthRuler}, so a spec can drive this.
 //
 // Reference: refs/gtk/gtk/gtklabel.c (gtk_label_measure), refs/gtk/gtk/gtkboxlayout.c
 // Copyright (c) The GTK Team. LGPLv2.1+.
@@ -97,9 +98,14 @@ function narrowestText({ text, ellipsize, wrapMode }: LabelLike, widthOf: (part:
     return widthOf(ONE_LETTER);
 }
 
+/** A platform scroll view: what is in it may be wider than it, if that is the way it scrolls. */
+const isScroller = (view: View) => 'scrollableWidth' in view;
+const scrollsSideways = (view: View) => isScroller(view) && orientationOf(view) === 'horizontal';
+
 /** Whether anything in `view` gives way. Asked before measuring, which most boxes then never need. */
 export function canGiveWay(view: View, ruler: WidthRuler): boolean {
     if (ruler.fixed(view)) return false;
+    if (scrollsSideways(view)) return true;
     if (isLabel(view)) return labelGivesWay(view as unknown as LabelLike);
     const children = shownChildren(view);
     if (wraps(view) && children.length > leastPerLine(view)) return true;
@@ -111,6 +117,7 @@ export function canGiveWay(view: View, ruler: WidthRuler): boolean {
 export function minimumWidth(view: View, ruler: WidthRuler): number {
     const natural = ruler.natural(view);
     if (!canGiveWay(view, ruler)) return natural;
+    if (scrollsSideways(view)) return 0;
     if (isLabel(view)) {
         const label = view as unknown as LabelLike;
         const { text } = label;
@@ -133,8 +140,6 @@ export function minimumWidth(view: View, ruler: WidthRuler): number {
     return Math.min(natural, Math.max(0, around) + total((child) => minimumWidth(child, ruler)));
 }
 
-/** A platform scroll view: what is in it may be wider than it, if that is the way it scrolls. */
-const isScroller = (view: View) => 'scrollableWidth' in view;
 /** An entry or an `Image`: neither text nor picture sets a least width in GTK. */
 const showsAnyPart = (view: View) => 'hint' in view || 'loadMode' in view;
 /** A `Gtk.TextView` that breaks its lines; one that does not is as wide as its longest. */
@@ -156,7 +161,7 @@ function childrenOf(view: View): View[] {
  */
 export function leastWidth(view: View, ruler: WidthRuler): number {
     if (ruler.fixed(view)) return ruler.natural(view);
-    if (isScroller(view) && orientationOf(view) === 'horizontal') return 0;
+    if (scrollsSideways(view)) return 0;
     if (showsAnyPart(view)) return 0;
     if (isLabel(view)) return minimumWidth(view, ruler);
     if (breaksLines(view)) return 0;

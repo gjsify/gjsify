@@ -114,6 +114,15 @@ export default async () => {
             expect(canGiveWay(avatar as unknown as View, ruler)).toBe(false);
         });
 
+        await it('what scrolls sideways goes down to nothing, what scrolls down keeps its width', () => {
+            const scroller = (orientation: string): Node => ({ scrollableWidth: 0, orientation, width: 800 });
+            const names = label('Total operating costs', { ellipsize: 'end' });
+            const table = box([names, bin(scroller('horizontal'), 0)], { spacing: 6 });
+            expect(minimum(table)).toBe(40 + 6);
+            expect(canGiveWay(scroller('horizontal') as unknown as View, ruler)).toBe(true);
+            expect(minimum(scroller('vertical'))).toBe(800);
+        });
+
         await it('says beforehand whether anything gives way', () => {
             const can = (node: Node) => canGiveWay(node as unknown as View, ruler);
             expect(can(box([fixed(10), label('x', { ellipsize: 'end' })]))).toBe(true);
