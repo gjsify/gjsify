@@ -398,7 +398,7 @@ export default async () => {
     });
 
     await describe('http streaming: status codes', async () => {
-        await it('should handle 302 redirect to same server', async () => {
+        await it('hands out a 302 and does not follow it', async () => {
             let hitTarget = false;
             const { url, close } = await startServer((req, res) => {
                 if (req.url === '/target') {
@@ -411,15 +411,9 @@ export default async () => {
                 }
             });
             try {
-                const { statusCode, body } = await httpGetBody(url);
-                // Node.js http.get does NOT follow redirects (returns 302),
-                // Soup.Session follows redirects automatically (returns 200 from /target).
-                // Accept either behavior.
-                expect(statusCode === 302 || statusCode === 200).toBeTruthy();
-                if (statusCode === 200) {
-                    expect(body).toBe('redirected');
-                    expect(hitTarget).toBe(true);
-                }
+                const { statusCode } = await httpGetBody(url);
+                expect(statusCode).toBe(302);
+                expect(hitTarget).toBe(false);
             } finally {
                 await close();
             }

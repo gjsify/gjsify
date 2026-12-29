@@ -143,7 +143,8 @@ export default async () => {
             const server = new Soup.Server({});
             server.set_tls_certificate(cert);
             server.add_handler(null, (_s: unknown, msg: SoupNS.ServerMessage) => {
-                msg.set_status(200, null);
+                if (msg.get_uri().get_path() === '/moved') msg.set_redirect(302, '/');
+                else msg.set_status(200, null);
                 msg.set_response('text/plain', Soup.MemoryUse.COPY, new TextEncoder().encode('ok'));
             });
             server.listen_local(
@@ -199,6 +200,17 @@ export default async () => {
                     server.disconnect();
                 }
                 expect(rejected).toBe(true);
+            });
+
+            await it('keeps rejectUnauthorized:false for the next hop of a redirect', async () => {
+                const { server, base } = startHttpsServer();
+                try {
+                    const res = await fetchFn(`${base}moved`, { rejectUnauthorized: false });
+                    expect(await res.text()).toBe('ok');
+                    expect(res.redirected).toBe(true);
+                } finally {
+                    server.disconnect();
+                }
             });
 
             await it('lets rejectUnauthorized:false win over servername', async () => {

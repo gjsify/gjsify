@@ -19,7 +19,6 @@ import { FetchError } from './errors/fetch-error.js';
 import { AbortError } from './errors/abort-error.js';
 import { isRedirect } from './utils/is-redirect.js';
 import { FormData } from '@gjsify/formdata';
-import { isDomainOrSubdomain, isSameProtocol } from './utils/is.js';
 import { parseReferrerPolicyFromHeader } from './utils/referrer.js';
 import { Blob, File } from './utils/blob-from.js';
 
@@ -241,6 +240,8 @@ export default async function fetch(url: RequestInfo | URL | Request, init: Requ
                     agent: string | ((url: URL) => string);
                     compress: boolean;
                     size: number;
+                    rejectUnauthorized?: boolean;
+                    servername?: string;
                 } = {
                     headers: new Headers(request.headers),
                     follow: request.follow,
@@ -253,11 +254,22 @@ export default async function fetch(url: RequestInfo | URL | Request, init: Requ
                     size: request.size,
                     referrer: request.referrer,
                     referrerPolicy: request.referrerPolicy,
+                    rejectUnauthorized: request.rejectUnauthorized,
+                    servername: request.servername,
                 };
 
-                // Don't forward sensitive headers to different domains/protocols
-                if (!isDomainOrSubdomain(request.url, locationURL) || !isSameProtocol(request.url, locationURL)) {
-                    for (const name of ['authorization', 'www-authenticate', 'cookie', 'cookie2']) {
+                // Another ORIGIN gets no credentials (fetch spec, HTTP-redirect fetch step 13), and
+                // neither do a subdomain or another port of the same host, as in undici.
+                if (new URL(request.url).origin !== locationURL.origin) {
+                    // The name was given for the first host's certificate, not for this one's.
+                    requestOptions.servername = undefined;
+                    for (const name of [
+                        'authorization',
+                        'proxy-authorization',
+                        'www-authenticate',
+                        'cookie',
+                        'cookie2',
+                    ]) {
                         requestOptions.headers.delete(name);
                     }
                 }

@@ -296,6 +296,8 @@ export class ClientHttp2Stream extends Duplex {
         }
 
         const message = new Soup.Message({ method, uri });
+        // An HTTP/2 stream is one exchange; libsoup would follow a redirect, with every header, to any host.
+        message.add_flags(Soup.MessageFlags.NO_REDIRECT);
 
         // `rejectUnauthorized: false`, for THIS message only — never the shared session,
         // which would disable verification for every other stream on it. `accept-certificate`

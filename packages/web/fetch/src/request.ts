@@ -438,6 +438,9 @@ export class Request extends Body {
             // escaping intact on the wire.
             uri: GLib.Uri.parse(parsedURL.toString(), GLib.UriFlags.ENCODED),
         });
+        // libsoup would follow a redirect itself, before the redirect step in index.ts sees it: it
+        // ignores the request's `redirect` mode and sends Authorization and Cookie to ANY host.
+        message.add_flags(soup.MessageFlags.NO_REDIRECT);
         this[INTERNALS].session = session;
         this[INTERNALS].message = message;
 
