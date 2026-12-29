@@ -6,6 +6,7 @@
 
 import type Gio from '@girs/gio-2.0';
 import { buildCaCertificates, buildGioCertificate, pemToString, type PemInput } from './internal/pem.js';
+import { parseSpkiPins, type SpkiPins } from './internal/spki.js';
 import { createTlsPolicy, tlsError, type TlsPolicy } from './internal/policy.js';
 
 export interface SecureContextOptions {
@@ -23,6 +24,12 @@ export interface SecureContextOptions {
     minVersion?: string;
     maxVersion?: string;
     ALPNProtocols?: string[];
+    /**
+     * GJS only. SHA-256 over the peer's SubjectPublicKeyInfo, in hex or base64; one of several may match.
+     * Required on top of `ca` and the host name, and enforced with `rejectUnauthorized: false` too. A server
+     * needs `requestCert` with it.
+     */
+    pinnedSpkiSha256?: SpkiPins;
 }
 
 /** Internal "secure context" — parsed TLS material shared by tls.connect/createServer. */
@@ -32,6 +39,8 @@ export interface SecureContext {
     options: SecureContextOptions;
     /** What `minVersion`, `maxVersion` and `ciphers` allow a handshake to negotiate. */
     policy: TlsPolicy;
+    /** From `pinnedSpkiSha256`: hex digests, one of which the peer's key must have; null without a pin. */
+    pinnedKeys: ReadonlySet<string> | null;
     /**
      * Node-compat handle (Node returns a `SecureContext` with an internal native
      * `context` field). We have no native handle, so this points back at the
@@ -66,6 +75,7 @@ export function createSecureContext(options?: SecureContextOptions): SecureConte
     const opts = options ?? {};
     refuseUnsupportedOptions(opts);
     const policy = createTlsPolicy(opts);
+    const pinnedKeys = parseSpkiPins(opts.pinnedSpkiSha256);
     let certificate: Gio.TlsCertificate | null = null;
     if (opts.cert) {
         try {
@@ -81,14 +91,14 @@ export function createSecureContext(options?: SecureContextOptions): SecureConte
         // No anchor means the system's trust store to the verifier, the opposite of what `ca` asks for.
         throw tlsError('ERR_GJSIFY_TLS_INVALID_CA', 'tls: options.ca contains no certificate');
     }
-    const ctx = { certificate, caCertificates, options: opts, policy } as SecureContext;
+    const ctx = { certificate, caCertificates, options: opts, policy, pinnedKeys } as SecureContext;
     ctx.context = ctx; // Node-compat self-reference
     return ctx;
 }
 
 /**
  * The context of one connection: `secureContext` when given, as in Node, but with this connection's own
- * `minVersion`, `maxVersion` and `ciphers` on top, which Node drops.
+ * `minVersion`, `maxVersion`, `ciphers` and pins on top, which Node drops.
  */
 export function resolveSecureContext(options: SecureContextOptions & { secureContext?: SecureContext }): SecureContext {
     const given = options.secureContext;
@@ -99,5 +109,5 @@ export function resolveSecureContext(options: SecureContextOptions & { secureCon
         maxVersion: options.maxVersion ?? given.options.maxVersion,
         ciphers: options.ciphers ?? given.options.ciphers,
     });
-    return { ...given, policy };
+    return { ...given, policy, pinnedKeys: parseSpkiPins(options.pinnedSpkiSha256) ?? given.pinnedKeys };
 }

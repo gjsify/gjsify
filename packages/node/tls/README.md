@@ -36,6 +36,29 @@ speaks TLS 1.3 instead of settling on 1.2. To restrict the offer itself, for the
 GLib cannot apply: `pfx`, `crl`, `secureProtocol`, `secureOptions`, `sigalgs`, `ecdhCurve`, `dhparam` and an
 encrypted `key`. A `cert`, `key` or `ca` that cannot be read throws too.
 
+## Pinning a public key
+
+`pinnedSpkiSha256` names the SHA-256 of the peer's SubjectPublicKeyInfo, so a pin outlives a renewed
+certificate as long as the key stays. It takes hex (colons allowed) or base64 (with or without `sha256/`), one
+digest or an array of which one has to match, which lets you pin the next key before you use it:
+
+```typescript
+connect({ host: 'example.com', port: 443, pinnedSpkiSha256: [currentPin, nextPin] });
+```
+
+```sh
+openssl x509 -in cert.pem -noout -pubkey | openssl pkey -pubin -outform der | openssl dgst -sha256
+```
+
+- The pin comes on top of `ca` and the host name. For a self-signed peer pass its certificate as `ca`, or set
+  `rejectUnauthorized: false`, which leaves the pin as the only check and never switches it off.
+- A server (`createServer`, `new TLSSocket(socket, { isServer: true })`, `https.createServer`) pins its
+  clients. It needs `requestCert: true`, and a client without a certificate is refused.
+- Another key ends the connection with `ERR_GJSIFY_TLS_PIN_MISMATCH` before any application data; a pin that is
+  not a SHA-256 digest throws at once, and so does a pin for an `http:` request. `session` is ignored, because a resumed connection shows no certificate.
+- **GJS only.** Node's own `tls` ignores options it does not know. Code that also runs there has to compare the
+  key itself, in `checkServerIdentity`.
+
 ## License
 
 MIT

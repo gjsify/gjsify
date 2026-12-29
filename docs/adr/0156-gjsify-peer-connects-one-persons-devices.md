@@ -49,7 +49,7 @@ native-through-the-polyfills (it only imports `node:*` and `@gjsify/*`), `browse
 - **Fingerprint** = SHA-256 over the certificate DER (`X509Certificate.fingerprint256`). The
   **device id** = the first 16 bytes of SHA-256 over the raw Ed25519 public key, base32, lower
   case. Pinning the certificate, not the SPKI, is enough because the certificate never changes
-  while the key lives; SPKI pinning stays an optional later refinement.
+  while the key lives. `@gjsify/tls` can pin the SPKI (`pinnedSpkiSha256`), which nothing here needs.
 
 ### 2. Pairing
 
@@ -225,7 +225,6 @@ Each step lands with GJS tests (`packages/gjs/peer/src/*.spec.ts`).
 ## Open
 
 - mDNS via Avahi (issue).
-- SPKI pinning in `@gjsify/tls` as a general option (issue) — not needed here.
 - What the heartbeat of a waiting connection costs a phone's battery, to be measured on one (§ 7).
 - Android (NativeScript) as a dialling side: the protocol needs WebSocket, Ed25519 and TLS over it, nothing
   Node-specific, but nobody has built it.

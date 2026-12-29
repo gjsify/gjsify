@@ -7,7 +7,7 @@
 // Semantics follow refs/node/lib/https.js (Server = tls.Server + HTTP parser) and
 // refs/node/lib/_tls_wrap.js (requestCert / rejectUnauthorized / ca on the server side).
 
-import { describe, it, expect } from '@gjsify/unit';
+import { describe, it, expect, on } from '@gjsify/unit';
 import { createServer, type Server, type ServerOptions } from 'node:https';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { connect, type TLSSocket, type ConnectionOptions } from 'node:tls';
@@ -394,6 +394,10 @@ export default async () => {
     await clientCertificateSpecs('https.createServer client certificates with minVersion', { minVersion: 'TLSv1.2' });
 };
 
+/** SHA-256 of the SubjectPublicKeyInfo of each. */
+const SERVER_PIN = 'e34549e4a784a66755486dd4c9c76b60270ef4f611ec4941ac4a19b404d27843';
+const CLIENT_PIN = 'fd008ac86380c763866920941393d6e1e9ed0f3392918173d9a00a43fbe700d2';
+
 async function clientCertificateSpecs(title: string, limits: ServerOptions): Promise<void> {
     await describe(title, async () => {
         const options = { key: SERVER_KEY, cert: SERVER_CERT, ca: [CLIENT_CERT], requestCert: true, ...limits };
@@ -463,6 +467,35 @@ async function clientCertificateSpecs(title: string, limits: ServerOptions): Pro
             } finally {
                 await close(server);
             }
+        });
+
+        await on('Gjs', async () => {
+            await it('holds a client to pinnedSpkiSha256, whatever rejectUnauthorized says', async () => {
+                const pair = { cert: CLIENT_CERT, key: CLIENT_KEY };
+                for (const [pinnedSpkiSha256, rejectUnauthorized, client, isServed] of [
+                    [CLIENT_PIN, true, pair, true],
+                    [CLIENT_PIN, false, pair, true],
+                    [SERVER_PIN, true, pair, false],
+                    [SERVER_PIN, false, pair, false],
+                    [CLIENT_PIN, false, {}, false],
+                ] as const) {
+                    const calls = { count: 0 };
+                    const pinned = { ...options, rejectUnauthorized, pinnedSpkiSha256 };
+                    const server = createServer(pinned, helloHandler(calls));
+                    const port = await listen(server);
+                    try {
+                        await exchange(port, { ca: SERVER_CERT, ...client }).catch(() => undefined);
+                        expect(calls.count).toBe(isServed ? 1 : 0);
+                    } finally {
+                        await close(server);
+                    }
+                }
+            });
+
+            await it('throws for a pin without requestCert', async () => {
+                const unasked = { ...options, requestCert: false, pinnedSpkiSha256: CLIENT_PIN };
+                expect(() => createServer(unasked)).toThrow();
+            });
         });
     });
 }

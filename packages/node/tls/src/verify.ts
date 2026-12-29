@@ -4,20 +4,18 @@
 // first, then `checkServerIdentity` on the verified peer) + lib/_tls_common.js
 // (`ca` REPLACES the default trust store, it does not extend it).
 //
-// Any client that sees the peer in an `accept-certificate` handler can use
-// this — `Gio.TlsClientConnection` and `Soup.Message` hand over the same
-// `(peer, errors)` pair. The caller must give its connection NO database
-// (`set_database(null)` / `Soup.Session.set_tls_database(null)`): only then
-// does glib-networking emit `accept-certificate` for EVERY peer (it adds
-// UNKNOWN_CA itself), so the chain check, the identity check and the error
-// code are always ours and always Node's. With the system database left in
-// place Gio would accept a system-trusted peer without asking — past a `ca`
-// that should have replaced the system roots, and past a custom
-// `checkServerIdentity`.
+// Every connection judges its peer here AFTER the handshake and before any
+// application data (`Gio.TlsConnection.get_peer_certificate()`), with Gio's own
+// validation off and session resumption off. Not in an `accept-certificate`
+// handler: glib-networking can emit that on its handshake thread, where GJS
+// refuses the call, and never emits it for a peer the system trusts (past a `ca`
+// that should have replaced the system roots) or for a session it resumes.
 
 import Gio from '@girs/gio-2.0';
 import GLib from '@girs/glib-2.0';
 import { tlsCertToPeerCert, type PeerCertificate } from './internal/cert-utils.js';
+import { pinError } from './internal/spki.js';
+import { tlsError } from './internal/policy.js';
 import { checkServerIdentity as defaultCheckServerIdentity } from './internal/hostname.js';
 
 export {
@@ -26,7 +24,9 @@ export {
     type SecureContext,
     type SecureContextOptions,
 } from './secure-context.js';
+import type { SecureContext } from './secure-context.js';
 export { negotiationError } from './internal/negotiated.js';
+export { pinError, refusePinWithoutTls } from './internal/spki.js';
 export type { TlsPolicy } from './internal/policy.js';
 export type { PeerCertificate } from './internal/cert-utils.js';
 
@@ -40,16 +40,23 @@ export interface PeerVerifierOptions {
     caCertificates?: Gio.TlsCertificate[];
     /** Unset ⇒ verify, unless `NODE_TLS_REJECT_UNAUTHORIZED=0` (Node's rule: explicit wins). */
     rejectUnauthorized?: boolean;
-    /** Name the certificate must be valid for — Node's `servername || host`. */
-    host: string;
+    /** `SecureContext.pinnedKeys`: the peer's key must be one of them, whatever `rejectUnauthorized` says. */
+    pinnedKeys?: ReadonlySet<string> | null;
+    /**
+     * Name the certificate must be valid for — Node's `servername || host`. Unset ⇒ the peer is a client:
+     * no name to check, and no system trust store behind an empty `caCertificates`.
+     */
+    host?: string;
     checkServerIdentity?: (host: string, cert: PeerCertificate) => Error | undefined;
 }
 
 export interface PeerVerifier {
-    /** `accept-certificate` handler: true accepts the peer. */
-    accept(peer: Gio.TlsCertificate): boolean;
-    /** Why the peer is not authorized (null when it is) — the error a rejected request reports. */
+    /** Judges the peer, null for one that sent no certificate. True keeps the connection. */
+    accept(peer: Gio.TlsCertificate | null): boolean;
+    /** Why the peer is not authorized, null when it is. Set until `accept` has seen a certificate. */
     readonly error: Error | null;
+    /** Why the connection has to end: `error`, or with `rejectUnauthorized: false` only a missed pin. */
+    readonly refusal: Error | null;
     readonly authorized: boolean;
     /** Node's `TLSSocket.authorizationError`: the error's code, else its message. */
     readonly authorizationError: string | undefined;
@@ -66,24 +73,102 @@ export function createPeerVerifier(options: PeerVerifierOptions): PeerVerifier {
     const rejectUnauthorized = resolveRejectUnauthorized(options.rejectUnauthorized);
     const check = options.checkServerIdentity ?? defaultCheckServerIdentity;
     const anchors = options.caCertificates ?? [];
-    let error: Error | null = null;
+    const pins = options.pinnedKeys ?? null;
+    // A connection whose peer nobody judged is refused like one whose peer sent no certificate.
+    let trustError: Error | null = noPeerCertificateError();
+    let keyError = pins && trustError;
+
+    function judge(peer: Gio.TlsCertificate): Error | null {
+        if (options.host === undefined) {
+            if (anchors.length > 0) return chainError(peer, anchors);
+            return verifyError(
+                'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
+                'no options.ca to verify the client certificate against',
+            );
+        }
+        // Node runs checkServerIdentity only on a chain that verified.
+        return chainError(peer, anchors) ?? check(options.host, tlsCertToPeerCert(peer, true)) ?? null;
+    }
+    const refusal = (): Error | null => (rejectUnauthorized ? trustError : null) ?? keyError;
+
     return {
-        accept(peer: Gio.TlsCertificate): boolean {
-            // Node runs checkServerIdentity only on a chain that verified.
-            error = chainError(peer, anchors) ?? check(options.host, tlsCertToPeerCert(peer, true)) ?? null;
-            return error === null || !rejectUnauthorized;
+        accept(peer: Gio.TlsCertificate | null): boolean {
+            keyError = pins && (peer ? pinError(peer, pins) : noPeerCertificateError());
+            trustError = peer ? judge(peer) : noPeerCertificateError();
+            return refusal() === null;
         },
         get error() {
-            return error;
+            return trustError ?? keyError;
+        },
+        get refusal() {
+            return refusal();
         },
         get authorized() {
-            return error === null;
+            return this.error === null;
         },
         get authorizationError() {
+            const error = this.error;
             if (!error) return undefined;
             return (error as Partial<TlsVerifyError>).code ?? error.message;
         },
     };
+}
+
+/**
+ * How a server asks for client certificates. A pin makes one mandatory, and is refused without `requestCert`:
+ * no client would be asked for the key it names.
+ */
+export function clientAuthenticationMode(
+    options: { requestCert?: boolean; rejectUnauthorized?: boolean },
+    context: SecureContext,
+): Gio.TlsAuthenticationMode {
+    if (!options.requestCert) {
+        if (!context.pinnedKeys) return Gio.TlsAuthenticationMode.NONE;
+        throw tlsError(
+            'ERR_INVALID_ARG_VALUE',
+            'tls: options.pinnedSpkiSha256 on a server needs options.requestCert: true',
+        );
+    }
+    return options.rejectUnauthorized === false && !context.pinnedKeys
+        ? Gio.TlsAuthenticationMode.REQUESTED
+        : Gio.TlsAuthenticationMode.REQUIRED;
+}
+
+/**
+ * Makes `connection` ask for a client certificate as `options` say and returns what judges it, null when no
+ * certificate is asked for. The handler accepts all of them; `verifyClient` decides after the handshake, when
+ * no thread of glib-networking's is involved.
+ */
+export function prepareClientVerification(
+    connection: Gio.TlsServerConnection,
+    options: { requestCert?: boolean; rejectUnauthorized?: boolean },
+    context: SecureContext,
+    fallbackAnchors: Gio.TlsCertificate[] = [],
+): PeerVerifier | null {
+    const mode = clientAuthenticationMode(options, context);
+    connection.authenticationMode = mode;
+    if (mode === Gio.TlsAuthenticationMode.NONE) return null;
+    connection.connect('accept-certificate', () => true);
+    return createPeerVerifier({
+        caCertificates: context.caCertificates.length > 0 ? context.caCertificates : fallbackAnchors,
+        // NODE_TLS_REJECT_UNAUTHORIZED is about servers; Node's server does not read it.
+        rejectUnauthorized: options.rejectUnauthorized !== false,
+        pinnedKeys: context.pinnedKeys,
+    });
+}
+
+/** Judges the client of a finished handshake; the error that has to end the connection, or null. */
+export function verifyClient(connection: Gio.TlsConnection, verifier: PeerVerifier | null): Error | null {
+    if (!verifier) return null;
+    verifier.accept(connection.get_peer_certificate());
+    return verifier.refusal;
+}
+
+function noPeerCertificateError(): TlsVerifyError {
+    return verifyError(
+        'ERR_GJSIFY_TLS_NO_PEER_CERTIFICATE',
+        'the peer presented no certificate (or resumed a TLS session); nothing to verify',
+    );
 }
 
 // Identity is checkServerIdentity's job (Node's message + custom callback), so
