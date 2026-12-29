@@ -169,6 +169,9 @@ export class WebSocket extends EventTarget {
             );
         }
         const msg = new Soup.Message({ method: 'GET', uri });
+        // A redirect fails the connection, as in the spec. libsoup would follow it and hand the
+        // subprotocols, which often carry a token, and the cookies to whatever host it names.
+        msg.add_flags(Soup.MessageFlags.NO_REDIRECT);
 
         // Apply custom upgrade-request headers (e.g. Cookie, Authorization).
         if (options?.headers) {

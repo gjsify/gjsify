@@ -660,6 +660,36 @@ export default async () => {
         });
     });
 
+    await describe('WebSocket redirects', async () => {
+        // Regression: libsoup followed the redirect and sent the subprotocol on, which often is a token.
+        await it('fails on a redirect and asks no other host', async () => {
+            const seen: string[] = [];
+            const second = new Soup.Server({});
+            second.add_handler(null, (_server, msg) => {
+                seen.push(msg.get_request_headers().get_one('Sec-WebSocket-Protocol') ?? '');
+                msg.set_status(400, null);
+            });
+            second.listen_local(0, Soup.ServerListenOptions.IPV4_ONLY);
+            const first = new Soup.Server({});
+            first.add_handler(null, (_server, msg) => {
+                msg.set_redirect(302, second.get_uris()[0].to_string());
+            });
+            first.listen_local(0, Soup.ServerListenOptions.IPV4_ONLY);
+            try {
+                const url = `ws://127.0.0.1:${first.get_uris()[0].get_port()}/`;
+                const code = await new Promise<number>((resolve) => {
+                    const ws = new WebSocket(url, ['secret-token'], { headers: { Cookie: 'a=b' } });
+                    ws.addEventListener('close', (event) => resolve((event as CloseEvent).code));
+                });
+                expect(code).toBe(1006);
+                expect(seen.length).toBe(0);
+            } finally {
+                first.disconnect();
+                second.disconnect();
+            }
+        });
+    });
+
     await describe('WebSocket certificate check', async () => {
         await it('does not resume the TLS session of a connection that accepted anything', async () => {
             // s_server answers the upgrade with a page. What counts is how far a connection gets: to that page,
