@@ -17,6 +17,8 @@
 
 import type { EntryRowRenderState, PasswordEntryRowRenderState } from '@gjsify/adwaita-core';
 
+import { classNameOf } from './style-classes.js';
+
 /** The two NS visibility values the Adwaita widgets use — `collapse` takes no space. */
 export type NsVisibility = 'visible' | 'collapse';
 
@@ -125,7 +127,7 @@ export function applyEntryRowTitles(
  * `emptyTarget`.
  */
 export function applyEntryRowState(views: EntryRowViews, state: EntryRowRenderState, base: string): void {
-    views.row.className = entryRowClassName(base, state);
+    views.row.className = classNameOf(views.row, entryRowClassName(base, state), []);
     if (views.field.text !== state.text) views.field.text = state.text;
     views.field.editable = state.editable;
     views.emptyTitle.visibility = nsVisibility(state.emptyTarget === 0);

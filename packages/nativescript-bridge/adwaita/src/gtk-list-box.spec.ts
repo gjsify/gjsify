@@ -66,6 +66,39 @@ export const GtkListBoxNsTest = async () => {
             expect(a.className ?? '').toBe('');
         });
 
+        await it('flags the first row that is shown, also when that changes later', () => {
+            const list = new Gtk.ListBox();
+            const [a, b] = [row(), row()] as unknown as Gtk.Label[];
+            a.visible = false;
+            list.append(a as unknown as never);
+            list.append(b as unknown as never);
+            expect(b.className).toBe('adw-row-flush-top');
+            a.visible = true;
+            expect([a.className, b.className ?? '']).toStrictEqual(['adw-row-flush-top', '']);
+            a.visible = false;
+            expect([a.className ?? '', b.className]).toStrictEqual(['', 'adw-row-flush-top']);
+        });
+
+        await it('does so in the card of a preferences group too', () => {
+            const group = new Adw.PreferencesGroup();
+            const [searching, nothing] = [new Adw.ActionRow(), new Adw.ActionRow()];
+            for (const each of [searching, nothing]) group.add(each as unknown as never);
+            expect(nothing.className).not.toContain('adw-row-flush-top');
+            searching.visible = false;
+            expect(nothing.className).toContain('adw-row-flush-top');
+            expect(searching.className).not.toContain('adw-row-flush-top');
+        });
+
+        await it('an entry row keeps the flag when it paints itself anew', () => {
+            const group = new Adw.PreferencesGroup();
+            const title = new Adw.EntryRow({ title: 'Title' });
+            group.add(title as unknown as never);
+            title.text = 'Invoice';
+            expect(title.className).toContain('adw-row-flush-top');
+            group.remove(title as unknown as never);
+            expect(title.className).not.toContain('adw-row-flush-top');
+        });
+
         await it('every XML child is a row', () => {
             const list = build({
                 tag: 'GtkListBox',

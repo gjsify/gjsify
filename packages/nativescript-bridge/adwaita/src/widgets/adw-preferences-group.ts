@@ -22,7 +22,7 @@
 import type { View } from '@nativescript/core';
 import { GridLayout, ItemSpec, Label, StackLayout } from '@nativescript/core';
 import { builderSlotsOf, resolveBuilderSlot } from './builder-slots.js';
-import { markLastRow } from './last-row.js';
+import { dropRowEdge, markRowEdges } from './first-last-row.js';
 import { drawTemplateText } from './template-label.js';
 import { applyTemplateXalign } from './gtk-label.js';
 import { PREFERENCES_GROUP_HEADER_CLASS, preferencesGroupVisuals } from './preferences-group-state.js';
@@ -32,6 +32,7 @@ import { GtkListBoxRow } from './gtk-list-box-row.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
 import { withSignals } from './signals.js';
 import { type AdwStyleClassesInput, classNameOf, StyleClassList } from './style-classes.js';
+import { NOTIFY_VISIBLE } from './widget-layout.js';
 
 /**
  * The one slot a template may name — everything else is a row. Spelled as this widget's own
@@ -206,6 +207,7 @@ export class AdwPreferencesGroup extends withSignals(StackLayout) implements NsS
             return;
         }
         this._listbox.addChild(view);
+        view.addEventListener(NOTIFY_VISIBLE, this._refreshRowEdges);
         this._refreshRowEdges();
         this._applyVisuals();
     }
@@ -217,6 +219,8 @@ export class AdwPreferencesGroup extends withSignals(StackLayout) implements NsS
             return;
         }
         this._listbox.removeChild(view);
+        view.removeEventListener(NOTIFY_VISIBLE, this._refreshRowEdges);
+        dropRowEdge(view);
         this._refreshRowEdges();
         this._applyVisuals();
     }
@@ -261,23 +265,12 @@ export class AdwPreferencesGroup extends withSignals(StackLayout) implements NsS
     }
 
     /**
-     * Mark the FIRST row so it draws no top separator. Adwaita draws hairline
-     * separators BETWEEN rows only; the `.boxed-list .adw-row` top-border rule
-     * would otherwise also stroke above the first row (NS does not clip it under
-     * the card's rounded corner), reading as a stray line. NS has no
-     * `:first-child`, so toggle an `adw-row-flush-top` class. Recomputes from the
-     * live children, so it stays correct after a `listbox.removeChildren()` +
-     * re-add (the controls panel's refresh path). */
-    private _refreshRowEdges(): void {
-        const rows = Array.from({ length: this._listbox.getChildrenCount() }, (_, i) => this._listbox.getChildAt(i));
-        for (const [index, row] of rows.entries()) this._setFlushTop(row, index === 0);
-        markLastRow(rows);
-    }
-
-    private _setFlushTop(view: View, flush: boolean): void {
-        const base = (view.className ?? '').replace(/\s*\badw-row-flush-top\b/g, '');
-        view.className = flush ? `${base} adw-row-flush-top`.trim() : base.trim();
-    }
+     * Mark the first and the last shown row. Recomputes from the live children, so it stays correct
+     * after a `listbox.removeChildren()` + re-add (the controls panel's refresh path).
+     */
+    private readonly _refreshRowEdges = (): void => {
+        markRowEdges(Array.from({ length: this._listbox.getChildrenCount() }, (_, i) => this._listbox.getChildAt(i)));
+    };
 
     /** The boxed-list container (column of rows). */
     get listbox(): StackLayout {
