@@ -15,9 +15,12 @@
 // imports `ws`, and pull in the right transport automatically when they
 // do — no need for the consumer to also add `WebSocket` to --globals.
 
+import GLib from '@girs/glib-2.0';
 import { EventEmitter } from '@gjsify/events';
 import { Buffer } from '@gjsify/buffer';
 import { WebSocket as NativeWebSocket, isTransportFailure, kClose } from '@gjsify/websocket';
+import { prepareTlsClient, refusePinWithoutTls, type ClientTlsOptions, type TlsPeer } from '@gjsify/tls/verify';
+import type Soup from '@girs/soup-3.0';
 import { BINARY_TYPES, CLOSED, CLOSING, CONNECTING, OPEN } from './constants.js';
 import { closeReason } from './validation.js';
 
@@ -70,28 +73,33 @@ interface WsListenerEvent {
     message?: string;
 }
 
+/** The `response` of 'upgrade': the head of the server's 101, as far as libsoup shows it. */
+export interface UpgradeResponse {
+    statusCode: number;
+    headers: Record<string, string>;
+    socket: Partial<TlsPeer>;
+}
+
 type WsListener = (ev: WsListenerEvent) => void;
 
 /** Options accepted by the ws constructor. Only a subset is honored on Gjs —
- *  see README for the support matrix. Unknown options are silently ignored
+ *  see README for the support matrix. The TLS options are those of `tls.connect`:
+ *  one that Gio cannot apply throws. Other unknown options are silently ignored
  *  to preserve drop-in compatibility with `ws`-calling code. */
-export interface ClientOptions {
+export interface ClientOptions extends ClientTlsOptions {
     protocol?: string;
     protocols?: string | string[];
     origin?: string;
     headers?: Record<string, string | string[]>;
     handshakeTimeout?: number;
-    /** `false` accepts a self-signed or otherwise unverifiable server
-     *  certificate on `wss:`. */
-    rejectUnauthorized?: boolean;
+    /** An `https.Agent`, for its TLS options, which win over these as in Node. Nothing else of it is used. */
+    agent?: { options?: ClientTlsOptions } | null | false;
     /** Enable permessage-deflate (RFC 7692). Defaults to true, matching the real
      *  ws npm package. Set to false to disable deflate negotiation (useful when
      *  the remote server has buggy deflate handling). */
     perMessageDeflate?: boolean;
     // Explicitly NOT honored on Gjs (documented in README):
-    //   agent, ca, cert, key, passphrase, pfx, crl,
-    //   ciphers, secureProtocol, maxPayload, followRedirects, maxRedirects,
-    //   skipUTF8Validation, allowSynchronousEvents
+    //   maxPayload, followRedirects, maxRedirects, skipUTF8Validation, allowSynchronousEvents
 }
 
 /** `ws.WebSocket` — EventEmitter-based WebSocket client.
@@ -107,7 +115,10 @@ export interface ClientOptions {
  *                                        keep-alive application logic need to use
  *                                        data messages instead.  Tracked in
  *                                        status/upstream-patch-candidates.md.
- *    - 'upgrade' / 'unexpected-response' / 'redirect'
+ *    - 'upgrade'                       → (response: UpgradeResponse), right before 'open'.
+ *                                        On `wss:` its `socket` has `authorized` and
+ *                                        `getPeerCertificate()`.
+ *    - 'unexpected-response' / 'redirect'
  *                                      → NOT EMITTED on Gjs (Soup does not expose
  *                                        the raw HTTP upgrade response). Code
  *                                        that only branches on `open` vs `error`
@@ -144,6 +155,9 @@ export class WebSocket extends EventEmitter {
      *  because the W3C ambient type comes from multiple realms depending on where
      *  this bundle ends up (GJS browser-like globals vs. Node's undici). */
     private _native: NativeWebSocketLike | null = null;
+    private _message: Soup.Message | null = null;
+    /** ws's own name for the connection, which code reads for the server's certificate; set once `wss:` is up. */
+    _socket: Partial<TlsPeer> | null = null;
 
     // ws's real constructor is overloaded — `new WebSocket(address, options)`
     // is just as valid as the three-arg form (`@types/ws` declares both). The
@@ -226,10 +240,19 @@ export class WebSocket extends EventEmitter {
             headers: options.headers,
             origin: options.origin,
             handshakeTimeout: options.handshakeTimeout,
-            rejectUnauthorized: options.rejectUnauthorized,
+            prepareMessage: undefined as ((message: Soup.Message, refuse: (reason: Error) => void) => void) | undefined,
         };
 
         try {
+            // Throws for a TLS option that cannot be honoured; 'error' reports it, as in ws.
+            const secure = this._prepareTls(url, options);
+            nativeOpts.prepareMessage = (message, refuse) => {
+                this._message = message;
+                secure?.(message, (refusal, peer) => {
+                    this._socket = peer;
+                    if (refusal) refuse(refusal);
+                });
+            };
             // `@gjsify/websocket`'s WebSocket ctor accepts an extra options arg
             // (headers/origin/handshakeTimeout for the Soup upgrade) that the
             // lib.dom WebSocket constructor doesn't declare. Cast through the
@@ -256,6 +279,15 @@ export class WebSocket extends EventEmitter {
         this._native.addEventListener('error', (ev: NativeEvent) => this._onError(ev));
     }
 
+    private _prepareTls(url: string, options: ClientOptions): ReturnType<typeof prepareTlsClient> | null {
+        const tls = { ...options, ...(options.agent ? options.agent.options : undefined) };
+        if (!/^(wss|https):/i.test(url)) {
+            refusePinWithoutTls(tls);
+            return null;
+        }
+        return prepareTlsClient(tls, GLib.Uri.parse(url, GLib.UriFlags.NONE).get_host() ?? '');
+    }
+
     private _fail(err: string | Error): void {
         const error = typeof err === 'string' ? new Error(err) : err;
         this.readyState = CLOSED;
@@ -272,8 +304,20 @@ export class WebSocket extends EventEmitter {
         // implementation; read defensively.
         if (typeof this._native?.protocol === 'string') this.protocol = this._native.protocol;
         if (typeof this._native?.extensions === 'string') this.extensions = this._native.extensions;
+        this._emitUpgrade();
         this.emit('open');
         this._dispatchEvent('open', {});
+    }
+
+    private _emitUpgrade(): void {
+        if (this._message === null || this.listenerCount('upgrade') === 0) return;
+        const headers: Record<string, string> = {};
+        this._message.get_response_headers().foreach((name: string, value: string) => {
+            const key = name.toLowerCase();
+            headers[key] = key in headers ? `${headers[key]}, ${value}` : value;
+        });
+        const response: UpgradeResponse = { statusCode: 101, headers, socket: this._socket ?? {} };
+        this.emit('upgrade', response);
     }
 
     private _onMessage(ev: NativeEvent): void {

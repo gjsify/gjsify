@@ -9,9 +9,12 @@ import GLib from '@girs/glib-2.0';
 import Gio from '@girs/gio-2.0';
 import {
     clientAuthenticationMode,
+    createPeerVerifier,
     createSecureContext,
+    describeTlsPeer,
     negotiationError,
     pinError,
+    type TlsPeer,
     type TlsPolicy,
 } from '@gjsify/tls/verify';
 
@@ -105,6 +108,16 @@ export function acceptsClientCertificate(
 ): boolean {
     if (settings.isChainRequired && errors !== Gio.TlsCertificateFlags.NO_FLAGS) return false;
     return !settings.pinnedKeys || pinError(peer, settings.pinnedKeys) === null;
+}
+
+/** Who is behind a connection this server accepted: `authorized` as Node's tls.Server decides it. */
+export function describeClient(settings: ServerTlsSettings, certificate: Gio.TlsCertificate | null): TlsPeer {
+    if (settings.authenticationMode === Gio.TlsAuthenticationMode.NONE) return describeTlsPeer(certificate, null);
+    // Nobody got this far without a certificate that verified, against the system's store without a `ca`.
+    if (settings.isChainRequired && certificate) return describeTlsPeer(certificate, { authorized: true });
+    const verifier = createPeerVerifier({ caCertificates: settings.clientCa, pinnedKeys: settings.pinnedKeys });
+    verifier.accept(certificate);
+    return describeTlsPeer(certificate, verifier);
 }
 
 /**

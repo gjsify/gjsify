@@ -103,15 +103,12 @@ any open channel. The app persists the list (one JSON file, `0600`); the package
 - **WebSocket over mutual TLS**, path `/gjsify-peer/1/<app id>`. The listener requests a client
   certificate; after the handshake both sides look the peer fingerprint up in the device list and
   close on a miss. Every node that can listen, listens; both sides may dial.
-- The WebSocket framing is **owned by `@gjsify/peer`** for now (`src/websocket.ts`, `src/frames.ts`:
-  RFC 6455 text messages plus ping/pong/close, over a `@gjsify/tls` socket). This duplicates what
-  `@gjsify/ws` does, and is justified only by a gap: `@gjsify/ws` rides on libsoup, whose server is
-  plain text and whose client cannot present a certificate, while this channel *is* mutual TLS with
-  pinned certificates, so there is no way to reuse it. Dropping the check, or using TLS-less `ws`,
-  is not an option. The duplicate is small (no extensions, no sub-protocols, text only) and is
-  tracked in gjsify/gjsify#2838 ("feat(ws): TLS server and client certificates"); when that lands
-  the peer channel moves onto `@gjsify/ws` and the two files go, with `channel.spec.ts` as the
-  acceptance suite. Pairing uses two more frames on a connection that is still unpaired:
+- The WebSocket framing is **owned by `@gjsify/peer`** (`src/websocket.ts`, `src/frames.ts`: RFC 6455 text
+  messages plus ping/pong/close, over a `@gjsify/tls` socket). `@gjsify/ws` does mutual TLS since #2838,
+  which was the first reason for a framing of our own. The limits of § 7 are the second: a largest message,
+  back pressure and one waiting pong for a peer that never reads. `@gjsify/ws` has none of them, and the
+  relayed path runs over a Duplex that libsoup cannot take. Whether the two can share a framing is
+  gjsify/gjsify#2956. Pairing uses two more frames on a connection that is still unpaired:
   `{t:"pair", name, mac1}` and the answer `{t:"paired", name, mac2}` (or `{t:"err", e}`); a dialler
   absent from the device list is admitted only while a pairing is open.
 - **Frames**, one JSON object per text message, at most 1 MiB:

@@ -41,10 +41,34 @@ wss.on('connection', (client) => {
   code libsoup itself falls back to. The connection still closes, and both sides' `'close'`
   report 1002. A peer's 1012–1014 arrives as its code, but libsoup
   answers it with 1002. A libsoup limit, tracked in the repo's `status/upstream-patch-candidates.md`.
-- **TLS client options.** `rejectUnauthorized` is honoured (as is
-  `NODE_TLS_REJECT_UNAUTHORIZED=0`); `agent`, `ca`, `cert`, `key`, `passphrase`, `pfx`, `crl`,
-  `ciphers`, `secureProtocol`, `maxPayload`, `followRedirects`, `maxRedirects`,
-  `skipUTF8Validation` and `allowSynchronousEvents` are not.
+- **Client options.** `maxPayload`, `followRedirects`, `maxRedirects`, `skipUTF8Validation` and
+  `allowSynchronousEvents` have no effect. Of an `agent` only its TLS options count.
+- **TLS options Gio cannot apply** (`pfx`, `crl`, an encrypted `key`, cipher selectors, …) end in `'error'`
+  instead of being dropped. The list is in [`@gjsify/tls`](../tls/README.md#protocol-limits).
+- **Server certificates.** ws ignores `cert` and `key` on a `WebSocketServer` and serves plain text. Here they
+  throw: a server with TLS is an `https.Server` passed as `server`.
+
+## TLS
+
+```typescript
+import { createServer } from 'node:https';
+import { WebSocket, WebSocketServer } from 'ws';
+
+const server = createServer({ cert, key, ca: clientCa, requestCert: true });
+const wss = new WebSocketServer({ server });
+wss.on('connection', (ws, req) => {
+    console.log(req.socket.authorized, req.socket.getPeerCertificate().subject.CN);
+});
+server.listen(8443);
+
+const ws = new WebSocket('wss://localhost:8443', { ca, cert: clientCert, key: clientKey });
+ws.on('upgrade', (response) => console.log(response.socket.getPeerCertificate().subject.CN));
+```
+
+The client takes the TLS options of `tls.connect`: `ca`, `cert`, `key`, `rejectUnauthorized`, `servername`,
+`checkServerIdentity`, `minVersion`, `maxVersion`, `ciphers`, `secureContext`, and on GJS
+[`pinnedSpkiSha256`](../tls/README.md#pinning-a-public-key). `verifyClient` gets `info.secure` and the same
+`req.socket`. For a `tls.Server` of your own, read the request and pass its socket to `handleUpgrade()`.
 
 ## License
 

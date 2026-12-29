@@ -6,6 +6,8 @@
 // verifyClient, handleProtocols, and { server } mode supported by Phase 2.
 
 import { describe, it, expect, on } from '@gjsify/unit';
+import { createServer, get } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { WebSocket, WebSocketServer } from 'ws';
 
 export default async () => {
@@ -428,5 +430,42 @@ export default async () => {
                 });
             });
         });
+    });
+
+    await describe('WebSocketServer { server: http.Server }', async () => {
+        for (const order of ['before', 'after'] as const) {
+            await it(`shares an http.Server with its requests, attached ${order} listen()`, async () => {
+                const server = createServer((_req, res) => res.end('plain'));
+                const listening = () => new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+                if (order === 'after') await listening();
+                const wss = new WebSocketServer({ server: server as any });
+                if (order === 'before') await listening();
+                try {
+                    const { port } = server.address() as AddressInfo;
+                    expect((wss.address() as AddressInfo).port).toBe(port);
+                    wss.on('connection', (ws: any, req: any) => ws.send(`hello ${req.url}`));
+                    const answer = await new Promise<string>((resolve, reject) => {
+                        const client = new WebSocket(`ws://127.0.0.1:${port}/chat`);
+                        client.on('message', (data: any) => {
+                            client.close();
+                            resolve(String(data));
+                        });
+                        client.on('error', reject);
+                    });
+                    expect(answer).toBe('hello /chat');
+                    const body = await new Promise<string>((resolve, reject) => {
+                        get({ host: '127.0.0.1', port }, (res) => {
+                            let text = '';
+                            res.on('data', (chunk) => (text += String(chunk)));
+                            res.on('end', () => resolve(text));
+                        }).on('error', reject);
+                    });
+                    expect(body).toBe('plain');
+                } finally {
+                    wss.close();
+                    server.close();
+                }
+            });
+        }
     });
 };
