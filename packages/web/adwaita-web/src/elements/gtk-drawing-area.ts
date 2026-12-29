@@ -121,6 +121,22 @@ export class GtkDrawingArea extends WidgetElement {
         this._write('content-height', String(glibClamp(Math.trunc(v) || 0, 0, MAX_INT)));
     }
 
+    get content_width(): number {
+        return this.contentWidth;
+    }
+
+    set content_width(v: number) {
+        this.contentWidth = v;
+    }
+
+    get content_height(): number {
+        return this.contentHeight;
+    }
+
+    set content_height(v: number) {
+        this.contentHeight = v;
+    }
+
     /**
      * Every GObject setter here returns early when the value is already right
      * (gtkdrawingarea.c:373, :423), while `setAttribute` runs the reaction for a write
