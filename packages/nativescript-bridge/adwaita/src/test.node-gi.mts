@@ -51,6 +51,7 @@ useRealGObjectEngine(requireGi);
 
 const { MenuModelRouteDNodeGiTest } = await import('./menu-model-route-d.node-gi.spec.js');
 const { CheckButtonRouteDNodeGiTest } = await import('./check-button-route-d.node-gi.spec.js');
+const { WidgetAncestorRouteDNodeGiTest } = await import('./widget-ancestor-route-d.node-gi.spec.js');
 // A REAL Gtk.ToggleButton in its own process: it shares the GType name `GtkButton` with the port's.
 const REAL_TOGGLE_SCRIPT = `
 import requireGi from '@gjsify/node-gi/gi';
@@ -422,6 +423,7 @@ const { registeredOverDeclared } = await import('./registered-over-declared.spec
 run({
     MenuModelRouteDNodeGiTest,
     CheckButtonRouteDNodeGiTest,
+    WidgetAncestorRouteDNodeGiTest,
     ToggleButtonRouteDNodeGiTest: createToggleButtonRouteDNodeGiTest(measureRealToggleButton),
     GtkStackRouteDNodeGiTest: createGtkStackRouteDNodeGiTest(measureRealStack),
     AdwViewStackRouteDNodeGiTest: createAdwViewStackRouteDNodeGiTest(measureRealAdwViewStack),
