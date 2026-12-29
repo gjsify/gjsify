@@ -160,6 +160,8 @@ export class ClientRequest extends OutgoingMessage {
         const uri = GLib.Uri.parse(this._buildUrl(), GLib.UriFlags.NONE);
         this._session = new Soup.Session();
         this._message = new Soup.Message({ method: this.method, uri });
+        // A Node client never follows a redirect; libsoup would, with every header, to any host.
+        this._message.add_flags(Soup.MessageFlags.NO_REDIRECT);
         this._cancellable = new Gio.Cancellable();
         if (this.protocol === 'https:') this._setupTls(opts);
 

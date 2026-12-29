@@ -10,6 +10,7 @@ import rootRelativeSuite from './root-relative.spec.js';
 import soupSessionSuite from './soup-session.gjs.spec.js';
 import partialInputSuite from './partial-input.gjs.spec.js';
 import blobFileSuite from './blob-file.gjs.spec.js';
+import redirectSuite from './redirect.spec.js';
 import tlsAbortSuite from './tls-abort.gjs.spec.js';
 import tlsServernameSuite from './tls-servername.spec.js';
 
@@ -19,6 +20,7 @@ run({
     soupSessionSuite,
     partialInputSuite,
     blobFileSuite,
+    redirectSuite,
     tlsAbortSuite,
     tlsServernameSuite,
 });
