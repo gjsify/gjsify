@@ -12,6 +12,8 @@ import { HTMLCanvasElement as OurHTMLCanvasElement, deviceScale, snapToDevicePix
 import { WebGLRenderingContext as OurWebGLRenderingContext } from './webgl-rendering-context.js';
 import { WebGL2RenderingContext as OurWebGL2RenderingContext } from './webgl2-rendering-context.js';
 import { attachEventControllers, weakElement } from '@gjsify/event-bridge';
+// The process's one `performance`, which frame times are on. The web pillar owns it (ADR 0012).
+import '@gjsify/web-globals/register/performance';
 import { Event } from '@gjsify/dom-events';
 import { notifyElementResize } from '@gjsify/dom-elements';
 import { isSoftwareRenderer } from './software-renderer.js';
@@ -70,9 +72,6 @@ export const WebGLBridge = GObject.registerClass(
         // (see there for why). 0 makes a cancel before the first request a no-op.
         _frameCallbackId: number = 0;
         _nextFrameId: number = 1;
-        // Origin for both rAF timestamps and `performance.now()`, per the browser
-        // DOMHighResTimeStamp spec.
-        _timeOrigin: number = GLib.get_monotonic_time();
         // Public-with-underscore like every field above: a `private` member of a
         // `GObject.registerClass` class cannot be named in the emitted declaration
         // (TS4094, exported anonymous class type).
@@ -132,7 +131,7 @@ export const WebGLBridge = GObject.registerClass(
                 // Persistent frame handler, installed once after canvas init.
                 this._renderTag = this.connect('render', (_widget: Gtk.GLArea) => {
                     this._fitViewportToDeviceSize(gl);
-                    const time = (GLib.get_monotonic_time() - this._timeOrigin) / 1000;
+                    const time = performance.now();
                     if (this._frameCallback !== null) {
                         if ((globalThis as { __GJSIFY_DEBUG_RAF?: boolean }).__GJSIFY_DEBUG_RAF === true) {
                             console.log(`[rAF] frame callback fires t=${time.toFixed(1)}`);
@@ -441,13 +440,15 @@ export const WebGLBridge = GObject.registerClass(
          * The two context constructors are installed UNCONDITIONALLY: per ADR 0012 rule 5
          * `installGlobals()` is the explicit imperative path and installs the same set as
          * `@gjsify/webgl/register`, which keeps the if-undefined guard instead.
+         *
+         * `performance` is NOT among them: it is one clock for the whole process, and one per
+         * bridge made `performance.now()` jump back whenever another canvas opened.
          */
         installGlobals(): void {
-            /** Typed view of the globalThis slots below, in place of 5 `as any` writes. */
+            /** Typed view of the globalThis slots below, in place of 4 `as any` writes. */
             interface _RafGlobals {
                 requestAnimationFrame?: (cb: FrameRequestCallback) => number;
                 cancelAnimationFrame?: (id: number) => void;
-                performance?: { now: () => number; timeOrigin: number };
                 WebGLRenderingContext?: typeof OurWebGLRenderingContext;
                 WebGL2RenderingContext?: typeof OurWebGL2RenderingContext;
             }
@@ -468,13 +469,6 @@ export const WebGLBridge = GObject.registerClass(
                 get: () => deviceScale(this),
                 configurable: true,
             });
-            // Always overridden: GJS's own `performance.now()` may sit on a different time
-            // origin than the frame clock, and rAF timestamps must be comparable to it.
-            const timeOrigin = this._timeOrigin;
-            g.performance = {
-                now: () => (GLib.get_monotonic_time() - timeOrigin) / 1000,
-                timeOrigin: Date.now(),
-            };
         }
     },
 );

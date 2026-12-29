@@ -40,7 +40,8 @@
         "@gjsify/dom-elements": "workspace:^",
         "@gjsify/dom-events": "workspace:^",
         "@gjsify/dom-exception": "workspace:^",
-        "@gjsify/event-bridge": "workspace:^"
+        "@gjsify/event-bridge": "workspace:^",
+        "@gjsify/web-globals": "workspace:^"
     },
     "devDependencies": {
         "@gjsify/cli": "workspace:^",

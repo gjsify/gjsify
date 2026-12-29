@@ -8,6 +8,7 @@ import canvasSizingSuite from './html-canvas-element.spec.js';
 import hidpiSuite from './hidpi.spec.js';
 import ownContextSuite from './own-context.spec.js';
 import lifetimeSuite from './webgl-bridge.lifetime.spec.js';
+import clockSuite from './webgl-bridge.clock.spec.js';
 import softwareRendererSuite from './software-renderer.spec.js';
 import registerSuite from './register.spec.js';
 import glsl1DesktopSuite from './context/shader-program/glsl1-desktop.spec.js';
@@ -23,6 +24,7 @@ run({
         await hidpiSuite();
         await ownContextSuite();
         await lifetimeSuite();
+        await clockSuite();
         await softwareRendererSuite();
         await glsl1DesktopSuite();
         await legacyFormatsSuite();

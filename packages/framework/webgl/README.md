@@ -52,7 +52,11 @@ What each entry point gives you:
 |---|---|---|---|
 | `WebGLRenderingContext`, `WebGL2RenderingContext`, `HTMLCanvasElement`, `WebGLBridge`, the WebGL object + extension classes | named exports | — | — |
 | `globalThis.WebGLRenderingContext`, `globalThis.WebGL2RenderingContext` | — | ✅ (installed only when absent) | ✅ (installed unconditionally) |
-| `globalThis.requestAnimationFrame`, `globalThis.cancelAnimationFrame`, `globalThis.performance` | — | — | ✅ |
+| `globalThis.requestAnimationFrame`, `globalThis.cancelAnimationFrame` | — | — | ✅ |
+| `globalThis.performance` | ✅ (installed only when absent) | — | — |
+
+`performance` is one clock for the whole process: a bridge never replaces it, and the time a frame
+callback gets is on the same base as `performance.now()`, however many bridges open and close.
 
 The `'webgl'` / `'webgl2'` contexts themselves need no register: this package's
 `HTMLCanvasElement` subclass answers `getContext('webgl')` directly, so a

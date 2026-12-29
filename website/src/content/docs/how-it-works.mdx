@@ -354,7 +354,7 @@ The bridges do not depend on the globals they publish, so they also work under `
 | `@gjsify/iframe/register` | `globalThis.HTMLIFrameElement` and the `document.createElement('iframe')` factory |
 
 `bridge.installGlobals()` is the imperative alternative, and each bridge installs only what it owns:
-`Canvas2DBridge` publishes `requestAnimationFrame` and `performance`, `WebGLBridge` adds
+`Canvas2DBridge` publishes `requestAnimationFrame`, `WebGLBridge` adds
 `cancelAnimationFrame`, `devicePixelRatio` and the two context constructors, `VideoBridge` publishes
 `HTMLVideoElement`, and `IFrameBridge` publishes `HTMLIFrameElement` plus the element factory. The
 `/register` subpaths leave an existing global alone, while an explicit `installGlobals()` means "make
