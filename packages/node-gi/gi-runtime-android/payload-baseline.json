@@ -9,11 +9,13 @@
     "counts are checkable here; the byte totals are not reproducible on a host and are",
     "recorded so the entries they account for cannot change unnoticed.",
     "addedSinceMeasured: typelibs the default plan carries that ADR 0110 did not count,",
-    "because a later sysroot started shipping them (their backers were already bundled)."
+    "because a later sysroot started shipping them (their backers were already bundled).",
+    "graph.<abi>.loadAlign: the LOAD segment alignments of libnode_gi.so and of every library",
+    "in the prefix, for the 16 KB page check."
   ],
   "sysroot": {
     "repository": "gjsify/android-sysroot",
-    "tag": "2026.11.19"
+    "tag": "2026.12.29"
   },
   "measured": {
     "report": "docs/reports/2026-10-15-adr-0110-gates.md",
@@ -128,6 +130,233 @@
   },
   "graph": {
     "arm64-v8a": {
+      "loadAlign": {
+        "libadwaita-1.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libcairo-gobject.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libcairo-script-interpreter.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libcairo.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libcrypto.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libepoxy.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libffi.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libfontconfig.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libfreetype.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libfribidi.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libgdk_pixbuf-2.0.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libgio-2.0.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libgioopenssl.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libgirepository-2.0.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libglib-2.0.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libgmodule-2.0.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libgobject-2.0.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libgraphene-1.0.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libgthread-2.0.so": [
+          16384,
+          16384,
+          16384
+        ],
+        "libgtk-4.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libharfbuzz-gobject.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libharfbuzz-gpu.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libharfbuzz-raster.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libharfbuzz-subset.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libharfbuzz-vector.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libharfbuzz.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libintl.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libjpeg.so": [
+          16384,
+          16384,
+          16384
+        ],
+        "libnode_gi.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libpango-1.0.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libpangocairo-1.0.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libpangoft2-1.0.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libpixman-1.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libpng16.so": [
+          16384,
+          16384,
+          16384
+        ],
+        "libssl.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libtiff.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libturbojpeg.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libxml2.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ]
+      },
       "needed": {
         "libNativeScript.so": null,
         "libadwaita-1.so": [
@@ -694,6 +923,233 @@
       ]
     },
     "x86_64": {
+      "loadAlign": {
+        "libadwaita-1.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libcairo-gobject.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libcairo-script-interpreter.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libcairo.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libcrypto.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libepoxy.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libffi.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libfontconfig.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libfreetype.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libfribidi.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libgdk_pixbuf-2.0.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libgio-2.0.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libgioopenssl.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libgirepository-2.0.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libglib-2.0.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libgmodule-2.0.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libgobject-2.0.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libgraphene-1.0.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libgthread-2.0.so": [
+          16384,
+          16384,
+          16384
+        ],
+        "libgtk-4.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libharfbuzz-gobject.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libharfbuzz-gpu.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libharfbuzz-raster.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libharfbuzz-subset.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libharfbuzz-vector.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libharfbuzz.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libintl.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libjpeg.so": [
+          16384,
+          16384,
+          16384
+        ],
+        "libnode_gi.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libpango-1.0.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libpangocairo-1.0.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libpangoft2-1.0.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libpixman-1.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libpng16.so": [
+          16384,
+          16384,
+          16384
+        ],
+        "libssl.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libtiff.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libturbojpeg.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ],
+        "libxml2.so": [
+          16384,
+          16384,
+          16384,
+          16384
+        ]
+      },
       "needed": {
         "libNativeScript.so": null,
         "libadwaita-1.so": [

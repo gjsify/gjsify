@@ -500,7 +500,7 @@ in gjsify/android-sysroot.
 Stage 2's TLS half is built and proven on the emulator (ADR 0117, amendment 2026-11-19):
 `@gjsify/gi-runtime-android-tls` (OpenSSL 3.5.9 + glib-networking 2.90.1, about +6.5 MB per ABI),
 node-gi loads the module by soname and installs the Android system trust. The sysroot pin is
-`2026.11.19`, the release that adds OpenSSL. Still open: the first manual
+`2026.12.29`: the sources of `2026.11.19`, which added OpenSSL, linked for 16 KB pages. Still open: the first manual
 npm publish of the new name plus its Trusted Publisher entry, `@gjsify/tls-trust` taking over the trust
 install, and the soup/json add-ons.
 
