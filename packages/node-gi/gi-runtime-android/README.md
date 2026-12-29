@@ -187,6 +187,14 @@ and says plainly that the text is not embedded — an unspecific true claim inst
 SPDX expression written from recollection, which is what `bundled-license` refuses on
 win32 for the same reason.
 
+## 16 KB pages
+
+Google Play requires 16 KB page support of apps targeting API 35 or higher. Every library in
+the AAR, and in the `-gtk` and `-tls` add-ons, has its LOAD segments aligned to 16 KB: the
+sysroot links that way, and so do `libnode_gi.so` and `libintl.so`. The build fails and names
+any library that is not. `payload-baseline.json` records the alignments of the pinned sysroot,
+so a pin that loses them turns the test red without an NDK.
+
 ## Size
 
 | | `arm64-v8a` | `x86_64` |

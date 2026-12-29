@@ -12,15 +12,15 @@
   "ndk": "27.1.12297006",
   "sysroot": {
     "repository": "gjsify/android-sysroot",
-    "tag": "2026.11.19",
+    "tag": "2026.12.29",
     "assets": {
       "arm64-v8a": {
-        "name": "android-sysroot-2026.11.19-arm64-v8a.tar.gz",
-        "sha256": "02be56eeb2e6f45b91b918813da80b2950f4c67d0d187f9b078421963e80d4b4"
+        "name": "android-sysroot-2026.12.29-arm64-v8a.tar.gz",
+        "sha256": "0b9ee4d33d3217b661118fbe29fb1d61973b34b0b525b789f0af8dfa0dea70bb"
       },
       "x86_64": {
-        "name": "android-sysroot-2026.11.19-x86_64.tar.gz",
-        "sha256": "050a4a8a8174338a57f0dfe47aedc758a47c514901f3dc33dc7dbfb42f768f58"
+        "name": "android-sysroot-2026.12.29-x86_64.tar.gz",
+        "sha256": "c0f8848aadc8e9819decc8758b6e3419e542c4e410737700999a0fa3b7c7bdf8"
       }
     }
   },

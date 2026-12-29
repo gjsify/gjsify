@@ -24,6 +24,8 @@ import { fileURLToPath } from 'node:url';
 
 import {
     aarEntries,
+    loadAlignments,
+    misalignedLibraries,
     parseNeeded,
     planClosure,
     planGiRoots,
@@ -79,6 +81,58 @@ describe('parseNeeded: the DT_NEEDED lines of llvm-readelf -d', () => {
 
     it('answers an empty list for a static or dependency-free object', () => {
         assert.deepEqual(parseNeeded('Dynamic section at offset 0x0 contains 0 entries:\n'), []);
+    });
+});
+
+describe('16 KB pages: every library in the payload is aligned to them', () => {
+    /** A 64-bit ELF header and program headers of the given `[p_type, p_align]`. */
+    const elf = (segments) => {
+        const out = Buffer.alloc(64 + segments.length * 56);
+        out.set([0x7f, 0x45, 0x4c, 0x46, 2, 1]);
+        out.writeBigUInt64LE(64n, 0x20);
+        out.writeUInt16LE(56, 0x36);
+        out.writeUInt16LE(segments.length, 0x38);
+        segments.forEach(([type, align], i) => {
+            out.writeUInt32LE(type, 64 + i * 56);
+            out.writeBigUInt64LE(BigInt(align), 64 + i * 56 + 0x30);
+        });
+        return out;
+    };
+    const PT_LOAD = 1;
+    const PT_DYNAMIC = 2;
+
+    it('reads the LOAD segments and no other', () => {
+        const bytes = elf([
+            [PT_LOAD, 0x4000],
+            [PT_DYNAMIC, 8],
+            [PT_LOAD, 0x1000],
+        ]);
+        assert.deepEqual(loadAlignments(bytes), [0x4000, 0x1000]);
+    });
+
+    it('refuses bytes that are not a 64-bit ELF', () => {
+        assert.throws(() => loadAlignments(Buffer.alloc(64)), /not a 64-bit little-endian ELF/);
+    });
+
+    it('names a library with one 4 KB segment, or with none at all', () => {
+        assert.deepEqual(misalignedLibraries({ 'b.so': [0x4000, 0x1000], 'a.so': [], 'ok.so': [0x4000, 0x10000] }), [
+            'a.so (no LOAD)',
+            'b.so (0x4000 0x1000)',
+        ]);
+    });
+
+    for (const abi of ['arm64-v8a', 'x86_64']) {
+        it(`${abi}: libnode_gi.so and every library of the pinned sysroot are aligned`, () => {
+            const { loadAlign } = baseline.graph[abi];
+            for (const soname of [...baseline.planned[abi].libraries, 'libgtk-4.so', 'libssl.so', 'libgioopenssl.so']) {
+                assert.ok(soname in loadAlign, `${soname} was not measured`);
+            }
+            assert.deepEqual(misalignedLibraries(loadAlign), []);
+        });
+    }
+
+    it('the baseline was measured on the sysroot the build pins', () => {
+        assert.equal(baseline.sysroot.tag, buildInputs.sysroot.tag);
     });
 });
 
