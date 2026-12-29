@@ -669,9 +669,9 @@ async function assemble(args: ShipOptions): Promise<void> {
     // WHICH IS WHY THIS CONDITION IS ABOUT THE STAGE AND NOT ABOUT INSTALL STEPS,
     // a distinction that used to be invisible because the two agreed. They stopped
     // agreeing when the AppImage landed: it takes the Linux layout and has no
-    // install step at all. It does not get its cache from here — a Linux stage
-    // serves three formats and only one of them wants one — it compiles its own
-    // into the AppDir, on its own pack path (`packOne`, `case 'appimage'`).
+    // install step at all. It does not get its cache from here — a Linux stage also
+    // serves the `.deb` and the `.rpm` — so each format without an install step
+    // compiles its own on its pack path (`packOne`: appimage, snap, the tarballs).
     const planned = [
         ...planStage(settings, stageInputs),
         ...(layout.os === 'linux'
@@ -1575,13 +1575,10 @@ async function packOne(input: PackInput): Promise<ShipArtifact> {
         }
         case 'linux-tar':
         case 'linux-tar-flatpak': {
-            // FROM THE PAYLOAD, like every container here. The Flatpak variant adds
-            // the one file the shared Linux stage cannot carry — see the `appimage`
-            // arm for why the compile is on the pack path — and nothing else.
-            const schemaCache =
-                format.id === 'linux-tar-flatpak'
-                    ? await compileSchemasForPayload({ payload, workDir: join(outRoot, 'tar-schemas') })
-                    : undefined;
+            // FROM THE PAYLOAD, like every container here. Neither has an install step, so both
+            // add the one file the shared Linux stage cannot carry — see the `appimage` arm for
+            // why the compile is on the pack path — and nothing else.
+            const schemaCache = await compileSchemasForPayload({ payload, workDir: join(outRoot, 'tar-schemas') });
             writeFileSync(
                 target,
                 await buildLinuxTarball({

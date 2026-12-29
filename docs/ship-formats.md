@@ -423,9 +423,10 @@ exactly `['deb', 'rpm']` (`'any'` would add them to every bare `gjsify ship`). T
 `<binary>-<version>-linux-<arch>[-flatpak].tar.gz` with one top directory of the same name, written
 in-tree by `utils/ship/tarball.ts` (no `tar` on the packing host). It holds the PAYLOAD and nothing
 else: the stage sidecar is not in it, and `assertTarballHygiene` refuses `.env`, `.git`, `*.log` and,
-for a non-Node app, `node_modules`. The `-flatpak` variant adds `gschemas.compiled`, compiled on the
-pack path as for `appimage`, because an `extra-data` tree has no postinst. Neither bundles an
-interpreter: it is not self-contained and not a replacement for `.deb`.
+for a non-Node app, `node_modules`. Both add `gschemas.compiled`, compiled on the pack path as for
+`appimage`, because an unpacked tree has no postinst. `linux-tar` needs `glib-compile-schemas` only
+when the payload has schemas. Neither bundles an interpreter: it is not self-contained and not a
+replacement for `.deb`.
 
 ## More than one executable per package (`gjsify.ship.executables`)
 

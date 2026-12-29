@@ -50,7 +50,7 @@ export default async () => {
             expect(() => FORMATS['linux-tar'].archName('mips', false)).toThrow();
         });
 
-        await it('only the Flatpak variant needs the schema compiler and drops node', () => {
+        await it('only the Flatpak variant always asks for the schema compiler, and drops node', () => {
             expect(FORMATS['linux-tar'].host.requiredTools).toStrictEqual([]);
             expect(FORMATS['linux-tar-flatpak'].host.requiredTools).toStrictEqual(['glib-compile-schemas']);
             expect(FORMATS['linux-tar-flatpak'].interpreters).toStrictEqual(['gjs']);
