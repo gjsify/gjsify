@@ -13,7 +13,7 @@ import GLib from '@girs/glib-2.0';
 import { EventEmitter } from 'node:events';
 import { Duplex } from 'node:stream';
 import { Buffer } from 'node:buffer';
-import { readBytesAsync } from '@gjsify/utils';
+import { disableTlsResumption, readBytesAsync } from '@gjsify/utils';
 import { constants, getDefaultSettings, type Http2Settings } from './protocol.js';
 import type * as NativeClientDispatcherModule from './native-client-dispatcher.js';
 import type { Http2NativeClientDispatcher } from './native-client-dispatcher.js';
@@ -296,6 +296,8 @@ export class ClientHttp2Stream extends Duplex {
         }
 
         const message = new Soup.Message({ method, uri });
+        // An HTTP/2 stream is one exchange; libsoup would follow a redirect, with every header, to any host.
+        message.add_flags(Soup.MessageFlags.NO_REDIRECT);
 
         // `rejectUnauthorized: false`, for THIS message only — never the shared session,
         // which would disable verification for every other stream on it. `accept-certificate`
@@ -303,6 +305,11 @@ export class ClientHttp2Stream extends Duplex {
         // all (see `_acceptAnyCertificate`).
         if (this._session._acceptsAnyCertificate()) {
             message.connect('accept-certificate', () => true);
+            message.connect(
+                'network-event',
+                (_message: Soup.Message, event: Gio.SocketClientEvent, connection: Gio.IOStream) =>
+                    disableTlsResumption(event, connection),
+            );
         }
 
         // Apply request headers (skip HTTP/2 pseudo-headers)
@@ -373,6 +380,8 @@ export class ClientHttp2Stream extends Duplex {
                         this.push(Buffer.from(chunk));
                     }
                 }
+                // Until then libsoup counts the connection as in use.
+                inputStream.close(null);
             } catch (_readErr) {
                 // Connection reset — push what we have
             }
@@ -570,19 +579,22 @@ export class ClientHttp2Session extends Http2Session {
         return stream;
     }
 
-    override close(callback?: () => void): void {
+    private _endStreams(): void {
         for (const stream of this._streams) {
             stream.close();
         }
         this._streams.clear();
+        // Its connections would stay open until the garbage collector ran.
+        this._soupSession.abort();
+    }
+
+    override close(callback?: () => void): void {
+        this._endStreams();
         super.close(callback);
     }
 
     override destroy(error?: Error, code?: number): void {
-        for (const stream of this._streams) {
-            stream.close();
-        }
-        this._streams.clear();
+        this._endStreams();
         super.destroy(error, code);
     }
 }

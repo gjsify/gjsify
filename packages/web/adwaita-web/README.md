@@ -246,6 +246,29 @@ and an `OnKeyListener` on NativeScript, where iOS never delivers keys.
 its root, so it has to be installed (npm and `gjsify install` add it by themselves). A peer and not a
 dependency because of its tier (ADR 0003 rule 1).
 
+### Shortcuts
+
+`Gtk.ShortcutController`, `Gtk.Shortcut` and the trigger and action classes are
+`adwaita-core/src/gtk-shortcuts.ts`; a `.blp` may write `ShortcutController { Shortcut { … } }`.
+`src/key-routing.ts` gives a key to the controllers in GTK's order: capture from the window down,
+then the focus, then bubble back up, with `MANAGED` and `GLOBAL` found from the window. A text field
+keeps the keys it edits with, a button keeps Return and space, and a key pressed with nothing focused
+goes to the newest window of the application. The browser keeps some keys for itself (Ctrl+W, Ctrl+T,
+Ctrl+N): a page never sees them, so a shortcut on one fires only where the browser lets it through.
+
+### Paintables
+
+`Gtk.Image`, `Gtk.Picture` and `Adw.StatusPage` show a `Gdk.Texture` or an `Adw.SpinnerPaintable`.
+Any other paintable draws into a `Gtk.Snapshot`, which a page does not have, so setting one throws.
+
+### Notifications
+
+`Gtk.Application.send_notification()` uses the browser's Notification API (`src/notification-host.ts`).
+The browser asks the user the first time, in Firefox and Safari only after a click or a key; a refusal
+is told on the console. A click runs the default action, or activates the application without one.
+Sending throws on a page without HTTPS, in a browser without the API, and for a notification with
+buttons, which a browser shows only for a service worker.
+
 ## Icons, and the ones the stylesheet does not ship
 
 A `<gtk-image icon-name="go-next">` is a CSS mask: the box takes its colour from

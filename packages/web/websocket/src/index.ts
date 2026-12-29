@@ -6,6 +6,7 @@ import GLib from '@girs/glib-2.0';
 import Soup from '@girs/soup-3.0';
 import Gio from '@girs/gio-2.0';
 import { Event, EventTarget, MessageEvent, CloseEvent } from '@gjsify/dom-events';
+import { disableTlsResumption } from '@gjsify/utils';
 import { ABORT_CODE, abortConnection, isRefusedEcho, isTransportFailure, kClose, soupCloseCode } from './abort.js';
 
 export { MessageEvent, CloseEvent };
@@ -67,6 +68,9 @@ export interface WebSocketOptions {
      *  upgrade message only. Unset, `NODE_TLS_REJECT_UNAUTHORIZED=0` opts
      *  out as it does in Node; `true` keeps verification regardless. */
     rejectUnauthorized?: boolean;
+    /** @internal For @gjsify/ws, which verifies the server itself: sees the upgrade request before it is
+     *  sent and may `refuse` the connection until the response arrives. Replaces `rejectUnauthorized`. */
+    prepareMessage?: (message: Soup.Message, refuse: (reason: Error) => void) => void;
 }
 
 function acceptsAnyCertificate(rejectUnauthorized: boolean | undefined): boolean {
@@ -115,7 +119,7 @@ export class WebSocket extends EventTarget {
     // as a handshakeTimeout does.
     private _cancellable = new Gio.Cancellable();
     /** Why the handshake is being abandoned; the failure path reports it. */
-    private _failReason: string | null = null;
+    private _failReason: Error | null = null;
     private _handshakeTimer: ReturnType<typeof setTimeout> | null = null;
 
     constructor(url: string | URL, protocols?: string | string[], options?: WebSocketOptions) {
@@ -168,6 +172,9 @@ export class WebSocket extends EventTarget {
             );
         }
         const msg = new Soup.Message({ method: 'GET', uri });
+        // A redirect fails the connection, as in the spec. libsoup would follow it and hand the
+        // subprotocols, which often carry a token, and the cookies to whatever host it names.
+        msg.add_flags(Soup.MessageFlags.NO_REDIRECT);
 
         // Apply custom upgrade-request headers (e.g. Cookie, Authorization).
         if (options?.headers) {
@@ -181,10 +188,20 @@ export class WebSocket extends EventTarget {
             }
         }
 
+        // Every browser and Node name themselves here, and some servers refuse a client that does not
+        // (GoToSocial answers 418).
+        const sent = msg.get_request_headers();
+        if (sent.get_one('User-Agent') === null) sent.append('User-Agent', 'gjsify-websocket');
+
         // Per message, never on the session: an opt-out must not leak to
         // other connections.
-        if (uri.get_scheme() === 'wss' && acceptsAnyCertificate(options?.rejectUnauthorized)) {
+        if (options?.prepareMessage) {
+            options.prepareMessage(msg, (reason) => this._failConnecting(reason));
+        } else if (uri.get_scheme() === 'wss' && acceptsAnyCertificate(options?.rejectUnauthorized)) {
             msg.connect('accept-certificate', () => true);
+            msg.connect('network-event', (_msg: Soup.Message, event: Gio.SocketClientEvent, connection: Gio.IOStream) =>
+                disableTlsResumption(event, connection),
+            );
         }
 
         // Set up handshake timeout via Gio.Cancellable so we can abort the async
@@ -192,7 +209,7 @@ export class WebSocket extends EventTarget {
         if (options?.handshakeTimeout) {
             this._handshakeTimer = setTimeout(() => {
                 this._handshakeTimer = null;
-                this._failConnecting('Opening handshake has timed out');
+                this._failConnecting(new Error('Opening handshake has timed out'));
             }, options.handshakeTimeout);
         }
 
@@ -214,7 +231,7 @@ export class WebSocket extends EventTarget {
                         // The cancel lost the race against a completed
                         // handshake: drop what arrived instead of opening it.
                         abortConnection(connection);
-                        throw new Error(this._failReason);
+                        throw this._failReason;
                     }
                     this._connection = connection;
                     // Soup's built-in default is 128 KB — too low for large frames
@@ -258,8 +275,8 @@ export class WebSocket extends EventTarget {
                 } catch (error: unknown) {
                     this.readyState = CLOSED;
 
-                    const errorMessage = this._failReason ?? (error instanceof Error ? error.message : String(error));
-                    const err = new Error(errorMessage);
+                    const err = this._failReason ?? new Error(error instanceof Error ? error.message : String(error));
+                    const errorMessage = err.message;
 
                     // Attach error info to the event so wrapper layers (e.g. @gjsify/ws)
                     // can surface a typed Error to their own 'error' listeners. The
@@ -403,7 +420,7 @@ export class WebSocket extends EventTarget {
         if (!this._connection) {
             // Spec: fail the connection while CONNECTING — the pending
             // handshake is cancelled, and error + close (1006) follow.
-            this._failConnecting(CLOSED_BEFORE_ESTABLISHED);
+            this._failConnecting(new Error(CLOSED_BEFORE_ESTABLISHED));
             return;
         }
 
@@ -421,7 +438,7 @@ export class WebSocket extends EventTarget {
     /** Abandon the handshake. The connect callback runs with the cancel
      *  error and reports `reason` — asynchronously, as the spec's "fail the
      *  WebSocket connection" queues its events. The first reason wins. */
-    private _failConnecting(reason: string): void {
+    private _failConnecting(reason: Error): void {
         if (this.readyState === CLOSED || this._failReason !== null) return;
         this._failReason = reason;
         this.readyState = CLOSING;

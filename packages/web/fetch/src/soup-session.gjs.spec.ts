@@ -245,8 +245,6 @@ export default async () => {
                 server.listen_local(0, Soup.ServerListenOptions.IPV4_ONLY);
                 const base = server.get_uris()[0].to_string();
                 try {
-                    // libsoup follows safe-method redirects itself; a 307 on PUT is
-                    // left to fetch's own redirect step, the path under test.
                     const res = await fetchFn(`${base}moved`, { method: 'PUT', headers: { Connection: 'keep-alive' } });
                     expect(await res.text()).toBe('ok');
                     expect(ports.length).toBe(2);

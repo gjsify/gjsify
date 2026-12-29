@@ -497,7 +497,6 @@ export {
     CssProvider,
     EventControllerKey,
     EventControllerKey as GtkEventControllerKey,
-    GDK_KEYS,
     GtkSettings,
     IconTheme,
     STYLE_PROVIDER_PRIORITY_APPLICATION,
@@ -507,10 +506,33 @@ export {
     STYLE_PROVIDER_PRIORITY_USER,
     createGtkPlatform,
     deliverKeyToControllers,
-    keyvalOfKey,
     widgetControllerMembers,
 } from './gtk-platform.js';
-export type { GtkPlatform, HostKeyEvent, PlatformHost } from './gtk-platform.js';
+export type { GtkPlatform, PlatformHost } from './gtk-platform.js';
+export { GDK_KEYS, keyvalOfKey } from './gdk-keys.js';
+export type { HostKeyEvent } from './gdk-keys.js';
+export {
+    ActivateAction,
+    AlternativeTrigger,
+    CallbackAction,
+    KeyMatch,
+    KeyvalTrigger,
+    MnemonicAction,
+    MnemonicTrigger,
+    NamedAction,
+    NeverTrigger,
+    NothingAction,
+    Shortcut,
+    ShortcutAction,
+    ShortcutActionFlags,
+    ShortcutController,
+    ShortcutScope,
+    ShortcutTrigger,
+    SignalAction,
+    registerShortcutHost,
+    runShortcuts,
+} from './gtk-shortcuts.js';
+export type { ShortcutHost } from './gtk-shortcuts.js';
 export {
     DropTarget,
     EventControllerFocus,
@@ -1368,5 +1390,8 @@ export { SizeGroup } from './size-group.js';
 export type { SizeGroupHost, SizeGroupModeNick } from './size-group.js';
 export { GtkTextBuffer, TextIter } from './text-buffer.js';
 export type { TextSurface } from './text-buffer.js';
-export { takeBuiltObject } from './built-objects.js';
+export { shortcutObject, takeBuiltObject } from './built-objects.js';
+export { SpinnerPaintable } from './spinner-paintable.js';
+export { GioNotification, NotificationPriority } from './gio-notification.js';
+export type { NotificationAction, NotificationContent, NotificationHost } from './gio-notification.js';
 export { defineVerb, deriveMethodVerbs, derivePropertyVerbs } from './property-verbs.js';

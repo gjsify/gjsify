@@ -78,6 +78,9 @@ async function serve(settings: Settings): Promise<number> {
         beatSeconds: settings.heartbeat,
     });
     relay.on('error', (error) => complain(`error: ${nameOf(error)}`));
+    relay.on('untrusted-proxy', () =>
+        complain('forwarded by an untrusted proxy: is the address of your web server in RELAY_TRUSTED_PROXIES?'),
+    );
     const port = await relay.listen(settings.port, settings.host);
     const health = settings.healthPort > 0 ? await serveHealth(settings.healthPort, relay) : undefined;
     print(`listening on port ${port}, ${store.devices().length} device(s) enrolled`);

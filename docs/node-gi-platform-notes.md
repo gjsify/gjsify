@@ -79,7 +79,9 @@ Link against the **`optimized`** NativeScript AAR: the `regular` one fails with
 `cannot locate symbol "__gxx_personality_v0"`. The build is libuv-free (`NODE_GI_HAS_LIBUV` is 0 on
 `__ANDROID__`, ALooper pump instead), so check the result: `llvm-nm -D --undefined-only libnode_gi.so | grep ' uv_'`
 must print nothing, and `readelf -d` NEEDED should be the GI libs, `libNativeScript.so`, `libandroid` and
-libc/libm/libdl. Android is not in `gjsify.platforms` until a loadable prebuild exists (ADR 0104).
+libc/libm/libdl. It links for 16 KB pages (`PAGE_SIZE_LINK_ARGS`), which Google Play requires of apps
+targeting API 35 or higher. The AAR build reads the LOAD alignment of every library it carries and fails
+on a smaller one. Android is not in `gjsify.platforms` until a loadable prebuild exists (ADR 0104).
 
 ### The NativeScript plugin
 

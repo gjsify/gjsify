@@ -40,6 +40,12 @@ describe('androidLinkArgs: every library android-log.cc needs', () => {
         assert.ok(androidLinkArgs(spec).includes('-Wl,--no-undefined'));
     });
 
+    it('links for 16 KB pages, which NDK 27 does not do by itself', () => {
+        const argv = androidLinkArgs(spec);
+        assert.ok(argv.includes('-Wl,-z,max-page-size=16384'));
+        assert.ok(argv.includes('-Wl,-z,common-page-size=16384'));
+    });
+
     it('puts the objects and the AAR in the command', () => {
         const argv = androidLinkArgs(spec);
         assert.equal(argv[0], spec.clang);

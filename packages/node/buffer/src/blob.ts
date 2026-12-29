@@ -57,8 +57,32 @@ class BlobPolyfill implements Blob {
         return result.buffer as ArrayBuffer;
     }
 
-    slice(start?: number, end?: number, type?: string): Blob {
-        return new BlobPolyfill([], { type }) as unknown as Blob;
+    slice(start = 0, end = this.size, type = ''): Blob {
+        const at = (index: number) => (index < 0 ? Math.max(this.size + index, 0) : Math.min(index, this.size));
+        const from = at(start);
+        const to = Math.max(at(end), from);
+        const parts: BlobPart[] = [];
+        let offset = 0;
+        for (const part of this._parts) {
+            // A nested Blob slices itself, so nothing has to be read here.
+            const piece =
+                typeof part === 'string'
+                    ? _encoder().encode(part)
+                    : ArrayBuffer.isView(part)
+                      ? new Uint8Array(part.buffer as ArrayBuffer, part.byteOffset, part.byteLength)
+                      : part;
+            const size = 'size' in piece ? piece.size : piece.byteLength;
+            const first = Math.max(from - offset, 0);
+            const last = Math.min(to - offset, size);
+            if (first < last) parts.push(piece.slice(first, last));
+            offset += size;
+        }
+        return new BlobPolyfill(parts, { type });
+    }
+
+    /** What tells a Blob from any other object, for `fetch` and for libraries (Web IDL class string). */
+    get [Symbol.toStringTag](): string {
+        return 'Blob';
     }
 
     stream(): ReadableStream<Uint8Array<ArrayBuffer>> {
@@ -85,6 +109,10 @@ class FilePolyfill extends BlobPolyfill {
         super(parts, options);
         this.name = name;
         this.lastModified = options?.lastModified ?? Date.now();
+    }
+
+    get [Symbol.toStringTag](): string {
+        return 'File';
     }
 }
 

@@ -43,6 +43,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { buildZip } from '../../scripts/aar-zip.mjs';
+import { PAGE_SIZE_LINK_ARGS } from '../../node-gi/scripts/build-android.mjs';
 import { planTypelibSet, readTypelibDir } from '../../scripts/typelib-backers.mjs';
 
 const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -256,6 +257,39 @@ export function parseNeeded(readelfOutput) {
         if (match !== null) out.push(match[1]);
     }
     return out;
+}
+
+/** The largest page size Android devices use. */
+const PAGE_SIZE = 16384;
+
+/** The alignment of every LOAD segment of a 64-bit little-endian ELF, which both ABIs are. */
+export function loadAlignments(elf) {
+    if (elf.readUInt32BE(0) !== 0x7f454c46 || elf[4] !== 2 || elf[5] !== 1) {
+        throw new Error('loadAlignments: not a 64-bit little-endian ELF');
+    }
+    const tableAt = Number(elf.readBigUInt64LE(0x20));
+    const entrySize = elf.readUInt16LE(0x36);
+    const count = elf.readUInt16LE(0x38);
+    const out = [];
+    for (let at = tableAt; at < tableAt + count * entrySize; at += entrySize) {
+        if (elf.readUInt32LE(at) === 1) out.push(Number(elf.readBigUInt64LE(at + 0x30)));
+    }
+    return out;
+}
+
+/**
+ * The libraries a device with 16 KB pages cannot map as they are, each with its LOAD
+ * alignments. Such an app still starts there, in a compatibility mode with a warning, and
+ * Google Play refuses it, so nothing in a build or on a 4 KB device shows the mistake.
+ *
+ * @param {Record<string, number[]>} alignments soname -> `loadAlignments` of it
+ * @returns {string[]} sorted, empty when every library is fine
+ */
+export function misalignedLibraries(alignments) {
+    return Object.entries(alignments)
+        .filter(([, aligns]) => aligns.length === 0 || aligns.some((align) => align < PAGE_SIZE))
+        .map(([soname, aligns]) => `${soname} (${aligns.map((a) => `0x${a.toString(16)}`).join(' ') || 'no LOAD'})`)
+        .sort();
 }
 
 /**
@@ -897,6 +931,7 @@ function buildLibintl(ndk, abi, abiStage) {
         '-fvisibility=hidden',
         '-Wl,-soname,libintl.so',
         '-Wl,--gc-sections',
+        ...PAGE_SIZE_LINK_ARGS,
         '-o',
         out,
         join(pkgDir, 'libintl', 'libintl.c'),
@@ -1006,6 +1041,13 @@ export function run({ pkgDir: ownDir = pkgDir, addOn = null } = {}) {
                 if (soname === 'libnode_gi.so') nodeGi = bytes;
                 else if (soname === LIBINTL_SONAME) libs.set(soname, buildLibintl(ndk, abi, abiStage));
                 else libs.set(soname, bytes);
+            }
+            const payload = [...(nodeGi ? [['libnode_gi.so', nodeGi]] : []), ...libs];
+            const misaligned = misalignedLibraries(
+                Object.fromEntries(payload.map(([soname, bytes]) => [soname, loadAlignments(bytes)])),
+            );
+            if (misaligned.length > 0) {
+                fail(`${abi}: LOAD segments not aligned to 16 KB pages:\n  - ${misaligned.join('\n  - ')}`);
             }
             perAbiPayload[abi] = { nodeGi, libs };
         }

@@ -232,7 +232,7 @@ either of two ways.
 | FileChooser | real libportal / GTK on GJS and on node-gi hosts; a host without GI refuses by name | File System Access where present (Chromium); else OPFS + drawn Adwaita dialog: planned (ADR 0100) | Storage Access Framework: planned | `IFileDialog`: GTK has it on GJS; other hosts planned | `NSOpenPanel`: GTK has it on GJS; other hosts planned |
 | Settings (`org.freedesktop.appearance`) | **implemented** (`appearance/portal.ts`, ADR 0078) | `prefers-color-scheme`, `prefers-contrast`, `prefers-reduced-motion`: planned | `Configuration.uiMode`: planned | **implemented** via registry (`reader.ts`, ADR 0078) | **implemented** via `defaults` (ADR 0078) |
 | OpenURI | planned | `window.open`, `location`: planned | `ACTION_VIEW` intent: planned | `ShellExecute`: planned | `NSWorkspace.open`: planned |
-| Notification | planned | Notification API: planned | `NotificationManager`: planned | toast: planned | `UNUserNotificationCenter`: planned |
+| Notification | planned | Notification API | `NotificationManager`: planned | toast: planned | `UNUserNotificationCenter`: planned |
 | Account (`GetUserInformation`) | planned | none (no user name in a page) | planned, limits not read | planned, limits not read | planned, limits not read |
 | Background (`RequestBackground`, `SetStatus`) | real libportal on GJS; an autostart `.desktop` file where the host has no Background portal | none (a page has no login item): refuses by name | none decided | `HKCU\Run` via `reg.exe` unpackaged; MSIX `StartupTask` not built | `SMAppService` (`mainApp` or an agent plist) through a native shim |
 

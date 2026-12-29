@@ -1,6 +1,14 @@
 // Reference: Node.js lib/async_hooks.js
 // Reimplemented for GJS
 
+import {
+    type AsyncContext,
+    getAsyncContext,
+    installAsyncContextHooks,
+    runInAsyncContext,
+    setAsyncContext,
+} from '@gjsify/utils/core';
+
 let _id = 1;
 
 export function executionAsyncId(): number {
@@ -39,6 +47,7 @@ export class AsyncResource {
     private _type: string;
     private _asyncId: number;
     private _triggerAsyncId: number;
+    private _context: AsyncContext = getAsyncContext();
 
     constructor(
         type: string,
@@ -56,7 +65,7 @@ export class AsyncResource {
     }
 
     runInAsyncScope<T>(fn: (...args: unknown[]) => T, thisArg?: unknown, ...args: unknown[]): T {
-        return fn.apply(thisArg, args);
+        return runInAsyncContext(this._context, () => fn.apply(thisArg, args));
     }
 
     emitDestroy(): this {
@@ -83,86 +92,43 @@ export class AsyncResource {
     }
 }
 
-// Track all live AsyncLocalStorage instances for snapshot()
-const _allInstances = new Set<AsyncLocalStorage>();
+/** `context` with `storage` set to `store`, as a new map: whoever captured the old one keeps it. */
+function withStore(context: AsyncContext, storage: object, store: unknown): AsyncContext {
+    return new Map(context).set(storage, store);
+}
 
 export class AsyncLocalStorage<T = unknown> {
-    private _store: T | undefined;
-
     constructor() {
-        _allInstances.add(this);
+        installAsyncContextHooks();
     }
 
     getStore(): T | undefined {
-        return this._store;
+        return getAsyncContext()?.get(this) as T | undefined;
     }
 
     run<R>(store: T, callback: (...args: unknown[]) => R, ...args: unknown[]): R {
-        const prev = this._store;
-        this._store = store;
-        try {
-            const result = callback(...args);
-            if (result != null && typeof (result as unknown as PromiseLike<unknown>).then === 'function') {
-                // Async callback — restore store when the promise settles
-                return (result as unknown as PromiseLike<unknown>).then(
-                    (value: unknown) => {
-                        this._store = prev;
-                        return value;
-                    },
-                    (err: unknown) => {
-                        this._store = prev;
-                        throw err;
-                    },
-                ) as R;
-            }
-            // Sync callback — restore immediately
-            this._store = prev;
-            return result;
-        } catch (err) {
-            this._store = prev;
-            throw err;
-        }
+        return runInAsyncContext(withStore(getAsyncContext(), this, store), () => callback(...args));
     }
 
     exit<R>(callback: (...args: unknown[]) => R, ...args: unknown[]): R {
-        const prev = this._store;
-        this._store = undefined;
-        try {
-            return callback(...args);
-        } finally {
-            this._store = prev;
-        }
+        return this.run(undefined as T, callback, ...args);
     }
 
     enterWith(store: T): void {
-        this._store = store;
+        setAsyncContext(withStore(getAsyncContext(), this, store));
     }
 
     disable(): void {
-        this._store = undefined;
+        setAsyncContext(withStore(getAsyncContext(), this, undefined));
+    }
+
+    static bind<Func extends (...args: unknown[]) => unknown>(fn: Func): Func {
+        return AsyncResource.bind(fn);
     }
 
     static snapshot(): <R>(fn: (...args: unknown[]) => R, ...args: unknown[]) => R {
-        // Capture the current store of every live AsyncLocalStorage instance
-        const captured = new Map<AsyncLocalStorage, unknown>();
-        for (const instance of _allInstances) {
-            captured.set(instance, instance.getStore());
-        }
-        return <R>(fn: (...args: unknown[]) => R, ...args: unknown[]): R => {
-            // Save current stores, restore captured stores, run fn, then restore
-            const saved = new Map<AsyncLocalStorage, unknown>();
-            for (const [instance, store] of captured) {
-                saved.set(instance, instance.getStore());
-                (instance as AsyncLocalStorage<unknown>)._store = store;
-            }
-            try {
-                return fn(...args);
-            } finally {
-                for (const [instance, store] of saved) {
-                    (instance as AsyncLocalStorage<unknown>)._store = store;
-                }
-            }
-        };
+        const context = getAsyncContext();
+        return (fn, ...args) => runInAsyncContext(context, () => fn(...args));
     }
 }
 

@@ -710,6 +710,19 @@ function giKeyOf(resolved: Resolved, eventName: string): string | null {
 type DeclaredCallback = (self: Observable, data: EventData) => unknown;
 
 /**
+ * What a class hands a handler after the emitter, for the signals whose GTK arguments are not the
+ * port's one payload: `(dialog, response)`, `(list, row)`. A static of the class, because two doors
+ * read it: the widget's own `connect`, and that of a class registered over it.
+ */
+export type SignalArguments = Readonly<Record<string, (data: EventData) => readonly unknown[]>>;
+
+/** The arguments after the emitter that a handler of `eventName` gets for `data`. */
+export function handlerArguments(self: object, eventName: string, data: unknown): readonly unknown[] {
+    const shapes = (self.constructor as { signalArguments?: SignalArguments }).signalArguments;
+    return shapes?.[eventName]?.(data as EventData) ?? [data];
+}
+
+/**
  * Subscribe to a declared member of `self`'s class chain; `null` when `eventName` is none. A
  * widget's own `connect` asks here, and so does a class registered over one (`namespace/gobject.ts`),
  * whose `connect` is the core's and knows only what was registered with it.

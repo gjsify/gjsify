@@ -180,6 +180,7 @@ the TODO records the *what's left*.
 | [0159](0159-a-main-loop-stall-is-measured-where-it-happens.md) | A main-loop stall is measured where it happens, and an app's responsiveness budget is a test | Accepted |
 | [0160](0160-the-npm-installer-is-a-library.md) | The npm installer is a library, and an app's prefix is resolved as a whole | Accepted |
 | [0161](0161-intel-macos-is-no-longer-a-target.md) | Intel macOS (`darwin-x64`) is no longer a target: Apple silicon keeps every leg, Intel stays on 0.64.75, and a removed native part fails by name | Accepted |
+| [0162](0162-async-context-rides-on-the-await-protocol.md) | `AsyncLocalStorage` follows `await` through the read of `promise.constructor`, and the build makes every awaited operand a native promise | Accepted |
 
 Source review: [docs/reports/2026-07-01-architecture-review.md](../reports/2026-07-01-architecture-review.md)
 (condensed findings + prioritized backlog).

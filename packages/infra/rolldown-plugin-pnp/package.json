@@ -1,6 +1,6 @@
 {
     "name": "@gjsify/rolldown-plugin-pnp",
-    "version": "0.66.3",
+    "version": "0.66.8",
     "description": "Yarn PnP resolver plugin for Rolldown / Rollup / Vite",
     "type": "module",
     "main": "lib/index.js",

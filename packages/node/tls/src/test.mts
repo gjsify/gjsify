@@ -10,6 +10,8 @@ import testSuiteDuplexSocket from './duplex-socket.spec.js';
 import testSuiteDuplexBridge from './internal/duplex-bridge.gjs.spec.js';
 import testSuiteStarttlsUpgrade from './starttls-upgrade.gjs.spec.js';
 import testSuiteStarttlsServer from './starttls-server.spec.js';
+import testSuiteNegotiation from './negotiation.spec.js';
+import testSuitePin from './pin.spec.js';
 import testSuiteSniParser from './internal/sni-parser.spec.js';
 import testSuiteLargeWrite from './large-write.spec.js';
 import testSuiteDestroyFull from './destroy-full.spec.js';
@@ -28,6 +30,8 @@ run({
     testSuiteDuplexBridge,
     testSuiteStarttlsUpgrade,
     testSuiteStarttlsServer,
+    testSuiteNegotiation,
+    testSuitePin,
     testSuiteSniParser,
     testSuiteSessionAccess,
     testSuiteSessionTicket,

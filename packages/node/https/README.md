@@ -39,7 +39,13 @@ leaf in `cert`). For client certificates, set `requestCert: true` and `ca` to th
 chain to; `rejectUnauthorized: false` lets unverified clients through, as on Node. Not yet
 supported on GJS: `pfx`, an encrypted `key` with `passphrase`, and `SNICallback`. A `key` that does
 not match its `cert` is not rejected at construction as it is on Node — libsoup only fails the
-handshake. Without a certificate `listen()` emits `'error'` instead of serving plain text.
+handshake. `minVersion`, `maxVersion` and `ciphers` work as in
+[`@gjsify/tls`](../tls/README.md#protocol-limits); a server that sets one closes each connection after
+its response, because libsoup keeps only connections it accepted itself. Without a certificate
+`listen()` emits `'error'` instead of serving plain text.
+
+`pinnedSpkiSha256` pins the other side's public key, in `request`, `Agent` and `createServer`; GJS only, see
+[`@gjsify/tls`](../tls/README.md#pinning-a-public-key).
 
 ## License
 

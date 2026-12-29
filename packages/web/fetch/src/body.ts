@@ -205,13 +205,39 @@ export default class Body {
         return this[INTERNALS].stream;
     }
 
-    /** Return the raw body buffer without consuming the stream (used by Request._send). */
-    get _rawBodyBuffer(): Buffer | null {
+    /** Whether the body can be read only once, so that a redirect cannot repeat it. */
+    get _isStreamed(): boolean {
+        return this[INTERNALS].body instanceof Stream;
+    }
+
+    /**
+     * The whole body as bytes, for `Request._send`; null without a body.
+     *
+     * A Blob (and so a FormData) is read again from its parts. A stream is read through the
+     * memoized `body`: that getter already set the Readable flowing into it, so reading the
+     * Readable here would find it empty.
+     */
+    async _bytesToSend(signal?: AbortSignal | null): Promise<Uint8Array | null> {
         const b = this[INTERNALS].body;
         if (b === null) return null;
         if (Buffer.isBuffer(b)) return b;
-        if (b instanceof Uint8Array) return Buffer.from(b.buffer, b.byteOffset, b.byteLength);
-        return null;
+        if (isBlob(b)) return new Uint8Array(await (b as Blob & globalThis.Blob).arrayBuffer());
+
+        const reader = this.body?.getReader();
+        if (!reader) return null;
+        // An upload that stalls must not outlive its abort: cancelling ends the pending read.
+        const onAbort = () => void reader.cancel().catch(() => {});
+        if (signal?.aborted) onAbort();
+        else signal?.addEventListener('abort', onAbort, { once: true });
+        try {
+            const chunks: Uint8Array[] = [];
+            for (let part = await reader.read(); !part.done; part = await reader.read()) {
+                chunks.push(typeof part.value === 'string' ? Buffer.from(part.value) : part.value);
+            }
+            return Buffer.concat(chunks);
+        } finally {
+            signal?.removeEventListener('abort', onAbort);
+        }
     }
 
     get bodyUsed() {
@@ -410,7 +436,8 @@ export const extractContentType = (
         return `multipart/form-data; boundary=${request[INTERNALS].boundary}`;
     }
 
-    if (body instanceof Stream) {
+    // Nobody but the caller knows what a stream holds.
+    if (body instanceof Stream || (typeof ReadableStream !== 'undefined' && body instanceof ReadableStream)) {
         return null;
     }
 

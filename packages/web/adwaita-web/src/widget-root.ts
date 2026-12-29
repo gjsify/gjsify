@@ -9,15 +9,30 @@
 // Reference: GTK gtk/gtkwidget.c (gtk_widget_root, gtk_widget_unroot)
 // Copyright (c) GNOME contributors (GTK). LGPLv2.1+.
 
-const ROOTS = 'gtk-window, gtk-application-window, adw-window, adw-application-window';
+/** Whether `el` is one of the elements `tags`, or of a class registered over one. */
+export function isInstanceOf(el: Element, ...tags: readonly string[]): boolean {
+    return tags.some((tag) => {
+        const klass = customElements.get(tag);
+        return klass !== undefined && el instanceof klass;
+    });
+}
+
+/** Whether `el` is a toplevel (`GtkRoot`). */
+export function isWindow(el: Element): boolean {
+    return isInstanceOf(el, 'gtk-window', 'gtk-application-window', 'adw-window', 'adw-application-window');
+}
 
 /** `gtk_widget_get_root`: the window around `el`, a registered window class included. */
 export function rootOf(el: Element): Element | null {
-    const windows = ROOTS.split(', ').flatMap((tag) => customElements.get(tag) ?? []);
-    for (let at: Element | null = el; at !== null; at = at.parentElement) {
-        if (windows.some((klass) => at instanceof klass)) return at;
-    }
+    for (let at: Element | null = el; at !== null; at = at.parentElement) if (isWindow(at)) return at;
     return null;
+}
+
+/** An element's parent for action resolution; a popover is rooted at the widget that owns it. */
+export function parentOfElement(node: object): object | null {
+    if (!(node instanceof Element)) return null;
+    const anchor = (node as { anchor?: unknown }).anchor;
+    return anchor instanceof Element ? anchor : node.parentElement;
 }
 
 const WATCHED = new Map<HTMLElement, { root: Element | null; listeners: number }>();

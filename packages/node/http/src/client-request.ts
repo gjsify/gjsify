@@ -7,22 +7,13 @@ import Gio from '@girs/gio-2.0';
 import { Buffer } from 'node:buffer';
 import { URL } from 'node:url';
 import { readBytesAsync } from '@gjsify/utils';
-import { createPeerVerifier, createSecureContext, type PeerCertificate, type SecureContext } from '@gjsify/tls/verify';
+import { prepareTlsClient, refusePinWithoutTls, type ClientTlsOptions } from '@gjsify/tls/verify';
 import { OutgoingMessage } from './server.js';
 import { IncomingMessage } from './incoming-message.js';
 import type { Agent } from 'node:http';
 
 /** The `https:` options of Node's request / `https.Agent` (tls.connect's), honoured here. */
-export interface ClientTlsOptions {
-    ca?: string | Buffer | Uint8Array | Array<string | Buffer | Uint8Array>;
-    cert?: string | Buffer | Uint8Array | Array<string | Buffer | Uint8Array>;
-    key?: string | Buffer | Uint8Array | Array<string | Buffer | Uint8Array>;
-    passphrase?: string;
-    rejectUnauthorized?: boolean;
-    servername?: string;
-    checkServerIdentity?: (host: string, cert: PeerCertificate) => Error | undefined;
-    secureContext?: SecureContext;
-}
+export type { ClientTlsOptions };
 
 export interface ClientRequestOptions extends ClientTlsOptions {
     protocol?: string;
@@ -75,7 +66,7 @@ export class ClientRequest extends OutgoingMessage {
     private _timeout = 0;
     private _timeoutTimer: ReturnType<typeof setTimeout> | null = null;
     private _responseCallback?: (res: IncomingMessage) => void;
-    /** Set when the peer verifier refused the server certificate: the error Node reports. */
+    /** Why the TLS connection was refused, by the peer verifier or the protocol check: the error Node reports. */
     private _tlsRejection: Error | null = null;
 
     constructor(
@@ -151,8 +142,12 @@ export class ClientRequest extends OutgoingMessage {
         const uri = GLib.Uri.parse(this._buildUrl(), GLib.UriFlags.NONE);
         this._session = new Soup.Session();
         this._message = new Soup.Message({ method: this.method, uri });
+        // A Node client never follows a redirect; libsoup would, with every header, to any host.
+        this._message.add_flags(Soup.MessageFlags.NO_REDIRECT);
         this._cancellable = new Gio.Cancellable();
-        if (this.protocol === 'https:') this._setupTls(opts);
+        const tls = this._tlsOptions(opts);
+        if (this.protocol === 'https:') this._setupTls(tls);
+        else refusePinWithoutTls(tls);
 
         if (this._timeout > 0) {
             this._session.timeout = Math.ceil(this._timeout / 1000);
@@ -164,35 +159,24 @@ export class ClientRequest extends OutgoingMessage {
         }
     }
 
-    /**
-     * Apply the TLS options, merged the way Node's Agent does (`{...request, ...agent.options}` —
-     * the agent's win). The session gets NO trust database so every peer reaches the shared
-     * Node-semantics verifier in @gjsify/tls (why: `verify.ts`); its verdict is the error a
-     * rejected request emits.
-     */
-    private _setupTls(opts: ClientRequestOptions): void {
+    /** Merged the way Node's Agent does: `{...request, ...agent.options}`, the agent's win. */
+    private _tlsOptions(opts: ClientRequestOptions): ClientTlsOptions {
         const agent = opts.agent === undefined ? opts._defaultAgent : opts.agent;
         const agentOptions =
             agent && typeof agent === 'object' ? (agent as { options?: ClientTlsOptions }).options : undefined;
-        const tls: ClientTlsOptions = { ...opts, ...agentOptions };
-        const ctx = tls.secureContext ?? createSecureContext(tls);
+        return { ...opts, ...agentOptions };
+    }
 
-        const verifier = createPeerVerifier({
-            caCertificates: ctx.caCertificates,
-            rejectUnauthorized: tls.rejectUnauthorized,
-            host: tls.servername || this.hostname,
-            checkServerIdentity: tls.checkServerIdentity,
+    /**
+     * Apply the TLS options. Gio accepts every peer and the shared Node-semantics verifier in
+     * @gjsify/tls judges it after the handshake; its verdict is the error a rejected request emits.
+     */
+    private _setupTls(tls: ClientTlsOptions): void {
+        const secure = prepareTlsClient(tls, this.hostname);
+        secure(this._message, (refusal) => {
+            this._tlsRejection = refusal;
+            if (refusal) this._cancellable.cancel();
         });
-        this._session.set_tls_database(null);
-        this._message.connect(
-            'accept-certificate',
-            (_msg: Soup.Message, peer: Gio.TlsCertificate, _errors: Gio.TlsCertificateFlags): boolean => {
-                const accepted = verifier.accept(peer);
-                this._tlsRejection = accepted ? null : verifier.error;
-                return accepted;
-            },
-        );
-        if (ctx.certificate) this._message.set_tls_client_certificate(ctx.certificate);
     }
 
     private _buildUrl(): string {
@@ -317,6 +301,8 @@ export class ClientRequest extends OutgoingMessage {
                 ) {
                     bodyChunks.push(Buffer.from(chunk));
                 }
+                // Until then the connection counts as in use and the abort() below leaves it open.
+                inputStream.close(null);
             } catch (_readErr) {
                 // Reading may fail if the connection was reset — still emit response with what we have
             }
@@ -372,6 +358,9 @@ export class ClientRequest extends OutgoingMessage {
             } else {
                 this.emit('error', error instanceof Error ? error : new Error(String(error)));
             }
+        } finally {
+            // The session serves this one request; its connection would stay open until the garbage collector ran.
+            this._session.abort();
         }
     }
 }

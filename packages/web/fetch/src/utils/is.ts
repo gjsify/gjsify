@@ -1,4 +1,3 @@
-import { URL } from '@gjsify/url';
 import type { Blob } from './blob-from.js';
 
 /**
@@ -53,33 +52,4 @@ export const isAbortSignal = (object: unknown): object is AbortSignal => {
     if (typeof object !== 'object' || object === null) return false;
     const obj = object as Record<string | symbol, unknown>;
     return obj[NAME] === 'AbortSignal' || obj[NAME] === 'EventTarget';
-};
-
-/**
- * isDomainOrSubdomain reports whether sub is a subdomain (or exact match) of
- * the parent domain.
- *
- * Both domains must already be in canonical form.
- * @param {string|URL} original
- * @param {string|URL} destination
- */
-export const isDomainOrSubdomain = (destination, original) => {
-    const orig = new URL(original).hostname;
-    const dest = new URL(destination).hostname;
-
-    return orig === dest || orig.endsWith(`.${dest}`);
-};
-
-/**
- * isSameProtocol reports whether the two provided URLs use the same protocol.
- *
- * Both domains must already be in canonical form.
- * @param {string|URL} original
- * @param {string|URL} destination
- */
-export const isSameProtocol = (destination, original) => {
-    const orig = new URL(original).protocol;
-    const dest = new URL(destination).protocol;
-
-    return orig === dest;
 };

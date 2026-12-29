@@ -25,12 +25,18 @@
 //     --gi-sysroot <prefix> --node-gi-lib <build-android.mjs --out dir>
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { planTypelibSet, readTypelibDir } from '../../scripts/typelib-backers.mjs';
-import { parseNeeded, planClosure, planGiRoots, REQUIRED_NAMESPACES } from './build-gi-runtime-android.mjs';
+import {
+    loadAlignments,
+    parseNeeded,
+    planClosure,
+    planGiRoots,
+    REQUIRED_NAMESPACES,
+} from './build-gi-runtime-android.mjs';
 
 const pkgDir = fileURLToPath(new URL('..', import.meta.url));
 const ABIS = ['arm64-v8a', 'x86_64'];
@@ -112,7 +118,17 @@ function main() {
         });
         if (plan.problems.length > 0) fail(`${abi}: ${plan.problems.join('; ')}`);
 
+        // Every library of the prefix, the GIO modules included, so the add-ons' payloads are
+        // covered as well as the core's.
+        const inDir = (dir) =>
+            readdirSync(dir)
+                .filter((name) => name.endsWith('.so'))
+                .map((name) => join(dir, name));
+        const alignOf = (path) => [basename(path), loadAlignments(readFileSync(path))];
+        const binaries = [addon, ...inDir(libDir), ...inDir(join(libDir, 'gio', 'modules'))];
+
         graph[abi] = {
+            loadAlign: Object.fromEntries(binaries.map(alignOf).sort(([a], [b]) => (a < b ? -1 : 1))),
             needed: Object.fromEntries(
                 Object.keys(needed)
                     .sort()
@@ -142,6 +158,8 @@ function main() {
             'recorded so the entries they account for cannot change unnoticed.',
             'addedSinceMeasured: typelibs the default plan carries that ADR 0110 did not count,',
             'because a later sysroot started shipping them (their backers were already bundled).',
+            'graph.<abi>.loadAlign: the LOAD segment alignments of libnode_gi.so and of every library',
+            'in the prefix, for the 16 KB page check.',
         ],
         sysroot: { repository: inputs.sysroot.repository, tag: inputs.sysroot.tag },
         measured: existing.measured ?? null,

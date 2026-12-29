@@ -8,7 +8,6 @@ import { GTK_PLATFORM_VECTORS, driveGtkPlatformVectors, type GtkPlatformLike } f
 import {
     CssProvider,
     EventControllerKey,
-    GDK_KEYS,
     IconTheme,
     STYLE_PROVIDER_PRIORITY_APPLICATION,
     STYLE_PROVIDER_PRIORITY_FALLBACK,
@@ -17,11 +16,10 @@ import {
     STYLE_PROVIDER_PRIORITY_USER,
     createGtkPlatform,
     deliverKeyToControllers,
-    keyvalOfKey,
     widgetControllerMembers,
-    type HostKeyEvent,
     type PlatformHost,
 } from './gtk-platform.js';
+import { GDK_KEYS, keyvalOfKey, type HostKeyEvent } from './gdk-keys.js';
 
 function recordingHost() {
     const styles: { css: string; priority: number }[][] = [];
@@ -145,6 +143,13 @@ export default async () => {
             expect(keyvalOfKey('BrowserBack')).toBe(GDK_KEYS.KEY_Back);
             expect(GDK_KEYS.KEY_Back).toBe(0x1008ff26);
             expect(keyvalOfKey('Dead')).toBe(0);
+            // The keys that were 0, or their first letter: `F5` answered `f`.
+            expect(keyvalOfKey('F5')).toBe(GDK_KEYS.KEY_F5);
+            expect(keyvalOfKey('Backspace')).toBe(GDK_KEYS.KEY_BackSpace);
+            expect(keyvalOfKey('PageDown')).toBe(GDK_KEYS.KEY_Page_Down);
+            expect(keyvalOfKey('Delete')).toBe(GDK_KEYS.KEY_Delete);
+            expect(keyvalOfKey('Shift')).toBe(0);
+            expect(keyvalOfKey('ч')).toBe(0x1000447);
         });
 
         await it('delivers a key to the controllers attached to a widget, until one takes it', async () => {

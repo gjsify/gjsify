@@ -28,7 +28,10 @@ import { createNodeError, deferEmit, ensureMainLoop } from '@gjsify/utils/core';
 import { STATUS_CODES } from './constants.js';
 import { IncomingMessage } from './incoming-message.js';
 import {
+    acceptsClientCertificate,
     createTrustDatabase,
+    describeClient,
+    listenWithLimits,
     removeFile,
     resolveServerTls,
     type ServerTlsOptions,
@@ -314,6 +317,8 @@ export class Server extends EventEmitter {
     private _tlsRequested = false;
     /** Backs the client-certificate database while listening; see createTrustDatabase. */
     private _trustFile: Gio.File | null = null;
+    /** Accepts connections instead of the Soup.Server when TLS limits are set; see listenWithLimits. */
+    private _tlsListener: Gio.SocketService | null = null;
     private _address: { port: number; family: string; address: string } | null = null;
 
     /** Exposes the underlying Soup.Server so consumers (e.g. WebSocketServer
@@ -421,41 +426,57 @@ export class Server extends EventEmitter {
     private _listenTls(bridge: BridgeServer, port: number): number {
         const tls = this._tls as ServerTlsSettings;
         const soup = bridge.soup_server;
-        soup.tls_certificate = tls.certificate;
-        soup.tls_auth_mode = tls.authenticationMode;
+        let database: Gio.TlsDatabase | null = null;
         if (tls.clientCa.length > 0) {
             const trust = createTrustDatabase(tls.clientCa);
-            soup.tls_database = trust.database;
+            database = trust.database;
             // listen() a second time without close() would otherwise overwrite the handle and
             // strand the previous file: only close() and _destroy remove it, and neither runs.
             if (this._trustFile) removeFile(this._trustFile);
             this._trustFile = trust.file;
         }
-        if (tls.authenticationMode !== Gio.TlsAuthenticationMode.NONE) {
-            // GIO accepts a client certificate on the server side only when an
-            // 'accept-certificate' handler returns true — even one the database verified — and
-            // libsoup forwards that signal to the connection's first ServerMessage. `errors` is
-            // the database's verdict: REQUIRED (requestCert + rejectUnauthorized) takes only a
-            // verified certificate, REQUESTED (rejectUnauthorized: false) takes any, as Node's
-            // tls.Server does. A client that sends none never reaches this handler.
-            const required = tls.authenticationMode === Gio.TlsAuthenticationMode.REQUIRED;
-            soup.connect('request-started', (_server: Soup.Server, msg: Soup.ServerMessage) => {
-                msg.connect(
-                    'accept-certificate',
-                    (_msg: Soup.ServerMessage, _cert: Gio.TlsCertificate, errors: Gio.TlsCertificateFlags) =>
-                        !required || errors === Gio.TlsCertificateFlags.NO_FLAGS,
-                );
-            });
-        }
-        // IPV4_ONLY mirrors bridge.listen(), so http and https bind the same way.
         try {
-            soup.listen_local(port, Soup.ServerListenOptions.IPV4_ONLY | Soup.ServerListenOptions.HTTPS);
+            if (tls.policy.isLimited) {
+                const limited = listenWithLimits(
+                    tls,
+                    database,
+                    port,
+                    (connection, local, remote) => soup.accept_iostream(connection, local, remote),
+                    (error) => this.emit('tlsClientError', error),
+                );
+                this._tlsListener = limited.listener;
+                return limited.port;
+            }
+            return this._listenSoupTls(soup, tls, database, port);
         } catch (err) {
             // No close() follows a failed listen, so the anchors file goes now.
             if (this._trustFile) removeFile(this._trustFile);
             this._trustFile = null;
             throw err;
         }
+    }
+
+    private _listenSoupTls(
+        soup: Soup.Server,
+        tls: ServerTlsSettings,
+        database: Gio.TlsDatabase | null,
+        port: number,
+    ): number {
+        soup.tls_certificate = tls.certificate;
+        soup.tls_auth_mode = tls.authenticationMode;
+        if (database) soup.tls_database = database;
+        if (tls.authenticationMode !== Gio.TlsAuthenticationMode.NONE) {
+            // libsoup forwards the connection's 'accept-certificate' to its first ServerMessage.
+            soup.connect('request-started', (_server: Soup.Server, msg: Soup.ServerMessage) => {
+                msg.connect(
+                    'accept-certificate',
+                    (_msg: Soup.ServerMessage, peer: Gio.TlsCertificate, errors: Gio.TlsCertificateFlags) =>
+                        acceptsClientCertificate(tls, peer, errors),
+                );
+            });
+        }
+        // IPV4_ONLY mirrors bridge.listen(), so http and https bind the same way.
+        soup.listen_local(port, Soup.ServerListenOptions.IPV4_ONLY | Soup.ServerListenOptions.HTTPS);
         const local = soup.get_listeners()[0]?.get_local_address() as Gio.InetSocketAddress | undefined;
         return local?.get_port() ?? port;
     }
@@ -580,6 +601,13 @@ export class Server extends EventEmitter {
             socket.remoteFamily ??= socket.remoteAddress?.includes(':') ? 'IPv6' : 'IPv4';
             socket.localAddress ??= this._address?.address;
             socket.localPort ??= this._address?.port;
+            // An https.Server's 'upgrade' socket is a TLSSocket in Node: `encrypted`, `authorized`, the certificate.
+            if (this._tls) {
+                // libsoup hands over a stream of its own around the TLS connection.
+                const secured = (iostream as unknown as { base_iostream: Gio.TlsConnection }).base_iostream;
+                const certificate = secured.get_peer_certificate();
+                Object.assign(socket, describeClient(this._tls, certificate));
+            }
             this.emit('upgrade', req, socket, Buffer.alloc(0));
         }
     }
@@ -620,6 +648,11 @@ export class Server extends EventEmitter {
             if (this._tls) this._bridge.soup_server.disconnect();
             else this._bridge.close();
             this._bridge = null;
+        }
+        if (this._tlsListener) {
+            this._tlsListener.stop();
+            this._tlsListener.close();
+            this._tlsListener = null;
         }
         if (this._trustFile) {
             removeFile(this._trustFile);

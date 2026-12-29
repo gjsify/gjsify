@@ -12,9 +12,10 @@
 //     but lean finish-args + console-application MetaInfo + flathub.json
 //     with `skip-icons-check`.
 
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import type { Command, ConfigData, ConfigDataFlatpak } from '../../types/index.js';
+import { type Merged, mergeDesktopEntry, mergeMetainfo } from './keep-handwritten.js';
 import { looksLikeAppId, readPackageJson } from './utils.js';
 import {
     DEFAULT_CLI_FINISH_ARGS,
@@ -113,7 +114,8 @@ export const flatpakInitCommand: Command<unknown, FlatpakInitOptions> = {
                 array: true,
             })
             .option('force', {
-                description: 'Overwrite existing output files (manifest, metainfo, desktop, flathub.json)',
+                description:
+                    'Overwrite existing output files (manifest, metainfo, desktop, flathub.json). Desktop keys and MetaInfo elements that no config field covers are kept and reported.',
                 type: 'boolean',
                 default: false,
             })
@@ -248,12 +250,20 @@ export const flatpakInitCommand: Command<unknown, FlatpakInitOptions> = {
         } else {
             const metainfoXml = kind === 'cli' ? renderMetainfoCli(scaffold) : renderMetainfoApp(scaffold);
             const metainfoOut = (args.metainfo as string | undefined) ?? `data/${appId}.metainfo.xml.in`;
-            trackWrite(writeIfFresh(resolve(cwd, metainfoOut), metainfoXml, args.force ?? false, 'metainfo'));
+            trackWrite(
+                writeIfFresh(resolve(cwd, metainfoOut), metainfoXml, args.force ?? false, 'metainfo', mergeMetainfo),
+            );
 
             if (kind === 'app') {
                 const desktopOut = (args.desktop as string | undefined) ?? `data/${appId}.desktop.in`;
                 trackWrite(
-                    writeIfFresh(resolve(cwd, desktopOut), renderDesktop(scaffold), args.force ?? false, 'desktop'),
+                    writeIfFresh(
+                        resolve(cwd, desktopOut),
+                        renderDesktop(scaffold),
+                        args.force ?? false,
+                        'desktop',
+                        mergeDesktopEntry,
+                    ),
                 );
 
                 if (!flatpak.icon) {
@@ -302,14 +312,36 @@ export const flatpakInitCommand: Command<unknown, FlatpakInitOptions> = {
     },
 };
 
-function writeIfFresh(path: string, content: string, force: boolean, label: string): string | null {
-    if (existsSync(path) && !force) {
-        console.log(`[gjsify flatpak init] skipped ${label}: ${path} (exists; --force to overwrite)`);
-        return null;
+function writeIfFresh(
+    path: string,
+    content: string,
+    force: boolean,
+    label: string,
+    merge?: (generated: string, existing: string) => Merged,
+): string | null {
+    let kept: string[] = [];
+    if (existsSync(path)) {
+        if (!force) {
+            console.log(`[gjsify flatpak init] skipped ${label}: ${path} (exists; --force to overwrite)`);
+            return null;
+        }
+        if (merge) {
+            try {
+                ({ text: content, kept } = merge(content, readFileSync(path, 'utf-8')));
+            } catch (err) {
+                throw new Error(
+                    `gjsify flatpak init: cannot tell what is hand-written in ${path}: ${(err as Error).message}. ` +
+                        'Fix the file, or delete it to have it generated from the config alone.',
+                );
+            }
+        }
     }
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, content, 'utf-8');
     console.log(`[gjsify flatpak init] wrote ${label}: ${path}`);
+    if (kept.length > 0) {
+        console.log(`[gjsify flatpak init] kept in ${label}, no config field covers it: ${kept.join(', ')}`);
+    }
     return path;
 }
 

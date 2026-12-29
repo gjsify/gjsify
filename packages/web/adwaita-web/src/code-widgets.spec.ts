@@ -90,6 +90,22 @@ export const CodeWidgetsTest = async () => {
             row.remove();
         });
 
+        await it('finds an ancestor by its GType, itself and base classes included', () => {
+            class Entry extends (Gtk.Button as any) {}
+            GObject.registerClass({ GTypeName: 'AncestorEntry' } as never, Entry as never);
+            const box = new Gtk.Box();
+            const entry = new Entry() as any;
+            box.append(entry);
+            const outer = new Gtk.ScrolledWindow({ child: box });
+            document.body.append(outer);
+            expect(entry.get_ancestor(Gtk.ScrolledWindow.$gtype)).toBe(outer);
+            expect(entry.get_ancestor(Gtk.Button.$gtype)).toBe(entry);
+            expect(entry.get_ancestor((Entry as any).$gtype)).toBe(entry);
+            expect(entry.get_ancestor(Gtk.Box)).toBe(box);
+            expect(entry.get_ancestor(Gtk.Popover.$gtype)).toBe(null);
+            outer.remove();
+        });
+
         await it('holds one child per slot and replaces it', async () => {
             const bin = new Adw.StatusPage();
             const first = new Gtk.Label({ label: 'first' });
@@ -405,6 +421,52 @@ export const CodeWidgetsTest = async () => {
             root.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
             expect(seen.join()).toBe('97');
             root.remove();
+        });
+    });
+
+    await describe('adwaita-web: Gtk.Accessible on a widget built in code', async () => {
+        const members = (widget: object) =>
+            widget as {
+                accessibleRole: number;
+                update_property(p: number[], v: unknown[]): void;
+                reset_property(p: number): void;
+            };
+
+        await it('writes the properties as ARIA, and a button hands its name to its control', () => {
+            const { LABEL, DESCRIPTION, LEVEL, ORIENTATION, VALUE_TEXT } = Gtk.AccessibleProperty;
+            const label = new Gtk.Label();
+            members(label).update_property([LEVEL, ORIENTATION, VALUE_TEXT], [2, Gtk.Orientation.VERTICAL, 'two']);
+            const read = (name: string) => label.getAttribute(name);
+            expect([read('aria-level'), read('aria-orientation'), read('aria-valuetext')]).toStrictEqual([
+                '2',
+                'vertical',
+                'two',
+            ]);
+            members(label).reset_property(LEVEL);
+            expect(read('aria-level')).toBeNull();
+            const button = new Gtk.Button();
+            document.body.append(button);
+            members(button).update_property([LABEL, DESCRIPTION], ['Close', 'Closes the page']);
+            expect(button.querySelector('button')!.getAttribute('aria-label')).toBe('Close');
+            expect(() => members(label).update_property([99], ['x'])).toThrow();
+            button.remove();
+        });
+
+        await it('keeps the role the application gave over the one of the class', async () => {
+            expect(members(new Gtk.Label()).accessibleRole).toBe(Gtk.AccessibleRole.LABEL);
+            const { BUTTON, HEADING, LIST_ITEM, WINDOW } = Gtk.AccessibleRole;
+            const row = new Adw.ActionRow({ accessibleRole: BUTTON });
+            const box = new Gtk.Frame({ accessibleRole: LIST_ITEM });
+            document.body.append(row, box);
+            await nextFrame();
+            expect([row.getAttribute('role'), box.getAttribute('role')]).toStrictEqual(['button', 'listitem']);
+            members(box).accessibleRole = HEADING;
+            expect([members(box).accessibleRole, box.getAttribute('role')]).toStrictEqual([HEADING, 'heading']);
+            // ARIA has no window role.
+            members(box).accessibleRole = WINDOW;
+            expect(box.hasAttribute('role')).toBe(false);
+            row.remove();
+            box.remove();
         });
     });
 

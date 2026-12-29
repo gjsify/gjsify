@@ -496,25 +496,27 @@ export interface SpinnerGeometry {
 }
 
 /**
- * `adw_spinner_paintable_snapshot_with_weight` plus `calculate_line_width` at the default
- * weight 400, where `width_apply_weight` is the identity branch. Three details:
+ * `adw_spinner_paintable_snapshot_with_weight` plus `calculate_line_width`. Three details:
  * - the SHORTER side decides the radius, and it is FLOORED, so a 31px box draws a 30px
  * ring rather than a 31px one;
  * - the radius is capped at 32 while the CENTRE still follows the box, so a 200px
  * allocation shows a 64px ring in the middle, not a 200px one;
- * - the stroke is `diameter / 8` exactly — 3px at 24, 6px at 48, 8px at 64.
+ * - the stroke is `diameter / 8` exactly — 3px at 24, 6px at 48, 8px at 64 — at the default
+ * weight 400. A lighter `-gtk-icon-weight` thins it, down to a quarter at 1, and a heavier one
+ * widens it, up to 1.5 times at 1000 (`width_apply_weight`).
  *
  * `MIN_RADIUS 8` is dead in the C source — nothing references it — so it is deliberately
  * NOT a floor here. The real floor is the widget's measured
  * {@link ADW_SPINNER_MIN_SIZE}.
  */
-export function spinnerGeometry(width: number, height: number): SpinnerGeometry {
+export function spinnerGeometry(width: number, height: number, weight = 400): SpinnerGeometry {
     const radius = Math.min(Math.floor(Math.min(width, height) / 2), ADW_SPINNER_MAX_SIZE / 2);
     const diameter = radius * 2;
+    const scale = weight < 400 ? adwLerp(1, 0.25, (400 - weight) / 399) : adwLerp(1, 1.5, (weight - 400) / 600);
     return {
         radius,
         diameter,
-        lineWidth: diameter / 8,
+        lineWidth: (diameter / 8) * scale,
         centerX: Math.round(width / 2),
         centerY: Math.round(height / 2),
     };

@@ -1,6 +1,6 @@
 {
     "name": "@gjsify/async_hooks",
-    "version": "0.66.3",
+    "version": "0.66.8",
     "description": "Node.js async_hooks module for Gjs",
     "type": "module",
     "module": "lib/esm/index.js",
@@ -36,7 +36,8 @@
         "async_hooks"
     ],
     "dependencies": {
-        "@gjsify/events": "workspace:^"
+        "@gjsify/events": "workspace:^",
+        "@gjsify/utils": "workspace:^"
     },
     "devDependencies": {
         "@gjsify/cli": "workspace:^",

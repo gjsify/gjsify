@@ -18,11 +18,13 @@ import Gio from '@girs/gio-2.0';
 import GLib from '@girs/glib-2.0';
 import { Server, type Socket } from 'node:net';
 import type { Server as NetServer } from 'node:net';
-import { createNodeError, deferEmit } from '@gjsify/utils/core';
+import { createNodeError } from '@gjsify/utils/core';
+import { negotiationError } from './internal/negotiated.js';
 import { parseClientHelloSni } from './internal/sni-parser.js';
 import { checkHostMatch, splitHost } from './internal/hostname.js';
 import { createSecureContext, type SecureContext, type SecureContextOptions } from './secure-context.js';
 import { TLSSocket, claimGjsifyConnection, foreignSocketError, type SocketInternals } from './tls-socket.js';
+import { clientAuthenticationMode, prepareClientVerification, verifyClient } from './verify.js';
 
 export type SNICallback = (servername: string, cb: (err: Error | null, ctx?: SecureContext) => void) => void;
 
@@ -50,18 +52,11 @@ export class TLSServer extends Server {
         this._tlsOptions = options ?? {};
         this._secureContext = createSecureContext(this._tlsOptions);
         this._tlsCertificate = this._secureContext.certificate;
+        // Throws here for a pin no client would be asked for, not at every connection.
+        clientAuthenticationMode(this._tlsOptions, this._secureContext);
 
         if (secureConnectionListener) {
             this.on('secureConnection', secureConnectionListener);
-        }
-
-        if (this._tlsOptions.cert && !this._tlsCertificate) {
-            // PEM provided but failed to parse — emit error asynchronously.
-            deferEmit(
-                this as unknown as NetServer,
-                'error',
-                createNodeError(new Error('Failed to parse TLS certificate'), 'createServer', {}),
-            );
         }
     }
 
@@ -72,6 +67,7 @@ export class TLSServer extends Server {
     addContext(hostname: string, context: SecureContextOptions): void {
         try {
             const ctx = createSecureContext(context);
+            clientAuthenticationMode(this._tlsOptions, ctx);
             this._sniContexts.set(hostname.toLowerCase(), ctx);
         } catch (err: unknown) {
             this.emit('error', createNodeError(err, 'addContext', {}));
@@ -274,6 +270,25 @@ export class TLSServer extends Server {
         );
     }
 
+    /** Turn a client away whose handshake completed: close_notify first, so that it reads a clean end. */
+    private _refuseSecured(
+        tlsConn: Gio.TlsConnection,
+        error: Error,
+        socket: Socket,
+        closeClaimedConnection: () => void,
+    ): void {
+        this.emit('tlsClientError', error, socket);
+        tlsConn.close_async(GLib.PRIORITY_DEFAULT, null, (_source, result) => {
+            try {
+                tlsConn.close_finish(result);
+            } catch {
+                // The client may be gone already.
+            }
+            closeClaimedConnection();
+            socket.destroy();
+        });
+    }
+
     /**
      * Configure mTLS/ALPN/accept-certificate on a `Gio.TlsServerConnection`
      * built over `baseIo`, run the handshake, and emit 'secureConnection'
@@ -291,34 +306,13 @@ export class TLSServer extends Server {
         try {
             const tlsConn = Gio.TlsServerConnection.new(baseIo, certificate);
 
-            // Client-cert / mTLS configuration
-            if (this._tlsOptions.requestCert) {
-                tlsConn.authenticationMode =
-                    this._tlsOptions.rejectUnauthorized !== false
-                        ? Gio.TlsAuthenticationMode.REQUIRED
-                        : Gio.TlsAuthenticationMode.REQUESTED;
-            } else {
-                tlsConn.authenticationMode = Gio.TlsAuthenticationMode.NONE;
-            }
-
-            const requireClientCert = !!this._tlsOptions.requestCert && this._tlsOptions.rejectUnauthorized !== false;
-            const clientCAs = this._secureContext.caCertificates;
-
-            tlsConn.connect(
-                'accept-certificate',
-                (_conn: Gio.TlsConnection, peerCert: Gio.TlsCertificate, _errors: Gio.TlsCertificateFlags): boolean => {
-                    if (!requireClientCert) return true;
-                    if (clientCAs.length === 0) return false;
-                    for (const ca of clientCAs) {
-                        try {
-                            const flags = peerCert.verify(null, ca);
-                            if (flags === Gio.TlsCertificateFlags.NO_FLAGS) return true;
-                        } catch {
-                            /* try next */
-                        }
-                    }
-                    return false;
-                },
+            // An SNI context brings its own `ca` and pins; without them the server's apply.
+            const own = this._secureContext;
+            const verifier = prepareClientVerification(
+                tlsConn,
+                this._tlsOptions,
+                { ...ctx, pinnedKeys: ctx.pinnedKeys ?? own.pinnedKeys },
+                own.caCertificates,
             );
 
             // ALPN — set_advertised_protocols is a plain property
@@ -335,10 +329,15 @@ export class TLSServer extends Server {
                 (_source: Gio.TlsConnection | null, asyncResult: Gio.AsyncResult) => {
                     try {
                         tlsConn.handshake_finish(asyncResult);
+                        const refusal = negotiationError(tlsConn, ctx.policy) ?? verifyClient(tlsConn, verifier);
+                        if (refusal) {
+                            this._refuseSecured(tlsConn, refusal, socket, closeClaimedConnection);
+                            return;
+                        }
 
                         const tlsSocket = new TLSSocket();
                         tlsSocket.encrypted = true;
-                        tlsSocket.authorized = true;
+                        tlsSocket._setClientVerdict(verifier);
                         tlsSocket._secureContext = ctx;
                         tlsSocket._setupTlsStreams(tlsConn);
                         tlsSocket.alpnProtocol = tlsSocket.getAlpnProtocol();

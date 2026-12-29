@@ -38,6 +38,29 @@ export const GtkLabelCharsNsTest = async () => {
             expect(label.naturalWrapMode).toBe('word');
         });
 
+        await it('label caps what it asks for at max-width-chars, once it can give way', () => {
+            const caps: number[] = [];
+            const label = new Gtk.Label({ label: 'Office supplies' });
+            // Letters of 10 px and digits of 12: a character counts as the wider one.
+            (label as unknown as { nativeViewProtected: unknown }).nativeViewProtected = {
+                setMaxWidth: (pixels: number) => caps.push(pixels),
+                getPaint: () => ({ measureText: (text: string) => text.length * (/^\d+$/.test(text) ? 12 : 10) }),
+                getCompoundPaddingLeft: () => 3,
+                getCompoundPaddingRight: () => 1,
+            };
+            label.ellipsize = 'end';
+            expect(caps).toStrictEqual([]);
+            label.maxWidthChars = 12;
+            expect(caps.at(-1)).toBe(12 * 12 + 4);
+            // Neither cut nor wrapped, the whole text is the minimum and no cap goes below it.
+            label.ellipsize = 'none';
+            expect(caps.at(-1)).toBe(2147483647);
+            label.wrap = true;
+            expect(caps.at(-1)).toBe(12 * 12 + 4);
+            label.maxWidthChars = -1;
+            expect(caps.at(-1)).toBe(2147483647);
+        });
+
         await it('label refuses an unknown natural-wrap-mode', () => {
             const label = new Gtk.Label();
             expect(() => {

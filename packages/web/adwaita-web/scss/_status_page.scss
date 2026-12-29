@@ -32,6 +32,12 @@ adw-status-page {
     mask-size: contain;
   }
 
+  // Upstream dims the icon through `color`, which a texture or a colour icon does not draw with.
+  .adw-status-page-icon.adw-icon-color {
+    opacity: 1;
+    color: color-mix(in srgb, currentColor var(--dim-opacity), transparent);
+  }
+
   // `.title-1` (`_labels.scss`), restated: each partial compiles on its own, so an
   // `@extend` across them finds no target.
   .adw-status-page-title {
@@ -60,6 +66,27 @@ adw-status-page {
     .adw-status-page-icon {
       width: 96px;
       height: 96px;
+      margin-bottom: 12px;
+    }
+
+    .adw-status-page-title {
+      font-size: 136%;
+    }
+
+    .adw-status-page-child {
+      margin-top: 12px;
+    }
+  }
+
+  // Around an `Adw.SpinnerPaintable` (`_misc.scss`, statuspage.spinner): margins 24px 12px, a 64px
+  // ring with 12px under it, `.title-2`, and 24px to the child.
+  &.spinner {
+    padding: 24px 12px;
+
+    .adw-status-page-icon {
+      --gtk-icon-weight: 267;
+      width: 64px;
+      height: 64px;
       margin-bottom: 12px;
     }
 

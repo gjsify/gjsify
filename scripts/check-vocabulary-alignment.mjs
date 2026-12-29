@@ -900,6 +900,7 @@ const NS_METHOD_ALIGNMENT = {
     'gtk-button.onMeasure': {
         own: "`View.onMeasure` is NativeScript's measure pass, which GTK has no method for — a GtkWidget measures through the `measure` vfunc its class table carries, not through a public method a consumer calls. The override measures twice, so the button's single `star` cell is as big as the button itself and the content's centre alignment has something to centre in (widgets/star-cell.ts).",
     },
+    'gtk-action-bar.createNativeView': { own: CREATE_NATIVE_VIEW },
     'gtk-box.createNativeView': { own: CREATE_NATIVE_VIEW },
     'gtk-entry.createNativeView': { own: CREATE_NATIVE_VIEW },
     'gtk-flow-box.createNativeView': { own: CREATE_NATIVE_VIEW },

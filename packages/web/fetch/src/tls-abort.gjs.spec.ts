@@ -93,6 +93,36 @@ StMiAiohwWMqIzCc88GovQMF
 -----END PRIVATE KEY-----
 `;
 
+/** An HTTPS server that hands out TLS 1.3 session tickets, which a Soup.Server does not. */
+function startTicketServer(certAndKey: string): { port: Promise<number>; stop(): void } {
+    const { Gio, GLib } = (globalThis as unknown as { imports: GjsImports }).imports.gi;
+    const [file, stream] = Gio.File.new_tmp('gjsify-ticket-XXXXXX.pem');
+    stream.get_output_stream().write_all(new TextEncoder().encode(certAndKey), null);
+    stream.close(null);
+    const path = file.get_path() as string;
+    const args = ['openssl', 's_server', '-accept', '127.0.0.1:0', '-www', '-cert', path, '-key', path];
+    const child = Gio.Subprocess.new(args, Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
+    const lines = Gio.DataInputStream.new(child.get_stdout_pipe() as GioNS.InputStream);
+    const port = new Promise<number>((resolve, reject) => {
+        const next = () =>
+            lines.read_line_async(GLib.PRIORITY_DEFAULT, null, (_source, result) => {
+                const [line] = lines.read_line_finish_utf8(result);
+                if (line === null) return reject(new Error('openssl s_server did not start'));
+                const match = /ACCEPT 127\.0\.0\.1:(\d+)/.exec(line);
+                if (match) resolve(Number(match[1]));
+                else next();
+            });
+        next();
+    });
+    return {
+        port,
+        stop() {
+            child.force_exit();
+            GLib.unlink(path);
+        },
+    };
+}
+
 export default async () => {
     await on('Gjs', async () => {
         // Read GJS runtime objects lazily (no static gi:// import → Node bundle stays clean).
@@ -113,7 +143,8 @@ export default async () => {
             const server = new Soup.Server({});
             server.set_tls_certificate(cert);
             server.add_handler(null, (_s: unknown, msg: SoupNS.ServerMessage) => {
-                msg.set_status(200, null);
+                if (msg.get_uri().get_path() === '/moved') msg.set_redirect(302, '/');
+                else msg.set_status(200, null);
                 msg.set_response('text/plain', Soup.MemoryUse.COPY, new TextEncoder().encode('ok'));
             });
             server.listen_local(
@@ -169,6 +200,17 @@ export default async () => {
                     server.disconnect();
                 }
                 expect(rejected).toBe(true);
+            });
+
+            await it('keeps rejectUnauthorized:false for the next hop of a redirect', async () => {
+                const { server, base } = startHttpsServer();
+                try {
+                    const res = await fetchFn(`${base}moved`, { rejectUnauthorized: false });
+                    expect(await res.text()).toBe('ok');
+                    expect(res.redirected).toBe(true);
+                } finally {
+                    server.disconnect();
+                }
             });
 
             await it('lets rejectUnauthorized:false win over servername', async () => {
@@ -286,6 +328,44 @@ export default async () => {
                 }
                 expect(insecureStatus).toBe(200);
                 expect(secureRejected).toBe(true);
+            });
+        });
+
+        await describe('@gjsify/fetch — a request that verifies after one that did not', async () => {
+            const isRefused = (url: string) =>
+                fetchFn(url).then(
+                    () => false,
+                    () => true,
+                );
+
+            await it('does not get the pooled connection', async () => {
+                // Over HTTP/2: fetch asks an HTTP/1.1 server to close, so only these are pooled.
+                GLib.setenv('SOUP_SERVER_HTTP2', '1', true);
+                const { server, base } = startHttpsServer();
+                GLib.unsetenv('SOUP_SERVER_HTTP2');
+                try {
+                    for (const init of [{ rejectUnauthorized: false }, { rejectUnauthorized: false }]) {
+                        expect(await (await fetchFn(base, init)).text()).toBe('ok');
+                        expect(await isRefused(base)).toBe(true);
+                    }
+                } finally {
+                    server.disconnect();
+                }
+            });
+
+            await it('does not resume the TLS session', async () => {
+                const { port, stop } = startTicketServer(SELF_SIGNED_CERT_AND_KEY);
+                try {
+                    const url = `https://127.0.0.1:${await port}/`;
+                    // s_server serves one connection at a time.
+                    const accepting = { rejectUnauthorized: false, headers: { Connection: 'close' } };
+                    for (const init of [accepting, accepting]) {
+                        expect(await (await fetchFn(url, init)).text()).toContain('s_server');
+                        expect(await isRefused(url)).toBe(true);
+                    }
+                } finally {
+                    stop();
+                }
             });
         });
 

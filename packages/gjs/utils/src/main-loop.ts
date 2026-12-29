@@ -80,8 +80,10 @@ interface _GjsImports {
  * presence, `ensureMainLoop()` called GJS's `GLib.MainLoop.prototype.runAsync`
  * there, an override node-gi does not have, and the TypeError surfaced as
  * `EIO: e.runAsync is not a function` from `net.Server.listen()`.
+ *
+ * @internal
  */
-function glib(): typeof GLib | undefined {
+export function glib(): typeof GLib | undefined {
     const host = globalThis as unknown as _GjsImports;
     // `@gjsify/runtime`'s detectRuntime() GJS branches, inlined: this module
     // sits in build:infra's bundler-free prefix, before @gjsify/runtime is

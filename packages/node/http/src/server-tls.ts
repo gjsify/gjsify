@@ -7,16 +7,24 @@
 
 import GLib from '@girs/glib-2.0';
 import Gio from '@girs/gio-2.0';
-import { createSecureContext } from '@gjsify/tls';
+import {
+    clientAuthenticationMode,
+    createPeerVerifier,
+    createSecureContext,
+    describeTlsPeer,
+    negotiationError,
+    pinError,
+    type TlsPeer,
+    type TlsPolicy,
+} from '@gjsify/tls/verify';
 
 type PemInput = string | Uint8Array | Array<string | Uint8Array>;
 
 /**
  * The `https.createServer()` options that shape the listener.
  *
- * No `passphrase`: `Gio.TlsCertificate.new_from_pem` takes no passphrase, so declaring one here
- * would claim a decryption nobody performs. `secure-context.ts` accepts the field and ignores it
- * for the same reason; the honest place to name the gap is the https README's list.
+ * No `passphrase`: `Gio.TlsCertificate.new_from_pem` takes none. `createSecureContext` refuses an
+ * encrypted key and the other options Gio cannot apply.
  */
 export interface ServerTlsOptions {
     key?: PemInput;
@@ -24,14 +32,23 @@ export interface ServerTlsOptions {
     ca?: PemInput;
     requestCert?: boolean;
     rejectUnauthorized?: boolean;
+    ciphers?: string;
+    minVersion?: string;
+    maxVersion?: string;
+    pinnedSpkiSha256?: string | readonly string[];
 }
 
 /** What Soup.Server needs, derived from ServerTlsOptions. */
 export interface ServerTlsSettings {
     certificate: Gio.TlsCertificate;
     authenticationMode: Gio.TlsAuthenticationMode;
+    /** Whether a client certificate has to chain to `clientCa`: `rejectUnauthorized` is not false. */
+    isChainRequired: boolean;
+    /** Keys of which a client has to hold one, null without `pinnedSpkiSha256`. */
+    pinnedKeys: ReadonlySet<string> | null;
     /** Anchors a client certificate must chain to (`ca` with `requestCert`); may be empty. */
     clientCa: Gio.TlsCertificate[];
+    policy: TlsPolicy;
 }
 
 /**
@@ -40,22 +57,15 @@ export interface ServerTlsSettings {
  */
 export function resolveServerTls(options: ServerTlsOptions): ServerTlsSettings | null {
     const context = createSecureContext(options);
-    if (options.cert && !context.certificate) {
-        throw new Error('https.Server: cannot parse the key/cert pair as PEM');
-    }
+    const authenticationMode = clientAuthenticationMode(options, context);
     if (!context.certificate) return null;
-
-    let authenticationMode = Gio.TlsAuthenticationMode.NONE;
-    if (options.requestCert) {
-        authenticationMode =
-            options.rejectUnauthorized === false
-                ? Gio.TlsAuthenticationMode.REQUESTED
-                : Gio.TlsAuthenticationMode.REQUIRED;
-    }
     return {
         certificate: context.certificate,
         authenticationMode,
+        isChainRequired: options.rejectUnauthorized !== false,
+        pinnedKeys: context.pinnedKeys,
         clientCa: options.requestCert ? context.caCertificates : [],
+        policy: context.policy,
     };
 }
 
@@ -83,4 +93,75 @@ export function removeFile(file: Gio.File): void {
     // Not `Gio.File.delete`, which waits for gvfsd-metadata (#2869). A failure means it is already gone.
     const path = file.get_path();
     if (path !== null) GLib.unlink(path);
+}
+
+/**
+ * GIO accepts a client certificate on the server side only when an 'accept-certificate' handler returns true,
+ * even one the database verified. `errors` is the database's verdict, which `rejectUnauthorized: false`
+ * overrides, as in Node's tls.Server, and which says nothing about a pin. A client that sends no certificate
+ * never reaches the handler; REQUIRED has ended its handshake.
+ */
+export function acceptsClientCertificate(
+    settings: ServerTlsSettings,
+    peer: Gio.TlsCertificate,
+    errors: Gio.TlsCertificateFlags,
+): boolean {
+    if (settings.isChainRequired && errors !== Gio.TlsCertificateFlags.NO_FLAGS) return false;
+    return !settings.pinnedKeys || pinError(peer, settings.pinnedKeys) === null;
+}
+
+/** Who is behind a connection this server accepted: `authorized` as Node's tls.Server decides it. */
+export function describeClient(settings: ServerTlsSettings, certificate: Gio.TlsCertificate | null): TlsPeer {
+    if (settings.authenticationMode === Gio.TlsAuthenticationMode.NONE) return describeTlsPeer(certificate, null);
+    // Nobody got this far without a certificate that verified, against the system's store without a `ca`.
+    if (settings.isChainRequired && certificate) return describeTlsPeer(certificate, { authorized: true });
+    const verifier = createPeerVerifier({ caCertificates: settings.clientCa, pinnedKeys: settings.pinnedKeys });
+    verifier.accept(certificate);
+    return describeTlsPeer(certificate, verifier);
+}
+
+/**
+ * Accepts TLS connections itself and hands over only those that `minVersion`, `maxVersion` and `ciphers` allow.
+ * libsoup's own HTTPS listener tells nobody what a connection negotiated, so a server with such limits cannot
+ * use it. The price: libsoup closes a connection it was handed after each response, because without a listener
+ * of its own it takes itself for shutting down.
+ */
+export function listenWithLimits(
+    settings: ServerTlsSettings,
+    trust: Gio.TlsDatabase | null,
+    port: number,
+    onSecure: (connection: Gio.TlsConnection, local: Gio.SocketAddress, remote: Gio.SocketAddress) => void,
+    onRefused: (error: Error) => void,
+): { listener: Gio.SocketService; port: number } {
+    const listener = new Gio.SocketService();
+    const loopback = Gio.InetSocketAddress.new_from_string('127.0.0.1', port);
+    const [, bound] = listener.add_address(loopback, Gio.SocketType.STREAM, Gio.SocketProtocol.TCP, null);
+    listener.connect('incoming', (_listener: Gio.SocketService, connection: Gio.SocketConnection) => {
+        const tls = Gio.TlsServerConnection.new(connection, settings.certificate);
+        tls.authenticationMode = settings.authenticationMode;
+        if (trust) tls.set_database(trust);
+        tls.connect('accept-certificate', (_tls: Gio.TlsConnection, peer: Gio.TlsCertificate, errors: number) =>
+            acceptsClientCertificate(settings, peer, errors),
+        );
+        tls.set_advertised_protocols(['http/1.1']);
+        tls.handshake_async(GLib.PRIORITY_DEFAULT, null, (_source, result) => {
+            // close() came first: nobody serves this connection any more.
+            if (!listener.is_active()) {
+                tls.close_async(GLib.PRIORITY_DEFAULT, null, null);
+                return;
+            }
+            try {
+                tls.handshake_finish(result);
+                const refusal = negotiationError(tls, settings.policy);
+                if (refusal) throw refusal;
+                onSecure(tls, connection.get_local_address(), connection.get_remote_address());
+            } catch (error) {
+                tls.close_async(GLib.PRIORITY_DEFAULT, null, null);
+                onRefused(error as Error);
+            }
+        });
+        return true;
+    });
+    listener.start();
+    return { listener, port: (bound as Gio.InetSocketAddress).get_port() };
 }

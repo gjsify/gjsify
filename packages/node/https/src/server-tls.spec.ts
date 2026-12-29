@@ -7,8 +7,8 @@
 // Semantics follow refs/node/lib/https.js (Server = tls.Server + HTTP parser) and
 // refs/node/lib/_tls_wrap.js (requestCert / rejectUnauthorized / ca on the server side).
 
-import { describe, it, expect } from '@gjsify/unit';
-import { createServer, type Server } from 'node:https';
+import { describe, it, expect, on } from '@gjsify/unit';
+import { createServer, type Server, type ServerOptions } from 'node:https';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { connect, type TLSSocket, type ConnectionOptions } from 'node:tls';
 import http from 'node:http';
@@ -341,10 +341,66 @@ export default async () => {
             expect(() => createServer({ key: 'not a key', cert: 'not a certificate' })).toThrow();
         });
         await noCertificateSpecs();
+
+        await it('serves requests inside minVersion and maxVersion', async () => {
+            const calls = { count: 0 };
+            const limits = { minVersion: 'TLSv1.2', maxVersion: 'TLSv1.3' } as const;
+            const server = createServer({ key: SERVER_KEY, cert: SERVER_CERT, ...limits }, helloHandler(calls));
+            const port = await listen(server);
+            try {
+                for (let i = 0; i < 2; i++) {
+                    const { response } = await exchange(port, { ca: SERVER_CERT });
+                    expect(response).toContain(`${BODY} encrypted=true`);
+                }
+            } finally {
+                await close(server);
+            }
+            const error = await exchange(port, { ca: SERVER_CERT }).catch((err: NodeJS.ErrnoException) => err.code);
+            expect(error).toBe('ECONNREFUSED');
+        });
+
+        await it('keeps requests and upgrades over a forbidden connection from every handler', async () => {
+            const calls = { count: 0 };
+            const options = { key: SERVER_KEY, cert: SERVER_CERT, maxVersion: 'TLSv1.2' } as const;
+            const server = createServer(options, helloHandler(calls));
+            const refusals: (string | undefined)[] = [];
+            server.on('upgrade', () => calls.count++);
+            server.on('tlsClientError', (error: NodeJS.ErrnoException) => refusals.push(error.code));
+            const port = await listen(server);
+            try {
+                for (const headers of ['', 'Upgrade: websocket\r\nConnection: Upgrade\r\n']) {
+                    const answer = await new Promise<string>((resolve) => {
+                        let data = '';
+                        const client = { host: '127.0.0.1', port, rejectUnauthorized: false, minVersion: 'TLSv1.3' };
+                        const socket = connect(client as ConnectionOptions, () =>
+                            socket.write(`GET / HTTP/1.1\r\nHost: localhost\r\n${headers}\r\n`),
+                        );
+                        socket.on('data', (chunk) => (data += String(chunk)));
+                        socket.on('error', () => {});
+                        socket.on('close', () => resolve(data));
+                    });
+                    expect(answer).toBe('');
+                }
+                expect(calls.count).toBe(0);
+                expect(refusals).toStrictEqual(['ERR_SSL_UNSUPPORTED_PROTOCOL', 'ERR_SSL_UNSUPPORTED_PROTOCOL']);
+            } finally {
+                await close(server);
+            }
+        });
     });
 
-    await describe('https.createServer client certificates (requestCert)', async () => {
-        const options = { key: SERVER_KEY, cert: SERVER_CERT, ca: [CLIENT_CERT], requestCert: true };
+    await clientCertificateSpecs('https.createServer client certificates (requestCert)', {});
+    // GJS accepts these connections in a listener of its own.
+    await clientCertificateSpecs('https.createServer client certificates with minVersion', { minVersion: 'TLSv1.2' });
+};
+
+/** SHA-256 of the SubjectPublicKeyInfo of each. */
+const SERVER_PIN = 'e34549e4a784a66755486dd4c9c76b60270ef4f611ec4941ac4a19b404d27843';
+const CLIENT_PIN = 'fd008ac86380c763866920941393d6e1e9ed0f3392918173d9a00a43fbe700d2';
+
+async function clientCertificateSpecs(title: string, limits: ServerOptions): Promise<void> {
+    await describe(title, async () => {
+        const options = { key: SERVER_KEY, cert: SERVER_CERT, ca: [CLIENT_CERT], requestCert: true, ...limits };
 
         await it('serves a client that presents a certificate signed by ca', async () => {
             const calls = { count: 0 };
@@ -412,5 +468,34 @@ export default async () => {
                 await close(server);
             }
         });
+
+        await on('Gjs', async () => {
+            await it('holds a client to pinnedSpkiSha256, whatever rejectUnauthorized says', async () => {
+                const pair = { cert: CLIENT_CERT, key: CLIENT_KEY };
+                for (const [pinnedSpkiSha256, rejectUnauthorized, client, isServed] of [
+                    [CLIENT_PIN, true, pair, true],
+                    [CLIENT_PIN, false, pair, true],
+                    [SERVER_PIN, true, pair, false],
+                    [SERVER_PIN, false, pair, false],
+                    [CLIENT_PIN, false, {}, false],
+                ] as const) {
+                    const calls = { count: 0 };
+                    const pinned = { ...options, rejectUnauthorized, pinnedSpkiSha256 };
+                    const server = createServer(pinned, helloHandler(calls));
+                    const port = await listen(server);
+                    try {
+                        await exchange(port, { ca: SERVER_CERT, ...client }).catch(() => undefined);
+                        expect(calls.count).toBe(isServed ? 1 : 0);
+                    } finally {
+                        await close(server);
+                    }
+                }
+            });
+
+            await it('throws for a pin without requestCert', async () => {
+                const unasked = { ...options, requestCert: false, pinnedSpkiSha256: CLIENT_PIN };
+                expect(() => createServer(unasked)).toThrow();
+            });
+        });
     });
-};
+}

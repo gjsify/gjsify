@@ -3,6 +3,7 @@ import fontMapSuite from './font-map.spec.js';
 import gioErrorsSuite from './gio-errors.spec.js';
 import hostOsSuite from './host-os.spec.js';
 import hostProcessSuite from './host-process.spec.js';
+import idleWorkSuite from './idle-work.spec.js';
 import lagMonitorSuite from './lag-monitor.spec.js';
 import logSuite from './log.spec.js';
 import mainLoopSuite from './main-loop.spec.js';
@@ -19,6 +20,7 @@ run({
     gioErrorsSuite,
     hostOsSuite,
     hostProcessSuite,
+    idleWorkSuite,
     lagMonitorSuite,
     logSuite,
     mainLoopSuite,

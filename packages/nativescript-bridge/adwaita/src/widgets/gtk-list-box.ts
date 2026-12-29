@@ -29,9 +29,9 @@
 import { GridLayout, ItemSpec, type EventData, type View } from '@nativescript/core';
 
 import { ACTIVATED } from './adw-action-row.js';
-import { addMarkerClass, removeMarkerClass } from './bottom-sheet-state.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
-import { markLastRow } from './last-row.js';
+import { addMarkerClass, removeMarkerClass } from './bottom-sheet-state.js';
+import { dropRowEdge, markRowEdges } from './first-last-row.js';
 import {
     DEFAULT_LIST_SELECTION_MODE,
     type GtkSelectionModeNick,
@@ -39,7 +39,9 @@ import {
     selectionAfterTap,
     selectionMode,
 } from './list-box-state.js';
+import { handlerArguments, type SignalArguments } from './signals.js';
 import { AdwStyledLayoutBase } from './styled-layout-base.js';
+import { NOTIFY_VISIBLE } from './widget-layout.js';
 import { xmlBoolean } from './xml-values.js';
 
 /** `GtkListBox::row-activated`; `connect` hands over the row, the platform's own listeners get `{ row }`. */
@@ -51,9 +53,6 @@ export const LIST_BOX_ROW_SELECTED = 'row-selected';
 /** The class a selected row wears. */
 export const LIST_ROW_SELECTED_CLASS = 'adw-list-row-selected';
 
-/** The class the first row wears so its top separator stays inside the rounded card. */
-const FLUSH_TOP_CLASS = 'adw-row-flush-top';
-
 /** What `row-activated` / `row-selected` carry beside the usual event fields. */
 export interface ListBoxRowEventData extends EventData {
     row: View | null;
@@ -63,6 +62,7 @@ export interface ListBoxRowEventData extends EventData {
 interface RowListeners {
     tap: () => void;
     activated: () => void;
+    visible: () => void;
 }
 
 /**
@@ -82,6 +82,11 @@ export class GtkListBox extends AdwStyledLayoutBase {
         LIST_BOX_ROW_ACTIVATED,
         LIST_BOX_ROW_SELECTED,
     ];
+
+    static readonly signalArguments: SignalArguments = {
+        [LIST_BOX_ROW_ACTIVATED]: (data) => [(data as ListBoxRowEventData).row],
+        [LIST_BOX_ROW_SELECTED]: (data) => [(data as ListBoxRowEventData).row],
+    };
 
     private _selectionMode: GtkSelectionModeNick = DEFAULT_LIST_SELECTION_MODE;
     private _activateOnSingleClick = true;
@@ -103,10 +108,8 @@ export class GtkListBox extends AdwStyledLayoutBase {
     ): number;
     override connect(eventName: string, callback: (self: this, data: EventData) => unknown): number;
     override connect(eventName: string, callback: (self: this, data: never) => unknown): number {
-        const carriesRow = eventName === LIST_BOX_ROW_ACTIVATED || eventName === LIST_BOX_ROW_SELECTED;
-        if (!carriesRow) return super.connect(eventName, callback as (self: this, data: EventData) => unknown);
         return super.connect(eventName, (self, data) =>
-            (callback as (self: this, row: View | null) => unknown)(self, (data as ListBoxRowEventData).row),
+            (callback as (self: this, ...args: unknown[]) => unknown)(self, ...handlerArguments(self, eventName, data)),
         );
     }
 
@@ -254,7 +257,7 @@ export class GtkListBox extends AdwStyledLayoutBase {
         return rows;
     }
 
-    /** Number the rows, one `auto` track each, and flag the first. */
+    /** Number the rows, one `auto` track each, and flag the first and the last. */
     private _renumber(): void {
         const rows = this._rowViews();
         this.removeRows();
@@ -262,9 +265,8 @@ export class GtkListBox extends AdwStyledLayoutBase {
             this.addRow(new ItemSpec(1, 'auto'));
             GridLayout.setColumn(row, 0);
             GridLayout.setRow(row, index);
-            markRow(row, FLUSH_TOP_CLASS, index === 0);
         }
-        markLastRow(rows);
+        markRowEdges(rows);
     }
 
     private _adopt(row: View): void {
@@ -279,10 +281,12 @@ export class GtkListBox extends AdwStyledLayoutBase {
                 if (!('activatable' in row)) this._activated(row);
             },
             activated: () => this._activated(row),
+            visible: () => markRowEdges(this._rowViews()),
         };
         this._listeners.set(row, listeners);
         row.addEventListener('tap', listeners.tap);
         row.addEventListener(ACTIVATED, listeners.activated);
+        row.addEventListener(NOTIFY_VISIBLE, listeners.visible);
     }
 
     private _release(row: View): void {
@@ -290,9 +294,10 @@ export class GtkListBox extends AdwStyledLayoutBase {
         if (listeners !== undefined) {
             row.removeEventListener('tap', listeners.tap);
             row.removeEventListener(ACTIVATED, listeners.activated);
+            row.removeEventListener(NOTIFY_VISIBLE, listeners.visible);
             this._listeners.delete(row);
         }
-        markRow(row, FLUSH_TOP_CLASS, false);
+        dropRowEdge(row);
         markRow(row, LIST_ROW_SELECTED_CLASS, false);
         if (this._selected.includes(row)) this._setSelected(this._selected.filter((held) => held !== row));
     }

@@ -124,10 +124,10 @@ export class AdwToolbarView extends withSignals(GridLayout) {
         this.addEventListener('layoutChanged', () => this._syncClasses());
         // A bar that reveals or collapses (a view switcher bar, on a breakpoint) takes the
         // bottom inset with it, and the one thing that moves then is the slot's own height.
+        // Inside the layout pass a new padding is not laid out, so it is written in the next turn.
         bottomBox.addEventListener('layoutChanged', () => {
-            if (this._bottomBarCount > 0 && this._hasShownBottomBar() !== this._bottomBarShown) {
-                this._applyInsets(this._insets);
-            }
+            if (this._bottomBarCount === 0 || this._hasShownBottomBar() === this._bottomBarShown) return;
+            setTimeout(() => this._applyInsets(this._insets), 0);
         });
 
         // Window insets are the chrome's business, not each app's. Subscribing here

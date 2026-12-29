@@ -58,6 +58,8 @@ export {
     IOErrorEnum,
     promisify as _promisify,
 } from '@gjsify/adwaita-core';
+// `Gio.Notification` over the browser's Notification API (ADR 0098 § 4): `../notification-host.ts`.
+export { GioNotification as Notification, NotificationPriority } from '@gjsify/adwaita-core';
 export { SimpleAction, SimpleActionGroup, ApplicationFlags } from '@gjsify/adwaita-core';
 export {
     GioResource as Resource,

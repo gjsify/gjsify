@@ -78,16 +78,17 @@ export default async () => {
     });
 
     await describe('AdwAlertResponses ordering (OK / cancel / neutral slots)', async () => {
-        await it('default→ok, last→cancel, middle→neutral', () => {
+        await it('default→ok, close→cancel, the third→neutral', () => {
             const d = new AdwAlertResponses();
             d.addResponse('save', 'Save');
             d.addResponse('discard', 'Discard');
             d.addResponse('cancel', 'Cancel');
             d.defaultResponse = 'save';
+            d.closeResponse = 'cancel';
             const ordered = d.orderResponses();
             expect(ordered.ok?.id).toBe('save'); // default = OK
-            expect(ordered.cancel?.id).toBe('cancel'); // last = cancel
-            expect(ordered.neutral?.id).toBe('discard'); // middle = neutral
+            expect(ordered.cancel?.id).toBe('cancel'); // the close response = cancel
+            expect(ordered.neutral?.id).toBe('discard'); // the third = neutral
         });
 
         await it('falls back to the first response as OK when no default is set', () => {
@@ -96,13 +97,34 @@ export default async () => {
             d.addResponse('no', 'No');
             const ordered = d.orderResponses();
             expect(ordered.ok?.id).toBe('yes');
-            expect(ordered.cancel?.id).toBe('no');
-            expect(ordered.neutral).toBe(undefined);
+            expect(ordered.neutral?.id).toBe('no');
         });
 
-        await it('switches to an action sheet for more than three responses', () => {
+        await it('puts nothing but the close response where dismissing the dialog lands', () => {
+            const d = new AdwAlertResponses();
+            d.addResponse('cancel', 'Cancel');
+            d.addResponse('server', 'As a server');
+            d.addResponse('take', 'Take', { appearance: 'destructive' });
+            d.defaultResponse = 'cancel';
+            expect(d.orderResponses().cancel).toBe(undefined); // no close response is registered yet
+            d.closeResponse = 'cancel';
+            const { ok, cancel, neutral } = d.orderResponses();
+            expect([ok?.id, cancel?.id, neutral?.id].join()).toBe('take,cancel,server');
+        });
+
+        await it('shows a lone close response as OK', () => {
+            const d = new AdwAlertResponses();
+            d.addResponse('ok', 'OK');
+            d.closeResponse = 'ok';
+            expect(d.orderResponses().ok?.id).toBe('ok');
+            expect(d.orderResponses().cancel).toBe(undefined);
+        });
+
+        await it('switches to an action sheet for what does not fit the three slots', () => {
             const d = new AdwAlertResponses();
             d.addResponses('a', 'A', 'b', 'B', 'c', 'C');
+            expect(d.usesActionSheet).toBe(true); // the cancel slot is the close response's alone
+            d.closeResponse = 'c';
             expect(d.usesActionSheet).toBe(false);
             d.addResponse('d', 'D');
             expect(d.usesActionSheet).toBe(true);
@@ -145,6 +167,7 @@ export default async () => {
             d.addResponse('discard', 'Discard');
             d.addResponse('cancel', 'Cancel');
             d.defaultResponse = 'save';
+            d.closeResponse = 'cancel';
             const o = d.orderResponses();
             expect(d.resolveById(o.ok?.id)).toBe('save');
             expect(d.resolveById(o.cancel?.id)).toBe('cancel');

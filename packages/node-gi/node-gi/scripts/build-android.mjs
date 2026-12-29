@@ -182,6 +182,13 @@ const GI_LIBS = [
 ];
 
 /**
+ * 16 KB pages: Google Play requires them of apps targeting API 35 or higher, and NDK 27's lld
+ * links for 4 KB unless told (NDK 28 has these by default). gi-runtime-android's libintl
+ * links with the same pair; the sysroot sets its own in gjsify/android-sysroot.
+ */
+export const PAGE_SIZE_LINK_ARGS = ['-Wl,-z,max-page-size=16384', '-Wl,-z,common-page-size=16384'];
+
+/**
  * The link command for one ABI. Exported so the library list is testable without an NDK —
  * `-llog` was missing here and `--no-undefined` failed the link on every ABI, which no
  * NDK-less test could have caught either, so the list itself is now the assertion.
@@ -205,6 +212,7 @@ export function androidLinkArgs({ clang, out, objects, libDir, napiLib }) {
         napiLib,
         '-static-libstdc++',
         '-Wl,--no-undefined',
+        ...PAGE_SIZE_LINK_ARGS,
     ];
 }
 

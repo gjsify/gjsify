@@ -9,14 +9,20 @@
 // Modifications: Implemented as a Web Component for @gjsify/adwaita-web; the
 // icon node is <gtk-image>.
 
-import { stringIsNotEmpty } from '@gjsify/adwaita-core';
+import { SpinnerPaintable, stringIsNotEmpty, type PaintableLike } from '@gjsify/adwaita-core';
 
 import { bindEmptySections } from '../empty-sections.js';
 import { renderRowText } from '../row-markup.js';
 import { bindSlottedChildren } from '../slotted-children.js';
 import { type GtkImage, createGtkImage } from './gtk-image.js';
+import { notifyElement } from '../gobject-elements.js';
+import { assertDrawable } from '../paintable-view.js';
+import type { DispatchedSignals } from '../signals.js';
 import { WidgetElement } from '../widget-element.js';
 import { construct, type ConstructProperties } from '../code/construct.js';
+
+/** The two spellings of `icon-name`. */
+const ICON_ATTRIBUTES: readonly string[] = ['icon', 'icon-name'];
 
 export class AdwStatusPage extends WidgetElement {
     constructor(properties?: ConstructProperties) {
@@ -28,6 +34,42 @@ export class AdwStatusPage extends WidgetElement {
     private _descEl!: HTMLSpanElement;
     private _childEl!: HTMLDivElement;
     private _initialized = false;
+    private _paintable: PaintableLike | null = null;
+
+    static readonly signals: DispatchedSignals = {
+        'notify::icon-name': 'notify::icon-name',
+        'notify::paintable': 'notify::paintable',
+    };
+
+    /**
+     * `AdwStatusPage:paintable`: a `Gdk.Texture` or an `Adw.SpinnerPaintable`. It and the icon name
+     * replace each other, and each says so.
+     */
+    get paintable(): PaintableLike | null {
+        return this._paintable;
+    }
+
+    set paintable(value: PaintableLike | null) {
+        const paintable = value ?? null;
+        if (paintable === this._paintable) return;
+        assertDrawable(paintable, this);
+        this._paintable = paintable;
+        // `statuspage.spinner` (_misc.scss): a smaller, closer page around the ring.
+        this.classList.toggle('spinner', paintable instanceof SpinnerPaintable);
+        if (this._initialized) this._render();
+        notifyElement(this, 'paintable');
+        for (const name of ICON_ATTRIBUTES) this.removeAttribute(name);
+    }
+
+    /** `adw_status_page_get_paintable`. */
+    get_paintable(): PaintableLike | null {
+        return this.paintable;
+    }
+
+    /** `adw_status_page_set_paintable`. */
+    set_paintable(paintable: PaintableLike | null): void {
+        this.paintable = paintable;
+    }
 
     static get observedAttributes() {
         return ['icon', 'icon-name', 'title', 'description', 'compact'];
@@ -67,8 +109,16 @@ export class AdwStatusPage extends WidgetElement {
         this._render();
     }
 
-    attributeChangedCallback() {
+    attributeChangedCallback(name: string, before: string | null, value: string | null) {
+        const icon = ICON_ATTRIBUTES.includes(name) && before !== value;
+        const replaced = icon && value !== null && this._paintable !== null;
+        if (replaced) {
+            this._paintable = null;
+            this.classList.remove('spinner');
+        }
         if (this._initialized) this._render();
+        if (icon) notifyElement(this, 'icon-name');
+        if (replaced) notifyElement(this, 'paintable');
     }
 
     private _render() {
@@ -81,14 +131,15 @@ export class AdwStatusPage extends WidgetElement {
 
         const icon = this.getAttribute('icon') ?? this.getAttribute('icon-name');
         // The element swaps the mask class and keeps the size class.
-        this._iconEl.iconName = icon;
+        if (this._paintable === null) this._iconEl.iconName = icon;
+        else this._iconEl.paintable = this._paintable;
         // `has_image`: `paintable || (icon_name && icon_name[0])` — a name that was GIVEN
         // shows the image whether or not the theme can resolve it, and GTK draws
         // `image-missing` in it. Reading `resolvedIconName` instead hid the slot for every
         // name that is not one CSS token, a branch the C does not have.
         // Reference: refs/libadwaita/src/adw-status-page.c:88 (has_image), bound from
         //   `<binding name="visible">` in adw-status-page.ui:27-31.
-        this._iconEl.hidden = !stringIsNotEmpty(icon);
+        this._iconEl.hidden = this._paintable === null && !stringIsNotEmpty(icon);
 
         // `string_is_not_empty` from the core, not a local `.length === 0`: the same
         // closure the NativeScript port binds its labels to, and the reason a title of

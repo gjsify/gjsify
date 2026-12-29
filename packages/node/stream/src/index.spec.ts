@@ -197,6 +197,40 @@ export default async () => {
             });
             expect(readable.readableAborted).toBeTruthy();
         });
+
+        await it('is destroyed at its end, so that _destroy gives back what it holds', async () => {
+            const seen: string[] = [];
+            class Held extends Readable {
+                override _read(): void {
+                    this.push(null);
+                }
+                override _destroy(error: Error | null, callback: (error?: Error | null) => void): void {
+                    seen.push('released');
+                    callback(error);
+                }
+            }
+            const readable = new Held();
+            readable.on('end', () => seen.push(`end ${readable.destroyed}`));
+            const closed = new Promise<void>((resolve) => readable.on('close', () => resolve()));
+            readable.resume();
+            await closed;
+            expect(seen).toStrictEqual(['end false', 'released']);
+            expect(readable.destroyed).toBe(true);
+            expect(readable.readableAborted).toBe(false);
+        });
+
+        await it('stays with its owner at its end without autoDestroy', async () => {
+            const seen: string[] = [];
+            const readable = new Readable({ autoDestroy: false, read() {} });
+            readable.on('close', () => seen.push('close'));
+            const ended = new Promise<void>((resolve) => readable.on('end', () => resolve()));
+            readable.push(null);
+            readable.resume();
+            await ended;
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            expect(seen).toStrictEqual([]);
+            expect(readable.destroyed).toBe(false);
+        });
     });
 
     await describe('Readable: _construct', async () => {

@@ -3,7 +3,8 @@
 //
 //   - styles: one `<style>` element per provider, kept in priority order at the end of `<head>`.
 //   - uris: `window.open` with `noopener`; a popup blocker may refuse it outside a user gesture.
-//   - keys: `keydown` / `keyup` on the element; a handled key gets `preventDefault()`.
+//   - keys: `keydown` / `keyup` on the element; a handled key gets `preventDefault()`. Shortcuts:
+//     `key-routing.ts`.
 //   - focus: `focusin` / `focusout`, so a child's focus counts as the widget's.
 //   - drags: pointer events; a claimed one captures the pointer and keeps a touch from scrolling.
 //   - drops: files only, as `Gdk.FileList` of `Gio.File`s that can be read and not written.
@@ -13,25 +14,12 @@ import {
     fileForHandle,
     FileList,
     type HostDragEvent,
-    type HostKeyEvent,
     type PlatformHost,
 } from '@gjsify/adwaita-core';
 
-const SHIFT_MASK = 1 << 0;
-const CONTROL_MASK = 1 << 2;
-const ALT_MASK = 1 << 3;
-const SUPER_MASK = 1 << 26;
+import { attachShortcuts, hostKeyEvent, makeFocusable } from './key-routing.js';
 
 const sheets = new Map<object, HTMLStyleElement>();
-
-function modifierState(event: KeyboardEvent): number {
-    return (
-        (event.shiftKey ? SHIFT_MASK : 0) |
-        (event.ctrlKey ? CONTROL_MASK : 0) |
-        (event.altKey ? ALT_MASK : 0) |
-        (event.metaKey ? SUPER_MASK : 0)
-    );
-}
 
 /** A dropped `File` as a `Gio.File`: its bytes and name; a browser gives no path and no way back. */
 function droppedFile(file: File) {
@@ -85,27 +73,19 @@ export const webPlatformHost: PlatformHost = {
 
     listenKeys(widget, handler) {
         const element = widget as HTMLElement;
-        // A bare element takes no keys until it can be focused.
-        if (!element.hasAttribute('tabindex')) element.setAttribute('tabindex', '-1');
-        const listen = (pressed: boolean) => (event: Event) => {
-            const key = event as KeyboardEvent;
-            const host: HostKeyEvent = {
-                key: key.key,
-                keycode: key.keyCode,
-                state: modifierState(key),
-                pressed,
-            };
-            if (handler(host)) key.preventDefault();
+        makeFocusable(element);
+        const listen = (event: Event) => {
+            if (handler(hostKeyEvent(event as KeyboardEvent))) event.preventDefault();
         };
-        const down = listen(true);
-        const up = listen(false);
-        element.addEventListener('keydown', down);
-        element.addEventListener('keyup', up);
+        element.addEventListener('keydown', listen);
+        element.addEventListener('keyup', listen);
         return () => {
-            element.removeEventListener('keydown', down);
-            element.removeEventListener('keyup', up);
+            element.removeEventListener('keydown', listen);
+            element.removeEventListener('keyup', listen);
         };
     },
+
+    listenShortcuts: attachShortcuts,
 
     listenFocus(widget, handler) {
         const element = widget as HTMLElement;

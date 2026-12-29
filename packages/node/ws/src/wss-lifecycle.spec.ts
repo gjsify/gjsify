@@ -1,4 +1,4 @@
-// oxlint-disable typescript/no-explicit-any -- ws-API-shape spec, same rationale as close-lifecycle.spec.ts: ws's 'connection'/'close' payloads are typed `any` as an npm `ws` consumer writes them, and `globalThis.imports` is the GJS bootstrap object, which has no Node-side type.
+// oxlint-disable typescript/no-explicit-any -- ws-API-shape spec, same rationale as close-lifecycle.spec.ts: ws's 'connection'/'close' payloads are typed `any` as an npm `ws` consumer writes them.
 // SPDX-License-Identifier: MIT
 // Close lifecycle over TLS (wss) — original.
 //
@@ -8,14 +8,8 @@
 // close_notify.
 // These cases pin that both ends still report exactly one 'close' with 1006
 // and no 'error', as npm ws does on Node.
-//
-// The server differs per runtime, the assertions do not: Node uses
-// https.createServer; on GJS a TLS Soup.Server is attached through ws's
-// `{ server }` mode, because @gjsify/https's Server does not terminate TLS
-// yet (status/open-todos/README.md).
 
 import { describe, it, expect } from '@gjsify/unit';
-import { isGJS } from '@gjsify/runtime';
 import { createServer as createHttpsServer } from 'node:https';
 import { WebSocket, WebSocketServer } from 'ws';
 
@@ -80,26 +74,6 @@ interface TlsServer {
 }
 
 async function startTlsServer(): Promise<TlsServer> {
-    // isGJS, not `imports.gi`: node-gi injects that on Node, where `ws` is npm
-    // ws and needs a real https.Server.
-    if (isGJS) {
-        const gi = (globalThis as any).imports.gi;
-        const { Soup, Gio } = gi;
-        const soup = new Soup.Server({});
-        soup.set_tls_certificate(Gio.TlsCertificate.new_from_pem(SELF_SIGNED_CERT_AND_KEY, -1));
-        soup.listen_local(0, Soup.ServerListenOptions.HTTPS | Soup.ServerListenOptions.IPV4_ONLY);
-        const port: number = soup.get_uris()[0].get_port();
-        const address = () => ({ address: '127.0.0.1', family: 'IPv4', port });
-        const wss = new WebSocketServer({ server: { soupServer: soup, address } as any });
-        return {
-            wss,
-            port,
-            close() {
-                wss.close();
-                soup.disconnect();
-            },
-        };
-    }
     const https = createHttpsServer({ cert: SELF_SIGNED_CERT_AND_KEY, key: SELF_SIGNED_CERT_AND_KEY });
     await new Promise<void>((resolve) => https.listen(0, '127.0.0.1', () => resolve()));
     const wss = new WebSocketServer({ server: https });
@@ -109,7 +83,7 @@ async function startTlsServer(): Promise<TlsServer> {
         close() {
             wss.close();
             https.close();
-            https.closeAllConnections();
+            https.closeAllConnections?.();
         },
     };
 }

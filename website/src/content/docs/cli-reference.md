@@ -363,7 +363,7 @@ gjsify run ./server.mjs -- --port 8080
 | `-w`, `--workspace <name>` | Run `<target>` as a script in the named workspace, like `npm run <script> -w <name>`. Matches the package name, the workspace-relative path, or the directory basename. |
 | `--runtime <gjs\|node\|bun\|deno>` | Launch a bundle **file** on this runtime. Forces file mode. |
 | `--node-script` | Treat `<target>` as an unbundled Node-style script that imports `node:` builtins, and run it on the host runtime. Under GJS the file is bundled `--app gjs` on the fly first, which is what lets a repo script run on a machine with no Node. Cannot be combined with `--runtime` or `--workspace`. |
-| `--exec` | Replace the CLI process with `gjs` instead of running the bundle as its child, so nothing stays resident beside the app (a supervising Node parent holds about 120 MB). Exit code, signals and stdio are then the app's own. For launchers: a `.desktop` file, an app that restarts itself. Needs a gjs bundle file. Where the host has no `execve` (the CLI running on GJS, Windows, Node before 22.15) the bundle runs supervised as without the flag. |
+| `--exec` | Replace the CLI process with `gjs` instead of running the bundle as its child, so nothing stays resident beside the app (a supervising parent holds 120 to 200 MB). Exit code, signals and stdio are then the app's own. For launchers: a `.desktop` file, an app that restarts itself. Needs a gjs bundle file. When the CLI itself runs on GJS, the `gjsify` launcher that `gjsify install` writes does the replacing, so run `gjsify install` once after updating. On Windows, on Node before 22.15, and for a CLI bundle started with a bare `gjs -m`, the bundle runs supervised as without the flag and a line on stderr says so. |
 
 A script name in `package.json` wins over a same-named file on disk, so `gjsify run build` still runs your `build` script even when a `build/` directory exists. To force file mode, write a path (`./build`) or pass `--runtime`.
 
@@ -1784,10 +1784,12 @@ gjsify flatpak init --kind cli      # CLI tool: no .desktop, console-application
 | `--sdk-extension <ext>` | none | Extra SDK extension, for example `org.freedesktop.Sdk.Extension.node24`. Repeatable. |
 | `--finish-arg <arg>` | defaults | Extra finish-arg. Repeatable. |
 | `--format` | `true` | Run `oxfmt --write` on generated JS/TS when oxfmt is present. The JSON, XML and `.desktop` files are not reformatted. `--no-format` to skip. |
-| `--force` | `false` | Overwrite existing outputs. By default they are skipped and logged. |
+| `--force` | `false` | Overwrite existing outputs. By default they are skipped and logged. What you added by hand to the `.desktop` file or the MetaInfo stays, see below. |
 | `--verbose` | `false` | Print resolved fields before writing. |
 
 Each output is checked for existence on its own, so a hand-tuned `.desktop` does not block re-running `init` to refresh the others. Missing MetaInfo fields are reported with the exact `gjsify.flatpak.<key>` to set. The manifest still writes, and MetaInfo and `.desktop` wait until you fill the gaps.
+
+`--force` takes everything a `gjsify.flatpak` key can set from the config, and keeps the rest of an existing `.desktop` or MetaInfo file: vendor keys such as `X-…`, translated keys, `[Desktop Action …]` groups, and elements such as `<replaces>` or `<provides><id>`. It prints what it kept. The manifest and `flathub.json` are written from the config alone.
 
 <details>
 <summary>Every gjsify.flatpak metadata key</summary>
@@ -1915,7 +1917,11 @@ gjsify flatpak sources --print-module
 | `--out <path>` | `gjsify-sources.json` | Output sources file. |
 | `--cache-root <dir>` | `flatpak-gjsify-cache` | Directory the tarballs download into. Point `XDG_CACHE_HOME` here in the build. Tarballs land at `<cache-root>/gjsify/tarballs/v1/<algo>/<shard>/<hex>.tgz`. |
 | `--focus <workspace…>` | none | List only the tarballs the named workspaces and their workspace dependencies need, the same closure as `gjsify install --focus`. `gjsify-lock.json` only. |
+| `--arch <x86_64\|aarch64>` | every Linux arch | Also leave out packages whose `cpu` does not match this Flatpak arch. The file then serves that arch only. |
+| `--all-platforms` | `false` | Keep the packages no Flatpak build can install. Cannot be combined with `--arch`. |
 | `--print-module` | `false` | Also print a ready-to-paste manifest module snippet to stderr. |
+
+A Flatpak build is always Linux with glibc, so packages gated to another `os` or `libc` are left out: `gjsify install` skips them inside the build and flatpak-builder would only download them. That needs the platform fields in the lockfile, which a `yarn.lock` does not have.
 
 #### `gjsify flatpak ci`
 

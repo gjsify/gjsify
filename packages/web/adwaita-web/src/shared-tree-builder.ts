@@ -39,8 +39,12 @@ import {
     EventControllerFocus,
     EventControllerKey,
     GestureDrag,
-    takeBuiltObject,
     GtkTextBuffer,
+    Shortcut,
+    ShortcutController,
+    shortcutObject,
+    SpinnerPaintable,
+    takeBuiltObject,
 } from '@gjsify/adwaita-core';
 import { webPlatformHost } from './platform-host.js';
 import {
@@ -84,7 +88,8 @@ interface ExtendedNode {
 }
 
 interface PendingReference {
-    readonly el: HTMLElement;
+    /** An element, or an object of the template that names a widget (`Adw.SpinnerPaintable:widget`). */
+    readonly el: object;
     readonly prop: string;
     readonly id: string;
 }
@@ -523,12 +528,16 @@ const WIDGET_PROPERTIES: ReadonlySet<string> = new Set([
  */
 function writeReference({ el, prop, id }: PendingReference, record: BuildRecord): void {
     const widget = record.ids.get(id);
-    if (widget === undefined) throw new Error(`<${el.localName}> \`${prop}: ${id}\` names nothing in this tree.`);
+    const element = el instanceof HTMLElement ? el : null;
+    if (widget === undefined) {
+        const holder = element === null ? el.constructor.name : `<${element.localName}>`;
+        throw new Error(`${holder} \`${prop}: ${id}\` names nothing in this tree.`);
+    }
     const member = propertyOf(prop);
     // A tree outside a template is in the document once, and its markup says the same id.
-    if (record.template !== undefined && isWritable(el, member))
-        (el as unknown as Record<string, unknown>)[member] = widget;
-    else writeProp(el, prop, id);
+    if (element === null || (record.template !== undefined && isWritable(el, member)))
+        (el as Record<string, unknown>)[member] = widget;
+    else writeProp(element, prop, id);
 }
 
 /**
@@ -625,25 +634,47 @@ function writeGridCell(parent: HTMLElement, childEl: HTMLElement, child: SharedT
     childEl.style.gridColumn = `${cell.column + 1} / span ${cell['column-span']}`;
 }
 
+interface ObjectClass {
+    new (): object;
+    readonly emittedSignals?: readonly string[];
+}
+
 /** The nodes that are objects a widget takes, not elements (`takeBuiltObject`). */
 const OBJECT_CLASSES: Readonly<Record<string, ObjectClass>> = {
+    AdwSpinnerPaintable: SpinnerPaintable,
     GtkEventControllerFocus: EventControllerFocus,
     GtkEventControllerKey: EventControllerKey,
     GtkGestureDrag: GestureDrag,
+    GtkShortcut: Shortcut,
+    GtkShortcutController: ShortcutController,
     GtkTextBuffer: GtkTextBuffer,
 };
 
-type ObjectClass = typeof EventControllerFocus | typeof EventControllerKey | typeof GestureDrag | typeof GtkTextBuffer;
-
-/** A controller or a buffer: its id and its handlers. Nothing else is authored on one. */
-function buildObject(objectClass: ObjectClass, node: SharedTreeNode, record: BuildRecord): object {
-    const written = Object.keys({ ...node.props, ...node.bindings, ...node.extensions });
-    if (written.length > 0 || (node.children?.length ?? 0) > 0) {
-        throw new Error(
-            `\`${node.tag}\` takes a signal handler and an id here, not ${written.join(', ') || 'children'}.`,
-        );
+/** The object a node is, with the properties a template writes on one of its class. */
+function constructObject(objectClass: ObjectClass, node: SharedTreeNode, record: BuildRecord): object {
+    const { children = [], props = {} } = node;
+    const refused = Object.keys({ ...node.bindings, ...node.extensions });
+    const shortcut = shortcutObject(node.tag, props);
+    const object = shortcut ?? new objectClass();
+    if (object instanceof SpinnerPaintable) {
+        for (const [prop, id] of Object.entries(props)) {
+            if (prop === 'widget') record.references.push({ el: object, prop, id: String(id) });
+            else refused.push(prop);
+        }
+    } else if (shortcut === null) refused.push(...Object.keys(props));
+    // `gtk_shortcut_controller_add_child`: its children are the shortcuts it holds.
+    if (object instanceof ShortcutController && children.every((child) => child.tag === 'GtkShortcut')) {
+        for (const child of children) object.add_shortcut(buildObject(Shortcut, child, record) as Shortcut);
+    } else if (children.length > 0) refused.push('children');
+    if (refused.length > 0) {
+        throw new Error(`\`${node.tag}\` takes a signal handler and an id here, not ${refused.join(', ')}.`);
     }
-    const object = new objectClass();
+    return object;
+}
+
+/** An object of the template that is no element: its properties, its id and its handlers. */
+function buildObject(objectClass: ObjectClass, node: SharedTreeNode, record: BuildRecord): object {
+    const object = constructObject(objectClass, node, record);
     if (node.id !== undefined) {
         if (record.ids.has(node.id)) {
             throw new Error(`Two nodes of this tree carry the id '${node.id}'; GtkBuilder refuses a duplicate id.`);
@@ -652,7 +683,8 @@ function buildObject(objectClass: ObjectClass, node: SharedTreeNode, record: Bui
         record.ids.set(node.id, object as unknown as HTMLElement);
     }
     for (const signal of node.signals ?? []) {
-        if (!objectClass.emittedSignals.includes(signal.name)) {
+        // A GObject class refuses an unknown signal in `connect` itself.
+        if (objectClass.emittedSignals?.includes(signal.name) === false) {
             throw new Error(`\`${node.tag}\` declares no signal '${signal.name}'.`);
         }
         const connectable = object as { connect(name: string, handler: (...args: unknown[]) => unknown): number };

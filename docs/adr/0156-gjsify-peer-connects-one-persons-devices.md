@@ -26,7 +26,7 @@ workspace: a TLS server with client certificates and a post-handshake peer certi
 WebSocket over TLS (`@gjsify/ws`), Ed25519, X25519, HKDF, HMAC and AES-GCM (`@gjsify/crypto`), UDP
 broadcast and multicast (`@gjsify/dgram`), `X509Certificate` parsing with `fingerprint256`, and an
 ASN.1 DER encoder for keys (`node/crypto/src/asn1.ts`). Missing: building an X.509 certificate,
-mDNS/DNS-SD, and a working `minVersion`/`ciphers` (GnuTLS decides; inert).
+mDNS/DNS-SD, and a `minVersion`/`ciphers` that has an effect (it has one since #2831).
 
 ## Decision
 
@@ -49,7 +49,7 @@ native-through-the-polyfills (it only imports `node:*` and `@gjsify/*`), `browse
 - **Fingerprint** = SHA-256 over the certificate DER (`X509Certificate.fingerprint256`). The
   **device id** = the first 16 bytes of SHA-256 over the raw Ed25519 public key, base32, lower
   case. Pinning the certificate, not the SPKI, is enough because the certificate never changes
-  while the key lives; SPKI pinning stays an optional later refinement.
+  while the key lives. `@gjsify/tls` can pin the SPKI (`pinnedSpkiSha256`), which nothing here needs.
 
 ### 2. Pairing
 
@@ -103,15 +103,12 @@ any open channel. The app persists the list (one JSON file, `0600`); the package
 - **WebSocket over mutual TLS**, path `/gjsify-peer/1/<app id>`. The listener requests a client
   certificate; after the handshake both sides look the peer fingerprint up in the device list and
   close on a miss. Every node that can listen, listens; both sides may dial.
-- The WebSocket framing is **owned by `@gjsify/peer`** for now (`src/websocket.ts`, `src/frames.ts`:
-  RFC 6455 text messages plus ping/pong/close, over a `@gjsify/tls` socket). This duplicates what
-  `@gjsify/ws` does, and is justified only by a gap: `@gjsify/ws` rides on libsoup, whose server is
-  plain text and whose client cannot present a certificate, while this channel *is* mutual TLS with
-  pinned certificates, so there is no way to reuse it. Dropping the check, or using TLS-less `ws`,
-  is not an option. The duplicate is small (no extensions, no sub-protocols, text only) and is
-  tracked in gjsify/gjsify#2838 ("feat(ws): TLS server and client certificates"); when that lands
-  the peer channel moves onto `@gjsify/ws` and the two files go, with `channel.spec.ts` as the
-  acceptance suite. Pairing uses two more frames on a connection that is still unpaired:
+- The WebSocket framing is **owned by `@gjsify/peer`** (`src/websocket.ts`, `src/frames.ts`: RFC 6455 text
+  messages plus ping/pong/close, over a `@gjsify/tls` socket). `@gjsify/ws` does mutual TLS since #2838,
+  which was the first reason for a framing of our own. The limits of § 7 are the second: a largest message,
+  back pressure and one waiting pong for a peer that never reads. `@gjsify/ws` has none of them, and the
+  relayed path runs over a Duplex that libsoup cannot take. Whether the two can share a framing is
+  gjsify/gjsify#2956. Pairing uses two more frames on a connection that is still unpaired:
   `{t:"pair", name, mac1}` and the answer `{t:"paired", name, mac2}` (or `{t:"err", e}`); a dialler
   absent from the device list is admitted only while a pairing is open.
 - **Frames**, one JSON object per text message, at most 1 MiB:
@@ -206,8 +203,8 @@ WebRTC stays possible as one more candidate, if the relay's bandwidth ever becom
 ## Consequences
 
 - Two apps share one pairing protocol and one audit surface.
-- `minVersion`/`ciphers` stay inert: the package relies on GnuTLS defaults (TLS 1.2+) and on the
-  pinned fingerprints, not on cipher choice.
+- The package sets neither `minVersion` nor `ciphers`: it relies on the TLS 1.2 minimum of `@gjsify/tls` and
+  on the pinned fingerprints, not on cipher choice.
 - No CA, no account, and no server except the relay a person may run: losing every device's key file means pairing again.
 - The device id is visible to a peer that already paired, never to the LAN.
 
@@ -225,7 +222,6 @@ Each step lands with GJS tests (`packages/gjs/peer/src/*.spec.ts`).
 ## Open
 
 - mDNS via Avahi (issue).
-- SPKI pinning in `@gjsify/tls` as a general option (issue) — not needed here.
 - What the heartbeat of a waiting connection costs a phone's battery, to be measured on one (§ 7).
 - Android (NativeScript) as a dialling side: the protocol needs WebSocket, Ed25519 and TLS over it, nothing
   Node-specific, but nobody has built it.

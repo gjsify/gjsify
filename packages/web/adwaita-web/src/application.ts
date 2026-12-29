@@ -19,7 +19,9 @@ import {
     type ApplicationHost,
 } from '@gjsify/adwaita-core';
 import { IconTheme } from './namespace/gtk-platform.js';
-import { webPlatformHost } from './platform-host.js';
+import { webNotifications } from './notification-host.js';
+import { routeAccelerators } from './key-routing.js';
+import { parentOfElement } from './widget-root.js';
 
 export const webHost: ApplicationHost = {
     name: 'adwaita-web',
@@ -39,6 +41,7 @@ export const webHost: ApplicationHost = {
     },
     exit() {},
     iconTheme: () => IconTheme.get_for_display(null),
+    notifications: webNotifications,
     guardUnload(active) {
         if (active) window.addEventListener('beforeunload', confirmUnload);
         else window.removeEventListener('beforeunload', confirmUnload);
@@ -49,13 +52,6 @@ export const webHost: ApplicationHost = {
 function confirmUnload(event: BeforeUnloadEvent): void {
     event.preventDefault();
     event.returnValue = '';
-}
-
-/** An element's parent for action resolution; a popover is rooted at the widget that owns it. */
-export function parentOfElement(node: object): object | null {
-    if (!(node instanceof Element)) return null;
-    const anchor = (node as { anchor?: unknown }).anchor;
-    return anchor instanceof Element ? anchor : node.parentElement;
 }
 
 /** What a `Gtk.Actionable` does on activation: the action `prefix.name` found from `widget`. */
@@ -77,29 +73,25 @@ export class GioApplication extends GioApplicationBase {
     static override host = webHost;
 }
 
-export class GtkApplication extends withGtkApplication(GioApplication) {}
+export class GtkApplication extends withGtkApplication(GioApplication) {
+    // Here and not only in the setter below: `add_window(window)` is the other way in.
+    override add_window(window: object): void {
+        super.add_window(window);
+        routeAccelerators(window as HTMLElement, (event) => dispatchAccelerator(window, event, parentOfElement));
+    }
+
+    override remove_window(window: object): void {
+        super.remove_window(window);
+        routeAccelerators(window as HTMLElement, null);
+    }
+}
 
 export class AdwApplication extends GtkApplication {}
-
-type WindowApplication = { add_window(window: object): void; remove_window(window: object): void };
-
-const ACCEL_LISTENERS = new WeakMap<object, () => void>();
-
-/** Key presses in a window of an application run its accelerators; keydown of descendants bubbles here. */
-function followAccelerators(window: object, application: WindowApplication | null): void {
-    ACCEL_LISTENERS.get(window)?.();
-    ACCEL_LISTENERS.delete(window);
-    if (application === null) return;
-    ACCEL_LISTENERS.set(
-        window,
-        webPlatformHost.listenKeys(window, (event) => dispatchAccelerator(window, event, parentOfElement)),
-    );
-}
 
 /**
  * `Gtk.Window:application`, `get_application()` and `set_application()` on a window element class.
  * Setting the property is `add_window`, as on GTK; setting it to `null` is `remove_window`.
  */
 export function defineWindowApplication(proto: object): void {
-    defineWindowApplicationMembers(proto, followAccelerators);
+    defineWindowApplicationMembers(proto);
 }

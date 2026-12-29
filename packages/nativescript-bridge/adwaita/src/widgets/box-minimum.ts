@@ -1,9 +1,10 @@
 // How narrow a view can get before it stops being readable — the minimum width
 // `gtk_widget_measure` answers beside the natural one, which NativeScript has no word for.
 //
-// Only a label gives way: one that ellipsizes down to three characters, one that wraps down to its
-// longest word. A container gives way as far as what is in it, and everything else keeps the width
-// it wants. The pixels come from the platform through {@link WidthRuler}, so a spec can drive this.
+// A label gives way: one that ellipsizes down to three characters, one that wraps down to its
+// longest word. So does what scrolls sideways, down to nothing (`gtk_scrolled_window_measure`). A
+// container gives way as far as what is in it, a grid column by column, and everything else keeps the
+// width it wants. The pixels come from the platform through {@link WidthRuler}, so a spec can drive this.
 //
 // Reference: refs/gtk/gtk/gtklabel.c (gtk_label_measure), refs/gtk/gtk/gtkboxlayout.c
 // Copyright (c) The GTK Team. LGPLv2.1+.
@@ -59,8 +60,33 @@ export function shownChildren(view: View): View[] {
 const isLabel = (view: View) => 'textWrap' in view && typeof (view as unknown as LabelLike).text === 'string';
 /** `Gtk.Box` and the platform's `StackLayout`; `Adw.WrapBox` has an orientation too and is asked first. */
 const orientationOf = (view: View) => (view as unknown as { readonly orientation?: string }).orientation;
-/** `Adw.WrapBox`: what does not fit goes to the next line. */
-const wraps = (view: View) => 'lineSpacing' in view;
+/**
+ * How many children a line of `view` holds at the least, where what does not fit goes to the next
+ * line: one in an `Adw.WrapBox`, `min-children-per-line` in a `Gtk.FlowBox`. `0` for any other view.
+ */
+function leastPerLine(view: View): number {
+    if ('lineSpacing' in view) return 1;
+    if (!('maxChildrenPerLine' in view)) return 0;
+    return Math.max(1, (view as unknown as { readonly minChildrenPerLine?: number }).minChildrenPerLine ?? 0);
+}
+const wraps = (view: View) => leastPerLine(view) > 0;
+
+/** The platform's grid, which a list and the line of a row are made of. */
+const isGrid = (view: View) => orientationOf(view) === undefined && 'getColumns' in view;
+
+/**
+ * The children of a grid by column, or `null` where one lies over several: no single column
+ * answers for its width.
+ */
+function columnsOf(view: View): View[][] | null {
+    const columns = new Map<number, View[]>();
+    for (const child of shownChildren(view)) {
+        const { col = 0, colSpan = 1 } = child as unknown as { readonly col?: number; readonly colSpan?: number };
+        if (colSpan > 1) return null;
+        columns.set(col, [...(columns.get(col) ?? []), child]);
+    }
+    return [...columns.values()];
+}
 
 function labelGivesWay(label: LabelLike): boolean {
     return label.textWrap === true || (label.ellipsize ?? 'none') !== 'none';
@@ -72,22 +98,26 @@ function narrowestText({ text, ellipsize, wrapMode }: LabelLike, widthOf: (part:
     return widthOf(ONE_LETTER);
 }
 
+/** A platform scroll view: what is in it may be wider than it, if that is the way it scrolls. */
+const isScroller = (view: View) => 'scrollableWidth' in view;
+const scrollsSideways = (view: View) => isScroller(view) && orientationOf(view) === 'horizontal';
+
 /** Whether anything in `view` gives way. Asked before measuring, which most boxes then never need. */
 export function canGiveWay(view: View, ruler: WidthRuler): boolean {
     if (ruler.fixed(view)) return false;
+    if (scrollsSideways(view)) return true;
     if (isLabel(view)) return labelGivesWay(view as unknown as LabelLike);
     const children = shownChildren(view);
-    if (wraps(view) && children.length > 1) return true;
-    return (
-        (orientationOf(view) !== undefined || children.length === 1) &&
-        children.some((child) => canGiveWay(child, ruler))
-    );
+    if (wraps(view) && children.length > leastPerLine(view)) return true;
+    const readable = orientationOf(view) !== undefined || children.length === 1 || (isGrid(view) && columnsOf(view));
+    return !!readable && children.some((child) => canGiveWay(child, ruler));
 }
 
 /** The narrowest `view` gets. */
 export function minimumWidth(view: View, ruler: WidthRuler): number {
     const natural = ruler.natural(view);
     if (!canGiveWay(view, ruler)) return natural;
+    if (scrollsSideways(view)) return 0;
     if (isLabel(view)) {
         const label = view as unknown as LabelLike;
         const { text } = label;
@@ -97,15 +127,19 @@ export function minimumWidth(view: View, ruler: WidthRuler): number {
     }
     // What the container adds around its children stays: padding, gaps, a request of its own.
     const children = shownChildren(view);
-    if (wraps(view)) return Math.min(natural, Math.max(...children.map((child) => minimumWidth(child, ruler))));
-    const stacked = children.length > 1 && orientationOf(view) === 'vertical';
-    const total = (widths: number[]) => (stacked ? Math.max(...widths) : widths.reduce((a, b) => a + b, 0));
-    const around = natural - total(children.map((child) => ruler.natural(child)));
-    return Math.min(natural, Math.max(0, around) + total(children.map((child) => minimumWidth(child, ruler))));
+    if (wraps(view)) {
+        const widest = Math.max(...children.map((child) => minimumWidth(child, ruler)));
+        return Math.min(natural, widest * leastPerLine(view));
+    }
+    const total = (widthOf: (child: View) => number): number => {
+        const columns = isGrid(view) ? columnsOf(view)! : orientationOf(view) === 'vertical' ? [children] : null;
+        const widths = columns?.map((column) => Math.max(...column.map(widthOf))) ?? children.map(widthOf);
+        return widths.reduce((a, b) => a + b, 0);
+    };
+    const around = natural - total((child) => ruler.natural(child));
+    return Math.min(natural, Math.max(0, around) + total((child) => minimumWidth(child, ruler)));
 }
 
-/** A platform scroll view: what is in it may be wider than it, if that is the way it scrolls. */
-const isScroller = (view: View) => 'scrollableWidth' in view;
 /** An entry or an `Image`: neither text nor picture sets a least width in GTK. */
 const showsAnyPart = (view: View) => 'hint' in view || 'loadMode' in view;
 /** A `Gtk.TextView` that breaks its lines; one that does not is as wide as its longest. */
@@ -127,7 +161,7 @@ function childrenOf(view: View): View[] {
  */
 export function leastWidth(view: View, ruler: WidthRuler): number {
     if (ruler.fixed(view)) return ruler.natural(view);
-    if (isScroller(view) && orientationOf(view) === 'horizontal') return 0;
+    if (scrollsSideways(view)) return 0;
     if (showsAnyPart(view)) return 0;
     if (isLabel(view)) return minimumWidth(view, ruler);
     if (breaksLines(view)) return 0;

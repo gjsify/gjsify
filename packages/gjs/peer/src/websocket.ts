@@ -42,8 +42,8 @@ export interface WsOptions {
 /**
  * A minimal RFC 6455 WebSocket over an already-established socket.
  *
- * `@gjsify/ws` rides on libsoup, which can neither present a client certificate nor serve TLS, so
- * the mutual-TLS channel owns its own framing. Only what the channel and the relay need: messages,
+ * `@gjsify/ws` has no largest message, back pressure or ping (#2956), which the limits of the channel and the
+ * relay rest on, so the framing is their own. Only what the channel and the relay need: messages,
  * ping, pong, close, back pressure; no extensions, no sub-protocols.
  *
  * Events: `message` (string), `binary` (Buffer; without a listener binary messages are refused),

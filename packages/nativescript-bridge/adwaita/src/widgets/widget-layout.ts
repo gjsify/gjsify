@@ -539,6 +539,17 @@ export declare abstract class GtkWidgetLayoutMembers {
 }
 
 /**
+ * `g_type_is_a` for a view: whether its class, or one it extends, has the token `type`. The TOKENS are
+ * compared, not their names: over real GObject a `$gtype` is node-gi's handle, which has no `name`.
+ */
+function isOfType(view: object, type: GType): boolean {
+    for (let at: unknown = view.constructor; typeof at === 'function'; at = Object.getPrototypeOf(at)) {
+        if ((at as { readonly $gtype?: GType }).$gtype === type) return true;
+    }
+    return false;
+}
+
+/**
  * Give a `@nativescript/core` base GTK's widget layout properties.
  *
  * Applied by `withSignals` and nowhere else, so it reaches exactly the classes that meet the
@@ -926,7 +937,7 @@ export function withGtkWidgetLayout<TBase extends ObservableConstructor>(
         /** `gtk_widget_get_ancestor`: the nearest one of `type`, the widget itself included. */
         get_ancestor(type: GType): object | null {
             for (let at = this as unknown as object | null; at !== null; at = parentOf(at)) {
-                if (gtypeNames(at).includes(type.name)) return at;
+                if (isOfType(at, type)) return at;
             }
             return null;
         }

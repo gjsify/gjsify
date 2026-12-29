@@ -7,6 +7,7 @@ import { describe, expect, it } from '@gjsify/unit';
 import { buildWithSiblings } from './builder/index.js';
 import * as Gtk from './namespace/gtk.js';
 import type { GtkTextView } from './widgets/gtk-text-view.js';
+import { lengthValue } from './widgets/ns-length.js';
 
 export const BuiltObjectsTest = async () => {
     await describe('objects a .blp writes inside a widget', async () => {
@@ -122,6 +123,26 @@ export const BuiltObjectsTest = async () => {
             const group = new Gtk.SizeGroup({ mode: Gtk.SizeGroupMode.BOTH });
             expect(group.get_mode()).toBe('both');
             expect(() => new Gtk.SizeGroup({ mode: 9 })).toThrow();
+        });
+
+        await it('counts the margins of a member, so that two in one row come to rest', () => {
+            const names = new Gtk.Box();
+            names.marginTop = names.marginBottom = 12;
+            const months = new Gtk.Box();
+            const group = new Gtk.SizeGroup({ mode: Gtk.SizeGroupMode.VERTICAL });
+            // The row is as high as its highest child with its margins, and stretches the other one.
+            const row = (): number =>
+                Math.max((lengthValue(names.minHeight) || 100) + 24, lengthValue(months.minHeight) ?? 0);
+            names.getActualSize = () => ({ width: 50, height: row() - 24 });
+            months.getActualSize = () => ({ width: 50, height: row() });
+            group.add_widget(names);
+            group.add_widget(months);
+            for (let pass = 0; pass < 3; pass++) {
+                for (const member of [names, months]) member.notify({ eventName: 'layoutChanged', object: member });
+            }
+            expect(row()).toBe(124);
+            expect(lengthValue(names.minHeight)).toBe(100);
+            expect(lengthValue(months.minHeight)).toBe(124);
         });
     });
 };

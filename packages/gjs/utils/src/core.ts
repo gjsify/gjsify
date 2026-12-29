@@ -21,6 +21,7 @@
 // `gjsify.runtimeSubpaths` in this package's `package.json`.
 
 // ── PURE ────────────────────────────────────────────────────────────────────
+export * from './async-context.js';
 export * from './callable.js';
 export * from './defer.js';
 export * from './error.js';
@@ -37,6 +38,7 @@ export * from './structured-clone.js';
 
 // ── GJS-GUARDED (portable fallback off GJS) ─────────────────────────────────
 export * from './host-process.js';
+export * from './idle-work.js';
 export * from './main-loop.js';
 export * from './native-library.js';
 export * from './next-tick.js';

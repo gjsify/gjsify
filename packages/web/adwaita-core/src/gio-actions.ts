@@ -96,21 +96,22 @@ export class SimpleAction implements ActionLike {
      * a `GLib.Variant` nor `null` is the text target of a menu or an accelerator and is passed on.
      */
     activate(parameter: unknown = null): void {
-        if (!this.enabled || !this.#accepts(parameter)) return;
+        if (!this.enabled || !actionAccepts(this, parameter)) return;
         for (const handler of Array.from(this._handlers.values())) handler(this, parameter);
     }
+}
 
-    #accepts(parameter: unknown): boolean {
-        if (parameter !== null && !(parameter instanceof Variant)) return true;
-        const declared = this.parameter_type;
-        const wanted = declared instanceof VariantType ? declared.dup_string() : (declared as string | null);
-        const given = parameter === null ? null : parameter.get_type_string();
-        if (wanted === given) return true;
-        console.error(
-            `g_action_activate: action '${this.name}' takes ${wanted ?? 'no parameter'}, got ${given ?? 'none'}`,
-        );
-        return false;
-    }
+/** Whether `parameter` has the type `action` declares; a mismatch is told, as GIO's critical does. */
+export function actionAccepts(action: ActionLike, parameter: unknown): boolean {
+    if (!(action instanceof SimpleAction) || (parameter !== null && !(parameter instanceof Variant))) return true;
+    const declared = action.parameter_type;
+    const wanted = declared instanceof VariantType ? declared.dup_string() : (declared as string | null);
+    const given = parameter === null ? null : parameter.get_type_string();
+    if (wanted === given) return true;
+    console.error(
+        `g_action_activate: action '${action.name}' takes ${wanted ?? 'no parameter'}, got ${given ?? 'none'}`,
+    );
+    return false;
 }
 
 /**
@@ -307,7 +308,7 @@ export function activateWidgetAction(
     const dot = fullName.indexOf('.');
     if (dot <= 0) return false;
     const action = findActionGroup(widget, fullName.slice(0, dot), parent)?.lookup_action(fullName.slice(dot + 1));
-    if (!action || !action.enabled) return false;
+    if (!action || !action.enabled || !actionAccepts(action, parameter)) return false;
     action.activate(parameter);
     return true;
 }

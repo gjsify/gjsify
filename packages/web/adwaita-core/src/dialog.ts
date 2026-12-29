@@ -57,8 +57,8 @@ export interface AdwAlertResponse {
 
 /**
  * The response list split into the three slots a native two/three-button dialog
- * exposes: the emphasised OK (the default response, or the first), the trailing
- * cancel/close, and an optional middle neutral. Any slot may be absent.
+ * exposes: the emphasised OK, the cancel button that is also the answer to dismissing the
+ * dialog, and an optional neutral one. Any slot may be absent.
  */
 export interface OrderedConfirmResponses {
     ok?: AdwAlertResponse;
@@ -190,26 +190,33 @@ export class AdwAlertResponses {
     }
 
     /**
-     * Whether the response list is too long for a plain two/three-button alert
-     * (so a renderer falls back to an action sheet). Mirrors the NativeScript
-     * `confirm()` (≤3) vs `action()` (>3) split.
+     * Whether the responses do not fit a native two/three-button alert (so a renderer falls back to
+     * an action sheet): more than three, or three of which none is the {@link closeResponse}, whose
+     * slot stays empty then.
      */
     get usesActionSheet(): boolean {
-        return this._responses.length > MAX_CONFIRM_RESPONSES;
+        const slots = this.hasResponse(this._closeResponse) ? MAX_CONFIRM_RESPONSES : MAX_CONFIRM_RESPONSES - 1;
+        return this._responses.length > slots;
     }
 
     /**
-     * Split the responses into the native OK / cancel / neutral slots: the default
-     * response (or the first) is OK, the LAST remaining is cancel/close, and a
-     * middle one (when present) is neutral — the ordering a native two/three-button
-     * dialog expects.
+     * Split the responses into the native OK / cancel / neutral slots.
+     *
+     * CANCEL IS THE CLOSE RESPONSE AND NOTHING ELSE. A native dialog answers a tap beside it, or the
+     * back key, as its cancel button, so whatever sits there is what dismissing the dialog does; an
+     * action there would run without having been chosen. With no close response registered the slot
+     * is empty. OK is the default response, or else the one with an emphasis, or else the first; a
+     * dialog with nothing but its close response shows it as OK.
      */
     orderResponses(): OrderedConfirmResponses {
-        const ok = this._responses.find((r) => r.id === this._defaultResponse) ?? this._responses[0];
-        const remaining = this._responses.filter((r) => r !== ok);
-        const cancel = remaining[remaining.length - 1];
-        const neutral = remaining.length >= 2 ? remaining[0] : undefined;
-        return { ok, cancel, neutral };
+        const close = this._responses.find((r) => r.id === this._closeResponse);
+        const actions = this._responses.filter((r) => r !== close);
+        if (actions.length === 0) return { ok: close, cancel: undefined, neutral: undefined };
+        const ok =
+            actions.find((r) => r.id === this._defaultResponse) ??
+            actions.find((r) => r.appearance !== 'default') ??
+            actions[0];
+        return { ok, cancel: close, neutral: actions.find((r) => r !== ok) };
     }
 
     /**

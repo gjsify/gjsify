@@ -83,11 +83,12 @@
 // it built: whether Android's OWN `setSingleLine`/`setMaxLines` precedence then renders the same
 // line count GTK does is unverified off a device.
 //
-// `WIDTH-CHARS`, `MAX-WIDTH-CHARS` AND `NATURAL-WRAP-MODE` ARE DECLARED, HELD AND READ BACK, AND
-// DRAW NOTHING. All three are inputs to GTK's size negotiation (`get_default_widths` for the two
-// character counts, the natural-size wrap pass for the mode) and NativeScript has no counterpart
-// for any of them: its `View` has `minWidth` but no maximum, no character-relative unit exists
-// (everything here is DIPs), and a `GridLayout` cell runs no natural-size pass. `width-chars`
+// `MAX-WIDTH-CHARS` CAPS THE NATURAL WIDTH ON ANDROID, through the text view's own maximum
+// (`label-max-width.ts`). iOS holds it and draws nothing.
+//
+// `WIDTH-CHARS` AND `NATURAL-WRAP-MODE` ARE DECLARED, HELD AND READ BACK, AND DRAW NOTHING. Both are
+// inputs to GTK's size negotiation (`get_default_widths` for the character count, the natural-size
+// wrap pass for the mode) and a `GridLayout` cell runs no natural-size pass. `width-chars`
 // could be turned into a `minWidth` only by guessing an average glyph width the CSS engine has
 // not yet resolved at construction, and `minWidth` is also `width-request` — two properties on one
 // platform field, the later write silently winning. So the values are validated like GTK's pspecs
@@ -120,6 +121,7 @@ import {
     labelHasLinks,
     labelLinkVisited,
     labelMarkupRender,
+    labelWidthCharsExtent,
     normalizeLabelEllipsize,
     normalizeLabelLines,
     normalizeLabelMaxWidthChars,
@@ -132,6 +134,7 @@ import {
 } from '@gjsify/adwaita-core';
 
 import { classNameOf, normalizeStyleClasses, withCssClass, withoutCssClass } from './style-classes.js';
+import { applyLabelMaxWidth } from './label-max-width.js';
 import { applyLineLimit } from './line-limit.js';
 import { labelMarkupFormattedString, labelMarkupNeedsSpans } from './label-markup.js';
 import { labelMarkupDrawNative, labelMarkupHoldNative } from './label-markup-native.js';
@@ -208,6 +211,8 @@ export class GtkLabel extends withSignals(Label) {
     private _lines = -1;
     private _widthChars = DEFAULT_LABEL_WIDTH_CHARS;
     private _maxWidthChars = DEFAULT_LABEL_MAX_WIDTH_CHARS;
+    /** Whether a cap was ever set, and with it the listeners that keep it in step with the font. */
+    private _followsFont = false;
     private _naturalWrapMode: LabelNaturalWrapMode = 'inherit';
     private _styleClasses: string[] = [];
     private _xalign = DEFAULT_LABEL_XALIGN;
@@ -236,6 +241,7 @@ export class GtkLabel extends withSignals(Label) {
             this._applySelectable();
             this._applyJustificationMode();
             this._applyEllipsizeAt();
+            this._applyMaxWidth();
             // The CSS size (`title-1`) lands on load, after the first `set_label`.
             if (this._baseNeeded && this.style.fontSize !== this._renderedBase) this._render();
         });
@@ -309,6 +315,7 @@ export class GtkLabel extends withSignals(Label) {
         const wrap = xmlBoolean(raw, this.textWrap);
         this._applyAlignment({ wrap });
         this.textWrap = wrap;
+        this._applyMaxWidth();
     }
 
     /**
@@ -361,6 +368,7 @@ export class GtkLabel extends withSignals(Label) {
         this.textOverflow = labelEllipsizeOverflowValue(this._ellipsize);
         this._applyLines();
         this._applyEllipsizeAt();
+        this._applyMaxWidth();
     }
 
     /** Android cuts one line at its start or middle; the platform's own setter has said `END` before. */
@@ -405,8 +413,7 @@ export class GtkLabel extends withSignals(Label) {
 
     /**
      * `Gtk.Label:max-width-chars` — the width in characters past which the label stops asking for
-     * more room (it wraps or ellipsizes instead); `-1` (default) sets no cap. Held and read back,
-     * drawn nowhere: NativeScript has no maximum width (see the header).
+     * more room (it wraps or ellipsizes instead); `-1` (default) sets no cap. Drawn on Android.
      */
     get maxWidthChars(): number {
         return this._maxWidthChars;
@@ -414,6 +421,22 @@ export class GtkLabel extends withSignals(Label) {
 
     set maxWidthChars(raw: number | string) {
         this._maxWidthChars = normalizeLabelMaxWidthChars(xmlNumber(raw, DEFAULT_LABEL_MAX_WIDTH_CHARS));
+        if (this._maxWidthChars >= 0 && !this._followsFont) {
+            // The cap is counted in characters of the font, and a style class can change that later.
+            this._followsFont = true;
+            for (const change of ['fontInternalChange', 'fontSizeChange']) {
+                (this.style as unknown as Partial<Label>).addEventListener?.(change, () => this._applyMaxWidth());
+            }
+        }
+        this._applyMaxWidth();
+    }
+
+    private _applyMaxWidth(): void {
+        // A label nobody capped is left alone, so the many without the property pay nothing.
+        if (!this._followsFont) return;
+        const { maxCh } = labelWidthCharsExtent(this._widthChars, this._maxWidthChars);
+        const gives = this.wrap || this._ellipsize !== 'none';
+        applyLabelMaxWidth((this as { nativeViewProtected?: object | null }).nativeViewProtected, gives ? maxCh : null);
     }
 
     /**

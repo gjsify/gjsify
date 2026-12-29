@@ -221,6 +221,20 @@ export default async () => {
             }
         });
 
+        await it('carries the platform a package is gated to', async () => {
+            const root = makeMonorepo();
+            try {
+                const lock = join(root, 'gjsify-lock.json');
+                const json = JSON.parse(readFileText(lock));
+                json.packages['node_modules/dep-c'].os = ['darwin'];
+                writeJson(lock, json);
+                const depC = focusedTarballs(lock, ['@fx/app']).find((t) => t.url.endsWith('/dep-c.tgz'));
+                expect(depC?.platform?.os).toStrictEqual(['darwin']);
+            } finally {
+                rmSync(root, { recursive: true, force: true });
+            }
+        });
+
         await it('throws naming an unknown workspace', async () => {
             const root = makeMonorepo();
             try {

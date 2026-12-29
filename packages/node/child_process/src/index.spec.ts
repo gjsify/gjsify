@@ -1,7 +1,7 @@
 import { describe, it, expect, on } from '@gjsify/unit';
 // Testing the child_process module API — all commands are hardcoded safe literals
 import { execSync, execFileSync, spawnSync, exec, execFile, spawn } from 'node:child_process';
-import { realpathSync } from 'node:fs';
+import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { promisify } from 'node:util';
 import {
@@ -902,6 +902,37 @@ export default async () => {
             });
             expect(output).toBe('err_stream');
         });
+
+        // Counted without waiting for the garbage collector: that comes late, and a service may open 1024 files.
+        if (existsSync('/proc/self/fd'))
+            await it('gives the descriptors back when the output was read', async () => {
+                const count = (): number => readdirSync('/proc/self/fd').length;
+                const run = (): Promise<void> =>
+                    new Promise((resolve, reject) => {
+                        const child = spawn('sh', ['-c', 'echo out; echo err >&2']);
+                        child.stdout!.on('data', () => undefined);
+                        child.stderr!.on('data', () => undefined);
+                        child.on('error', reject);
+                        child.on('close', () => resolve());
+                    });
+                await run();
+                const before = count();
+                for (let i = 0; i < 20; i++) await run();
+                expect(count() - before).toBeLessThan(5);
+            });
+
+        // It takes a shell that loops on its own; the Windows runner has none.
+        if (process.platform !== 'win32')
+            await it('ends a program that writes on after its output was destroyed', async () => {
+                const child = spawn('sh', ['-c', 'while echo more; do :; done 2>/dev/null; exit 7']);
+                const ended = new Promise<number | string | null>((resolve) =>
+                    child.on('exit', (code, signal) => resolve(code ?? signal)),
+                );
+                await new Promise<void>((resolve) => child.stdout!.once('data', () => resolve()));
+                child.stdout!.destroy();
+                // SIGPIPE, or a failed write where that signal is ignored.
+                expect(['SIGPIPE', 7]).toContain(await ended);
+            });
     });
 
     await on('Gjs', async () => {

@@ -30,6 +30,11 @@ export interface RequestOptions {
     key?: string | Buffer | Array<string | Buffer>;
     passphrase?: string;
     rejectUnauthorized?: boolean;
+    ciphers?: string;
+    minVersion?: string;
+    maxVersion?: string;
+    /** GJS only: SHA-256 of the peer's SubjectPublicKeyInfo; see @gjsify/tls. */
+    pinnedSpkiSha256?: string | readonly string[];
     servername?: string;
     checkServerIdentity?: (host: string, cert: PeerCertificate) => Error | undefined;
     secureContext?: SecureContext;
@@ -43,6 +48,10 @@ export type AgentOptions = HttpAgentOptions &
         | 'key'
         | 'passphrase'
         | 'rejectUnauthorized'
+        | 'ciphers'
+        | 'minVersion'
+        | 'maxVersion'
+        | 'pinnedSpkiSha256'
         | 'servername'
         | 'checkServerIdentity'
         | 'secureContext'

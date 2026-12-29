@@ -5,7 +5,7 @@
 // installed; otherwise GLib + env fallbacks handle the readable cases.
 
 import { EventEmitter } from '@gjsify/events';
-import { ensureMainLoop, quitMainLoop } from '@gjsify/utils/core';
+import { acquireMainLoop, releaseMainLoop } from '@gjsify/utils/main-loop';
 import { nativeIsTty, nativeSetRawMode, nativeTerminalSize, noteRawMode } from '@gjsify/terminal-native';
 import { StringDecoder } from '@gjsify/string_decoder';
 import { getGjsGlobal, getGioNamespace } from './internal/gjs.js';
@@ -295,11 +295,10 @@ export class ProcessReadStream extends EventEmitter {
         this._reading = false;
         if (this._mainLoopHeld) {
             this._mainLoopHeld = false;
-            // Defer the quit via GLib idle so microtask continuations run first.
-            // If the next prompt's Interface calls resume() before this idle fires,
-            // it sets _mainLoopHeld = true again and the quit is skipped.
-            // This mirrors Node.js libuv unref: pausing stdin allows the event loop
-            // to drain when no more prompts follow, but not between sequential prompts.
+            // Give back only the hold _startReading took. Quitting the loop here ended a program that
+            // had finished reading its input and still waited for something else.
+            // Deferred to an idle so microtask continuations run first: a next prompt that calls
+            // resume() before it fires takes its own hold, and the loop never drains in between.
             const _gi: Record<string, unknown> | undefined = (
                 globalThis as { imports?: { gi?: Record<string, unknown> } }
             ).imports?.gi;
@@ -307,11 +306,11 @@ export class ProcessReadStream extends EventEmitter {
             const GLib: any = _gi?.GLib ?? _gi?.['GLib'];
             if (GLib?.idle_add) {
                 GLib.idle_add(300 /* PRIORITY_LOW */, () => {
-                    if (!this._mainLoopHeld) quitMainLoop();
+                    releaseMainLoop();
                     return false; // SOURCE_REMOVE
                 });
             } else {
-                quitMainLoop();
+                releaseMainLoop();
             }
         }
         return this;
@@ -394,7 +393,7 @@ export class ProcessReadStream extends EventEmitter {
             this._reading = true;
             if (!this._mainLoopHeld) {
                 this._mainLoopHeld = true;
-                ensureMainLoop();
+                acquireMainLoop();
             }
             return;
         }
@@ -406,7 +405,7 @@ export class ProcessReadStream extends EventEmitter {
         // is pending, because GJS only stays alive when runAsync() registered a hook.
         if (!this._mainLoopHeld) {
             this._mainLoopHeld = true;
-            ensureMainLoop();
+            acquireMainLoop();
         }
 
         if (!this._stdinGio) {
