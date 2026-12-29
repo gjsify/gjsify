@@ -1391,6 +1391,110 @@ export default async () => {
             writable.destroy();
         });
 
+        await it('should emit drain for writes made before construct finishes', async () => {
+            const writable = new Writable({
+                highWaterMark: 4,
+                construct(callback) {
+                    setTimeout(callback, 5);
+                },
+                write(_chunk, _enc, cb) {
+                    setTimeout(cb, 1);
+                },
+            });
+            const drained = new Promise<boolean>((resolve) => {
+                writable.on('drain', () => resolve(true));
+                setTimeout(() => resolve(false), 2000);
+            });
+            expect(writable.write('12345678')).toBe(false);
+            expect(writable.writableNeedDrain).toBe(true);
+            expect(await drained).toBe(true);
+            writable.destroy();
+        });
+
+        await it('should emit drain for writes made while corked', async () => {
+            const options = {
+                highWaterMark: 4,
+                write(_chunk: unknown, _enc: string, cb: () => void) {
+                    setTimeout(cb, 1);
+                },
+            };
+            for (const stream of [new Writable(options), new Duplex({ ...options, read() {} })]) {
+                const drained = new Promise<boolean>((resolve) => {
+                    stream.on('drain', () => resolve(true));
+                    setTimeout(() => resolve(false), 2000);
+                });
+                stream.cork();
+                expect(stream.write('12345678')).toBe(false);
+                expect(stream.writableNeedDrain).toBe(true);
+                stream.uncork();
+                expect(await drained).toBe(true);
+                stream.destroy();
+            }
+        });
+
+        await it('should flush corked writes on end() before finishing', async () => {
+            const log: string[] = [];
+            const write = (chunk: unknown, _enc: string, cb: () => void) => {
+                setTimeout(() => {
+                    log.push(String(chunk));
+                    cb();
+                }, 1);
+            };
+            const batching = new Writable({
+                write,
+                writev(chunks, cb) {
+                    setTimeout(() => {
+                        log.push(...chunks.map(({ chunk }) => String(chunk)));
+                        cb();
+                    }, 1);
+                },
+            });
+            for (const stream of [new Writable({ write }), batching, new Duplex({ write, read() {} })]) {
+                log.length = 0;
+                stream.cork();
+                stream.cork();
+                stream.write('a');
+                stream.write('b');
+                await new Promise<void>((resolve) => stream.end('c', () => resolve()));
+                expect(log.join()).toBe('a,b,c');
+            }
+        });
+
+        await it('should serialize uncorked writes behind construct and in-flight writes', async () => {
+            const log: string[] = [];
+            const options = {
+                write(chunk: unknown, _enc: string, cb: () => void) {
+                    log.push(`start ${chunk}`);
+                    setTimeout(() => {
+                        log.push(`done ${chunk}`);
+                        cb();
+                    }, 1);
+                },
+            };
+            const constructed = new Writable({
+                ...options,
+                construct(callback) {
+                    setTimeout(() => {
+                        log.push('constructed');
+                        callback();
+                    }, 5);
+                },
+            });
+            for (const stream of [constructed, new Writable(options), new Duplex({ ...options, read() {} })]) {
+                log.length = 0;
+                stream.write('a');
+                stream.cork();
+                stream.write('b');
+                stream.write('c');
+                stream.uncork();
+                await new Promise<void>((resolve) => stream.end(resolve));
+                expect(log.filter((entry) => entry !== 'constructed').join()).toBe(
+                    'start a,done a,start b,done b,start c,done c',
+                );
+                if (stream === constructed) expect(log[0]).toBe('constructed');
+            }
+        });
+
         await it('writableEnded should be true after end()', async () => {
             const writable = new Writable({
                 write(_c, _e, cb) {
@@ -2310,6 +2414,35 @@ export default async () => {
                 expect(stream.destroyed).toBe(false);
             });
         }
+        await it('fails a corked batch, and the write waiting behind it', async () => {
+            for (const sync of [true, false]) {
+                const seen: string[] = [];
+                const stream = new Writable({
+                    writev(chunks, callback) {
+                        seen.push(`writev ${chunks.map(({ chunk }) => String(chunk)).join('')}`);
+                        if (sync) callback(new Error('gone'));
+                        else setTimeout(() => callback(new Error('gone')), 1);
+                    },
+                });
+                for (const event of ['error', 'finish', 'close'])
+                    stream.on(event, (err?: Error) => seen.push(err ? `${event} ${err.message}` : event));
+                stream.cork();
+                for (const chunk of ['a', 'b'])
+                    stream.write(chunk, (err) => seen.push(`callback ${chunk} ${err?.message}`));
+                stream.uncork();
+                stream.write('c', (err) => seen.push(`callback c ${err?.message}`));
+                stream.end();
+                await new Promise<void>((resolve) => setTimeout(resolve, 30));
+                expect(seen).toStrictEqual([
+                    'writev ab',
+                    'callback a gone',
+                    'callback b gone',
+                    'callback c gone',
+                    'error gone',
+                    'close',
+                ]);
+            }
+        });
     });
 
     // Ported from refs/node-test/parallel/test-stream-destroy-event-order.js

@@ -227,6 +227,25 @@ export default async () => {
     });
 
     await describe('fs.createWriteStream', async () => {
+        await it('should emit drain for a write larger than highWaterMark made before open', async () => {
+            setup();
+            try {
+                const filePath = join(tmpDir, 'drain-before-open.dat');
+                const stream = createWriteStream(filePath);
+                expect(stream.pending).toBe(true);
+                const drained = new Promise<boolean>((resolve) => {
+                    stream.on('drain', () => resolve(true));
+                    setTimeout(() => resolve(false), 2000);
+                });
+                expect(stream.write(Buffer.alloc(256 * 1024, 1))).toBe(false);
+                expect(await drained).toBe(true);
+                await new Promise<void>((resolve) => stream.end(resolve));
+                expect(readFileSync(filePath).length).toBe(256 * 1024);
+            } finally {
+                cleanup();
+            }
+        });
+
         await it('should write data to a file', async () => {
             setup();
             try {
