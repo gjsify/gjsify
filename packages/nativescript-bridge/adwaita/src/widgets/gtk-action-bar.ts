@@ -21,6 +21,7 @@
 import type { View } from '@nativescript/core';
 import { GridLayout, ItemSpec } from '@nativescript/core';
 
+import { createBoxView } from './box-view.js';
 import { builderSlotsOf, resolveBuilderSlot } from './builder-slots.js';
 import { applyConstructProps, type ConstructProps } from './construct-props.js';
 import { GtkBox } from './gtk-box.js';
@@ -65,6 +66,11 @@ export class GtkActionBar extends withSignals(GridLayout) {
             box.addEventListener(CHILDREN_EXPAND_CHANGED, () => this._layOutColumns());
 
         applyConstructProps(this, props);
+    }
+
+    /** With less room than the parts want, the labels in them give way as in a `Gtk.Box` (`box-view.ts`). */
+    createNativeView(): object {
+        return createBoxView(this, { gap: () => 0 }) ?? super.createNativeView();
     }
 
     /** Pack a widget from the start — `gtk_action_bar_pack_start`, an append. */
