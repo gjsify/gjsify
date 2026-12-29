@@ -3,6 +3,7 @@
 
 import GLib from '@girs/glib-2.0';
 import { createSubnet } from './createSubnet.js';
+import { ipv4FromProc } from './proc-ipv4.js';
 import { cli } from '@gjsify/utils';
 
 // TextDecoder, not the legacy `imports.byteArray.toString()` — bare `imports.*`
@@ -160,8 +161,8 @@ export const networkInterfaces = () => {
 
 /**
  * Fallback: read network interface data from procfs/sysfs when `ip` is unavailable.
- * Provides interface names + MACs from sysfs, IPv6 from /proc/net/if_inet6,
- * and loopback IPv4 (127.0.0.1). Other IPv4 addresses require `ip` or `ifconfig`.
+ * Provides interface names + MACs from sysfs, IPv6 from /proc/net/if_inet6 and IPv4 from
+ * /proc/net/fib_trie + /proc/net/route. A container and a Flatpak sandbox have no `ip`.
  */
 function readNetworkInterfacesFromProc(): Record<string, unknown[]> {
     const ifaces: Record<string, unknown[]> = {};
@@ -214,6 +215,22 @@ function readNetworkInterfacesFromProc(): Record<string, unknown[]> {
             mac: macs['lo'] || '00:00:00:00:00:00',
             internal: true,
         });
+    }
+
+    try {
+        const devices = Object.keys(ifaces).filter((name) => name !== 'lo');
+        const found = ipv4FromProc(readTextFile('/proc/net/fib_trie'), readTextFile('/proc/net/route'), devices);
+        for (const { device, address, prefix } of found) {
+            ifaces[device]?.unshift({
+                address,
+                netmask: getIPv4Subnet(prefix),
+                family: 'IPv4',
+                mac: macs[device],
+                internal: false,
+            });
+        }
+    } catch {
+        /* a kernel without the routing trie */
     }
 
     // Remove interfaces with no addresses
