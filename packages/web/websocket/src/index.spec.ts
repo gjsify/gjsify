@@ -660,6 +660,29 @@ export default async () => {
         });
     });
 
+    await describe('WebSocket User-Agent', async () => {
+        await it('is sent, and the one of the caller goes first', async () => {
+            const seen: (string | null)[] = [];
+            const server = new Soup.Server({});
+            server.add_handler(null, (_server, msg) => {
+                seen.push(msg.get_request_headers().get_one('User-Agent'));
+                msg.set_status(400, null);
+            });
+            server.listen_local(0, Soup.ServerListenOptions.IPV4_ONLY);
+            try {
+                const url = `ws://127.0.0.1:${server.get_uris()[0].get_port()}/`;
+                for (const options of [undefined, { headers: { 'user-agent': 'mine' } }]) {
+                    await new Promise<void>((resolve) => {
+                        new WebSocket(url, [], options).addEventListener('close', () => resolve());
+                    });
+                }
+                expect(seen.join()).toBe('gjsify-websocket,mine');
+            } finally {
+                server.disconnect();
+            }
+        });
+    });
+
     await describe('WebSocket redirects', async () => {
         // Regression: libsoup followed the redirect and sent the subprotocol on, which often is a token.
         await it('fails on a redirect and asks no other host', async () => {

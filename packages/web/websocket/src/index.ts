@@ -185,6 +185,11 @@ export class WebSocket extends EventTarget {
             }
         }
 
+        // Every browser and Node name themselves here, and some servers refuse a client that does not
+        // (GoToSocial answers 418).
+        const sent = msg.get_request_headers();
+        if (sent.get_one('User-Agent') === null) sent.append('User-Agent', 'gjsify-websocket');
+
         // Per message, never on the session: an opt-out must not leak to
         // other connections.
         if (uri.get_scheme() === 'wss' && acceptsAnyCertificate(options?.rejectUnauthorized)) {
