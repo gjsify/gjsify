@@ -5,6 +5,11 @@
 // The handle is the `content://` URI: `read()` drains `openInputStream`, `openWriter()` opens
 // `openOutputStream(uri, "wt")`, which truncates — so a crash mid-write can lose content, as ADR 0100
 // § 3 records. Permission is the one the intent grants for this run; nothing is persisted.
+//
+// Photos come from the system's photo picker (`MediaStore.ACTION_PICK_IMAGES`, Android 13), which
+// answers with the same `content://` URIs. Where it is missing, the document picker opens. An app that
+// lists its Java classes in `native-api-usage.json` needs `android.os.Build.VERSION` for it and, to
+// pick several, `android.provider.MediaStore`.
 
 import { Application } from '@nativescript/core';
 import type { FileChooserHandle, FileChooserWriter } from '@gjsify/adwaita-core';
@@ -79,7 +84,11 @@ interface AndroidPickerHost {
 
 declare const android: {
     app: { Activity: { RESULT_OK: number } };
-    provider: { OpenableColumns: { DISPLAY_NAME: string } };
+    os?: { Build?: { VERSION?: { SDK_INT: number } } };
+    provider: {
+        OpenableColumns: { DISPLAY_NAME: string };
+        MediaStore?: { getPickImagesMaxLimit?(): number };
+    };
     content: {
         Intent: (new (action: string) => AndroidIntent) & {
             readonly ACTION_OPEN_DOCUMENT: string;
@@ -166,7 +175,28 @@ function handleFor(context: AndroidPickerActivity, uri: AndroidUri): FileChooser
     };
 }
 
-function intentFor(spec: SafIntentSpec): AndroidIntent {
+// `MediaStore.ACTION_PICK_IMAGES` and `EXTRA_PICK_IMAGES_MAX`, by value: reading them off the class
+// throws below the level that added them.
+const PICK_IMAGES = 'android.provider.action.PICK_IMAGES';
+const PICK_IMAGES_MAX = 'android.provider.extra.PICK_IMAGES_MAX';
+/** `Build.VERSION_CODES.TIRAMISU`: the first level whose system must have the photo picker. */
+const TIRAMISU = 33;
+
+/** The photo picker's intent, or `null` when this device or this request has none. */
+function photoIntentFor(spec: SafIntentSpec): AndroidIntent | null {
+    if (!spec.photos || (android.os?.Build?.VERSION?.SDK_INT ?? 0) < TIRAMISU) return null;
+    const intent = new android.content.Intent(PICK_IMAGES);
+    intent.setType(spec.type);
+    if (spec.multiple) {
+        // Without the extra the picker returns one; above the limit it returns at once with none.
+        const limit = android.provider.MediaStore?.getPickImagesMaxLimit?.() ?? 0;
+        if (limit < 2) return null;
+        intent.putExtra(PICK_IMAGES_MAX, limit);
+    }
+    return intent;
+}
+
+function documentIntentFor(spec: SafIntentSpec): AndroidIntent {
     const Intent = android.content.Intent;
     const intent = new Intent(Intent[spec.action]);
     intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -211,7 +241,7 @@ export function pickPlatformDocuments(spec: SafIntentSpec): Promise<readonly Fil
         };
         on('activityResult', onResult);
         try {
-            context.startActivityForResult(intentFor(spec), REQUEST_CODE);
+            context.startActivityForResult(photoIntentFor(spec) ?? documentIntentFor(spec), REQUEST_CODE);
         } catch (error) {
             off('activityResult', onResult);
             reject(error);
