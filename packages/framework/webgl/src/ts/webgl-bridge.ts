@@ -16,6 +16,7 @@ import { attachEventControllers, weakElement } from '@gjsify/event-bridge';
 import '@gjsify/web-globals/register/performance';
 import { Event } from '@gjsify/dom-events';
 import { notifyElementResize } from '@gjsify/dom-elements';
+import { ReplayableFrames } from './replayable-frames.js';
 import { isSoftwareRenderer } from './software-renderer.js';
 
 // Typed with lib.dom's `HTMLCanvasElement` so callers can hand the canvas straight to
@@ -28,10 +29,14 @@ function canvasOf(bridge: { _canvas: OurHTMLCanvasElement | null }): OurHTMLCanv
 }
 
 function renderPending(area: Gtk.Widget): boolean {
-    if ((area as Gtk.GLArea & { _frameCallback: FrameRequestCallback | null })._frameCallback !== null) {
-        (area as Gtk.GLArea).queue_render();
+    const bridge = area as InstanceType<typeof WebGLBridge>;
+    if (bridge._frames.pending) {
+        bridge.queue_render();
+        return GLib.SOURCE_CONTINUE;
     }
-    return GLib.SOURCE_CONTINUE;
+    // Nobody asks: a tick callback that stays keeps the frame clock running at the refresh rate.
+    bridge._tickCallbackId = null;
+    return GLib.SOURCE_REMOVE;
 }
 
 /**
@@ -55,23 +60,7 @@ export const WebGLBridge = GObject.registerClass(
         _resizeCallbacks: ((width: number, height: number) => void)[] = [];
         _renderTag: number | null = null;
         _tickCallbackId: number | null = null;
-        _frameCallback: FrameRequestCallback | null = null;
-        // The last fired frame callback, retained AFTER invocation so the 'render'
-        // handler can replay it: a GTK-initiated repaint with no pending rAF (offscreen
-        // snapshot via Gtk.WidgetPaintable, expose, occlusion change) otherwise clears
-        // the GLArea FBO, and a demand-driven app (Three.js render-on-demand) draws
-        // nothing into it. Cleared on an explicit cancelAnimationFrame and on unrealize.
-        _lastFrameCallback: FrameRequestCallback | null = null;
-        // The replay re-feeds THIS timestamp, not the current clock, so a delta-time
-        // integrator sees dt≈0 instead of jumping the simulation by the idle gap.
-        _lastFrameTime: number = 0;
-        // While set, a self-rearming callback's `requestAnimationFrame()` is ignored, so
-        // a repaint cannot resurrect a loop the app paused.
-        _replaying: boolean = false;
-        // Handle of the pending frame callback; `cancelAnimationFrame` matches on it
-        // (see there for why). 0 makes a cancel before the first request a no-op.
-        _frameCallbackId: number = 0;
-        _nextFrameId: number = 1;
+        _frames = new ReplayableFrames();
         // Public-with-underscore like every field above: a `private` member of a
         // `GObject.registerClass` class cannot be named in the emitted declaration
         // (TS4094, exported anonymous class type).
@@ -131,33 +120,16 @@ export const WebGLBridge = GObject.registerClass(
                 // Persistent frame handler, installed once after canvas init.
                 this._renderTag = this.connect('render', (_widget: Gtk.GLArea) => {
                     this._fitViewportToDeviceSize(gl);
-                    const time = performance.now();
-                    if (this._frameCallback !== null) {
+                    if (this._frames.pending) {
+                        const time = performance.now();
                         if ((globalThis as { __GJSIFY_DEBUG_RAF?: boolean }).__GJSIFY_DEBUG_RAF === true) {
-                            console.log(`[rAF] frame callback fires t=${time.toFixed(1)}`);
+                            console.log(`[rAF] frame fires t=${time.toFixed(1)}`);
                         }
-                        const cb = this._frameCallback;
-                        // Cleared BEFORE invoking, so the synchronous rAF a game loop makes
-                        // from inside `cb` installs a fresh callback and a fresh ID rather
-                        // than racing its own handle.
-                        this._frameCallback = null;
-                        this._frameCallbackId = 0;
-                        // Retained for replay on GTK-initiated repaints (see below).
-                        this._lastFrameCallback = cb;
-                        this._lastFrameTime = time;
-                        cb(time);
-                    } else if (this._lastFrameCallback !== null) {
-                        // GTK asked for a repaint with no app frame pending (snapshot,
-                        // expose, occlusion change): re-present the last frame so the FBO is
-                        // not blank. Must stay SIDE-EFFECT-FREE — hence the retained
-                        // timestamp and `_replaying`. A running loop never gets here, it
-                        // always has a pending callback.
-                        this._replaying = true;
-                        try {
-                            this._lastFrameCallback(this._lastFrameTime);
-                        } finally {
-                            this._replaying = false;
-                        }
+                        this._frames.run(time);
+                    } else {
+                        // A repaint GTK does on its own. A running loop never gets here, it
+                        // always has a request pending.
+                        this._frames.replay();
                     }
                     return true;
                 });
@@ -165,9 +137,8 @@ export const WebGLBridge = GObject.registerClass(
                 return true;
             });
 
-            // A resize re-arms a rAF because `queue_render()` triggers the GTK render
-            // signal WITHOUT re-running the application's render logic, which would leave
-            // a demand-driven app showing a black frame.
+            // A resize renders again: the frame that is pending, or else the last one, which the
+            // 'render' handler replays, so a demand-driven app does not show a black frame.
             //
             // The GObject signal, `onResize()`, the DOM 'resize' event and ResizeObserver
             // are all fed here. `notifyElementResize()` walks the ancestor chain, because
@@ -203,10 +174,7 @@ export const WebGLBridge = GObject.registerClass(
                     this.remove_tick_callback(this._tickCallbackId);
                     this._tickCallbackId = null;
                 }
-                this._frameCallback = null;
-                this._lastFrameCallback = null;
-                this._lastFrameTime = 0;
-                this._replaying = false;
+                this._frames.clear();
                 // The document is process-wide, and the canvas holds this widget.
                 this._canvas?.parentNode?.removeChild(this._canvas);
                 this._canvas = null;
@@ -222,14 +190,9 @@ export const WebGLBridge = GObject.registerClass(
             // captureKeys: consume key events, so GTK focus traversal (arrow keys) cannot
             // steal focus from the game canvas.
             attachEventControllers(this, weakElement(this, canvasOf), { captureKeys: true });
-
-            // One persistent tick callback for the widget's lifetime instead of a
-            // GLib.Source per rAF, and it renders only with a callback pending, so an idle
-            // loop costs no GPU wakeups.
-            this._tickCallbackId = this.add_tick_callback(renderPending);
         }
 
-        /** Fires every resize consumer: DOM event, ResizeObserver, `onResize`, rAF re-arm. */
+        /** Fires every resize consumer: DOM event, ResizeObserver, `onResize`, and the pending frame. */
         _notifyResize(): void {
             const width = this.get_allocated_width();
             const height = this.get_allocated_height();
@@ -240,9 +203,7 @@ export const WebGLBridge = GObject.registerClass(
             for (const cb of this._resizeCallbacks) {
                 cb(width, height);
             }
-            if (this._frameCallback) {
-                this.requestAnimationFrame(this._frameCallback);
-            }
+            if (this._frames.pending) this.queue_render();
         }
 
         /**
@@ -389,48 +350,25 @@ export const WebGLBridge = GObject.registerClass(
             this._resizeCallbacks.push(cb);
         }
 
-        /**
-         * Browser `requestAnimationFrame`, driven by the vsync-synced GTK frame clock.
-         *
-         * SINGLE SLOT: a second call before the first has fired REPLACES the pending
-         * callback (latest wins), which makes the older handle stale and a
-         * `cancelAnimationFrame` with it a no-op.
-         */
+        /** Browser `requestAnimationFrame`, driven by the vsync-synced GTK frame clock. */
         requestAnimationFrame(cb: FrameRequestCallback): number {
-            const id = this._nextFrameId++;
-            // A frame requested from inside a replay is the retained callback re-arming
-            // its own loop; the repaint must stay side-effect-free, so hand back a handle
-            // and schedule nothing.
-            if (this._replaying) {
-                return id;
+            const handle = this._frames.request(cb);
+            if (this._frames.pending) {
+                this._tickCallbackId ??= this.add_tick_callback(renderPending);
+                // The tick callback keeps the loop going; this render is what stops the first
+                // (or resumed) frame from waiting for it.
+                this.queue_render();
             }
-            this._frameCallback = cb;
-            this._frameCallbackId = id;
-            // The tick callback keeps the loop going; this render is what stops the first
-            // (or resumed) frame from waiting for it.
-            this.queue_render();
-            return id;
+            return handle;
         }
 
         /**
-         * Browser `cancelAnimationFrame`. Clears the pending callback only when `id` is
-         * the handle from the most recent `requestAnimationFrame`; a stale handle is a
-         * no-op.
-         *
-         * That matching is load-bearing: without it any stray cancel (Excalibur's
-         * `Engine.stop()`, fired from a transient parent `unmap` in a responsive layout)
-         * kills the loop's current callback and freezes rendering.
+         * Browser `cancelAnimationFrame`: that handle only, and nothing when it is stale. Excalibur's
+         * `Engine.stop()`, fired from a transient parent `unmap` in a responsive layout, cancels a
+         * handle that has long run, and must not freeze the loop that runs now.
          */
-        cancelAnimationFrame(id: number): void {
-            if (id !== 0 && id === this._frameCallbackId) {
-                this._frameCallback = null;
-                this._frameCallbackId = 0;
-                // An explicit cancel is the app stopping, so drop the retained frame too:
-                // a later repaint must not replay an ended loop, and its closure (scene,
-                // renderer, GL buffers) is released.
-                this._lastFrameCallback = null;
-                this._lastFrameTime = 0;
-            }
+        cancelAnimationFrame(handle: number): void {
+            this._frames.cancel(handle);
         }
 
         /**

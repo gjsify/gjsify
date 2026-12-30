@@ -431,7 +431,7 @@ export class EventTarget {
                             entry.listener.handleEvent.call(entry.listener, event);
                         }
                     } catch (err) {
-                        reportListenerException(err);
+                        reportException(err);
                     } finally {
                         ev[kInPassiveListener] = false;
                     }
@@ -473,7 +473,7 @@ export class EventTarget {
  * listeners are silently swallowed, and the exception surfaces out of
  * `dispatchEvent()` — which the DOM spec forbids.
  */
-function reportListenerException(err: unknown): void {
+export function reportException(err: unknown): void {
     try {
         const g = globalThis as { reportError?: (err: unknown) => void };
         if (typeof g.reportError === 'function') {

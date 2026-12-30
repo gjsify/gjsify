@@ -1,6 +1,6 @@
 # @gjsify/bridge-types
 
-Shared interfaces and environment classes used by the gjsify GTK↔DOM bridge packages. Provides `DOMBridgeContainer` (the common interface for all bridges), `BridgeEnvironment` (an isolated per-bridge document, body, and window), and `BridgeWindow` (requestAnimationFrame, performance.now, and viewport dimensions delegated back to the owning GTK widget).
+Shared interfaces and environment classes used by the gjsify GTK↔DOM bridge packages. Provides `DOMBridgeContainer` (the common interface for all bridges), `BridgeEnvironment` (an isolated per-bridge document, body, and window), and `BridgeWindow` (requestAnimationFrame, performance.now, and viewport dimensions delegated back to the owning GTK widget). `AnimationFrames` is the map of `requestAnimationFrame` callbacks that `@gjsify/canvas2d` and `@gjsify/webgl` share.
 
 Part of the [gjsify](https://github.com/gjsify/gjsify) project — Node.js and Web APIs for GJS (GNOME JavaScript).
 

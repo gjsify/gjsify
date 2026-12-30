@@ -17,6 +17,7 @@ import '@gjsify/web-globals/register/performance';
 // pixel interop is injected. This package already binds Gtk/Gdk, so it supplies the
 // GDK-backed implementation explicitly. Idempotent side-effect module.
 import '@gjsify/canvas2d-core/gdk';
+import { AnimationFrames } from '@gjsify/bridge-types';
 import { attachEventControllers, weakElement } from '@gjsify/event-bridge';
 import type { CanvasRenderingContext2D } from '@gjsify/canvas2d-core';
 import { Event } from '@gjsify/dom-events';
@@ -47,6 +48,17 @@ function drawCanvas(area: Gtk.DrawingArea, cr: Cairo.Context, width: number, hei
 // Module-level as well: a handler written inside a method would hold the widget.
 function queueRedraw(widget: Gtk.Widget): void {
     widget.queue_draw();
+}
+
+/** The tick callback of one frame. It is gone after it, so an idle canvas does not keep the clock ticking. */
+function runFrame(widget: Gtk.Widget, frameClock: Gdk.FrameClock): boolean {
+    const bridge = widget as InstanceType<typeof Canvas2DBridge>;
+    bridge._tickCallbackId = null;
+    // The frame clock counts from boot, `performance` from the start of the process.
+    const age = (GLib.get_monotonic_time() - frameClock.get_frame_time()) / 1000;
+    bridge._frames.run(performance.now() - age);
+    bridge.queue_draw();
+    return GLib.SOURCE_REMOVE;
 }
 
 /** Device pixels per logical pixel: the surface's scale, which alone knows a fractional one. */
@@ -91,7 +103,7 @@ export const Canvas2DBridge = GObject.registerClass(
         _readyCallbacks: Canvas2DReadyCallback[] = [];
         _resizeCallbacks: ((w: number, h: number) => void)[] = [];
         _tickCallbackId: number | null = null;
-        _frameCallback: FrameCallback | null = null;
+        _frames = new AnimationFrames();
 
         constructor(params?: Partial<Gtk.DrawingArea.ConstructorProps>) {
             super(params);
@@ -102,6 +114,7 @@ export const Canvas2DBridge = GObject.registerClass(
                     this.remove_tick_callback(this._tickCallbackId);
                     this._tickCallbackId = null;
                 }
+                this._frames.clear();
                 if (this._ctx) {
                     this._ctx._dispose();
                 }
@@ -201,41 +214,35 @@ export const Canvas2DBridge = GObject.registerClass(
             this._resizeCallbacks.push(cb);
         }
 
-        /**
-         * Browser `requestAnimationFrame`, driven by the vsync-synced GTK frame clock.
-         * Always returns 0: there is no `cancelAnimationFrame` here to hand a handle to.
-         */
+        /** Browser `requestAnimationFrame`, driven by the vsync-synced GTK frame clock. */
         requestAnimationFrame(cb: FrameCallback): number {
-            this._frameCallback = cb;
-            if (this._tickCallbackId === null) {
-                this._tickCallbackId = this.add_tick_callback((_widget: Gtk.Widget, frameClock: Gdk.FrameClock) => {
-                    this._tickCallbackId = null;
-                    // The frame clock counts from boot, `performance` from the start of the process.
-                    const age = (GLib.get_monotonic_time() - frameClock.get_frame_time()) / 1000;
-                    const time = performance.now() - age;
-                    this._frameCallback?.(time);
-                    this.queue_draw();
-                    return GLib.SOURCE_REMOVE;
-                });
-            }
+            const handle = this._frames.request(cb);
+            this._tickCallbackId ??= this.add_tick_callback(runFrame);
             // Without this, a rAF issued during the paint phase (e.g. from onReady) may
             // never make the frame clock tick again.
             this.queue_draw();
-            return 0;
+            return handle;
+        }
+
+        /** Browser `cancelAnimationFrame`: that handle only, and nothing when it is stale. */
+        cancelAnimationFrame(handle: number): void {
+            this._frames.cancel(handle);
         }
 
         /**
-         * Sets the browser global `requestAnimationFrame`, so that browser-targeted code works
-         * unchanged on GJS. `performance` is there from the import and is never replaced: it is
+         * Sets the browser globals `requestAnimationFrame` and `cancelAnimationFrame`, so that
+         * browser-targeted code works unchanged on GJS. `performance` is there from the import and is never replaced: it is
          * one clock for the whole process.
          */
         installGlobals(): void {
             interface _RafGlobals {
                 requestAnimationFrame?: (cb: FrameCallback) => number;
+                cancelAnimationFrame?: (handle: number) => void;
             }
             const g = globalThis as unknown as _RafGlobals;
 
             g.requestAnimationFrame = (cb: FrameCallback) => this.requestAnimationFrame(cb);
+            g.cancelAnimationFrame = (handle: number) => this.cancelAnimationFrame(handle);
         }
     },
 );
