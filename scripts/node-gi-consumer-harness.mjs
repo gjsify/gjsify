@@ -477,7 +477,10 @@ function parseSummary(out) {
         // report a negative.
         const total = +m[2];
         const failed = +m[1];
-        return { total, failed, passed: Math.max(0, total - failed) };
+        // Begun and never ended: in the total, but not passed. A runner before that clause
+        // prints none, and counted such a test as passed.
+        const cutOff = +(clean.match(/tests failed.*· (\d+) cut off/)?.[1] ?? 0);
+        return { total, failed, passed: Math.max(0, total - failed - cutOff) };
     }
     // BOTH SPELLINGS. `N tests passed` is what @gjsify/unit prints since #1557;
     // `N completed` is what a consumer resolving a PUBLISHED @gjsify/unit still

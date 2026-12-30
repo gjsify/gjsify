@@ -35,7 +35,7 @@ interface _RuntimeGlobals {
         documentElement: { dataset: Record<string, string> };
     };
     __gjsify_test_results?: {
-        /** Tests that ran and did not fail. */
+        /** Tests that came to their end and did not fail. */
         passed: number;
         /** Failed tests, failures outside tests, and one more when the run is {@link incomplete}. */
         failed: number;
@@ -45,12 +45,20 @@ interface _RuntimeGlobals {
         complete: boolean;
         /** The raw flag behind `incomplete` — a suite body threw. */
         suiteBodyThrew: boolean;
-        /** Tests that ran — NOT assertions, which is what this field used to carry (#1557). */
+        /** Tests that began — NOT assertions, which is what this field used to carry (#1557). */
         total: number;
+        /** Tests that began and never ended: in `total`, in neither `passed` nor `failed`. */
+        cutOff: UnfinishedTest[];
         /** Assertions executed, kept beside the total rather than instead of it. */
         assertions: number;
         errors: Array<{ suite: string; test: string; message: string }>;
     };
+}
+
+/** A test that began and has not come to its end. */
+export interface UnfinishedTest {
+    suite: string;
+    test: string;
 }
 
 const runtimeGlobals = (): _RuntimeGlobals => globalThis as unknown as _RuntimeGlobals;
@@ -117,6 +125,12 @@ let countAssertions = 0;
  */
 let countTestsRun = 0;
 let countTestsFailed = 0;
+/**
+ * Tests that began and have not ended. What is still in here when the summary prints was CUT OFF: its
+ * suite or the run ran out of time around it, or nobody awaited it. {@link countTestsRun} counts it,
+ * so without this set the summary called it passed.
+ */
+const unfinishedTests = new Set<UnfinishedTest>();
 /**
  * Failures that belong to NO test: a stray assertion from a leaked timer, a suite or run that
  * timed out, a declared axis that exercised nothing, a spec that left the process in a deleted
@@ -1316,6 +1330,8 @@ export const it = async function (
     // Counted where the test COMMITS to running — after every skip path above, so a skipped test
     // is not a test that ran, which is the distinction a total can never carry on its own (#1557).
     ++countTestsRun;
+    const unfinished: UnfinishedTest = { suite: currentSuite, test: expectation };
+    unfinishedTests.add(unfinished);
     // Attributes a matcher throw to THIS test rather than to a stray pseudo-test. Balanced in
     // `finally`, so an assertion firing after this test resolved is correctly recognised as
     // out-of-band (see triggerResult / noteStrayFailure).
@@ -1363,6 +1379,7 @@ export const it = async function (
         }
         --activeTestDepth;
         assertionLedgers.pop();
+        unfinishedTests.delete(unfinished);
         noteIfCwdDestroyed(expectation);
         heartbeat.noteSettled();
     }
@@ -1489,6 +1506,8 @@ it.failing = async function (
     // An active expectation still RUNS the test; only its verdict is inverted. The `when: false`
     // branch above delegates to `it()` and is counted there.
     ++countTestsRun;
+    const unfinished: UnfinishedTest = { suite: currentSuite, test: expectation };
+    unfinishedTests.add(unfinished);
     ++activeTestDepth;
     // Own ledger frame, so an assertion thrown inside THIS probe cannot leak into the enclosing
     // it()'s ledger (`it.failing` runs nested inside an `it()` — see `it-failing.spec.ts`). Nothing
@@ -1513,6 +1532,7 @@ it.failing = async function (
         }
         --activeTestDepth;
         assertionLedgers.pop();
+        unfinishedTests.delete(unfinished);
     }
 
     const duration = now() - t0;
@@ -1633,15 +1653,17 @@ export const browserResultsFor = (tally: {
     outside: number;
     assertions: number;
     errors: Array<{ suite: string; test: string; message: string }>;
+    cutOff: UnfinishedTest[];
     bodyThrew: boolean;
     bodyMessage: string;
 }): NonNullable<_RuntimeGlobals['__gjsify_test_results']> => ({
-    passed: tally.run - tally.failed,
+    passed: tally.run - tally.failed - tally.cutOff.length,
     failed: tally.failed + tally.outside + (tally.bodyThrew ? 1 : 0),
     incomplete: tally.bodyThrew,
     complete: !tally.bodyThrew,
     suiteBodyThrew: tally.bodyThrew,
     total: tally.run,
+    cutOff: tally.cutOff,
     assertions: tally.assertions,
     errors: tally.bodyThrew
         ? [...tally.errors, { suite: '<suite body>', test: '<run incomplete>', message: tally.bodyMessage }]
@@ -1658,6 +1680,7 @@ const browserSignalDone = () => {
         outside: countFailuresOutsideTests,
         assertions: countAssertions,
         errors: testErrors,
+        cutOff: [...unfinishedTests],
         bodyThrew: suiteBodyThrew,
         bodyMessage: suiteBodyMessage,
     });
@@ -1735,7 +1758,14 @@ const failUnmetExpectedAxes = async (): Promise<void> => {
  * Exported and pure for `failure-recap.spec.ts`'s reason: the wording is free to change, the
  * accounting is not, and a spec asserting on printed colour would pin the wrong half.
  */
-export const formatFailureVerdict = (counts: { failed: number; outside: number; tests: number }): string => {
+export const formatFailureVerdict = (counts: {
+    failed: number;
+    outside: number;
+    /** Tests that began. */
+    tests: number;
+    /** Those of them that never ended; named apart, by {@link formatCutOff}. */
+    cutOff?: number;
+}): string => {
     const parts: string[] = [];
     if (counts.failed) parts.push(`${counts.failed} of ${counts.tests} tests failed`);
     if (counts.outside) {
@@ -1743,10 +1773,19 @@ export const formatFailureVerdict = (counts: { failed: number; outside: number; 
         parts.push(
             counts.failed
                 ? `${counts.outside} failure${plural} outside any test`
-                : `${counts.outside} failure${plural} outside any test, ${counts.tests} tests passed`,
+                : `${counts.outside} failure${plural} outside any test, ${counts.tests - (counts.cutOff ?? 0)} tests passed`,
         );
     }
     return parts.join(', and ');
+};
+
+/** Names the tests that were cut off. Lines, as in {@link formatFailureRecap}; none when all ended. */
+export const formatCutOff = (tests: readonly UnfinishedTest[]): string[] => {
+    if (!tests.length) return [];
+    return [
+        `\n${RED}⚠ ${tests.length} test${tests.length === 1 ? '' : 's'} cut off — begun and never ended, so neither passed nor failed${RESET}`,
+        ...tests.map((t) => `  ${RED}↳ ${t.suite} › ${t.test}${RESET}`),
+    ];
 };
 
 /**
@@ -1783,6 +1822,8 @@ export const flushed = (streams: readonly FlushableStream[]): Promise<void> =>
     );
 
 const printResult = () => {
+    // Only read where no test failed; the failure verdict has a ratio instead.
+    const countPassed = countTestsRun - unfinishedTests.size;
     const totalMs = runStartTime > 0 ? now() - runStartTime : 0;
     const durationStr = totalMs > 0 ? `  ${GRAY}(${formatDuration(totalMs)})` : '';
     // Tag the summary with the runtime so a failure is self-identifying in a concatenated
@@ -1837,12 +1878,15 @@ const printResult = () => {
         }
     }
 
+    for (const line of formatCutOff([...unfinishedTests])) print(line);
+
     if (countTestsFailed || countFailuresOutsideTests) {
         printFailureRecap(rtTag);
         const verdict = formatFailureVerdict({
             failed: countTestsFailed,
             outside: countFailuresOutsideTests,
             tests: countTestsRun,
+            cutOff: unfinishedTests.size,
         });
         print(`\n${RED}❌ ${rtTag}${verdict}${countsSuffix()}${durationStr}${RESET}`);
     } else if (suiteBodyThrew) {
@@ -1850,19 +1894,19 @@ const printResult = () => {
         // later suites never started. Printing the green line here — with the process about to exit
         // 1 — is the mixed signal a reader resolves in favour of the colour.
         print(
-            `\n${RED}❌ ${rtTag}${countTestsRun} test${countTestsRun === 1 ? '' : 's'} passed, ` +
+            `\n${RED}❌ ${rtTag}${countPassed} test${countPassed === 1 ? '' : 's'} passed, ` +
                 `then a suite body threw — the run is INCOMPLETE${countsSuffix()}${durationStr}${RESET}`,
         );
     } else {
         print(
-            `\n${GREEN}✔ ${rtTag}${countTestsRun} test${countTestsRun === 1 ? '' : 's'} passed` +
+            `\n${GREEN}✔ ${rtTag}${countPassed} test${countPassed === 1 ? '' : 's'} passed` +
                 `${countsSuffix()}${durationStr}${RESET}`,
         );
     }
 };
 
 /**
- * What the summary line carries besides the verdict: assertions, and skips.
+ * What the summary line carries besides the verdict: assertions, tests cut off, and skips.
  *
  * BOTH ARE THERE BECAUSE OF WHAT THE OLD LINE HID (#1557). It read `N completed`, `N` was
  * assertions, and every consumer quoted it as tests — so a number that fell because a table got
@@ -1873,6 +1917,7 @@ const printResult = () => {
  */
 const countsSuffix = (): string => {
     const parts = [`${countAssertions} assertion${countAssertions === 1 ? '' : 's'}`];
+    if (unfinishedTests.size) parts.push(`${unfinishedTests.size} cut off`);
     if (countTestsIgnored) parts.push(`${countTestsIgnored} ignored`);
     return `  ${GRAY}· ${parts.join(' · ')}${RESET}`;
 };
