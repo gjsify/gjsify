@@ -1,4 +1,5 @@
 // The map of animation frame callbacks (HTML § 8.10), shared by the bridges that draw.
+// A subpath of its own: the root types name lib.dom, which a GJS consumer of canvas2d does not have.
 
 import { reportException } from '@gjsify/dom-events';
 

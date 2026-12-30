@@ -17,7 +17,7 @@ import '@gjsify/web-globals/register/performance';
 // pixel interop is injected. This package already binds Gtk/Gdk, so it supplies the
 // GDK-backed implementation explicitly. Idempotent side-effect module.
 import '@gjsify/canvas2d-core/gdk';
-import { AnimationFrames } from '@gjsify/bridge-types';
+import { AnimationFrames } from '@gjsify/bridge-types/animation-frames';
 import { attachEventControllers, weakElement } from '@gjsify/event-bridge';
 import type { CanvasRenderingContext2D } from '@gjsify/canvas2d-core';
 import { Event } from '@gjsify/dom-events';

@@ -2,7 +2,7 @@
 // via Gtk.WidgetPaintable, an expose, an occlusion change) into a cleared framebuffer, and an app
 // that renders on demand has no frame pending then: without a replay the widget goes blank.
 
-import { AnimationFrames, type AnimationFrameCallback } from '@gjsify/bridge-types';
+import { AnimationFrames, type AnimationFrameCallback } from '@gjsify/bridge-types/animation-frames';
 
 /** One callback of the last frame. */
 interface Ran {

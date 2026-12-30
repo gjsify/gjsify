@@ -9,6 +9,10 @@
         ".": {
             "types": "./lib/types/index.d.ts",
             "default": "./lib/esm/index.js"
+        },
+        "./animation-frames": {
+            "types": "./lib/types/animation-frames.d.ts",
+            "default": "./lib/esm/animation-frames.js"
         }
     },
     "files": [
