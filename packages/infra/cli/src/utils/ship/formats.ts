@@ -644,6 +644,10 @@ export const FORMATS: Record<FormatId, FormatDescriptor> = {
     // It is NOT a replacement for `.deb`/`.rpm` and NOT self-contained: it takes
     // its interpreter from the machine, like them, with no field to declare it.
     //
+    // No install step also means no postinst to compile the schemas, so the packer
+    // does it. The compiler is not in `requiredTools`: only a payload WITH schemas
+    // needs it, and `runSchemaCompiler` names it when it is missing.
+    //
     // `finishOn: ['linux']` and not `'any'` although nothing is exec'd, and the
     // reason is `defaultFormatIds`: `'any'` is what makes a bare `gjsify ship` on
     // Linux build a row, and that set is exactly `deb` + `rpm` today. Opt-in
@@ -676,11 +680,8 @@ export const FORMATS: Record<FormatId, FormatDescriptor> = {
         fileName: (s: PackSettings, archLabel: string) => `${s.binaryName}-${s.version}-linux-${archLabel}.tar.gz`,
         artifactKind: 'file',
     },
-    // THE FLATPAK-OPTIMISED VARIANT, a second row and not a flag. The payload is
-    // identical; what differs is one pack-time step — `gschemas.compiled` is
-    // compiled and shipped (`appimage`'s precedent, and for its reason: the Linux
-    // stage is shared with `.deb`/`.rpm`, so no stage carries the cache) — and
-    // the CONTRACT: this archive is meant to be an `extra-data` source under
+    // THE FLATPAK-OPTIMISED VARIANT, a second row and not a flag. The files are
+    // identical; what differs is the CONTRACT: this archive is meant to be an `extra-data` source under
     // `org.gnome.Platform`, which provides gjs and GTK, so nothing is bundled.
     // A row keeps `defaultFormatIds`, `--target`, the closed vocabulary and
     // `TARGETS` table-driven; a flag would need a second axis in all four.

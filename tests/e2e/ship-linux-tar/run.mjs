@@ -5,20 +5,30 @@
 // fails here (same discriminator as tests/e2e/ship-from-stage).
 //
 // Asserted: the file list equals the staged payload (nothing else — no sidecar), the single top
-// directory, the launcher's mode, and `gschemas.compiled` only in the Flatpak variant.
+// directory, the launcher's mode, and that `gsettings` finds the app's schema in both variants as
+// unpacked. A foreign architecture packs the same cache.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 
 import { runCliSync } from '../mock-registry.mjs';
-import { CLI_ENTRY, listPayload, probe, scaffold } from '../ship/fixture.mjs';
+import { APP_ID, CLI_ENTRY, listPayload, probe, scaffold } from '../ship/fixture.mjs';
 
 const STAMP = '1700000000';
 const TOP = 'ship-demo-1.2.3-linux-x86_64';
+const CACHE = 'share/glib-2.0/schemas/gschemas.compiled';
+
+// The shared fixture's schema list is empty; this one has a key to look up.
+const SCHEMA = `<schemalist>
+  <schema id="${APP_ID}" path="/org/example/ShipDemo/">
+    <key name="greeting" type="s"><default>'hello'</default></key>
+  </schema>
+</schemalist>
+`;
 
 describe('gjsify ship --target linux-tar,linux-tar-flatpak', { skip: process.platform !== 'linux' }, () => {
     let tmpDir;
@@ -28,9 +38,16 @@ describe('gjsify ship --target linux-tar,linux-tar-flatpak', { skip: process.pla
     before(() => {
         probe('tar');
         probe('glib-compile-schemas');
+        probe('gsettings');
         tmpDir = mkdtempSync(join(tmpdir(), 'gjsify-ship-linux-tar-'));
         const projectDir = scaffold(join(tmpDir, 'project'));
+        writeFileSync(join(projectDir, 'data', `${APP_ID}.gschema.xml`), SCHEMA);
         const env = { ...process.env, SOURCE_DATE_EPOCH: STAMP };
+        runCliSync(
+            CLI_ENTRY,
+            ['ship', 'linux', '--skip-build', '--target', 'linux-tar', '--arch', 'arm64', '--out', join(tmpDir, 'arm')],
+            { cwd: projectDir, env },
+        );
         runCliSync(CLI_ENTRY, ['ship', '--skip-build', '--stage', '--target', 'linux-tar,linux-tar-flatpak'], {
             cwd: projectDir,
             env,
@@ -64,8 +81,9 @@ describe('gjsify ship --target linux-tar,linux-tar-flatpak', { skip: process.pla
 
     it('packs the payload and nothing else under one top directory', () => {
         const files = tarFiles(`${TOP}.tar.gz`);
-        // The stage plus the licence overlay the packer renders (`licenseDest`), as for .rpm.
-        const expected = [...payload, 'share/licenses/ship-demo/LICENSE'].map((rel) => `${TOP}/${rel}`).sort();
+        // The stage plus the licence overlay the packer renders (`licenseDest`), as for .rpm, plus
+        // the schema cache no Linux stage carries.
+        const expected = [...payload, 'share/licenses/ship-demo/LICENSE', CACHE].map((rel) => `${TOP}/${rel}`).sort();
         assert.deepEqual(files, expected);
         assert.ok(!files.some((f) => f.includes('.gjsify-ship-stage')), 'the stage sidecar is not payload');
     });
@@ -77,16 +95,22 @@ describe('gjsify ship --target linux-tar,linux-tar-flatpak', { skip: process.pla
         assert.match(line, /^-rwxr-xr-x/);
     });
 
-    it('adds gschemas.compiled only in the Flatpak variant', () => {
-        const cache = `${TOP}/share/glib-2.0/schemas/gschemas.compiled`;
-        const plain = tarFiles(`${TOP}.tar.gz`);
-        const flatpak = tarFiles(`${TOP}-flatpak.tar.gz`);
-        assert.ok(!plain.includes(cache), 'plain variant has no compiled schemas');
-        assert.ok(flatpak.includes(cache), 'flatpak variant carries compiled schemas');
-        assert.deepEqual(
-            flatpak.filter((f) => f !== cache),
-            plain,
-        );
-        assert.ok(readFileSync(join(outDir, `${TOP}-flatpak.tar.gz`)).length > 0);
+    it('carries schemas that GSettings finds as unpacked, in both variants', () => {
+        assert.deepEqual(tarFiles(`${TOP}-flatpak.tar.gz`), tarFiles(`${TOP}.tar.gz`));
+        for (const name of [`${TOP}.tar.gz`, `${TOP}-flatpak.tar.gz`]) {
+            const dir = mkdtempSync(join(tmpDir, 'unpacked-'));
+            execFileSync('tar', ['-xzf', join(outDir, name), '-C', dir]);
+            const schemas = join(dir, TOP, 'share/glib-2.0/schemas');
+            const keys = execFileSync('gsettings', ['--schemadir', schemas, 'list-keys', APP_ID], { encoding: 'utf8' });
+            assert.equal(keys.trim(), 'greeting', name);
+        }
+    });
+
+    it('packs the same schema cache for a foreign architecture', () => {
+        const read = (archive, top) => execFileSync('tar', ['-xzOf', archive, `${top}/${CACHE}`]);
+        const arm = 'ship-demo-1.2.3-linux-aarch64';
+        const foreign = read(join(tmpDir, 'arm', 'out', `${arm}.tar.gz`), arm);
+        assert.ok(foreign.length > 0);
+        assert.deepEqual(foreign, read(join(outDir, `${TOP}.tar.gz`), TOP));
     });
 });

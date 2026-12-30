@@ -1,6 +1,6 @@
 # 142. A fifth Linux container: `linux-tar`, and a Flatpak-optimised variant of it
 
-- Status: **Accepted** (2026-11-13)
+- Status: **Accepted** (2026-11-13), amended 2026-12-29 (both variants carry `gschemas.compiled`)
 - Date: 2026-11-13
 - Deciders: Pascal Garber
 - Related: [ADR 0024](0024-ship-installable-artifacts.md) (the formats; § A3 the oracle rule, § A24-§ A27
@@ -28,7 +28,7 @@ Two rows in `FORMATS`, both `layoutOs: 'linux'`:
 - **`linux-tar`** — `<binary>-<version>-linux-<arch>.tar.gz`, one top directory of the same name, the
   Linux payload below it. No tool needed to pack: the archive is written in-tree (`@gjsify/tar` plus
   the deterministic gzip), like `.deb` and `.rpm`.
-- **`linux-tar-flatpak`** — the same, plus `share/glib-2.0/schemas/gschemas.compiled`, compiled at pack
+- **`linux-tar-flatpak`** — the same, plus (in both since the amendment) `share/glib-2.0/schemas/gschemas.compiled`, compiled at pack
   time from the payload (the AppImage precedent; needs `glib-compile-schemas`). File name ends
   `-flatpak.tar.gz` so both can sit in one `out/`. Interpreter: `gjs` only, because
   `org.gnome.Platform` ships no `node`. Nothing is bundled — no interpreter, no GTK.
@@ -67,3 +67,15 @@ holds the two lists together.
 - gzip bytes are deterministic per host (zlib vs zlib-ng differ), so reproducibility is asserted within
   one host only.
 - Paths are limited to 255 characters (`createTarball` writes no pax headers).
+
+## Amendment (2026-12-29): `linux-tar` carries `gschemas.compiled` too
+
+The decision gave the cache to the Flatpak variant only. But the reason for it, no postinst, holds for
+every unpacked tree: an app from a plain `linux-tar` died at its first `Gio.Settings` until somebody
+ran `glib-compile-schemas` by hand. Both variants now compile it at pack time, from the payload, so
+`--skip-build`, `--from-stage` and a foreign `--arch` make no difference. The format is the same on
+every architecture of one byte order.
+
+The two archives of one app now hold the same files. The rows stay apart for their contract: the
+Flatpak variant refuses a `node` app and has the name `gjsify flatpark` looks for. `linux-tar` does not
+list the compiler in `requiredTools`, so an app without schemas still packs with no tool at all.
