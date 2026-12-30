@@ -8,6 +8,8 @@ import canvasSizingSuite from './html-canvas-element.spec.js';
 import hidpiSuite from './hidpi.spec.js';
 import ownContextSuite from './own-context.spec.js';
 import lifetimeSuite from './webgl-bridge.lifetime.spec.js';
+import replayableFramesSuite from './replayable-frames.spec.js';
+import framesSuite from './webgl-bridge.frames.spec.js';
 import clockSuite from './webgl-bridge.clock.spec.js';
 import softwareRendererSuite from './software-renderer.spec.js';
 import registerSuite from './register.spec.js';
@@ -25,6 +27,8 @@ run({
         await ownContextSuite();
         await lifetimeSuite();
         await clockSuite();
+        await replayableFramesSuite();
+        await framesSuite();
         await softwareRendererSuite();
         await glsl1DesktopSuite();
         await legacyFormatsSuite();

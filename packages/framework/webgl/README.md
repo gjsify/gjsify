@@ -373,7 +373,8 @@ that takes 0.5 to 0.9 µs; a 2D editor scene makes about 50 calls per `clear()`.
 
 ## Resize, clone and the WebGL2 overrides
 
-- On resize `WebGLBridge` dispatches a DOM `resize` and re-invokes the last rAF callback — demand-driven re-render, no animation loop.
+- On resize `WebGLBridge` dispatches a DOM `resize` and renders: the pending frame, or else a replay of the last one.
+- **A repaint GTK does on its own replays the last frame** (`replayable-frames.ts`): all callbacks that ran in it, in order, with its time, and nothing they ask for is scheduled. A loop ended by `cancelAnimationFrame` is left out.
 - A canvas clones PLAIN (`_createCloneTarget`): there is one GLArea and it stays with the original.
 - `WebGL2RenderingContext` overrides `texImage2D`, `texSubImage2D` and `drawElements` from the WebGL1 base, bypassing WebGL1 format/type validation — the native Vala side handles all GLES 3.2 formats.
 
