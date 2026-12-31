@@ -6,6 +6,7 @@
 import { run, describe, it, expect } from '@gjsify/unit';
 
 import imagedataArgumentsSuite from './canvas-imagedata-arguments.spec.js';
+import canvasMirrorSuite from './canvas-mirror.spec.js';
 
 function makeCtx(width = 50, height = 50): CanvasRenderingContext2D {
     const canvas = document.createElement('canvas');
@@ -652,4 +653,5 @@ run({
         });
     },
     ImageDataArgumentsTest: () => imagedataArgumentsSuite({ makeCtx, ImageData }),
+    CanvasMirrorTest: () => canvasMirrorSuite(makeCtx),
 });

@@ -73,14 +73,16 @@ const transformMethods: TransformMethods & ThisType<CanvasRenderingContext2D> = 
         // dropped: expressing it needs the combined matrix multiply this binding lacks.
         // A zero determinant is the matrix form of `scale(0, …)` — representable in Canvas 2D, not
         // in Cairo, so it gets the same treatment.
-        if (a * d - b * c === 0) {
+        const determinant = a * d - b * c;
+        if (determinant === 0) {
             this._state.transformIsSingular = true;
             return;
         }
         const tx = e;
         const ty = f;
         const sx = Math.hypot(a, b);
-        const sy = Math.hypot(c, d);
+        // Lengths have no sign: a mirror shows only in the determinant.
+        const sy = Math.sign(determinant) * Math.hypot(c, d);
         const rotation = Math.atan2(b, a);
         this._ctx.translate(tx, ty);
         if (rotation !== 0) this._ctx.rotate(rotation);

@@ -12,6 +12,7 @@ import { OurImageData } from './image-data.js';
 
 import canvasTextSuite from './canvas-text.spec.js';
 import canvasTransformSuite from './canvas-transform.spec.js';
+import canvasMirrorSuite from './canvas-mirror.spec.js';
 import canvasDrawimageSuite from './canvas-drawimage.spec.js';
 import canvasStateSuite from './canvas-state.spec.js';
 import canvasClearingSuite from './canvas-clearing.spec.js';
@@ -26,6 +27,11 @@ run({
     pixelBridgeSuite,
     canvasTextSuite,
     canvasTransformSuite,
+    canvasMirrorSuite: () =>
+        canvasMirrorSuite(
+            (width, height) =>
+                new CanvasRenderingContext2D({ width, height }) as unknown as globalThis.CanvasRenderingContext2D,
+        ),
     canvasDrawimageSuite,
     canvasStateSuite,
     canvasClearingSuite,
