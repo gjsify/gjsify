@@ -97,6 +97,16 @@ export default async () => {
                 expect(nearlyEqual(m.d, 4)).toBe(true);
             });
 
+            // The browser keeps the slant; Cairo's primitives cannot express it.
+            await it('drops the slant of a matrix and keeps its lengths', async () => {
+                const ctx = makeCtx();
+                ctx.transform(1, 0, 3, 4, 0, 0);
+                const m = ctx.getTransform();
+                expect(nearlyEqual(m.a, 1)).toBe(true);
+                expect(nearlyEqual(m.c, 0)).toBe(true);
+                expect(nearlyEqual(m.d, 5)).toBe(true);
+            });
+
             await it('ignores NaN / Infinity values without crashing', async () => {
                 const ctx = makeCtx();
                 // Excalibur can emit non-finite matrices during scene
